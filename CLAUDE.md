@@ -13,6 +13,7 @@ UI-text och kodkommentarer skrivs på svenska.
 
 ## Konventioner
 
+- När en ändring är klar: committa, pusha och skapa alltid en pull request mot `main` (följ `.github/pull_request_template.md`), så att den kan testas i PR-miljön.
 - Alla ändringar som ska synas för användare: ny post överst i `backend/src/ResursKapacitet.Api/ReleaseNotes.json` (höj versionen).
 - Varje skrivande endpoint loggar en läsbar rad i ändringsloggen via `db.Log(...)`.
 - Roller: policy `Planner` (Planerare + Admin) och `Admin`. Läs-API:er är öppna om inte inställningen "Kräv inloggning" är på.

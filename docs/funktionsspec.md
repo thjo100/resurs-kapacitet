@@ -55,7 +55,11 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
    - Navigera med Tab, Enter och piltangenterna.
    - Klistra in block från Excel.
    - Fyll höger med Ctrl+Enter.
-   - Ångra med Ctrl+Z.
+   - Ångra med Ctrl+Z och gör om med Ctrl+Y (eller Ctrl+Skift+Z), eller med knapparna i verktygsfältet.
+     - Varje åtgärd är ett steg: en cell, Fyll höger, Nollställ rad, Fördela, en inklistring, kapacitet eller kommentar.
+     - Historiken gäller per planeringsår och rymmer 100 steg.
+     - Celler som någon annan har ändrat efter dig lämnas orörda, och användaren får veta det.
+   - Esc avbryter pågående inmatning i en cell.
 2. ✅ **Översikt och heatmap** per resurs, team och månad, med väljare för år.
 3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser.
 4. ✅ **Backlogg med drag-n-drop**
@@ -75,7 +79,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 9. ✅ **Snabbfördelning**
    - Fyll höger.
    - Fördela, viktat efter kapacitet, efter ledig tid eller jämnt.
-   - Nollställ rad, med möjlighet att ångra.
+   - Nollställ rad. Toasten visar hur många timmar som togs bort och har en Ångra-knapp.
    - Flytta en rad till en annan resurs.
    - Kommentar på en rad.
 10. ✅ **Filter och sök**

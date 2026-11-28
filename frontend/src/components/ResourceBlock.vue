@@ -6,9 +6,11 @@ import {
   index,
   thresholds,
   setCell,
-  undoLastCell,
+  batch,
+  undoAction,
   resourceAllocated,
   assignmentRemaining,
+  allocationLabel,
   toast,
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, parseHours, parseClipboard, fillRight, initials } from '../utils/calc.js'
@@ -28,7 +30,7 @@ const props = defineProps({
   flashAllocId: { type: Number, default: null },
   activeAllocId: { type: Number, default: null },
 })
-const emit = defineEmits(['toggle', 'drop', 'add', 'absence', 'row-menu', 'focus-cell', 'edit-assignment'])
+const emit = defineEmits(['toggle', 'drop', 'add', 'absence', 'row-menu', 'focus-cell', 'edit-assignment', 'undo', 'redo'])
 
 const rows = computed(() => {
   const list = index.value?.allocByResource.get(props.resource.id) ?? []
@@ -94,8 +96,17 @@ function onKey(a, m, e) {
   }
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()
-    commit(a, m, input)
-    fillRow(a, m)
+    fillRow(a, m, input)
+    return
+  }
+  // Ctrl+Z / Ctrl+Y (Ctrl+Skift+Z): medan du skriver i cellen gäller webbläsarens egen ångra
+  // (eller Esc). När cellen är oförändrad ångras/görs om senaste steget i planeringen.
+  const k = e.key.toLowerCase()
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y')) {
+    if (String(a.hours[m] || '') !== input.value) return
+    e.preventDefault()
+    e.stopPropagation()
+    emit(k === 'y' || e.shiftKey ? 'redo' : 'undo')
     return
   }
   switch (e.key) {
@@ -124,23 +135,26 @@ function onKey(a, m, e) {
       }
       break
     case 'Escape':
+      // Ångra pågående inmatning: tillbaka till cellens sparade värde.
       input.value = a.hours[m] || ''
       input.select()
-      break
-    case 'z':
-    case 'Z':
-      if ((e.ctrlKey || e.metaKey) && String(a.hours[m] || '') === input.value) {
-        e.preventDefault()
-        if (undoLastCell()) toast('Ångrade senaste ändringen.', { timeout: 1500 })
-      }
       break
   }
 }
 
-function fillRow(a, m) {
-  const next = fillRight(a.hours, m)
-  next.forEach((h, i) => setCell(a, i, h))
-  toast(`Fyllde ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h.`, { timeout: 2500 })
+// Cellens värde och fyllningen blir ett enda ångra-steg.
+function fillRow(a, m, input) {
+  const step = batch(
+    () => `Fyll höger ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h (${allocationLabel(a)})`,
+    () => {
+      commit(a, m, input)
+      fillRight(a.hours, m).forEach((h, i) => setCell(a, i, h))
+    },
+  )
+  toast(`Fyllde ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h.`, {
+    timeout: 6000,
+    action: undoAction(step),
+  })
 }
 
 function onPaste(a, m, e) {
@@ -150,19 +164,22 @@ function onPaste(a, m, e) {
   const matrix = parseClipboard(text)
   const targets = pasteTargets(container(e.target), e.target, matrix)
   const invalid = matrix.flat().filter((v) => Number.isNaN(v)).length
-  for (const t of targets) {
-    const alloc = store.planning.allocations.find((x) => x.id === t.allocId)
-    if (!alloc) continue
-    setCell(alloc, t.col, t.value)
-    if (t.el) {
-      t.el.classList.remove('flash')
-      void t.el.offsetWidth
-      t.el.classList.add('flash')
+  const step = batch(`Inklistring av ${targets.length} celler`, () => {
+    for (const t of targets) {
+      const alloc = store.planning.allocations.find((x) => x.id === t.allocId)
+      if (!alloc) continue
+      setCell(alloc, t.col, t.value)
+      if (t.el) {
+        t.el.classList.remove('flash')
+        void t.el.offsetWidth
+        t.el.classList.add('flash')
+      }
     }
-  }
+  })
   toast(`Klistrade in ${targets.length} celler${invalid ? ` (${invalid} ogiltiga hoppades över)` : ''}.`, {
     type: invalid ? 'error' : 'success',
-    timeout: 3000,
+    timeout: 6000,
+    action: undoAction(step),
   })
 }
 

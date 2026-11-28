@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-11-28",
+    "title": "Ångra och gör om i planeringen",
+    "items": [
+      { "type": "new", "text": "Knapparna Ångra och Gör om finns i planeringens verktygsfält. Kortkommandona är Ctrl+Z och Ctrl+Y (eller Ctrl+Skift+Z), och de fungerar även när fokus inte står i en cell. Håll muspekaren över knappen för att se vad som ångras." },
+      { "type": "improved", "text": "Nollställ rad, Fyll höger, Fördela och inklistring ångras i ett svep. Förut ångrade Ctrl+Z bara enstaka celler och hoppade över de här åtgärderna." },
+      { "type": "improved", "text": "Toasten efter Nollställ visar hur många timmar som togs bort och har en Ångra-knapp som syns i 10 sekunder. Knappen fungerar även om du hunnit ändra något annat." },
+      { "type": "improved", "text": "Ändrad kapacitet/frånvaro och kommentarer på rader kan också ångras." },
+      { "type": "improved", "text": "Ångra ändrar aldrig celler som någon annan har ändrat efter dig, och historiken gäller bara det planeringsår som visas. Esc avbryter pågående inmatning i en cell." }
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-11-28",
     "title": "Resurstypen Praktikant",

@@ -1,7 +1,8 @@
 import { reactive, computed } from 'vue'
 import { api } from './api.js'
-import { sum } from './utils/calc.js'
+import { MONTHS, sum } from './utils/calc.js'
 import { compareVersions } from './utils/format.js'
+import { applyCellChanges, createHistory, mergeCellChanges } from './utils/history.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -39,6 +40,7 @@ export const store = reactive({
   newVersion: null,
   lastSeenVersion: readLS('rk-last-seen-version', ''),
   focus: null, // { allocationId, month } – aktiv cell i planeringen
+  history: { undo: null, redo: null, undoCount: 0, redoCount: 0 }, // ångra/gör om för aktuellt år
 })
 
 export const canEdit = computed(() => store.me?.role === 'Planerare' || store.me?.role === 'Admin')
@@ -49,7 +51,11 @@ let toastId = 0
 export function toast(message, opts = {}) {
   const t = { id: ++toastId, message, type: opts.type || 'info', action: opts.action || null }
   store.toasts.push(t)
-  if (store.toasts.length > 3) store.toasts.shift()
+  if (store.toasts.length > 3) {
+    // Toasts med en åtgärd (t.ex. "Ångra") får stå kvar längst – ta bort äldsta utan åtgärd först.
+    const i = store.toasts.slice(0, -1).findIndex((x) => !x.action)
+    store.toasts.splice(Math.max(0, i), 1)
+  }
   const timeout = opts.timeout ?? (t.type === 'error' ? 0 : t.action ? 6000 : 4000)
   if (timeout) setTimeout(() => dismissToast(t.id), timeout)
   return t.id
@@ -85,6 +91,7 @@ export async function logout() {
   await flushSaves()
   await api.post('/api/auth/logout')
   store.me = null
+  history.clear()
   toast('Du är utloggad.')
 }
 
@@ -135,6 +142,7 @@ export async function loadPlanning(year = store.year, { silent = false } = {}) {
     store.planning = p
     store.planningYear = year
     store.remoteChange = null
+    syncHistory()
   } catch (e) {
     store.loadError = e.message
     if (!silent) toastError(e)
@@ -189,17 +197,158 @@ export function assignmentYearByMonth(assignmentId) {
 }
 export const assignmentRemaining = (a) => a.estimatedHours - assignmentAllocatedTotal(a)
 
+// ---------- Ångra / gör om ----------
+// Varje användaråtgärd blir ett steg som ångras i ett svep (se utils/history.js).
+const history = createHistory({ limit: 100, onChange: syncHistory })
+let txn = null // pågående steg som samlar flera celler (batch)
+let historyToast = null
+const historyListeners = new Set()
+
+function syncHistory() {
+  store.history = history.peek(store.planningYear)
+}
+
+/** Läsbart namn på en uppdragsrad: "Uppdrag · Resurs". */
+export function allocationLabel(allocation) {
+  const idx = index.value
+  return [idx?.assignments.get(allocation?.assignmentId)?.name, idx?.resources.get(allocation?.resourceId)?.name]
+    .filter(Boolean)
+    .join(' · ')
+}
+const findAllocation = (id) => store.planning?.allocations.find((x) => x.id === id)
+
+function trackCell(allocation, month, old, hours) {
+  const change = { allocationId: allocation.id, month, old: old || 0, hours: hours || 0 }
+  if (txn) return txn.push(change)
+  pushCells(() => `${allocationLabel(allocation)}, ${MONTHS[month]}: ${change.old} → ${change.hours} h`, [change])
+}
+
+// Ett nytt steg gör att "Gör om" i en tidigare toast inte längre gäller.
+function recordStep(year, step) {
+  if (historyToast) dismissToast(historyToast)
+  historyToast = null
+  return history.push(year, step)
+}
+
+function pushCells(label, changes) {
+  const merged = mergeCellChanges(changes)
+  const year = store.planningYear
+  if (!merged.length || year == null) return null
+  const apply = (direction) =>
+    store.planningYear !== year
+      ? { applied: 0, skipped: merged.length }
+      : applyCellChanges(
+          merged,
+          direction,
+          (id, m) => findAllocation(id)?.hours[m],
+          (id, m, h) => setCell(findAllocation(id), m, h, { record: false }),
+        )
+  return recordStep(year, {
+    label: typeof label === 'function' ? label(merged) : label,
+    undo: () => apply('undo'),
+    redo: () => apply('redo'),
+  })
+}
+
+/**
+ * Samla alla cellförändringar i fn till ett enda ångra-steg. Returnerar steget (för t.ex. en
+ * "Ångra"-knapp i en toast), eller null om inget ändrades. label kan vara en funktion som anropas
+ * efter fn.
+ */
+export function batch(label, fn) {
+  if (txn) {
+    fn() // nästlat anrop ingår i det yttre steget
+    return null
+  }
+  txn = []
+  let changes
+  try {
+    fn()
+  } finally {
+    changes = txn
+    txn = null
+  }
+  return pushCells(label, changes)
+}
+
+/** Registrera ett eget steg (t.ex. kapacitet eller kommentar) i aktuellt års historik. */
+function pushStep(step) {
+  return store.planningYear == null ? null : recordStep(store.planningYear, step)
+}
+
+/** Lyssna på ångra/gör om (t.ex. för att markera ändrade celler). Returnerar avregistrering. */
+export function onHistoryApplied(fn) {
+  historyListeners.add(fn)
+  return () => historyListeners.delete(fn)
+}
+
+const cellWord = (n) => (n === 1 ? '1 cell' : `${n} celler`)
+
+async function runHistory(kind, id = null, year = store.planningYear) {
+  if (txn || year == null) return null
+  if (historyToast) dismissToast(historyToast)
+  historyToast = null
+  let res
+  try {
+    res = kind === 'undo' ? await history.undo(year, id) : await history.redo(year)
+  } catch (e) {
+    toastError(e)
+    return null
+  }
+  if (res?.busy) return null
+  // Toasts med "Ångra" för ett steg som nu är ångrat behövs inte längre.
+  if (res && kind === 'undo') store.toasts.filter((t) => t.action?.stepId === res.step.id).forEach((t) => dismissToast(t.id))
+  if (!res) {
+    historyToast = toast(
+      id != null ? 'Ändringen är redan ångrad.' : kind === 'undo' ? 'Inget att ångra.' : 'Inget att göra om.',
+      { timeout: 1800 },
+    )
+    return null
+  }
+  const verb = kind === 'undo' ? 'Ångrade' : 'Gjorde om'
+  if (!res.applied) {
+    historyToast = toast(`Kunde inte ${kind === 'undo' ? 'ångra' : 'göra om'} "${res.step.label}" – värdena har ändrats sedan dess.`, {
+      timeout: 6000,
+    })
+  } else {
+    const note = res.skipped ? ` ${cellWord(res.skipped)} hade ändrats sedan dess och lämnades orörda.` : ''
+    historyToast = toast(`${verb}: ${res.step.label}.${note}`, {
+      timeout: res.skipped ? 7000 : 4000,
+      action:
+        kind === 'undo'
+          ? { label: 'Gör om', fn: () => redo() }
+          : { label: 'Ångra', fn: () => undo() },
+    })
+  }
+  historyListeners.forEach((fn) => fn(res))
+  return res
+}
+
+export const undo = () => runHistory('undo')
+export const redo = () => runHistory('redo')
+
+/** Åtgärd för en toast: "Ångra" för just det här steget. */
+export const undoAction = (step) => (step ? { label: 'Ångra', fn: () => undoStep(step), stepId: step.id } : null)
+
+/** Ångra ett visst steg (från en toast), även om nyare ändringar har gjorts efter det. */
+export function undoStep(step) {
+  if (!step) return null
+  if (step.year !== store.planningYear) {
+    toast(`Ändringen gjordes i planeringen för ${step.year}. Byt år för att ångra den.`, { timeout: 5000 })
+    return null
+  }
+  return runHistory('undo', step.id, step.year)
+}
+
 // ---------- Sparkö för celler (debounce 600 ms) ----------
 const pending = new Map()
 let saveTimer = null
 let saving = null
-const undoStack = []
 
 export function setCell(allocation, monthIndex, hours, { record = true } = {}) {
   const old = allocation.hours[monthIndex]
   if (old === hours) return
-  if (record) undoStack.push({ allocationId: allocation.id, monthIndex, old, hours })
-  if (undoStack.length > 200) undoStack.shift()
+  if (record) trackCell(allocation, monthIndex, old, hours)
   allocation.hours[monthIndex] = hours
   pending.set(`${allocation.id}:${monthIndex + 1}`, {
     allocationId: allocation.id,
@@ -212,19 +361,70 @@ export function setCell(allocation, monthIndex, hours, { record = true } = {}) {
   saveTimer = setTimeout(flushSaves, 600)
 }
 
-export function setRow(allocation, hours) {
-  const before = [...allocation.hours]
-  hours.forEach((h, m) => setCell(allocation, m, h, { record: false }))
-  return before
+/** Sätt en hel rad som ett ångra-steg. Returnerar steget, eller null om inget ändrades. */
+export function setRow(allocation, hours, label) {
+  return batch(label, () => hours.forEach((h, m) => setCell(allocation, m, h)))
 }
 
-export function undoLastCell() {
-  const last = undoStack.pop()
-  if (!last) return false
-  const a = store.planning?.allocations.find((x) => x.id === last.allocationId)
-  if (!a) return false
-  setCell(a, last.monthIndex, last.old, { record: false })
-  return true
+// ---------- Kapacitet och kommentarer (sparas direkt, kan ångras) ----------
+const sameCapacity = (a, b) => (a?.hours ?? null) === (b?.hours ?? null)
+
+async function putCapacity(resourceId, year, monthIndex, value) {
+  await api.put(`/api/resources/${resourceId}/absences`, {
+    year,
+    month: monthIndex + 1,
+    hours: value ? value.hours : null,
+    reason: value?.reason ?? null,
+  })
+  await loadPlanning(year, { silent: true })
+}
+
+/**
+ * Sätt avvikande kapacitet för en månad. value = { hours, reason }, eller null för att återgå till
+ * standardkapaciteten. Ändringen kan ångras.
+ */
+export async function setCapacity(resource, monthIndex, value) {
+  const year = store.planningYear
+  const ex = resource.absences.find((a) => a.month === monthIndex + 1)
+  const before = ex ? { hours: ex.hours, reason: ex.reason ?? null } : null
+  await putCapacity(resource.id, year, monthIndex, value)
+  if (sameCapacity(before, value) && (before?.reason ?? null) === (value?.reason ?? null)) return null
+  const apply = async (expect, next) => {
+    const r = store.planningYear === year ? store.planning?.resources.find((x) => x.id === resource.id) : null
+    const cur = r?.absences.find((a) => a.month === monthIndex + 1) ?? null
+    if (!r || !sameCapacity(cur, expect)) return { applied: 0, skipped: 1 }
+    await putCapacity(resource.id, year, monthIndex, next)
+    return { applied: 1, skipped: 0 }
+  }
+  return pushStep({
+    label: `Kapacitet ${MONTHS[monthIndex]} för ${resource.name}`,
+    undo: () => apply(value, before),
+    redo: () => apply(before, value),
+  })
+}
+
+/** Spara kommentar på en uppdragsrad. Ändringen kan ångras. */
+export async function setNote(allocation, text) {
+  const before = allocation.note ?? null
+  const after = String(text ?? '').trim() || null
+  if (before === after) return null
+  const put = async (id, note) => {
+    await api.put(`/api/allocations/${id}/note`, { note: note ?? '' })
+    const a = findAllocation(id)
+    if (a) a.note = note
+  }
+  await put(allocation.id, after)
+  const apply = async (expect, next) => {
+    const a = findAllocation(allocation.id)
+    if (!a || (a.note ?? null) !== expect) return { applied: 0, skipped: 1 }
+    await put(a.id, next)
+    return { applied: 1, skipped: 0 }
+  }
+  return pushStep({
+    label: `Kommentar på ${allocationLabel(allocation)}`,
+    undo: () => apply(after, before),
+    redo: () => apply(before, after),
+  })
 }
 
 export const hasPendingSaves = () => pending.size > 0 || !!saving
