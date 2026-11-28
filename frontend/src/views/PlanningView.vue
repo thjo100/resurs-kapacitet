@@ -1,7 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../api.js'
 import {
   store,
   index,
@@ -12,7 +11,13 @@ import {
   assignmentAllocatedTotal,
   assignmentRemaining,
   setRow,
-  setCell,
+  setCapacity,
+  setNote,
+  allocationLabel,
+  undo,
+  redo,
+  undoAction,
+  onHistoryApplied,
   deleteAllocation,
   moveAllocation,
   toast,
@@ -194,18 +199,18 @@ const closeMenu = () => (menu.open = false)
 function doFillRight(a = activeAlloc.value, m = active.value?.month ?? 0) {
   closeMenu()
   if (!a) return
-  const next = fillRight(a.hours, m)
-  setRow(a, next)
-  toast(`Fyllde ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h.`, { timeout: 2500 })
+  const step = setRow(a, fillRight(a.hours, m), `Fyll höger ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h (${allocationLabel(a)})`)
+  toast(`Fyllde ${MONTHS[m]} → DEC med ${a.hours[m] || 0} h.`, { timeout: 6000, action: undoAction(step) })
 }
 
-async function doClearRow(a = activeAlloc.value) {
+function doClearRow(a = activeAlloc.value) {
   closeMenu()
   if (!a) return
-  const before = setRow(a, new Array(12).fill(0))
-  toast('Raden nollställdes.', {
-    action: { label: 'Ångra', fn: () => before.forEach((h, m) => setCell(a, m, h, { record: false })) },
-  })
+  const total = sum(a.hours)
+  if (!total) return toast(`Raden är redan tom för ${year.value}.`, { timeout: 2500 })
+  const name = allocationLabel(a)
+  const step = setRow(a, new Array(12).fill(0), `Nollställ ${name} (${year.value})`)
+  toast(`Nollställde ${name}: ${fmt(total)} h togs bort för ${year.value}.`, { timeout: 10000, action: undoAction(step) })
 }
 
 async function doDeleteRow(a = menu.allocation) {
@@ -261,9 +266,9 @@ const distPreview = computed(() => {
   return keep.map((h, m) => h + spread[m])
 })
 function applyDistribute() {
-  setRow(dist.allocation, distPreview.value)
+  const step = setRow(dist.allocation, distPreview.value, `Fördela timmar på ${allocationLabel(dist.allocation)}`)
   dist.open = false
-  toast('Timmarna fördelades.', { type: 'success', timeout: 2000 })
+  toast('Timmarna fördelades.', { type: 'success', timeout: 6000, action: undoAction(step) })
 }
 
 // Flytta rad
@@ -292,9 +297,9 @@ function openNote(a = menu.allocation) {
 }
 async function saveNote() {
   try {
-    await api.put(`/api/allocations/${note.allocation.id}/note`, { note: note.text })
-    note.allocation.note = note.text.trim() || null
+    const step = await setNote(note.allocation, note.text)
     note.open = false
+    if (step) toast('Kommentaren sparades.', { type: 'success', timeout: 5000, action: undoAction(step) })
   } catch (e) {
     toastError(e)
   }
@@ -316,15 +321,14 @@ function openAbsence(resource, month) {
 }
 async function saveAbsence(reset = false) {
   try {
-    await api.put(`/api/resources/${absence.resource.id}/absences`, {
-      year: year.value,
-      month: absence.month + 1,
-      hours: reset ? null : Number(absence.hours) || 0,
-      reason: absence.reason,
-    })
+    const reason = String(absence.reason ?? '').trim() || null
+    const step = await setCapacity(absence.resource, absence.month, reset ? null : { hours: Number(absence.hours) || 0, reason })
     absence.open = false
-    await loadPlanning(year.value, { silent: true })
-    toast(reset ? 'Kapaciteten återställdes.' : 'Kapaciteten uppdaterades.', { type: 'success', timeout: 2000 })
+    toast(reset ? 'Kapaciteten återställdes.' : 'Kapaciteten uppdaterades.', {
+      type: 'success',
+      timeout: 6000,
+      action: undoAction(step),
+    })
   } catch (e) {
     toastError(e)
   }
@@ -353,6 +357,55 @@ const asgDlg = reactive({ open: false, assignment: null })
 const openAssignment = (a) => Object.assign(asgDlg, { open: true, assignment: a ?? null })
 
 const exportUrl = computed(() => `/api/export/planning.csv?year=${year.value}`)
+
+// ---------- Ångra / gör om ----------
+const undoTitle = computed(() => (store.history.undo ? `Ångra: ${store.history.undo} (Ctrl+Z)` : 'Inget att ångra'))
+const redoTitle = computed(() => (store.history.redo ? `Gör om: ${store.history.redo} (Ctrl+Y)` : 'Inget att göra om'))
+
+// Ctrl+Z / Ctrl+Y (och Ctrl+Skift+Z) när fokus inte ligger i ett textfält. Timcellerna hanterar
+// tangenterna själva (se ResourceBlock) och skickar vidare med @undo/@redo.
+function onGlobalKey(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !canEdit.value) return
+  const k = e.key.toLowerCase()
+  if (k !== 'z' && k !== 'y') return
+  const el = document.activeElement
+  if (el?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName)) return
+  if (menu.open || document.querySelector('.backdrop')) return // dialog öppen
+  e.preventDefault()
+  k === 'y' || e.shiftKey ? redo() : undo()
+}
+
+// Visa var ångra/gör om slog igenom: expandera berörda resurser och blinka cellerna.
+function highlight(res) {
+  const cells = res?.cells ?? []
+  if (!cells.length) return
+  const ids = new Set(cells.map((c) => store.planning.allocations.find((a) => a.id === c.allocationId)?.resourceId).filter(Boolean))
+  expanded.value = new Set([...expanded.value, ...ids])
+  const teams = [...ids].map((id) => index.value.resources.get(id)?.teamId ?? 0)
+  if (teams.some((t) => collapsedTeams.value.has(t))) collapsedTeams.value = new Set([...collapsedTeams.value].filter((t) => !teams.includes(t)))
+  nextTick(() => {
+    let first = null
+    for (const c of cells) {
+      const el = wrap.value?.querySelector(`.g-row[data-alloc="${c.allocationId}"] input.hc[data-col="${c.month}"]`)
+      if (!el) continue
+      first ??= el
+      el.classList.remove('flash')
+      void el.offsetWidth
+      el.classList.add('flash')
+    }
+    first?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
+}
+
+let offHistory = null
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKey)
+  offHistory = onHistoryApplied(highlight)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKey)
+  offHistory?.()
+})
 </script>
 
 <template>
@@ -378,6 +431,28 @@ const exportUrl = computed(() => `/api/export/planning.csv?year=${year.value}`)
         <button class="chip" :aria-pressed="showInactive" @click="showInactive = !showInactive">Visa inaktiva</button>
       </div>
       <span class="spacer" />
+      <div v-if="canEdit" class="undo-group" role="group" aria-label="Ångra och gör om">
+        <button
+          class="btn sm icon"
+          :disabled="!store.history.undoCount"
+          :title="undoTitle"
+          aria-label="Ångra"
+          aria-keyshortcuts="Control+Z"
+          @click="undo()"
+        >
+          <Icon name="undo" :size="15" />
+        </button>
+        <button
+          class="btn sm icon"
+          :disabled="!store.history.redoCount"
+          :title="redoTitle"
+          aria-label="Gör om"
+          aria-keyshortcuts="Control+Y"
+          @click="redo()"
+        >
+          <Icon name="redo" :size="15" />
+        </button>
+      </div>
       <div class="segmented" role="group" aria-label="Visa som">
         <button :aria-pressed="mode === 'hours'" @click="mode = 'hours'">Timmar</button>
         <button :aria-pressed="mode === 'percent'" @click="mode = 'percent'">%</button>
@@ -452,6 +527,8 @@ const exportUrl = computed(() => `/api/export/planning.csv?year=${year.value}`)
                 @row-menu="openRowMenu"
                 @focus-cell="onFocusCell"
                 @edit-assignment="openAssignment"
+                @undo="undo"
+                @redo="redo"
               />
             </Expander>
           </template>
@@ -673,6 +750,10 @@ const exportUrl = computed(() => `/api/export/planning.csv?year=${year.value}`)
 }
 .chips .chip {
   height: 26px;
+}
+.undo-group {
+  display: flex;
+  gap: 2px;
 }
 .remote {
   display: flex;

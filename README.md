@@ -14,7 +14,8 @@ beläggning, backlogg med drag-n-drop, sammanställningar, ändringslogg och adm
 - **Planering som i Excel**
   - Expanderbara resurser med uppdragsrader och timmar per månad.
   - Tab, Enter och piltangenter för navigering, och du kan klistra in block direkt från Excel.
-  - Ctrl+Enter fyller höger och Ctrl+Z ångrar.
+  - Ctrl+Enter fyller höger.
+  - Ctrl+Z ångrar och Ctrl+Y gör om, även för Nollställ, Fyll höger, Fördela och inklistring. Det finns också knappar för detta i verktygsfältet.
   - Ändringar sparas automatiskt.
 - **Kvar att fördela**
   - Fördelningspanelen visar estimat, fördelat och kvar för vald rad.

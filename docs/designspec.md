@@ -71,9 +71,21 @@ Fördelningspanelen ligger i botten av planeringen. Den visar alltid den aktiva 
 
 Panelen har snabbknappar för Fyll höger, Fördela… och Nollställ.
 
+## Ångra och gör om
+
+- **Verktygsfältet** har ikonknapparna Ångra och Gör om (`undo`/`redo`). Tooltippen visar vad som ångras, till exempel "Ångra: Nollställ Kundportal 2.0 · Anna Svensson (2026) (Ctrl+Z)". Knapparna är inaktiva när historiken är tom.
+- **Kortkommandon:** Ctrl+Z och Ctrl+Y (eller Ctrl+Skift+Z).
+  - I en timcell gäller webbläsarens egen ångra så länge du skriver, och Esc återställer cellen.
+  - När cellen är oförändrad ångras senaste steget i planeringen.
+  - Utanför textfält fungerar kortkommandona överallt i planeringen, utom när en dialog är öppen.
+- **Återkoppling:** en toast visar "Ångrade: …" med knappen Gör om. De berörda resurserna expanderas och cellerna blinkar.
+- **Ångra i toasten:** Nollställ, Fyll höger, Fördela, inklistring, kapacitet och kommentar visar en toast med Ångra.
+  - Knappen ångrar just det steget, även om nyare ändringar har gjorts.
+  - När steget redan har ångrats försvinner toasten.
+
 ## Mikrointeraktioner
 
 - **Autospar:** sparar 600 ms efter senaste ändringen. Topbaren visar "Sparar…", sedan "Sparat ✓ 14:32" eller "Ej sparat".
-- **Toasts:** visas uppe till höger, på mobil ovanför bottennavigeringen. Fel stannar kvar tills de stängs. Toasts kan ha en åtgärd, som "Ångra" eller "Försök igen".
+- **Toasts:** visas uppe till höger, på mobil ovanför bottennavigeringen. Fel stannar kvar tills de stängs. Toasts kan ha en åtgärd, som "Ångra" eller "Försök igen". När fler än tre toasts visas tas den äldsta utan åtgärd bort först.
 - **Skeleton:** platshållare med shimmer visas medan data laddas.
 - **Tomma tillstånd:** ikon, rubrik och en knapp för nästa steg.
