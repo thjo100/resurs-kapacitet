@@ -402,6 +402,15 @@ cmd_install() {
   others=$(containers_on "$RK_VOLUME")
   [ -z "$others" ] || die "Volymen $RK_VOLUME används av en annan container ($others). Kör 'rk adopt' för att ta över en befintlig installation."
 
+  # Finns verksamhetsdata redan i en annan volym (t.ex. från docker-compose) skapas aldrig en ny, tom databas bredvid.
+  if ! volume_db "$RK_VOLUME" >/dev/null; then
+    local v found=""
+    while read -r v; do
+      if [ -n "$v" ] && [ "$v" != "$RK_VOLUME" ] && volume_db "$v" >/dev/null; then found="$found $v"; fi
+    done < <(podman volume ls --format '{{.Name}}' 2>/dev/null)
+    [ -z "$found" ] || die "Det finns redan en databas i volymen:$found. Kör 'sudo rk adopt' för att använda den. rk install skapar ingen ny, tom databas bredvid den. Ingenting har ändrats."
+  fi
+
   if ! img_exists "$LOCAL_IMAGE:current"; then
     local ref
     ref=$(image_ref "$RK_TAG")

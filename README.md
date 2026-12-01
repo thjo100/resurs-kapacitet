@@ -9,6 +9,148 @@ beläggning, backlogg med drag-n-drop, sammanställningar, ändringslogg och adm
 - **Leverans:** färdiga container-images på `ghcr.io/thjo100/resurs-kapacitet`, byggda i GitHub Actions. Det finns en variant för Podman som root och en för rootless Podman.
 - **Drift:** skriptet [`deploy/rk`](deploy/rk) installerar appen som en systemd-tjänst. Det tar nattliga säkerhetskopior och uppgraderar säkert, med automatisk tillbakarullning. Se [docs/drift.md](docs/drift.md).
 
+> **Är appen redan i drift med riktig data?** Följ [Uppgradera produktionen – steg för steg](#uppgradera-produktionen--steg-för-steg).
+> Stegen byter bara ut programmet. Datan ligger kvar där den är, och den kopieras flera gånger innan något ändras.
+
+## Uppgradera produktionen – steg för steg
+
+Det här avsnittet är skrivet för teknikern. Det gäller servern där appen installerades första gången med `docker build`
+och `docker-compose up`, och där det nu finns riktig verksamhetsdata.
+
+**Därför skrivs datan inte över:**
+
+- All data ligger i en **volym** på servern, troligen `deploy_resurs-data`. Det gäller resurser, planering, uppdrag och
+  användare. Volymen är skild från programmet.
+- En uppgradering byter bara programmet. Inget av stegen nedan tar bort eller tömmer volymen.
+- Innan något ändras finns tre kopior av datan:
+  - den du laddar ner i steg 1;
+  - den du tar på servern i steg 1;
+  - den som `rk` tar automatiskt i steg 3.
+- Går en uppgradering fel går `rk` automatiskt tillbaka till förra versionen och förra datan.
+
+Allt körs på servern som en användare med `sudo`. Det tar ungefär 15 minuter.
+
+### Steg 1 – Spara egna kopior (innan något annat)
+
+**a) Ladda ner databasen via appen.**
+
+1. Logga in som admin.
+2. Gå till *Admin → Import & export → Säkerhetskopia av databasen*.
+3. Spara filen på ett säkert ställe utanför servern.
+
+**b) Kopiera hela datavolymen på servern.** Visa volymerna och leta upp den som slutar på `resurs-data`:
+
+```bash
+sudo podman volume ls
+```
+
+Visa containrarna och anteckna namnet på appens container, under NAMES (t.ex. `deploy_app_1`):
+
+```bash
+sudo podman ps -a
+```
+
+Kommandona nedan använder namnen `deploy_resurs-data` och `deploy_app_1`. Byt ut dem om era namn är andra.
+Stoppa appen en kort stund, så att kopian blir hel:
+
+```bash
+sudo podman stop deploy_app_1
+```
+
+```bash
+sudo tar czf /root/resurs-data-kopia.tgz -C "$(sudo podman volume inspect deploy_resurs-data --format '{{.Mountpoint}}')" .
+```
+
+```bash
+sudo podman start deploy_app_1
+```
+
+Kontrollera kopian. Listan ska innehålla `./resurs.db`:
+
+```bash
+sudo tar tzf /root/resurs-data-kopia.tgz
+```
+
+### Steg 2 – Installera rk
+
+```bash
+sudo curl -fsSLo /usr/local/sbin/rk https://raw.githubusercontent.com/thjo100/resurs-kapacitet/main/deploy/rk
+```
+
+```bash
+sudo chmod 0755 /usr/local/sbin/rk
+```
+
+### Steg 3 – Låt rk ta över installationen
+
+```bash
+sudo rk adopt
+```
+
+`rk` visar volymerna som innehåller en databas. Kontrollera att `deploy_resurs-data` finns med och att datumet efter
+*ändrad* stämmer med när appen senast användes. Skriv sedan `JA`.
+
+Därefter gör `rk` det här av sig själv:
+
+1. Den gamla containern stoppas.
+2. En full kopia av volymen sparas i `/var/lib/resurs-kapacitet/backups`.
+3. Den gamla containern tas bort. **Volymen och datan rörs inte.**
+4. Samma version som förut startas som en tjänst, som startar automatiskt när servern startar om.
+5. Appen uppgraderas till senaste versionen. Först tas en kopia av databasen. Svarar den nya versionen inte, går `rk`
+   automatiskt tillbaka till förra versionen och förra datan.
+
+Det är klart när det står `==> Klart! Version … körs.`
+
+### Steg 4 – Kontrollera
+
+1. Öppna appen som vanligt och kontrollera att er data finns kvar, till exempel resurserna och planeringen.
+2. Visa status. Kontrollera att *Svarar* visar `ja`:
+
+   ```bash
+   sudo rk status
+   ```
+
+3. Gå till *Admin → Säkerhetskopior* i appen och läs eventuella varningar.
+
+### Steg 5 – Byt standardlösenord
+
+Den första installationen startades med demodata påslagen. Därför kan kontona `admin`/`admin` och `planerare`/`planerare`
+finnas kvar. Varnar *Admin → Säkerhetskopior* för något konto, byt dess lösenord under *Admin → Användare*. Används
+`planerare` inte, kan du inaktivera det i stället.
+
+### Framöver
+
+- **Uppdatera till en ny version:**
+
+  ```bash
+  sudo rk upgrade
+  ```
+
+  Det kan också ske automatiskt från GitHub, se [docs/drift.md](docs/drift.md#automatisk-driftsättning-från-ci).
+- **Säkerhetskopior:** appen tar en kopia varje natt kl 02:00 till `/var/lib/resurs-kapacitet/backups`. Ta med den
+  katalogen i serverns vanliga backup.
+- **Gå tillbaka efter en uppgradering:** `sudo rk rollback`.
+
+### Gör aldrig
+
+- Starta den gamla installationen igen med `docker-compose up` eller `podman-compose up`.
+- Köra `down -v`, `podman volume rm`, `podman volume prune` eller `podman system prune --volumes`. Alla de raderar datan.
+- Köra `rk install` på den här servern. Använd `rk adopt`. (`rk install` vägrar ändå när det redan finns data i en annan volym.)
+
+### Om något ser annorlunda ut eller går fel
+
+- **Visar `sudo podman volume ls` ingen volym som slutar på `resurs-data`?** Sluta där, för inget har ändrats ännu.
+  Kör `podman volume ls` utan sudo, eller `docker volume ls`. Installationen kan ha gjorts med en annan användare eller
+  med Docker.
+- **Avbryter `rk` med ett felmeddelande?** Ingen data har raderats. Läs meddelandet och kör `sudo rk status`.
+- **Behöver datan återställas** till hur den var innan du började? Använd kopian från steg 1:
+
+  ```bash
+  sudo rk restore /root/resurs-data-kopia.tgz
+  ```
+
+Mer om drift, säkerhetskopior och felsökning finns i [docs/drift.md](docs/drift.md).
+
 ## Prova på en minut
 
 ```bash
@@ -52,19 +194,13 @@ sudo curl -fsSLo /usr/local/sbin/rk https://raw.githubusercontent.com/thjo100/re
 sudo chmod 0755 /usr/local/sbin/rk
 ```
 
-Ny installation:
+Ny installation på en server utan tidigare data:
 
 ```bash
 sudo rk install
 ```
 
-Finns det redan en installation som startats med `docker-compose`/`podman-compose`? Ta då över den med `rk adopt` i stället.
-Kommandot hittar volymen med databasen och tar en fullständig kopia av den. Därefter byts den gamla containern mot tjänsten
-och appen uppgraderas säkert. Datan rörs inte.
-
-```bash
-sudo rk adopt
-```
+Finns appen redan i drift? Följ [Uppgradera produktionen – steg för steg](#uppgradera-produktionen--steg-för-steg) (`rk adopt`).
 
 | Variant | Image-taggar | När |
 |---|---|---|

@@ -52,45 +52,45 @@ Med rootless Podman ligger samma filer under `~/.config/resurs-kapacitet`, `~/.c
 
 ## Akut: säkra dagens data först
 
-Gör det här innan du ändrar något på en server där appen redan kör, till exempel den som startades med `docker-compose up`.
+Gör det här innan du ändrar något på en server där appen redan kör, till exempel den som startades med
+`docker-compose up`. Samma steg finns i [README](../README.md#uppgradera-produktionen--steg-för-steg).
 
-Lista volymer och containrar. Volymen heter troligen `deploy_resurs-data`:
+1. Ladda ner databasen via appen: *Admin → Import & export → Säkerhetskopia av databasen*. Spara filen utanför servern.
+2. Lista volymer och containrar. Volymen heter troligen `deploy_resurs-data` och containern t.ex. `deploy_app_1`.
 
-```bash
-sudo podman volume ls
-```
+   ```bash
+   sudo podman volume ls
+   ```
 
-```bash
-sudo podman ps -a
-```
+   ```bash
+   sudo podman ps -a
+   ```
 
-Stoppa appen kort, så att kopian blir konsistent. Byt `deploy_app_1` mot namnet i listan:
+3. Stoppa appen kort, kopiera hela volymen och starta appen igen:
 
-```bash
-sudo podman stop deploy_app_1
-```
+   ```bash
+   sudo podman stop deploy_app_1
+   ```
 
-```bash
-sudo mkdir -p /root/rk-akut
-```
+   ```bash
+   sudo tar czf /root/resurs-data-kopia.tgz -C "$(sudo podman volume inspect deploy_resurs-data --format '{{.Mountpoint}}')" .
+   ```
 
-```bash
-sudo podman run --rm -v deploy_resurs-data:/data:ro -v /root/rk-akut:/b:Z docker.io/library/alpine tar czf /b/resurs-data-akut.tgz -C /data .
-```
+   ```bash
+   sudo podman start deploy_app_1
+   ```
 
-```bash
-sudo podman start deploy_app_1
-```
+4. Kontrollera att kopian innehåller `./resurs.db`:
 
-Kontrollera att filen finns och inte är tom:
+   ```bash
+   sudo tar tzf /root/resurs-data-kopia.tgz
+   ```
 
-```bash
-sudo ls -lh /root/rk-akut
-```
+Ser du ingen volym med `sudo podman` kördes den gamla installationen troligen som en annan användare eller med riktig
+Docker. Prova `podman volume ls` utan sudo eller `docker volume ls`. Inget har ändrats ännu.
 
-Ser du ingen volym med `sudo podman` kördes den gamla installationen troligen med riktig Docker. Kör då samma kommandon med
-`docker` i stället för `podman`. Kopiera sedan `.tgz`-filen till den nya servern och återställ den där, se
-[Återställning](#återställning).
+Kopian kan återställas med `sudo rk restore /root/resurs-data-kopia.tgz` när `rk` är installerat (se
+[Återställning](#återställning)).
 
 ## Installera rk
 

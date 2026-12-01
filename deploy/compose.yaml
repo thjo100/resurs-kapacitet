@@ -5,7 +5,7 @@
 #   SEED_DEMO=true podman-compose -f deploy/compose.yaml up -d    # med demodata (bara när databasen är tom)
 #
 # Viktigt om datan:
-#   * Volymerna har fasta namn (resurs-kapacitet-data och -backups) oavsett vilken katalog du startar från.
+#   * Datavolymen heter deploy_resurs-data (samma som första installationen) oavsett vilken katalog du startar från.
 #   * Kör ALDRIG "down -v" eller "volume rm/prune" – det raderar databasen.
 #   * Uppgradera: "pull" och sedan "up -d". Appen tar en kopia före varje schemaändring.
 services:
@@ -23,7 +23,9 @@ services:
     restart: unless-stopped
 volumes:
   data:
-    name: ${RK_VOLUME:-resurs-kapacitet-data}
+    # Samma namn som den första installationen fick (compose-projektet "deploy" + volymen "resurs-data").
+    # Då används den befintliga databasen och ingen ny, tom databas skapas.
+    name: ${RK_VOLUME:-deploy_resurs-data}
   # Nattliga säkerhetskopior i en egen volym, så att de finns kvar om datavolymen försvinner.
   backups:
     name: ${RK_BACKUP_VOLUME:-resurs-kapacitet-backups}

@@ -224,6 +224,16 @@ check "stoppar, återställer och startar i rätt ordning" "stop restore start" 
 run_rk restore resurs-20261201-033000-fore-uppgradering-1.5.0-till-1.6.0.db
 check "kräver bekräftelse utan --yes" 1 "$CODE"
 
+# Kopian som README:s steg 1 tar (/root/resurs-data-kopia.tgz) – en fil utanför backupkatalogen.
+echo "kopia från steg 1" >"$T/resurs-data-kopia.tgz"
+: >"$T/calls.log"
+run_rk restore "$T/resurs-data-kopia.tgz" --yes
+check "återställning av .tgz utanför backupkatalogen lyckas" 0 "$CODE"
+check "filen kopierades till backupkatalogen" "kopia från steg 1" "$(cat "$T/backups/resurs-data-kopia.tgz")"
+check "nuvarande data sparas först, sedan packas kopian upp" 1 \
+  "$(grep -cE '^kör .*tar czf /backups/resurs-data-[0-9-]+-fore-aterstallning\.tgz -C /data \. && find /data -mindepth 1 -delete && tar xzf /backups/resurs-data-kopia\.tgz -C /data' "$T/calls.log")"
+check "en säkerhetskopia av nuläget finns" 1 "$(find "$T/backups" -name 'resurs-data-*-fore-aterstallning.tgz' | wc -l)"
+
 echo "Installation vägrar ta en volym som en annan container använder"
 echo gammal-compose-container >"$T/containers/resurs-kapacitet-data"
 run_rk install --yes
@@ -239,6 +249,11 @@ mkdir -p "$T/volumes/deploy_resurs-data"
 echo "produktionsdata" >"$T/volumes/deploy_resurs-data/resurs.db"
 echo deploy_app_1 >"$T/containers/deploy_resurs-data"
 echo A >"$T/container-image/deploy_app_1"
+: >"$T/calls.log"
+run_rk install --yes
+check "rk install vägrar skapa en tom databas när data finns i en annan volym" 1 "$CODE"
+check "och hänvisar till rk adopt med volymens namn" 1 "$(grep -c "deploy_resurs-data.*rk adopt" <<<"$OUT")"
+check "ingenting hämtades eller startades" 0 "$(grep -cE 'podman pull|systemctl (restart|start)' "$T/calls.log" || true)"
 : >"$T/calls.log"
 run_rk adopt --yes
 check "avslutas med 0" 0 "$CODE"
