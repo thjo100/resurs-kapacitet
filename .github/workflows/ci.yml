@@ -1,17 +1,18 @@
 # CI/CD för Resurs & Kapacitet
 #
-#  Pull request  -> bygg & test -> container-image :pr-<nr> till Docker Hub -> PR-miljö (Podman) + kommentar med adress
-#  Push till main -> bygg & test -> image :<version>, :latest -> GitHub Release -> driftsättning till produktion
+#  Pull request   -> bygg & test -> image :pr-<nr> på ghcr.io -> PR-miljö (Podman) + kommentar med adress
+#  Push till main -> bygg & test -> images :latest, :main, :sha-xxxxxxx (+ :X.Y.Z, :X.Y, :X vid ny version)
+#                    i två varianter (standard och -rootless) -> GitHub Release -> säker driftsättning med deploy/rk
 #
-# Konfiguration (Settings -> Secrets and variables -> Actions), se README.md:
-#   secrets.DOCKERHUB_USERNAME, secrets.DOCKERHUB_TOKEN     – Docker Hub-konto och access token
-#   vars.DOCKERHUB_IMAGE        – t.ex. "mittkonto/resurs-kapacitet"
+# Images publiceras på ghcr.io/<ägare>/resurs-kapacitet med GITHUB_TOKEN – inga secrets behövs.
+# Konfiguration (Settings -> Secrets and variables -> Actions -> Variables), se README.md och docs/drift.md:
 #   vars.PREVIEW_HOST           – värdnamn för PR-miljöer, t.ex. "resurs-test.intranet.local" (aktiverar PR-miljöer)
 #   vars.PREVIEW_BASE_PORT      – första port för PR-miljöer (standard 9000, PR #12 -> 9012)
 #   vars.PREVIEW_URL_TEMPLATE   – valfritt, t.ex. "https://pr-{pr}.resurs.intranet.local" om ni har en reverse proxy
 #   vars.PRODUCTION_DEPLOY      – "true" för att driftsätta automatiskt efter merge till main
-#   vars.PRODUCTION_URL         – t.ex. "http://resurs.intranet.local:8080"
+#   vars.PRODUCTION_URL         – t.ex. "http://resurs.intranet.local:8080" (visas i GitHub)
 # PR-miljöer och produktion kräver en self-hosted runner med etiketterna [self-hosted, podman] på intranätet.
+# Produktionen uppgraderas med `sudo rk upgrade <tagg>` (backup -> byt image -> hälsokontroll -> automatisk rollback).
 
 name: CI
 
@@ -39,6 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      new_release: ${{ steps.version.outputs.new_release }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -74,13 +76,25 @@ jobs:
           dotnet tool install --global dotnet-ef --version "10.0.*"
           "$HOME/.dotnet/tools/dotnet-ef" migrations has-pending-model-changes --project backend/src/ResursKapacitet.Api
 
+      - name: Driftskript – shellcheck
+        run: shellcheck deploy/rk
+
       - name: Version från release notes
         id: version
         run: |
           VERSION=$(jq -r '.[0].version' backend/src/ResursKapacitet.Api/ReleaseNotes.json)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Version: $VERSION" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ github.event_name }}" = "pull_request" ] && git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Release notes::Versionen '$VERSION' i ReleaseNotes.json ska ha formen X.Y.Z."
+            exit 1
+          fi
+          NEW_RELEASE=true
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then NEW_RELEASE=false; fi
+          {
+            echo "version=$VERSION"
+            echo "new_release=$NEW_RELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION (ny version: $NEW_RELEASE)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "$NEW_RELEASE" = "false" ]; then
             echo "::warning title=Release notes::Version $VERSION är redan släppt. Lägg till en ny post överst i backend/src/ResursKapacitet.Api/ReleaseNotes.json så att nyheterna syns i appen efter merge."
           fi
 
@@ -88,90 +102,202 @@ jobs:
     name: Container-image
     needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     outputs:
       image: ${{ steps.meta.outputs.image }}
       tag: ${{ steps.meta.outputs.tag }}
       app_version: ${{ steps.meta.outputs.app_version }}
       pushed: ${{ steps.push.outputs.pushed }}
+    env:
+      # Publicera från main och från PR:er i samma repo. Aldrig från forkar, och inte från Dependabot
+      # (Dependabots GITHUB_TOKEN får inte skriva paket).
+      PUBLISH: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Bestäm namn och taggar
         id: meta
         env:
-          IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
           VERSION: ${{ needs.test.outputs.version }}
+          NEW_RELEASE: ${{ needs.test.outputs.new_release }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/resurs-kapacitet"
           SHORT="${GITHUB_SHA::7}"
-          if [ -n "$IMAGE" ]; then IMAGE="docker.io/$IMAGE"; else IMAGE="localhost/resurs-kapacitet"; fi
+          ROOTLESS_TAGS=""
           if [ -n "$PR" ]; then
+            # PR-miljön kör standardvarianten. Rootless-varianten byggs och testas men publiceras inte.
             APP_VERSION="$VERSION-pr.$PR"
             TAG="pr-$PR"
             TAGS="pr-$PR pr-$PR-$SHORT"
           else
             APP_VERSION="$VERSION"
-            TAG="$VERSION"
-            TAGS="$VERSION latest main sha-$SHORT"
+            TAG="sha-$SHORT"   # oföränderlig tagg – det är den som driftsätts
+            TAGS="sha-$SHORT"
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              TAGS="$TAGS main latest"
+              # Versionstaggar skrivs bara första gången en version släpps, och skrivs sedan aldrig över.
+              if [ "$NEW_RELEASE" = "true" ]; then TAGS="$TAGS $VERSION ${VERSION%.*} ${VERSION%%.*}"; fi
+            fi
+            for t in $TAGS; do ROOTLESS_TAGS="$ROOTLESS_TAGS $t-rootless"; done
           fi
           {
             echo "image=$IMAGE"
             echo "tag=$TAG"
             echo "tags=$TAGS"
+            echo "rootless_tags=${ROOTLESS_TAGS# }"
             echo "app_version=$APP_VERSION"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Bygg image med Podman
+      - name: Logga in på ghcr.io
+        if: env.PUBLISH == 'true'
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          TAGS: ${{ steps.meta.outputs.tags }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Bygg images med Podman (standard och rootless)
+        env:
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
-          podman --version
-          TAG_ARGS=""
-          for t in $TAGS; do TAG_ARGS="$TAG_ARGS -t $IMAGE:$t"; done
-          podman build --format docker -f Containerfile \
-            --build-arg APP_VERSION="$APP_VERSION" \
-            --build-arg GIT_SHA="$GITHUB_SHA" \
-            --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            $TAG_ARGS .
+          set -euo pipefail
+          sudo podman --version
+          build() {
+            local tag=$1; shift
+            sudo podman build --format docker -f Containerfile \
+              --build-arg APP_VERSION="$APP_VERSION" \
+              --build-arg GIT_SHA="$GITHUB_SHA" \
+              --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              "$@" -t "$tag" .
+          }
+          build localhost/rk:standard
+          # Andra bygget återanvänder cachen för frontend och backend – bara sista lagret skiljer.
+          build localhost/rk:rootless --build-arg VARIANT=rootless --build-arg RUN_AS=root
 
-      - name: Röktest av imagen
+      - name: Röktest av båda varianterna
+        run: |
+          set -euo pipefail
+          wait_health() {
+            for _ in $(seq 1 45); do
+              curl -fsS "http://localhost:$1/api/health" >/dev/null 2>&1 && return 0
+              sleep 2
+            done
+            return 1
+          }
+          smoke() { # <podman-kommando> <image> <port> <backupkatalog> [extra flaggor för -v]
+            local pm=$1 img=$2 port=$3 dir=$4 opt=${5:-}
+            local name="smoke-$port"
+            mkdir -p "$dir"
+            $pm run -d --name "$name" -p "$port:8080" -e SEED_DEMO=true -e BACKUP_DIR=/backups \
+              -v "$dir:/backups$opt" "$img"
+            if ! wait_health "$port"; then $pm logs "$name"; exit 1; fi
+            curl -fsS "http://localhost:$port/api/version"; echo
+            test "$(curl -fsS "http://localhost:$port/api/planning" | jq '.resources | length')" -gt 0
+            curl -fsS "http://localhost:$port/planering" | grep -q 'id="app"'
+            $pm exec "$name" dotnet ResursKapacitet.Api.dll --healthcheck
+            # Backup medan appen kör, till katalogen på värden
+            $pm exec "$name" dotnet ResursKapacitet.Api.dll --backup manuell ci
+            $pm logs "$name" | tail -20
+            $pm rm -f "$name"
+          }
+
+          echo "::group::Standardvarianten under Podman som root (som i produktion)"
+          smoke "sudo podman" localhost/rk:standard 8080 "$RUNNER_TEMP/backups-root" ":U"
+          sudo ls -ln "$RUNNER_TEMP/backups-root"
+          sudo ls "$RUNNER_TEMP/backups-root" | grep -q -- '-manuell-ci\.db$'
+          echo "::endgroup::"
+
+          echo "::group::Rootless-varianten under rootless Podman (runner-användaren)"
+          sudo podman save localhost/rk:rootless | podman load
+          smoke podman localhost/rk:rootless 8081 "$RUNNER_TEMP/backups-rootless"
+          ls -l "$RUNNER_TEMP/backups-rootless"
+          # Backuperna ska ägas av den vanliga användaren på värden – det är hela poängen med varianten.
+          test "$(stat -c %U "$RUNNER_TEMP"/backups-rootless/*-manuell-ci.db)" = "$(id -un)"
+          echo "::endgroup::"
+
+          echo "::group::Rootless-varianten ska vägra starta som riktig root"
+          set +e
+          timeout 120 sudo podman run --rm --name guard localhost/rk:rootless
+          rc=$?
+          set -e
+          sudo podman rm -f guard >/dev/null 2>&1 || true
+          if [ "$rc" -ne 2 ]; then
+            echo "::error::Rootless-varianten borde avsluta med kod 2 under riktig root, fick $rc."
+            exit 1
+          fi
+          echo "::endgroup::"
+
+      - name: Uppgraderingstest (föregående :latest -> ny image, samma volym)
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
-          TAG: ${{ steps.meta.outputs.tag }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
-          podman run -d --name smoke -p 8080:8080 -e SEED_DEMO=true "$IMAGE:$TAG"
-          for i in $(seq 1 45); do
-            if curl -fsS http://localhost:8080/api/health >/dev/null 2>&1; then break; fi
-            sleep 2
-          done
-          curl -fsS http://localhost:8080/api/health
-          curl -fsS http://localhost:8080/api/version
-          test "$(curl -fsS http://localhost:8080/api/planning | jq '.resources | length')" -gt 0
-          curl -fsS http://localhost:8080/planering | grep -q 'id="app"'
-          podman exec smoke dotnet ResursKapacitet.Api.dll --healthcheck
-          podman logs smoke | tail -20
-          podman rm -f smoke
-
-      - name: Publicera till Docker Hub
-        id: push
-        if: vars.DOCKERHUB_IMAGE != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        env:
-          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
-          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-          IMAGE: ${{ steps.meta.outputs.image }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          if [ -z "$DH_USER" ] || [ -z "$DH_TOKEN" ]; then
-            echo "::warning::DOCKERHUB_USERNAME/DOCKERHUB_TOKEN saknas – imagen byggdes men publicerades inte."
-            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          PREV="$IMAGE:latest"
+          if ! sudo podman pull -q "$PREV" >/dev/null 2>&1; then
+            echo "::notice::Ingen tidigare image ($PREV) att uppgradera från – uppgraderingstestet hoppas över."
             exit 0
           fi
-          echo "$DH_TOKEN" | podman login docker.io -u "$DH_USER" --password-stdin
-          for t in $TAGS; do podman push "$IMAGE:$t"; done
+          wait_health() {
+            for _ in $(seq 1 45); do
+              curl -fsS http://localhost:8090/api/health >/dev/null 2>&1 && return 0
+              sleep 2
+            done
+            return 1
+          }
+          fingerprint() {
+            curl -fsS http://localhost:8090/api/planning |
+              jq -c '[(.resources|length), (.assignments|length), (.allocations|length), ([.allocations[].hours[]]|add)]'
+          }
+          sudo podman volume create rk-upg >/dev/null
+          sudo podman run -d --name upg-old -p 8090:8080 -v rk-upg:/data -e SEED_DEMO=true "$PREV"
+          if ! wait_health; then sudo podman logs upg-old; exit 1; fi
+          OLD_VERSION=$(curl -fsS http://localhost:8090/api/version | jq -r .version)
+          BEFORE=$(fingerprint)
+          sudo podman stop -t 30 upg-old >/dev/null && sudo podman rm upg-old >/dev/null
+
+          sudo podman run -d --name upg-new -p 8090:8080 -v rk-upg:/data localhost/rk:standard
+          if ! wait_health; then sudo podman logs upg-new; exit 1; fi
+          AFTER=$(fingerprint)
+          sudo podman logs upg-new 2>&1 | tail -20
+          echo "Uppgraderingstest: $OLD_VERSION $BEFORE -> $APP_VERSION $AFTER" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$BEFORE" != "$AFTER" ]; then
+            echo "::error::Datan skiljer sig efter uppgraderingen (resurser, uppdrag, fördelningsrader, timmar)."
+            exit 1
+          fi
+          if sudo podman logs upg-new 2>&1 | grep -q 'Kör databasmigreringar'; then
+            sudo podman exec upg-new ls /data/backups | grep -q -- '-fore-migrering' ||
+              { echo "::error::Schemat ändrades men ingen backup togs före migreringen."; exit 1; }
+          fi
+          sudo podman rm -f upg-new >/dev/null
+          sudo podman volume rm rk-upg >/dev/null
+
+      - name: Publicera till ghcr.io
+        id: push
+        if: env.PUBLISH == 'true'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          ROOTLESS_TAGS: ${{ steps.meta.outputs.rootless_tags }}
+        run: |
+          set -euo pipefail
+          for t in $TAGS; do
+            sudo podman tag localhost/rk:standard "$IMAGE:$t"
+            sudo podman push "$IMAGE:$t"
+          done
+          for t in $ROOTLESS_TAGS; do
+            sudo podman tag localhost/rk:rootless "$IMAGE:$t"
+            sudo podman push "$IMAGE:$t"
+          done
           echo "pushed=true" >> "$GITHUB_OUTPUT"
-          echo "Publicerad: \`$IMAGE\` ($TAGS)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Publicerad: \`$IMAGE\`"
+            echo ""
+            echo "- standard: $TAGS"
+            [ -n "$ROOTLESS_TAGS" ] && echo "- rootless: $ROOTLESS_TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   preview:
     name: PR-miljö
@@ -182,6 +308,9 @@ jobs:
       vars.PREVIEW_HOST != '' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, podman]
+    permissions:
+      contents: read
+      packages: read
     environment:
       name: pr-${{ github.event.pull_request.number }}
       url: ${{ steps.deploy.outputs.url }}
@@ -197,10 +326,14 @@ jobs:
           HOST: ${{ vars.PREVIEW_HOST }}
           BASE_PORT: ${{ vars.PREVIEW_BASE_PORT || '9000' }}
           URL_TEMPLATE: ${{ vars.PREVIEW_URL_TEMPLATE }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           PORT=$((BASE_PORT + PR % 1000))
           NAME="rk-pr-$PR"
+          # PR-miljöerna körs som runner-användaren (rootless Podman). De delar alltså inte lagring med
+          # produktionen (Podman som root), och prune här kan aldrig röra produktionens images eller volymer.
+          echo "$TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           podman pull "$IMAGE:$TAG"
           podman rm -f "$NAME" >/dev/null 2>&1 || true
           # Volymen behålls mellan pushar i samma PR så att testdata ligger kvar (och migreringar testas mot befintlig data).
@@ -265,7 +398,7 @@ jobs:
               lines.push(`| Image | \`${IMAGE}:${TAG}\` |`)
               lines.push('', 'Testa lokalt med Podman:', '```bash', `podman run --rm -p 8080:8080 -e SEED_DEMO=true ${IMAGE}:${TAG}`, '```')
             } else {
-              lines.push('| Image | byggd och röktestad, men inte publicerad (Docker Hub ej konfigurerat) |')
+              lines.push('| Image | byggd och röktestad, men inte publicerad (PR från fork eller Dependabot) |')
             }
             const body = lines.join('\n')
             const { owner, repo } = context.repo
@@ -278,7 +411,7 @@ jobs:
   release:
     name: GitHub Release
     needs: [test, image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -310,7 +443,9 @@ jobs:
               '',
               ...notes.items.map((i) => `- **${label[i.type] ?? i.type}:** ${i.text}`),
               '',
-              PUSHED === 'true' ? `Image: \`${IMAGE}:${VERSION}\` (även \`:latest\`)` : '',
+              PUSHED === 'true'
+                ? `Images: \`${IMAGE}:${VERSION}\` (Podman som root/Docker) och \`${IMAGE}:${VERSION}-rootless\` (rootless Podman). Även \`:latest\`.`
+                : '',
             ].join('\n')
             await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha: context.sha })
             await github.rest.repos.createRelease({ owner, repo, tag_name: tag, name: `${tag} – ${notes.title}`, body })
@@ -319,7 +454,7 @@ jobs:
     name: Driftsätt produktion
     needs: [image]
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
       needs.image.outputs.pushed == 'true' && vars.PRODUCTION_DEPLOY == 'true'
     runs-on: [self-hosted, podman]
     environment:
@@ -329,25 +464,18 @@ jobs:
       group: production
       cancel-in-progress: false
     steps:
-      - name: Hämta ny version och starta om tjänsten
+      - name: Säker uppgradering (backup -> ny image -> hälsokontroll -> automatisk rollback)
         env:
-          IMAGE: ${{ needs.image.outputs.image }}
           TAG: ${{ needs.image.outputs.tag }}
-          SERVICE: ${{ vars.PRODUCTION_SERVICE || 'resurs-kapacitet' }}
-          HEALTH_URL: ${{ vars.PRODUCTION_URL || 'http://localhost:8080' }}
         run: |
           set -euo pipefail
-          podman pull "$IMAGE:$TAG"
-          podman tag "$IMAGE:$TAG" "$IMAGE:latest"
-          # Runnern kör ofta som systemd-tjänst utan inloggad session – peka ut användarens systemd-instans.
-          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          systemctl --user restart "$SERVICE"
-          for i in $(seq 1 60); do
-            if curl -fsS "$HEALTH_URL/api/health" >/dev/null 2>&1; then
-              echo "Driftsatt: $(curl -fsS "$HEALTH_URL/api/version")" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::Produktionen svarar inte efter uppgraderingen. Rulla tillbaka med deploy/upgrade.sh <föregående version>."
-          exit 1
+          # rk körs som root via en sudoers-rad som bara tillåter "rk upgrade" och "rk status" (se docs/drift.md).
+          if ! sudo -n /usr/local/sbin/rk upgrade "$TAG"; then
+            echo "::error::Uppgraderingen till $TAG misslyckades. rk har rullat tillbaka image och databas till föregående version – se loggen ovan."
+            exit 1
+          fi
+          {
+            echo '```'
+            sudo -n /usr/local/sbin/rk status
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

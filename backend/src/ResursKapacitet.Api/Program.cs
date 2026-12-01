@@ -25,6 +25,13 @@ if (args.Contains("--healthcheck"))
     }
 }
 
+// Image-varianten "rootless" får inte köras som riktig root (se Services/RootlessGuard.cs).
+if (RootlessGuard.Check(Environment.GetEnvironmentVariable, RootlessGuard.TryRead) is { } rootError)
+{
+    Console.Error.WriteLine($"FEL: {rootError}");
+    return 2;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
