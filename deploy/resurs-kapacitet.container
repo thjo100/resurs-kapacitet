@@ -1,40 +1,31 @@
-# Podman Quadlet – kör Resurs & Kapacitet som en systemd-tjänst med automatiska uppgraderingar.
+# EXEMPEL – den här filen skrivs av "rk install" (deploy/rk) till /etc/containers/systemd/resurs-kapacitet.container
+# (rootless: ~/.config/containers/systemd/). Installera med rk i stället för att kopiera den för hand – se docs/drift.md.
+# Visa exakt vad rk skriver på din server: rk unit
 #
-# Installation (rootless, som den användare som ska köra tjänsten):
-#   mkdir -p ~/.config/containers/systemd
-#   cp resurs-kapacitet.container ~/.config/containers/systemd/
-#   # ändra Image= nedan till ert Docker Hub-konto
-#   systemctl --user daemon-reload
-#   systemctl --user start resurs-kapacitet
-#   loginctl enable-linger $USER                     # starta även utan inloggning
-#   systemctl --user enable --now podman-auto-update.timer   # daglig automatisk uppgradering
-#
-# För root: lägg filen i /etc/containers/systemd/ och använd systemctl utan --user.
-
+# Genererad av rk. Ändra /etc/resurs-kapacitet/rk.env eller /etc/resurs-kapacitet/app.env och kör "rk install" i stället för att redigera här.
 [Unit]
 Description=Resurs & Kapacitet (resursplanering)
 Wants=network-online.target
 After=network-online.target
 
 [Container]
-Image=docker.io/DITT-KONTO/resurs-kapacitet:latest
+# rk bestämmer vilken version som körs genom att tagga den som :current (inget hämtas vid omstart).
+Image=localhost/resurs-kapacitet:current
 ContainerName=resurs-kapacitet
 PublishPort=8080:8080
 Volume=resurs-kapacitet-data:/data:Z
+Volume=/var/lib/resurs-kapacitet/backups:/backups:Z
 Environment=TZ=Europe/Stockholm
-# Lösenord för första admin-kontot (används bara när databasen skapas första gången).
-# Utelämnas det blir lösenordet "admin" och måste bytas vid första inloggningen.
-#Environment=ADMIN_PASSWORD=byt-mig
-# Hämta ny image automatiskt när `podman auto-update` körs. Rullar tillbaka om den nya inte startar.
-AutoUpdate=registry
+Environment=BACKUP_DIR=/backups
+EnvironmentFile=/etc/resurs-kapacitet/app.env
 HealthCmd=dotnet ResursKapacitet.Api.dll --healthcheck
 HealthInterval=30s
 HealthRetries=3
-HealthStartPeriod=30s
+HealthStartPeriod=60s
 
 [Service]
 Restart=always
 TimeoutStartSec=300
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

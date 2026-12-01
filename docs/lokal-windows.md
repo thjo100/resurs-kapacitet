@@ -78,6 +78,13 @@ $env:RK_DEMO = 'false'; $env:ADMIN_PASSWORD = 'byt-mig'; .\scripts\local.ps1 sta
 
 Skriptet autodetekterar Podman eller Docker. Byt port med `$env:RK_PORT = '9090'`.
 
+Vill du inte bygga själv kan du köra den färdiga imagen från ghcr.io i stället. Det går snabbare och kräver bara en
+container-motor:
+
+```powershell
+$env:RK_IMAGE = 'ghcr.io/thjo100/resurs-kapacitet:latest'; .\scripts\local.ps1 start
+```
+
 ## 4. Vardagskommandon
 
 | Kommando | Gör |
@@ -88,24 +95,28 @@ Skriptet autodetekterar Podman eller Docker. Byt port med `$env:RK_PORT = '9090'
 | `.\scripts\local.ps1 build` | Bygg om imagen efter kodändring (sen `restart`). |
 | `.\scripts\local.ps1 backup` | Spara hela datakatalogen som `backups\resurs-data-<tid>.tgz`. |
 | `.\scripts\local.ps1 restore backups\<fil>.tgz` | Återställ en backup (tar en ny backup av nuläget först). |
-| `.\scripts\local.ps1 upgrade` | Backup, `git pull`, ombygge och byt ut containern. |
+| `.\scripts\local.ps1 upgrade` | Backup, `git pull`, ombygge och byt ut containern. Med `RK_IMAGE`: backup, hämta ny image och byt ut containern. |
+| `.\scripts\local.ps1 pull` | Hämta senaste imagen (med `RK_IMAGE`). |
 | `.\scripts\local.ps1 reset` | Radera all data och börja om (frågar först). |
 
 ## 5. Uppgraderingar och databasen – hur det är tänkt att fungera
 
-- Databasen (SQLite), inloggningsnycklar och backuper ligger i volymen **`resurs-data`** (monterad på `/data`).
+- Databasen (SQLite) och inloggningsnycklarna ligger i volymen **`resurs-data`** (monterad på `/data`).
   Volymen är skild från containern/imagen. När du bygger om och byter container **skrivs databasen inte över**.
+- Appens nattliga säkerhetskopior (kl 02:00, om datorn är igång) hamnar i en egen volym, **`resurs-backups`**. Status och
+  nedladdning finns under *Admin → Säkerhetskopior*.
 - Dina data försvinner bara om du kör `reset`, tar bort volymen manuellt (`podman volume rm resurs-data`) eller
   anger `-v` vid `rm`. Undvik `podman system prune --volumes`.
 - Vid start jämför appen databasens schema med koden och kör nya **migreringar** automatiskt. **Före** varje
-  schemaändring tas en konsistent kopia i volymen (`/data/backups`, de 10 senaste sparas).
-- `upgrade` tar dessutom en egen backup till `backups\` på din dator innan något ändras. Det är din skyddsväst
-  eftersom backuperna i volymen försvinner om volymen gör det.
+  schemaändring tas en konsistent kopia i backupvolymen.
+- `upgrade` tar dessutom en egen backup till `backups\` på din dator innan något ändras. Det är din skyddsväst,
+  eftersom backuperna i volymerna försvinner om volymerna gör det.
 - Rulla tillbaka: `git checkout <tidigare-tagg>`, `.\scripts\local.ps1 build`, och vid behov
   `restore` av backupen från före uppgraderingen. En ny version som har ändrat schemat kan inte alltid köras mot
   databas som redan migrerats framåt, så återställ då backupen också.
 - Demodata skapas bara när databasen är **tom**. Befintlig data rörs aldrig av `SEED_DEMO`.
-- Appens egen backup: *Admin → Säkerhetskopia* (laddar ner en `.db`-fil).
+- Appens egna backuper: *Admin → Säkerhetskopior* (ta en kopia nu eller ladda ner en `.db`-fil).
+- På en server används `deploy/rk` i stället för det här skriptet, se [drift.md](drift.md).
 - Vill du kunna bläddra i filerna på disk: använd `backup` och packa upp `.tgz` (7-Zip eller `tar -xzf`). Montera
   inte en Windows-mapp direkt som `/data`: SQLite och filrättigheter beter sig illa över Windows-filsystemet.
 

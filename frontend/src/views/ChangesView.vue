@@ -11,7 +11,7 @@ const done = ref(false)
 const q = ref('')
 const type = ref('')
 const resourceId = ref('')
-const types = ['Allokering', 'Uppdrag', 'Backlogg', 'Resurs', 'Kapacitet', 'Team', 'Objekt', 'Användare', 'Inställningar', 'Import', 'Planering']
+const types = ['Allokering', 'Uppdrag', 'Backlogg', 'Resurs', 'Kapacitet', 'Team', 'Objekt', 'Användare', 'Inställningar', 'Import', 'Planering', 'Databas']
 
 const icons = {
   Allokering: 'table',
@@ -25,6 +25,7 @@ const icons = {
   Inställningar: 'settings',
   Import: 'upload',
   Planering: 'copy',
+  Databas: 'database',
 }
 
 let timer

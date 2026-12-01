@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-01",
+    "title": "Nattliga säkerhetskopior och säkrare uppgraderingar",
+    "items": [
+      { "type": "new", "text": "Databasen säkerhetskopieras automatiskt varje natt kl 02:00. Varje kopia kontrolleras, och kopior sparas 14 dagar, 8 veckor och 12 månader bakåt." },
+      { "type": "new", "text": "Admin har fått fliken Säkerhetskopior. Där syns när den senaste kopian togs och alla sparade kopior, som går att ladda ner. Där kan du också ta en kopia direkt." },
+      { "type": "new", "text": "Fliken varnar om nattkopian uteblivit, om kopiorna ligger på samma disk som databasen och om konton som admin eller planerare har kvar sitt standardlösenord." },
+      { "type": "improved", "text": "Uppgraderingarna har blivit säkrare. En kopia tas före varje uppgradering, och om den nya versionen inte startar återgår servern automatiskt till den förra versionen och datan." },
+      { "type": "improved", "text": "En äldre version startar inte mot en databas som redan uppgraderats av en nyare version. Två instanser kan inte heller skriva i samma databas samtidigt." },
+      { "type": "improved", "text": "Återställningar och manuella säkerhetskopior visas i ändringsloggen under Databas." }
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-11-28",
     "title": "Ångra och gör om i planeringen",
