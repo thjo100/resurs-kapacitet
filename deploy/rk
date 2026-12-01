@@ -458,7 +458,7 @@ cmd_adopt() {
   if [ "$n" -gt 1 ]; then
     [ -t 0 ] || die "Flera volymer hittades. Kör interaktivt eller sätt RK_VOLUME i $RK_CONFIG och kör 'rk install'."
     read -r -p "Vilken volym är produktionen? (1-$n): " choice
-    [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "$n" ] || die "Ogiltigt val."
+    if ! [[ "$choice" =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt "$n" ]; then die "Ogiltigt val."; fi
   fi
   local vol=${vols[$((choice - 1))]}
   confirm "Volymen $vol tas över av rk. Gamla containrar som använder den stoppas och tas bort – volymen och datan rörs inte." || die "Avbrutet."
