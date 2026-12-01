@@ -16,6 +16,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("DATA_DIR", DataDir);
         builder.UseSetting("SEED_DEMO", "true");
         builder.UseSetting("ADMIN_PASSWORD", "hemligt1");
+        builder.UseSetting("BACKUP_ENABLED", "false"); // ingen nattlig backup i bakgrunden under testerna
         builder.UseEnvironment("Testing");
     }
 

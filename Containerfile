@@ -39,7 +39,8 @@ LABEL org.opencontainers.image.title="Resurs & Kapacitet" \
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.source="https://github.com/thjo100/resurs-kapacitet" \
-      se.resurs-kapacitet.variant="${VARIANT}"
+      se.resurs-kapacitet.variant="${VARIANT}" \
+      se.resurs-kapacitet.cli="1"
 
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DATA_DIR=/data \

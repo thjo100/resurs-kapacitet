@@ -3,7 +3,6 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ResursKapacitet.Api.Data;
 using ResursKapacitet.Api.Endpoints;
@@ -32,18 +31,34 @@ if (RootlessGuard.Check(Environment.GetEnvironmentVariable, RootlessGuard.TryRea
     return 2;
 }
 
+// Driftkommandon (--backup, --verify, --restore, --list-backups) – startar inte webbappen.
+if (Cli.IsCommand(args)) return await Cli.RunAsync(args);
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
-// ---- Datakatalog (SQLite-databas, nycklar, backuper) ----
-var dataDir = config["DATA_DIR"];
-if (string.IsNullOrWhiteSpace(dataDir)) dataDir = Path.Combine(builder.Environment.ContentRootPath, "data");
+// ---- Datakatalog (SQLite-databas, nycklar) och säkerhetskopior ----
+var paths = AppPaths.Resolve(config, builder.Environment.ContentRootPath);
+var dataDir = paths.DataDir;
 Directory.CreateDirectory(dataDir);
-var connectionString = config.GetConnectionString("Default");
-if (string.IsNullOrWhiteSpace(connectionString))
-    connectionString = $"Data Source={Path.Combine(dataDir, "resurs.db")}";
 
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connectionString));
+// Bara en instans åt gången får använda datakatalogen.
+using var dataLock = DataDirLock.TryAcquire(dataDir);
+if (dataLock is null)
+{
+    Console.Error.WriteLine($"FEL: En annan instans av Resurs & Kapacitet använder redan {dataDir}. " +
+                            "Stoppa den först (t.ex. en gammal container på samma volym).");
+    return 4;
+}
+
+var backupOptions = BackupOptions.From(config, dataDir);
+builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(sp => new BackupService(backupOptions, paths.DatabasePath,
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BackupService>>()));
+builder.Services.AddHostedService<NightlyBackupWorker>();
+
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(paths.ConnectionString));
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<AppInfo>();
 builder.Services.AddScoped<PlanningService>();
@@ -100,12 +115,21 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-// ---- Databas: backup före migrering, migrera, seed ----
+// ---- Databas: spärr mot nyare schema, backup före migrering, migrera, seed ----
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
-    await DatabaseMaintenance.MigrateWithBackupAsync(db, dataDir, logger);
+    try
+    {
+        await DatabaseMaintenance.MigrateWithBackupAsync(db, app.Services.GetRequiredService<BackupService>(),
+            config.GetValue("ALLOW_NEWER_SCHEMA", false), logger);
+    }
+    catch (NewerSchemaException ex)
+    {
+        logger.LogCritical("{Message}", ex.Message);
+        return 3;
+    }
     await Seed.RunAsync(db, config, logger);
 }
 
@@ -163,16 +187,8 @@ app.MapGet("/api/health", async (AppDbContext db) =>
 app.MapGet("/api/version", (AppInfo info) => info.Version);
 app.MapGet("/api/releases", (AppInfo info) => info.ReleaseNotes);
 
-app.MapGet("/api/admin/backup", async (AppDbContext db) =>
-{
-    var file = Path.Combine(Path.GetTempPath(), $"resurs-backup-{DateTime.UtcNow:yyyyMMddHHmmss}.db");
-    await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", file);
-    var bytes = await File.ReadAllBytesAsync(file);
-    File.Delete(file);
-    return Results.File(bytes, "application/vnd.sqlite3", $"resurs-kapacitet-{DateTime.Now:yyyy-MM-dd-HHmm}.db");
-}).RequireAuthorization("Admin");
-
 app.MapAuthEndpoints();
+app.MapBackupEndpoints();
 app.MapMasterDataEndpoints();
 app.MapAssignmentEndpoints();
 app.MapAllocationEndpoints();
@@ -189,32 +205,3 @@ app.Run();
 return 0;
 
 public partial class Program;
-
-internal static class DatabaseMaintenance
-{
-    public static async Task MigrateWithBackupAsync(AppDbContext db, string dataDir, ILogger logger)
-    {
-        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-        if (pending.Count == 0) return;
-
-        var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        if (applied.Count > 0 && db.Database.GetDbConnection() is SqliteConnection conn &&
-            File.Exists(conn.DataSource))
-        {
-            var backupDir = Path.Combine(dataDir, "backups");
-            Directory.CreateDirectory(backupDir);
-            var target = Path.Combine(backupDir, $"resurs-{DateTime.UtcNow:yyyyMMdd-HHmmss}-fore-{pending[^1]}.db");
-            // VACUUM INTO ger en konsistent kopia även när databasen kör i WAL-läge.
-            await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", target);
-            logger.LogInformation("Säkerhetskopia före uppgradering: {Backup}", target);
-
-            // Behåll de 10 senaste backuperna.
-            foreach (var old in new DirectoryInfo(backupDir).GetFiles("resurs-*.db")
-                         .OrderByDescending(f => f.CreationTimeUtc).Skip(10))
-                old.Delete();
-        }
-
-        logger.LogInformation("Kör databasmigreringar: {Migrations}", string.Join(", ", pending));
-        await db.Database.MigrateAsync();
-    }
-}
