@@ -302,7 +302,7 @@ jobs:
             echo "Publicerad: \`$IMAGE\`"
             echo ""
             echo "- standard: $TAGS"
-            [ -n "$ROOTLESS_TAGS" ] && echo "- rootless: $ROOTLESS_TAGS"
+            if [ -n "$ROOTLESS_TAGS" ]; then echo "- rootless: $ROOTLESS_TAGS"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   preview:
