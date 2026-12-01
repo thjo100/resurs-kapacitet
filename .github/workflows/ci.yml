@@ -113,6 +113,9 @@ jobs:
       app_version: ${{ steps.meta.outputs.app_version }}
       pushed: ${{ steps.push.outputs.pushed }}
     env:
+      # Podman som root. sudo behåller annars runner-användarens XDG_RUNTIME_DIR, och då lämnar root-Podman filer i
+      # /run/user/<uid> som rootless Podman (rootless-testet nedan) inte kan använda.
+      ROOT_PODMAN: sudo env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS podman
       # Publicera från main och från PR:er i samma repo. Aldrig från forkar, och inte från Dependabot
       # (Dependabots GITHUB_TOKEN får inte skriva paket).
       PUBLISH: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
@@ -158,17 +161,17 @@ jobs:
         if: env.PUBLISH == 'true'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        run: echo "$TOKEN" | $ROOT_PODMAN login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Bygg images med Podman (standard och rootless)
         env:
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
         run: |
           set -euo pipefail
-          sudo podman --version
+          $ROOT_PODMAN --version
           build() {
             local tag=$1; shift
-            sudo podman build --format docker -f Containerfile \
+            $ROOT_PODMAN build --format docker -f Containerfile \
               --build-arg APP_VERSION="$APP_VERSION" \
               --build-arg GIT_SHA="$GITHUB_SHA" \
               --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -206,17 +209,13 @@ jobs:
           }
 
           echo "::group::Standardvarianten under Podman som root (som i produktion)"
-          smoke "sudo podman" localhost/rk:standard 8080 "$RUNNER_TEMP/backups-root" ":U"
+          smoke "$ROOT_PODMAN" localhost/rk:standard 8080 "$RUNNER_TEMP/backups-root" ":U"
           sudo ls -ln "$RUNNER_TEMP/backups-root"
           sudo ls "$RUNNER_TEMP/backups-root" | grep -q -- '-manuell-ci\.db$'
           echo "::endgroup::"
 
           echo "::group::Rootless-varianten under rootless Podman (runner-användaren)"
-          # "sudo podman login" behåller XDG_RUNTIME_DIR och skapar då $XDG_RUNTIME_DIR/containers som root.
-          # Ge tillbaka katalogen till runner-användaren så att rootless Podman kan använda den (root läser den ändå).
-          RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-          if [ -d "$RUNTIME_DIR/containers" ]; then sudo chown -R "$(id -u):$(id -g)" "$RUNTIME_DIR/containers"; fi
-          sudo podman save localhost/rk:rootless | podman load
+          $ROOT_PODMAN save localhost/rk:rootless | podman load
           smoke podman localhost/rk:rootless 8081 "$RUNNER_TEMP/backups-rootless"
           ls -l "$RUNNER_TEMP/backups-rootless"
           # Backuperna ska ägas av den vanliga användaren på värden – det är hela poängen med varianten.
@@ -225,10 +224,11 @@ jobs:
 
           echo "::group::Rootless-varianten ska vägra starta som riktig root"
           set +e
-          timeout 120 sudo podman run --rm --name guard localhost/rk:rootless
+          # shellcheck disable=SC2086 # ROOT_PODMAN är ett kommando med argument och ska delas upp
+          timeout 120 $ROOT_PODMAN run --rm --name guard localhost/rk:rootless
           rc=$?
           set -e
-          sudo podman rm -f guard >/dev/null 2>&1 || true
+          $ROOT_PODMAN rm -f guard >/dev/null 2>&1 || true
           if [ "$rc" -ne 2 ]; then
             echo "::error::Rootless-varianten borde avsluta med kod 2 under riktig root, fick $rc."
             exit 1
@@ -242,7 +242,7 @@ jobs:
         run: |
           set -euo pipefail
           PREV="$IMAGE:latest"
-          if ! sudo podman pull -q "$PREV" >/dev/null 2>&1; then
+          if ! $ROOT_PODMAN pull -q "$PREV" >/dev/null 2>&1; then
             echo "::notice::Ingen tidigare image ($PREV) att uppgradera från – uppgraderingstestet hoppas över."
             exit 0
           fi
@@ -257,28 +257,28 @@ jobs:
             curl -fsS http://localhost:8090/api/planning |
               jq -c '[(.resources|length), (.assignments|length), (.allocations|length), ([.allocations[].hours[]]|add)]'
           }
-          sudo podman volume create rk-upg >/dev/null
-          sudo podman run -d --name upg-old -p 8090:8080 -v rk-upg:/data -e SEED_DEMO=true "$PREV"
-          if ! wait_health; then sudo podman logs upg-old; exit 1; fi
+          $ROOT_PODMAN volume create rk-upg >/dev/null
+          $ROOT_PODMAN run -d --name upg-old -p 8090:8080 -v rk-upg:/data -e SEED_DEMO=true "$PREV"
+          if ! wait_health; then $ROOT_PODMAN logs upg-old; exit 1; fi
           OLD_VERSION=$(curl -fsS http://localhost:8090/api/version | jq -r .version)
           BEFORE=$(fingerprint)
-          sudo podman stop -t 30 upg-old >/dev/null && sudo podman rm upg-old >/dev/null
+          $ROOT_PODMAN stop -t 30 upg-old >/dev/null && $ROOT_PODMAN rm upg-old >/dev/null
 
-          sudo podman run -d --name upg-new -p 8090:8080 -v rk-upg:/data localhost/rk:standard
-          if ! wait_health; then sudo podman logs upg-new; exit 1; fi
+          $ROOT_PODMAN run -d --name upg-new -p 8090:8080 -v rk-upg:/data localhost/rk:standard
+          if ! wait_health; then $ROOT_PODMAN logs upg-new; exit 1; fi
           AFTER=$(fingerprint)
-          sudo podman logs upg-new 2>&1 | tail -20
+          $ROOT_PODMAN logs upg-new 2>&1 | tail -20
           echo "Uppgraderingstest: $OLD_VERSION $BEFORE -> $APP_VERSION $AFTER" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$BEFORE" != "$AFTER" ]; then
             echo "::error::Datan skiljer sig efter uppgraderingen (resurser, uppdrag, fördelningsrader, timmar)."
             exit 1
           fi
-          if sudo podman logs upg-new 2>&1 | grep -q 'Kör databasmigreringar'; then
-            sudo podman exec upg-new ls /data/backups | grep -q -- '-fore-migrering' ||
+          if $ROOT_PODMAN logs upg-new 2>&1 | grep -q 'Kör databasmigreringar'; then
+            $ROOT_PODMAN exec upg-new ls /data/backups | grep -q -- '-fore-migrering' ||
               { echo "::error::Schemat ändrades men ingen backup togs före migreringen."; exit 1; }
           fi
-          sudo podman rm -f upg-new >/dev/null
-          sudo podman volume rm rk-upg >/dev/null
+          $ROOT_PODMAN rm -f upg-new >/dev/null
+          $ROOT_PODMAN volume rm rk-upg >/dev/null
 
       - name: Publicera till ghcr.io
         id: push
@@ -290,12 +290,12 @@ jobs:
         run: |
           set -euo pipefail
           for t in $TAGS; do
-            sudo podman tag localhost/rk:standard "$IMAGE:$t"
-            sudo podman push "$IMAGE:$t"
+            $ROOT_PODMAN tag localhost/rk:standard "$IMAGE:$t"
+            $ROOT_PODMAN push "$IMAGE:$t"
           done
           for t in $ROOTLESS_TAGS; do
-            sudo podman tag localhost/rk:rootless "$IMAGE:$t"
-            sudo podman push "$IMAGE:$t"
+            $ROOT_PODMAN tag localhost/rk:rootless "$IMAGE:$t"
+            $ROOT_PODMAN push "$IMAGE:$t"
           done
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           {
