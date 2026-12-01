@@ -347,7 +347,7 @@ jobs:
             -e ADMIN_PASSWORD=admin \
             -e "APP_ENV_LABEL=PR #$PR" \
             "$IMAGE:$TAG"
-          for i in $(seq 1 45); do
+          for _ in $(seq 1 45); do
             if curl -fsS "http://localhost:$PORT/api/health" >/dev/null 2>&1; then break; fi
             sleep 2
           done
