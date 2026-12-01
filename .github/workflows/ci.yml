@@ -212,6 +212,10 @@ jobs:
           echo "::endgroup::"
 
           echo "::group::Rootless-varianten under rootless Podman (runner-användaren)"
+          # "sudo podman login" behåller XDG_RUNTIME_DIR och skapar då $XDG_RUNTIME_DIR/containers som root.
+          # Ge tillbaka katalogen till runner-användaren så att rootless Podman kan använda den (root läser den ändå).
+          RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          if [ -d "$RUNTIME_DIR/containers" ]; then sudo chown -R "$(id -u):$(id -g)" "$RUNTIME_DIR/containers"; fi
           sudo podman save localhost/rk:rootless | podman load
           smoke podman localhost/rk:rootless 8081 "$RUNNER_TEMP/backups-rootless"
           ls -l "$RUNNER_TEMP/backups-rootless"
