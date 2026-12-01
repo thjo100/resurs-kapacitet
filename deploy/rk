@@ -1,0 +1,752 @@
+#!/usr/bin/env bash
+# rk – drift av Resurs & Kapacitet på en server med Podman och systemd (Quadlet).
+#
+# Installera skriptet (Podman som root):   sudo install -m 0755 deploy/rk /usr/local/sbin/rk
+# Rootless Podman (vanlig användare):      install -m 0755 deploy/rk ~/.local/bin/rk
+#
+# Grundregler – rk skriver aldrig över data utan en kopia:
+#   * Datan ligger i en namngiven volym. rk tar aldrig bort volymer.
+#   * Före varje uppgradering tas en kontrollerad säkerhetskopia. Blir den nya versionen inte frisk
+#     rullas både image och databas tillbaka automatiskt (den misslyckade databasen sparas som egen kopia).
+#   * Vid återställning sparas den nuvarande databasen först som egen kopia.
+#
+# Se "rk help" och docs/drift.md.
+set -euo pipefail
+
+die() { printf '!! %s\n' "$*" >&2; exit 1; }
+info() { printf '==> %s\n' "$*"; }
+warn() { printf 'VARNING: %s\n' "$*" >&2; }
+
+usage() {
+  cat <<'EOF'
+rk – drift av Resurs & Kapacitet (Podman + systemd)
+
+  rk install            Första installationen (eller uppdatera tjänstefilen efter ändrad konfiguration).
+                        Använder en befintlig databas i volymen om den finns. Skapar aldrig demodata.
+  rk adopt              Ta över en befintlig installation (t.ex. startad med docker-compose/podman-compose):
+                        hittar volymen med databasen, tar en full kopia, byter ut den gamla containern
+                        mot tjänsten och uppgraderar säkert. Volymen och datan rörs inte.
+  rk upgrade [tagg]     Säker uppgradering till taggen (standard RK_TAG, t.ex. latest eller sha-abc1234):
+                        backup -> ny image -> hälsokontroll -> automatisk rollback av image och databas vid fel.
+  rk rollback           Gå tillbaka till föregående version och databasen från före uppgraderingen.
+  rk backup [--full]    Säkerhetskopia nu (medan appen kör). --full: hela datakatalogen som .tgz (kort stopp).
+  rk restore <fil>      Återställ en .db eller .tgz från backupkatalogen (nuvarande databas sparas först).
+  rk backups            Lista säkerhetskopior.
+  rk status             Version, hälsa, image, senaste nattliga backup och diskutrymme.
+  rk logs [antal]       Följ loggen.
+  rk start|stop|restart Styr tjänsten.
+  rk unit               Visa tjänstefilen (Quadlet) som rk skriver.
+
+Flaggor: --yes (-y) svarar ja på frågor (för skript och CI).
+Konfiguration: /etc/resurs-kapacitet/rk.env (root) eller ~/.config/resurs-kapacitet/rk.env (rootless).
+Appens egna variabler (t.ex. BACKUP_TIME, ADMIN_PASSWORD) läggs i app.env i samma katalog.
+EOF
+}
+
+# ---------------------------------------------------------------------------------------------
+# Läge och konfiguration
+# ---------------------------------------------------------------------------------------------
+if [ "$(id -u)" -eq 0 ]; then
+  ROOT=1
+  CONFIG_DIR=/etc/resurs-kapacitet
+  STATE_DIR_DEFAULT=/var/lib/resurs-kapacitet
+  QUADLET_DIR_DEFAULT=/etc/containers/systemd
+  SYSTEMCTL=(systemctl)
+  WANTED_BY=multi-user.target
+else
+  ROOT=0
+  CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/resurs-kapacitet"
+  STATE_DIR_DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/resurs-kapacitet"
+  QUADLET_DIR_DEFAULT="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+  SYSTEMCTL=(systemctl --user)
+  WANTED_BY=default.target
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+fi
+RK_CONFIG="${RK_CONFIG:-$CONFIG_DIR/rk.env}"
+
+load_config() {
+  RK_IMAGE=ghcr.io/thjo100/resurs-kapacitet
+  RK_TAG=latest
+  if [ "$ROOT" = 1 ]; then RK_VARIANT=standard; else RK_VARIANT=rootless; fi
+  RK_PORT=8080
+  RK_BIND_ADDR=
+  RK_VOLUME=resurs-kapacitet-data
+  RK_STATE_DIR=$STATE_DIR_DEFAULT
+  RK_BACKUP_DIR=$STATE_DIR_DEFAULT/backups
+  RK_SERVICE=resurs-kapacitet
+  RK_TZ=Europe/Stockholm
+  RK_HEALTH_TIMEOUT=180
+  RK_HEALTH_INTERVAL=2
+  RK_AUTHFILE=
+  RK_QUADLET_DIR=$QUADLET_DIR_DEFAULT
+  RK_APP_ENV="$(dirname "$RK_CONFIG")/app.env"
+  if [ -f "$RK_CONFIG" ]; then
+    if [ "$ROOT" = 1 ] && { [ "$(stat -c %u "$RK_CONFIG")" != 0 ] || [ -n "$(find "$RK_CONFIG" -perm /022)" ]; }; then
+      die "$RK_CONFIG måste ägas av root och inte vara skrivbar för andra (chmod 644)."
+    fi
+    # shellcheck source=/dev/null
+    . "$RK_CONFIG"
+  fi
+  LOCAL_IMAGE="localhost/$RK_SERVICE"
+  STATE_FILE="$RK_STATE_DIR/state.env"
+}
+
+write_default_config() {
+  mkdir -p "$(dirname "$RK_CONFIG")"
+  cat >"$RK_CONFIG" <<EOF
+# Konfiguration för rk (Resurs & Kapacitet). Kör "rk install" efter ändringar.
+# Image på ghcr.io och tagg som "rk upgrade" utan argument hämtar.
+RK_IMAGE=$RK_IMAGE
+RK_TAG=$RK_TAG
+# standard = Podman som root/Docker, rootless = rootless Podman (taggar med -rootless).
+RK_VARIANT=$RK_VARIANT
+# Port på servern, och valfri adress att lyssna på (t.ex. 127.0.0.1 bakom en reverse proxy).
+RK_PORT=$RK_PORT
+RK_BIND_ADDR=$RK_BIND_ADDR
+# Volymen med databasen. Byt inte namn på en volym som har data – sätt i stället namnet här.
+RK_VOLUME=$RK_VOLUME
+# Katalog på servern för säkerhetskopior (monteras som /backups). Ta med den i serverns ordinarie backup.
+RK_BACKUP_DIR=$RK_BACKUP_DIR
+RK_SERVICE=$RK_SERVICE
+RK_TZ=$RK_TZ
+# Sekunder att vänta på att en ny version ska bli frisk innan rk rullar tillbaka.
+RK_HEALTH_TIMEOUT=$RK_HEALTH_TIMEOUT
+# Inloggning mot registret om paketet är privat, t.ex. /etc/containers/auth.json (podman login --authfile ...).
+RK_AUTHFILE=$RK_AUTHFILE
+EOF
+  chmod 0644 "$RK_CONFIG"
+  info "Skapade $RK_CONFIG"
+}
+
+write_default_app_env() {
+  mkdir -p "$(dirname "$RK_APP_ENV")"
+  cat >"$RK_APP_ENV" <<'EOF'
+# Miljövariabler till appen (Resurs & Kapacitet). Kör "rk restart" efter ändringar.
+# ADMIN_PASSWORD används bara när databasen skapas första gången. Utan den blir lösenordet "admin",
+# som måste bytas vid första inloggningen.
+#ADMIN_PASSWORD=
+# Nattlig säkerhetskopia (tid och hur länge den sparas).
+#BACKUP_TIME=02:00
+#BACKUP_KEEP_DAILY=14
+#BACKUP_KEEP_WEEKLY=8
+#BACKUP_KEEP_MONTHLY=12
+# Etikett i appens topbar, t.ex. Test.
+#APP_ENV_LABEL=
+EOF
+  chmod 0600 "$RK_APP_ENV"
+  info "Skapade $RK_APP_ENV"
+}
+
+set_config() { # <nyckel> <värde>
+  if grep -q "^$1=" "$RK_CONFIG"; then
+    sed -i "s|^$1=.*|$1=$2|" "$RK_CONFIG"
+  else
+    printf '%s=%s\n' "$1" "$2" >>"$RK_CONFIG"
+  fi
+}
+
+# ---------------------------------------------------------------------------------------------
+# Hjälpfunktioner
+# ---------------------------------------------------------------------------------------------
+LOCKED=0
+take_lock() {
+  [ "$LOCKED" = 1 ] && return 0
+  mkdir -p "$RK_STATE_DIR"
+  exec 9>"$RK_STATE_DIR/rk.lock"
+  if ! flock -n 9; then
+    info "En annan rk-körning pågår – väntar (högst 10 minuter)"
+    flock -w 600 9 || die "En annan rk-körning blev inte klar."
+  fi
+  LOCKED=1
+}
+
+confirm() { # <fråga>
+  [ "${RK_YES:-0}" = 1 ] && return 0
+  [ -t 0 ] || die "Det här behöver bekräftas. Kör interaktivt eller med --yes."
+  local answer
+  read -r -p "$1 Skriv JA för att fortsätta: " answer
+  [ "$answer" = JA ]
+}
+
+check_prereqs() {
+  local c
+  for c in podman systemctl curl flock; do
+    command -v "$c" >/dev/null 2>&1 || die "Kommandot $c saknas."
+  done
+  local v
+  v=$(podman version --format '{{.Client.Version}}' 2>/dev/null || echo 0)
+  if [ "$(printf '%s\n4.4.0\n' "$v" | sort -V | head -1)" != 4.4.0 ]; then
+    die "Podman $v är för gammal – Quadlet kräver minst 4.4."
+  fi
+}
+
+check_variant() {
+  case "$RK_VARIANT" in
+    standard | rootless) ;;
+    *) die "RK_VARIANT ska vara standard eller rootless (är '$RK_VARIANT')." ;;
+  esac
+  if [ "$ROOT" = 1 ] && [ "$RK_VARIANT" = rootless ]; then
+    die "Varianten rootless kan inte köras med Podman som root. Sätt RK_VARIANT=standard i $RK_CONFIG."
+  fi
+}
+
+image_ref() { # <tagg>
+  case "$1" in
+    *-rootless) printf '%s:%s\n' "$RK_IMAGE" "$1" ;;
+    *) if [ "$RK_VARIANT" = rootless ]; then printf '%s:%s-rootless\n' "$RK_IMAGE" "$1"; else printf '%s:%s\n' "$RK_IMAGE" "$1"; fi ;;
+  esac
+}
+
+pull() {
+  if [ -n "$RK_AUTHFILE" ]; then podman pull --authfile "$RK_AUTHFILE" "$1"; else podman pull "$1"; fi
+}
+
+img_exists() { podman image exists "$1" 2>/dev/null; }
+img_id() { podman image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
+label() { # <image> <etikett>
+  local v
+  v=$(podman image inspect --format "{{ index .Labels \"$2\" }}" "$1" 2>/dev/null || true)
+  [ "$v" = "<no value>" ] && v=""
+  printf '%s\n' "$v"
+}
+img_version() { label "$1" org.opencontainers.image.version; }
+has_cli() { [ "$(label "$1" se.resurs-kapacitet.cli)" = 1 ]; }
+
+# Image som har driftkommandona (--backup/--restore): den föredragna, annars den nuvarande, annars RK_TAG.
+# Returnerar image-id (inte en tagg), så att valet inte ändras när rk flyttar taggarna :current/:previous.
+cli_image() { # [föredragen image]
+  local preferred=${1:-} ref
+  if [ -n "$preferred" ] && has_cli "$preferred"; then img_id "$preferred"; return; fi
+  if img_exists "$LOCAL_IMAGE:current" && has_cli "$LOCAL_IMAGE:current"; then img_id "$LOCAL_IMAGE:current"; return; fi
+  ref=$(image_ref "$RK_TAG")
+  img_exists "$ref" || pull "$ref" >&2
+  has_cli "$ref" || die "Hittar ingen image med backupkommandon (version 1.5.0 eller senare)."
+  img_id "$ref"
+}
+
+# Kör ett driftkommando i en engångscontainer mot volymen. Fungerar även när appen är stoppad.
+tool() { # <image> <argument>...
+  local img=$1
+  shift
+  podman run --rm --security-opt label=disable --network none \
+    -v "$RK_VOLUME:/data" -v "$RK_BACKUP_DIR:/backups" \
+    -e BACKUP_DIR=/backups -e "TZ=$RK_TZ" \
+    --entrypoint dotnet "$img" ResursKapacitet.Api.dll "$@"
+}
+
+# Som tool, men kör ett skal som root i containern (för tar av hela datakatalogen).
+tool_sh() { # <image> <volym> <skript>
+  podman run --rm --security-opt label=disable --network none --user 0 \
+    -v "$2:/data" -v "$RK_BACKUP_DIR:/backups" \
+    --entrypoint sh "$1" -c "$3"
+}
+
+volume_db() { # <volym> -> sökväg till resurs.db på värden
+  local mp
+  mp=$(podman volume inspect --format '{{.Mountpoint}}' "$1" 2>/dev/null) || return 1
+  [ -f "$mp/resurs.db" ] || return 1
+  printf '%s\n' "$mp/resurs.db"
+}
+
+containers_on() { # <volym> -> containrar (utom tjänsten) som använder volymen
+  podman ps -a --filter "volume=$1" --format '{{.Names}}' 2>/dev/null | grep -vx "$RK_SERVICE" || true
+}
+
+ensure_backup_dir() {
+  mkdir -p "$RK_BACKUP_DIR"
+  chmod 0750 "$RK_BACKUP_DIR"
+  # Standardvarianten kör som uid 1654 i containern och måste kunna skriva i katalogen.
+  if [ "$RK_VARIANT" = standard ]; then
+    if [ "$ROOT" = 1 ]; then chown 1654:1654 "$RK_BACKUP_DIR"; else podman unshare chown 1654:1654 "$RK_BACKUP_DIR"; fi
+  fi
+}
+
+health_url() { printf 'http://%s:%s\n' "${RK_BIND_ADDR:-127.0.0.1}" "$RK_PORT"; }
+running_version() {
+  curl -fsS --max-time 5 "$(health_url)/api/version" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true
+}
+healthy_now() { curl -fsS --max-time 5 "$(health_url)/api/health" >/dev/null 2>&1; }
+
+wait_healthy() { # [förväntad version]
+  local expect=${1:-} deadline v
+  deadline=$(($(date +%s) + RK_HEALTH_TIMEOUT))
+  while [ "$(date +%s)" -le "$deadline" ]; do
+    if healthy_now; then
+      v=$(running_version)
+      if [ -z "$expect" ] || [ "$v" = "$expect" ]; then return 0; fi
+    fi
+    sleep "$RK_HEALTH_INTERVAL"
+  done
+  return 1
+}
+
+svc() { "${SYSTEMCTL[@]}" "$@"; }
+
+require_installed() {
+  [ -f "$RK_QUADLET_DIR/$RK_SERVICE.container" ] || die "Tjänsten är inte installerad med rk. Kör 'rk install' (eller 'rk adopt')."
+}
+
+load_state() {
+  PREV_BACKUP="" UPGRADED_AT=""
+  # shellcheck source=/dev/null
+  if [ -f "$STATE_FILE" ]; then . "$STATE_FILE"; fi
+}
+
+write_state() { # <föregående version> <backupfil> <ny version>
+  mkdir -p "$RK_STATE_DIR"
+  cat >"$STATE_FILE" <<EOF
+PREV_VERSION='$1'
+PREV_BACKUP='$2'
+CURRENT_VERSION='$3'
+UPGRADED_AT='$(date '+%Y-%m-%d %H:%M:%S')'
+EOF
+}
+
+clear_state() { rm -f "$STATE_FILE"; }
+
+check_disk() {
+  local db size free
+  db=$(volume_db "$RK_VOLUME" || true)
+  [ -n "$db" ] || return 0
+  size=$(du -k "$db" | cut -f1)
+  free=$(df -Pk "$RK_BACKUP_DIR" | awk 'NR==2 {print $4}')
+  if [ "$free" -lt $((size * 3 + 51200)) ]; then
+    die "För lite ledigt utrymme i $RK_BACKUP_DIR (${free} kB ledigt, databasen är ${size} kB). Ingenting har ändrats."
+  fi
+}
+
+unit() {
+  cat <<EOF
+# Genererad av rk. Ändra $RK_CONFIG eller $RK_APP_ENV och kör "rk install" i stället för att redigera här.
+[Unit]
+Description=Resurs & Kapacitet (resursplanering)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+# rk bestämmer vilken version som körs genom att tagga den som :current (inget hämtas vid omstart).
+Image=$LOCAL_IMAGE:current
+ContainerName=$RK_SERVICE
+PublishPort=${RK_BIND_ADDR:+$RK_BIND_ADDR:}$RK_PORT:8080
+Volume=$RK_VOLUME:/data:Z
+Volume=$RK_BACKUP_DIR:/backups:Z
+Environment=TZ=$RK_TZ
+Environment=BACKUP_DIR=/backups
+EnvironmentFile=$RK_APP_ENV
+HealthCmd=dotnet ResursKapacitet.Api.dll --healthcheck
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=$WANTED_BY
+EOF
+}
+
+write_unit() {
+  local f="$RK_QUADLET_DIR/$RK_SERVICE.container" tmp
+  mkdir -p "$RK_QUADLET_DIR"
+  tmp=$(mktemp)
+  unit >"$tmp"
+  if [ -f "$f" ] && ! cmp -s "$tmp" "$f"; then cp "$f" "$f.bak"; fi
+  mv "$tmp" "$f"
+  chmod 0644 "$f"
+  svc daemon-reload
+}
+
+cleanup_images() {
+  local keep1 keep2 ref id
+  keep1=$(img_id "$LOCAL_IMAGE:current")
+  keep2=$(img_id "$LOCAL_IMAGE:previous")
+  while read -r ref id; do
+    id=${id#sha256:}
+    case "$keep1|$keep2" in *"$id"*) continue ;; esac
+    podman rmi "$ref" >/dev/null 2>&1 || true
+  done < <(podman images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' 2>/dev/null | grep "^$RK_IMAGE:" || true)
+  podman image prune -f >/dev/null 2>&1 || true
+}
+
+port_busy() { # sant om något annat än tjänsten redan lyssnar på RK_PORT
+  command -v ss >/dev/null 2>&1 || return 1
+  [ "$(svc is-active "$RK_SERVICE" 2>/dev/null || true)" != active ] || return 1
+  ss -Hltn "( sport = :$RK_PORT )" 2>/dev/null | grep -q .
+}
+
+show_app_warnings() {
+  podman logs --since 10m "$RK_SERVICE" 2>&1 | grep -i 'standardlösenordet' | sed 's/^ *//' | sort -u |
+    while read -r line; do warn "$line"; done || true
+}
+
+linger_hint() {
+  if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)" != yes ]; then
+    warn "Tjänsten stoppas när du loggar ut. Kör: sudo loginctl enable-linger $(id -un)"
+  fi
+}
+
+# ---------------------------------------------------------------------------------------------
+# Kommandon
+# ---------------------------------------------------------------------------------------------
+cmd_install() {
+  check_prereqs
+  check_variant
+  [ -f "$RK_CONFIG" ] || write_default_config
+  [ -f "$RK_APP_ENV" ] || write_default_app_env
+  take_lock
+  ensure_backup_dir
+
+  local others
+  others=$(containers_on "$RK_VOLUME")
+  [ -z "$others" ] || die "Volymen $RK_VOLUME används av en annan container ($others). Kör 'rk adopt' för att ta över en befintlig installation."
+
+  if ! img_exists "$LOCAL_IMAGE:current"; then
+    local ref
+    ref=$(image_ref "$RK_TAG")
+    info "Hämtar $ref"
+    pull "$ref" || die "Kunde inte hämta $ref."
+    podman tag "$ref" "$LOCAL_IMAGE:current"
+  fi
+  if volume_db "$RK_VOLUME" >/dev/null; then
+    info "Befintlig databas i volymen $RK_VOLUME används – ingen data ändras."
+  else
+    info "Ingen databas i volymen $RK_VOLUME ännu – en ny, tom databas skapas."
+  fi
+
+  write_unit
+  ! port_busy || die "Porten $RK_PORT används redan av något annat (se 'ss -ltnp'). Ändra RK_PORT i $RK_CONFIG eller stoppa det andra."
+  info "Startar $RK_SERVICE"
+  svc restart "$RK_SERVICE"
+  wait_healthy "" || die "Tjänsten svarar inte på $(health_url). Se: rk logs"
+  info "Klart! Version $(running_version) körs på $(health_url)"
+  [ "$ROOT" = 1 ] || linger_hint
+  show_app_warnings
+}
+
+cmd_adopt() {
+  check_prereqs
+  check_variant
+  [ -f "$RK_CONFIG" ] || write_default_config
+  [ -f "$RK_APP_ENV" ] || write_default_app_env
+  ensure_backup_dir
+
+  info "Letar efter volymer med en databas (resurs.db)"
+  local vols=() v db n=0
+  while read -r v; do
+    [ -n "$v" ] || continue
+    if db=$(volume_db "$v"); then
+      vols+=("$v")
+      n=$((n + 1))
+      printf '  %d) %-34s %6s  ändrad %s  används av: %s\n' "$n" "$v" "$(du -h "$db" | cut -f1)" \
+        "$(date -r "$db" '+%Y-%m-%d %H:%M')" "$(containers_on "$v" | tr '\n' ' ')"
+    fi
+  done < <(podman volume ls --format '{{.Name}}')
+  [ "$n" -gt 0 ] || die "Hittade ingen volym med resurs.db. Kör 'rk install' för en ny installation. (Kördes den gamla installationen med riktig Docker syns den inte för Podman – se docs/drift.md.)"
+
+  local choice=1
+  if [ "$n" -gt 1 ]; then
+    [ -t 0 ] || die "Flera volymer hittades. Kör interaktivt eller sätt RK_VOLUME i $RK_CONFIG och kör 'rk install'."
+    read -r -p "Vilken volym är produktionen? (1-$n): " choice
+    [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "$n" ] || die "Ogiltigt val."
+  fi
+  local vol=${vols[$((choice - 1))]}
+  confirm "Volymen $vol tas över av rk. Gamla containrar som använder den stoppas och tas bort – volymen och datan rörs inte." || die "Avbrutet."
+  take_lock
+
+  local ref
+  ref=$(image_ref "$RK_TAG")
+  info "Hämtar $ref"
+  pull "$ref" || die "Kunde inte hämta $ref. Ingenting har ändrats."
+
+  local old c p old_image="" pods=""
+  old=$(containers_on "$vol")
+  for c in $old; do
+    [ -n "$old_image" ] || old_image=$(podman inspect --format '{{.Image}}' "$c" 2>/dev/null || true)
+    p=$(podman inspect --format '{{.Pod}}' "$c" 2>/dev/null || true)
+    [ -z "$p" ] || pods="$pods $p"
+    info "Stoppar den gamla containern $c"
+    podman stop -t 30 "$c" >/dev/null || true
+  done
+
+  local tgz
+  tgz="resurs-data-$(date +%Y%m%d-%H%M%S)-fore-adopt.tgz"
+  info "Full kopia av volymen (appen är stoppad)"
+  tool_sh "$ref" "$vol" "tar czf /backups/$tgz -C /data ." || die "Kopian misslyckades. De gamla containrarna är stoppade men inte borttagna: starta dem igen med 'podman start $old'."
+  info "Sparad: $RK_BACKUP_DIR/$tgz"
+
+  for c in $old; do
+    podman rm "$c" >/dev/null
+    info "Tog bort containern $c (volymen $vol finns kvar)"
+  done
+  # podman-compose lägger containrarna i en pod vars infra-container håller porten. Ta bort tomma poddar.
+  for p in $(tr ' ' '\n' <<<"$pods" | sort -u); do
+    if [ -z "$(podman ps -a --filter "pod=$p" --format '{{.IsInfra}}' 2>/dev/null | grep -v true || true)" ]; then
+      podman pod rm -f "$p" >/dev/null 2>&1 && info "Tog bort den tomma podden $p från compose"
+    fi
+  done
+  set_config RK_VOLUME "$vol"
+  RK_VOLUME=$vol
+
+  if [ -n "$old_image" ]; then
+    # Först samma version som förut under rk, sedan en vanlig säker uppgradering med automatisk rollback.
+    podman tag "$old_image" "$LOCAL_IMAGE:current"
+    write_unit
+    ! port_busy || die "Porten $RK_PORT används fortfarande (se 'ss -ltnp'). Datan är orörd och finns även i $RK_BACKUP_DIR/$tgz."
+    info "Startar samma version som förut under systemd"
+    svc restart "$RK_SERVICE"
+    if ! wait_healthy ""; then
+      die "Den gamla versionen startar inte under rk (se rk logs). Datan är orörd och finns även i $RK_BACKUP_DIR/$tgz."
+    fi
+    info "Den gamla versionen ($(running_version)) körs nu under rk. Uppgraderar säkert till $RK_TAG."
+    upgrade "$RK_TAG"
+  else
+    cmd_install
+  fi
+  warn "Kör inte docker-compose/podman-compose för den gamla installationen igen. Appen skulle vägra starta en andra instans på samma volym."
+}
+
+cmd_upgrade() {
+  check_prereqs
+  check_variant
+  require_installed
+  take_lock
+  upgrade "${1:-$RK_TAG}"
+}
+
+upgrade() { # <tagg>
+  local ref new_id cur_id new_ver cur_ver tool_img out backup=""
+  ref=$(image_ref "$1")
+  info "Hämtar $ref"
+  pull "$ref" || die "Kunde inte hämta $ref. Ingenting har ändrats."
+  new_id=$(img_id "$ref")
+  cur_id=$(img_id "$LOCAL_IMAGE:current")
+  new_ver=$(img_version "$ref")
+  cur_ver=$(img_version "$LOCAL_IMAGE:current")
+
+  if [ -n "$cur_id" ] && [ "$new_id" = "$cur_id" ]; then
+    if healthy_now; then
+      info "Version ${cur_ver:-?} ($1) körs redan. Inget att göra."
+      return 0
+    fi
+    info "Samma version men tjänsten svarar inte – startar om."
+    svc restart "$RK_SERVICE"
+    wait_healthy "" || die "Tjänsten svarar inte. Se: rk logs"
+    return 0
+  fi
+
+  info "Uppgraderar ${cur_ver:-?} -> ${new_ver:-?}"
+  check_disk
+  tool_img=$(cli_image "$ref")
+  if volume_db "$RK_VOLUME" >/dev/null; then
+    info "Säkerhetskopia före uppgraderingen"
+    out=$(tool "$tool_img" --backup fore-uppgradering "${cur_ver:-okand}-till-${new_ver:-okand}") ||
+      die "Säkerhetskopian misslyckades – ingenting har ändrats."
+    backup=$(basename "$(printf '%s\n' "$out" | tail -1)")
+    info "Sparad: $RK_BACKUP_DIR/$backup"
+  fi
+
+  # Kom ihåg läget före försöket, så att en misslyckad uppgradering lämnar allt som det var.
+  local old_prev_id
+  old_prev_id=$(img_id "$LOCAL_IMAGE:previous")
+  if [ -f "$STATE_FILE" ]; then cp "$STATE_FILE" "$STATE_FILE.fore"; else rm -f "$STATE_FILE.fore"; fi
+  if [ -n "$cur_id" ]; then podman tag "$LOCAL_IMAGE:current" "$LOCAL_IMAGE:previous"; fi
+  write_state "$cur_ver" "$backup" "$new_ver"
+  podman tag "$ref" "$LOCAL_IMAGE:current"
+
+  info "Startar om $RK_SERVICE med version ${new_ver:-?}"
+  svc restart "$RK_SERVICE" || true
+  if wait_healthy "$new_ver"; then
+    info "Klart! Version $(running_version) körs. Föregående version och databas finns kvar för 'rk rollback'."
+    cleanup_images
+    show_app_warnings
+    return 0
+  fi
+  rollback_failed "$tool_img" "$backup" "$cur_ver" "$new_ver" "$([ -n "$cur_id" ] && echo 1 || echo 0)" "$old_prev_id"
+}
+
+rollback_failed() { # <verktygsimage> <backup> <förra versionen> <nya versionen> <finns föregående> <tidigare previous-id>
+  local tool_img=$1 backup=$2 prev=$3 new=$4 has_prev=$5 old_prev_id=$6 log
+  log="$RK_BACKUP_DIR/misslyckad-uppgradering-$(date +%Y%m%d-%H%M%S).log"
+  warn "Version ${new:-?} blev inte frisk inom ${RK_HEALTH_TIMEOUT} s. Rullar tillbaka till ${prev:-?}."
+  podman logs --tail 500 "$RK_SERVICE" >"$log" 2>&1 || true
+  svc stop "$RK_SERVICE" || true
+  [ "$has_prev" = 1 ] || die "Det finns ingen föregående version att rulla tillbaka till. Loggar: $log"
+
+  podman tag "$LOCAL_IMAGE:previous" "$LOCAL_IMAGE:current"
+  # Återställ :previous och tillståndet till läget före försöket (så att 'rk rollback' fortfarande fungerar).
+  if [ -n "$old_prev_id" ]; then podman tag "$old_prev_id" "$LOCAL_IMAGE:previous"; else podman untag "$LOCAL_IMAGE:previous" >/dev/null 2>&1 || true; fi
+  if [ -f "$STATE_FILE.fore" ]; then mv "$STATE_FILE.fore" "$STATE_FILE"; else clear_state; fi
+  if [ -n "$backup" ]; then
+    info "Återställer databasen från $backup (den misslyckade databasen sparas som egen kopia)"
+    tool "$tool_img" --restore "$backup" misslyckad || warn "Återställningen av databasen misslyckades – kontrollera med 'rk restore $backup'."
+  fi
+  svc start "$RK_SERVICE" || true
+  if wait_healthy "$prev"; then
+    die "Uppgraderingen till ${new:-?} misslyckades och har rullats tillbaka till ${prev:-?}. Loggar från den nya versionen: $log"
+  fi
+  die "KRITISKT: Även version ${prev:-?} svarar inte efter tillbakarullningen. Se 'rk logs' och $log. Säkerhetskopia: $RK_BACKUP_DIR/$backup"
+}
+
+cmd_rollback() {
+  check_prereqs
+  require_installed
+  load_state
+  img_exists "$LOCAL_IMAGE:previous" || die "Det finns ingen föregående version att rulla tillbaka till."
+  local prev cur
+  prev=$(img_version "$LOCAL_IMAGE:previous")
+  cur=$(img_version "$LOCAL_IMAGE:current")
+  echo "Rulla tillbaka från ${cur:-?} till ${prev:-?}."
+  if [ -n "$PREV_BACKUP" ]; then
+    echo "Databasen återställs till $PREV_BACKUP (tagen före uppgraderingen $UPGRADED_AT)."
+    echo "Ändringar gjorda efter det försvinner ur den aktiva databasen. Den nuvarande databasen sparas som egen kopia."
+  else
+    echo "Det finns ingen säkerhetskopia från uppgraderingen – databasen behålls som den är."
+  fi
+  confirm "Fortsätt?" || die "Avbrutet."
+  take_lock
+
+  local tool_img
+  tool_img=$(cli_image)
+  svc stop "$RK_SERVICE"
+  # Byt plats på current och previous, så att 'previous' blir versionen vi lämnade.
+  podman tag "$LOCAL_IMAGE:current" "$LOCAL_IMAGE:rk-byte"
+  podman tag "$LOCAL_IMAGE:previous" "$LOCAL_IMAGE:current"
+  podman tag "$LOCAL_IMAGE:rk-byte" "$LOCAL_IMAGE:previous"
+  podman untag "$LOCAL_IMAGE:rk-byte" >/dev/null 2>&1 || true
+  if [ -n "$PREV_BACKUP" ]; then
+    tool "$tool_img" --restore "$PREV_BACKUP" ersatt || { svc start "$RK_SERVICE" || true; die "Återställningen misslyckades."; }
+  fi
+  svc start "$RK_SERVICE"
+  wait_healthy "$prev" || die "Version ${prev:-?} svarar inte. Se: rk logs"
+  clear_state
+  info "Klart! Version $(running_version) körs."
+}
+
+cmd_backup() {
+  require_installed
+  if [ "${1:-}" = --full ]; then
+    take_lock
+    local tgz img
+    img=$(cli_image)
+    tgz="resurs-data-$(date +%Y%m%d-%H%M%S).tgz"
+    info "Stoppar tjänsten en kort stund för en full kopia"
+    svc stop "$RK_SERVICE"
+    if ! tool_sh "$img" "$RK_VOLUME" "tar czf /backups/$tgz -C /data ."; then
+      svc start "$RK_SERVICE" || true
+      die "Kopian misslyckades."
+    fi
+    svc start "$RK_SERVICE"
+    wait_healthy "" || warn "Tjänsten svarar inte efter kopian. Se: rk logs"
+    info "Sparad: $RK_BACKUP_DIR/$tgz"
+  else
+    local out
+    out=$(tool "$(cli_image)" --backup manuell rk) || die "Säkerhetskopian misslyckades."
+    info "Sparad: $RK_BACKUP_DIR/$(basename "$(printf '%s\n' "$out" | tail -1)")"
+  fi
+}
+
+cmd_restore() {
+  local file=${1:-}
+  [ -n "$file" ] || die "Ange en fil: rk restore <fil> (se rk backups)"
+  require_installed
+  local name img
+  name=$(basename "$file")
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || die "Filnamnet får bara innehålla bokstäver a-z, siffror, punkt, bindestreck och understreck."
+  if [ -f "$file" ] && [ ! -f "$RK_BACKUP_DIR/$name" ]; then
+    cp "$file" "$RK_BACKUP_DIR/$name"
+    chown --reference="$RK_BACKUP_DIR" "$RK_BACKUP_DIR/$name" 2>/dev/null || true
+  fi
+  [ -f "$RK_BACKUP_DIR/$name" ] || die "Hittar inte $name i $RK_BACKUP_DIR."
+  img=$(cli_image)
+  case "$name" in
+    *.db) tool "$img" --verify "$name" >/dev/null || die "$name är ingen giltig databas. Ingenting har ändrats." ;;
+    *.tgz) ;;
+    *) die "Bara .db- och .tgz-filer kan återställas." ;;
+  esac
+  confirm "Databasen ersätts med $name. Den nuvarande sparas först som egen kopia." || die "Avbrutet."
+  take_lock
+
+  svc stop "$RK_SERVICE"
+  local ok=1
+  case "$name" in
+    *.db) tool "$img" --restore "$name" ersatt || ok=0 ;;
+    *.tgz)
+      local safety
+      safety="resurs-data-$(date +%Y%m%d-%H%M%S)-fore-aterstallning.tgz"
+      tool_sh "$img" "$RK_VOLUME" "tar czf /backups/$safety -C /data . && find /data -mindepth 1 -delete && tar xzf /backups/$name -C /data" || ok=0
+      [ "$ok" = 0 ] || info "Den tidigare datakatalogen sparades som $RK_BACKUP_DIR/$safety"
+      ;;
+  esac
+  svc start "$RK_SERVICE" || true
+  [ "$ok" = 1 ] || die "Återställningen misslyckades. Se meddelandena ovan."
+  wait_healthy "" || die "Tjänsten svarar inte efter återställningen. Se: rk logs"
+  info "Klart! Återställd från $name. Version $(running_version) körs."
+}
+
+cmd_backups() {
+  [ -d "$RK_BACKUP_DIR" ] || die "Backupkatalogen $RK_BACKUP_DIR finns inte."
+  echo "Säkerhetskopior i $RK_BACKUP_DIR (nyast först):"
+  find "$RK_BACKUP_DIR" -maxdepth 1 -type f \( -name '*.db' -o -name '*.tgz' -o -name '*.log' \) -printf '%TY-%Tm-%Td %TH:%TM  %8k kB  %f\n' |
+    sort -r
+}
+
+cmd_status() {
+  local active ver cur prev nightly free
+  active=$(svc is-active "$RK_SERVICE" 2>/dev/null || true)
+  ver=$(running_version)
+  cur=$(img_version "$LOCAL_IMAGE:current")
+  prev=$(img_version "$LOCAL_IMAGE:previous")
+  nightly=$(find "$RK_BACKUP_DIR" -maxdepth 1 -name '*-nattlig*.db' -printf '%TY-%Tm-%Td %TH:%TM  %f\n' 2>/dev/null | sort -r | head -1)
+  free=$(df -Ph "$RK_BACKUP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+  printf '%-18s %s (%s)\n' "Tjänst:" "$RK_SERVICE" "${active:-okänd}"
+  printf '%-18s %s\n' "Svarar:" "$(if healthy_now; then echo "ja, version $ver på $(health_url)"; else echo "NEJ ($(health_url))"; fi)"
+  printf '%-18s %s\n' "Image (current):" "${cur:-?}  $(img_id "$LOCAL_IMAGE:current" | cut -c1-12)"
+  printf '%-18s %s\n' "Föregående:" "${prev:-–}"
+  printf '%-18s %s\n' "Variant:" "$RK_VARIANT ($([ "$ROOT" = 1 ] && echo 'Podman som root' || echo 'rootless Podman'))"
+  printf '%-18s %s\n' "Volym:" "$RK_VOLUME"
+  printf '%-18s %s\n' "Backupkatalog:" "$RK_BACKUP_DIR (${free:-?} ledigt)"
+  printf '%-18s %s\n' "Senaste nattliga:" "${nightly:-ingen ännu}"
+}
+
+# ---------------------------------------------------------------------------------------------
+main() {
+  local args=() a
+  for a in "$@"; do
+    case "$a" in
+      -y | --yes) RK_YES=1 ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  set -- "${args[@]+"${args[@]}"}"
+  local cmd=${1:-help}
+  [ $# -gt 0 ] && shift
+  load_config
+  case "$cmd" in
+    install) cmd_install ;;
+    adopt) cmd_adopt ;;
+    upgrade | deploy) cmd_upgrade "$@" ;;
+    rollback) cmd_rollback ;;
+    backup) cmd_backup "$@" ;;
+    restore) cmd_restore "$@" ;;
+    backups) cmd_backups ;;
+    status) cmd_status ;;
+    logs) podman logs -f --tail "${1:-200}" "$RK_SERVICE" ;;
+    start | stop | restart)
+      svc "$cmd" "$RK_SERVICE"
+      if [ "$cmd" != stop ]; then
+        wait_healthy "" || die "Tjänsten svarar inte. Se: rk logs"
+        info "Version $(running_version) körs."
+      fi
+      ;;
+    unit) unit ;;
+    help | -h | --help) usage ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+main "$@"

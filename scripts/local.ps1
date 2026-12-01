@@ -10,13 +10,14 @@
 
   .\scripts\local.ps1 <kommando> [argument]
 
-  start            Bygg imagen om den saknas och starta på http://localhost:8080
+  start            Bygg (eller hämta, se RK_IMAGE) imagen om den saknas och starta på http://localhost:8080
   stop             Stoppa containern (datan ligger kvar)
   restart          Starta om
   status           Visa container, version och hälsa
   logs             Följ loggen (Ctrl+C avslutar)
   build            Bygg om imagen från nuvarande kod
-  upgrade          Säkerhetskopiera -> git pull -> bygg -> byt ut containern (datan behålls)
+  upgrade          Säkerhetskopiera -> git pull + bygg (eller hämta ny image med RK_IMAGE) -> byt ut containern
+  pull             Hämta senaste imagen från ghcr.io (kräver RK_IMAGE)
   backup           Stoppa kort och spara hela datakatalogen som .tgz i .\backups
   restore <fil>    Återställ en .tgz från backup (ersätter nuvarande data!)
   reset            RADERA all data och börja om (kräver att du skriver JA)
@@ -28,6 +29,7 @@
 
   Miljövariabler (valfria):
     RK_ENGINE   podman eller docker (annars autodetekteras, podman först)
+    RK_IMAGE    färdig image i stället för att bygga, t.ex. ghcr.io/thjo100/resurs-kapacitet:latest
     RK_PORT     värdport, standard 8080
     RK_DEMO     true/false – skapa demodata när databasen är tom (standard true)
     ADMIN_PASSWORD  lösenord för admin när databasen skapas (standard: admin)
@@ -42,9 +44,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)   # repots rot
 
-$Image     = 'resurs-kapacitet:local'
+$LocalImage = 'resurs-kapacitet:local'
+$Image     = if ($env:RK_IMAGE) { $env:RK_IMAGE } else { $LocalImage }
 $Container = 'resurs-kapacitet'
 $Volume    = 'resurs-data'
+$BackupVolume = 'resurs-backups'   # appens nattliga backuper (/backups), skild från datavolymen
 $Port      = if ($env:RK_PORT) { $env:RK_PORT } else { '8080' }
 $Demo      = if ($env:RK_DEMO) { $env:RK_DEMO } else { 'true' }
 $BackupDir = Join-Path (Get-Location) 'backups'
@@ -76,19 +80,21 @@ function Build-Image {
     $sha = (git rev-parse --short HEAD 2>$null)
     $a = @('build')
     if ($Engine -eq 'podman') { $a += @('--format', 'docker') }   # behövs för HEALTHCHECK
-    $a += @('-f', 'Containerfile', '-t', $Image,
+    $a += @('-f', 'Containerfile', '-t', $LocalImage,
                '--build-arg', "APP_VERSION=$ver-lokal",
                '--build-arg', "GIT_SHA=$sha",
                '--build-arg', "BUILD_DATE=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))",
                '.')
-    Write-Host "==> Bygger $Image (version $ver) – första bygget tar några minuter" -ForegroundColor Cyan
+    Write-Host "==> Bygger $LocalImage (version $ver) – första bygget tar några minuter" -ForegroundColor Cyan
     Eng @a
+    if ($Image -ne $LocalImage) { Write-Warning "RK_IMAGE är satt ($Image) – start/upgrade använder den, inte det lokala bygget." }
 }
 
 function Start-App {
     if (Test-Exists) { EngQuiet rm -f $Container | Out-Null }
     $run = @('run', '-d', '--name', $Container, '-p', "${Port}:8080",
-             '-v', "${Volume}:/data", '-e', "SEED_DEMO=$Demo", '-e', 'TZ=Europe/Stockholm',
+             '-v', "${Volume}:/data", '-v', "${BackupVolume}:/backups", '-e', 'BACKUP_DIR=/backups',
+             '-e', "SEED_DEMO=$Demo", '-e', 'TZ=Europe/Stockholm',
              '--restart', 'unless-stopped')
     if ($SeedFile) { $run += @('-e', "SEED_FILE=$SeedFile") }
     if ($env:ADMIN_PASSWORD) { $run += @('-e', "ADMIN_PASSWORD=$($env:ADMIN_PASSWORD)") }
@@ -121,7 +127,9 @@ function Backup-Data {
 
 function Require-Image {
     EngQuiet image inspect $Image | Out-Null
-    if ($LASTEXITCODE -ne 0) { Build-Image }
+    if ($LASTEXITCODE -ne 0) {
+        if ($env:RK_IMAGE) { Write-Host "==> Hämtar $Image" -ForegroundColor Cyan; Eng pull $Image } else { Build-Image }
+    }
 }
 
 switch ($Command.ToLower()) {
@@ -138,8 +146,19 @@ switch ($Command.ToLower()) {
     'logs'    { Eng logs -f --tail 100 $Container }
     'build'   { Build-Image }
     'backup'  { Backup-Data | Out-Null }
+    'pull'    {
+        if (-not $env:RK_IMAGE) { throw 'Sätt RK_IMAGE först, se docs/lokal-windows.md.' }
+        Eng pull $Image
+    }
     'upgrade' {
         if (Test-Exists) { Backup-Data | Out-Null }
+        if ($env:RK_IMAGE) {
+            Write-Host "==> Hämtar $Image" -ForegroundColor Cyan
+            Eng pull $Image
+            Stop-App
+            Start-App   # samma volym; appen tar en kopia och migrerar databasen själv
+            break
+        }
         Write-Host '==> Hämtar senaste koden' -ForegroundColor Cyan
         git pull --ff-only
         if ($LASTEXITCODE -ne 0) { throw 'git pull misslyckades – lös det först (lokala ändringar? commit/stash).' }

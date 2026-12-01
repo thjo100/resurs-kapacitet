@@ -76,8 +76,10 @@ jobs:
           dotnet tool install --global dotnet-ef --version "10.0.*"
           "$HOME/.dotnet/tools/dotnet-ef" migrations has-pending-model-changes --project backend/src/ResursKapacitet.Api
 
-      - name: Driftskript – shellcheck
-        run: shellcheck deploy/rk
+      - name: Driftskript – shellcheck och tester (uppgradering, rollback, återställning, adopt)
+        run: |
+          shellcheck deploy/rk deploy/tests/rk-test.sh
+          deploy/tests/rk-test.sh
 
       - name: Version från release notes
         id: version
