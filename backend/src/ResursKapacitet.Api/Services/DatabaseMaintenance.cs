@@ -3,38 +3,42 @@ using ResursKapacitet.Api.Data;
 
 namespace ResursKapacitet.Api.Services;
 
-/// <summary>Databasen har migreringar som den här versionen inte känner till, dvs. den kommer från en nyare version.</summary>
-public sealed class NewerSchemaException(IReadOnlyList<string> unknown) : Exception(
-    $"Databasen kommer från en nyare version av Resurs & Kapacitet (okända migreringar: {string.Join(", ", unknown)}). " +
-    "Den här versionen startar inte, för att inte skriva fel i data. Kör den nyare versionen igen, eller återställ " +
-    "säkerhetskopian från före uppgraderingen: rk restore <fil> (se docs/drift.md). " +
-    "ALLOW_NEWER_SCHEMA=true startar ändå på egen risk.")
-{
-    public IReadOnlyList<string> Unknown { get; } = unknown;
-}
-
 public static class DatabaseMaintenance
 {
     /// <summary>
-    /// Körs vid start: stoppar om databasen är nyare än appen, tar en säkerhetskopia före schemaändringar
-    /// och kör sedan nya migreringar.
+    /// Kontrollerar att appen får skriva i datakatalogen och databasfilen. Returnerar ett felmeddelande, annars null.
+    /// Vanlig orsak: filen har kopierats in som root eller skapats av en container som kört som en annan användare.
     /// </summary>
-    public static async Task MigrateWithBackupAsync(AppDbContext db, BackupService backups, bool allowNewerSchema,
-        ILogger logger, CancellationToken ct = default)
+    public static string? CheckWritable(string dataDir, string databasePath)
     {
-        var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
-        var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
-        var unknown = applied.Where(m => !known.Contains(m)).ToList();
-        if (unknown.Count > 0)
+        try
         {
-            if (!allowNewerSchema) throw new NewerSchemaException(unknown);
-            logger.LogWarning("ALLOW_NEWER_SCHEMA=true: startar mot en databas från en nyare version ({Migrations}).",
-                string.Join(", ", unknown));
+            var probe = Path.Combine(dataDir, $".skrivtest-{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            if (File.Exists(databasePath))
+            {
+                using var _ = File.Open(databasePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            }
+            return null;
         }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return $"Appen (användare '{Environment.UserName}') får inte skriva i {databasePath}. Ingen data har ändrats. " +
+                   "Filen ägs troligen av fel användare. Ge datan till appens användare, se README (Felsökning), t.ex.: " +
+                   "sudo podman run --rm --user 0 --entrypoint chown -v <volym>:/data " +
+                   "ghcr.io/thjo100/resurs-kapacitet:latest -R 1654:1654 /data";
+        }
+    }
 
+    /// <summary>Körs vid start: tar en säkerhetskopia före schemaändringar och kör sedan nya migreringar.</summary>
+    public static async Task MigrateWithBackupAsync(AppDbContext db, BackupService backups, ILogger logger,
+        CancellationToken ct = default)
+    {
         var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
         if (pending.Count == 0) return;
 
+        var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
         if (applied.Count > 0 && File.Exists(backups.DatabasePath))
         {
             var backup = await backups.CreateAsync(BackupTypes.BeforeMigration, pending[^1], ct);

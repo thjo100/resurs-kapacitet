@@ -2,17 +2,15 @@
 #
 #  Pull request   -> bygg & test -> image :pr-<nr> på ghcr.io -> PR-miljö (Podman) + kommentar med adress
 #  Push till main -> bygg & test -> images :latest, :main, :sha-xxxxxxx (+ :X.Y.Z, :X.Y, :X vid ny version)
-#                    i två varianter (standard och -rootless) -> GitHub Release -> säker driftsättning med deploy/rk
+#                    i två varianter (standard och -rootless) -> GitHub Release
+#  Servern uppdateras manuellt med "podman auto-update" (se README).
 #
 # Images publiceras på ghcr.io/<ägare>/resurs-kapacitet med GITHUB_TOKEN – inga secrets behövs.
-# Konfiguration (Settings -> Secrets and variables -> Actions -> Variables), se README.md och docs/drift.md:
+# Konfiguration (Settings -> Secrets and variables -> Actions -> Variables), se README.md:
 #   vars.PREVIEW_HOST           – värdnamn för PR-miljöer, t.ex. "resurs-test.intranet.local" (aktiverar PR-miljöer)
 #   vars.PREVIEW_BASE_PORT      – första port för PR-miljöer (standard 9000, PR #12 -> 9012)
 #   vars.PREVIEW_URL_TEMPLATE   – valfritt, t.ex. "https://pr-{pr}.resurs.intranet.local" om ni har en reverse proxy
-#   vars.PRODUCTION_DEPLOY      – "true" för att driftsätta automatiskt efter merge till main
-#   vars.PRODUCTION_URL         – t.ex. "http://resurs.intranet.local:8080" (visas i GitHub)
-# PR-miljöer och produktion kräver en self-hosted runner med etiketterna [self-hosted, podman] på intranätet.
-# Produktionen uppgraderas med `sudo rk upgrade <tagg>` (backup -> byt image -> hälsokontroll -> automatisk rollback).
+# PR-miljöer kräver en self-hosted runner med etiketterna [self-hosted, podman] på intranätet.
 
 name: CI
 
@@ -75,11 +73,6 @@ jobs:
         run: |
           dotnet tool install --global dotnet-ef --version "10.0.*"
           "$HOME/.dotnet/tools/dotnet-ef" migrations has-pending-model-changes --project backend/src/ResursKapacitet.Api
-
-      - name: Driftskript – shellcheck och tester (uppgradering, rollback, återställning, adopt)
-        run: |
-          shellcheck deploy/rk deploy/tests/rk-test.sh
-          deploy/tests/rk-test.sh
 
       - name: Version från release notes
         id: version
@@ -195,15 +188,17 @@ jobs:
             local pm=$1 img=$2 port=$3 dir=$4 opt=${5:-}
             local name="smoke-$port"
             mkdir -p "$dir"
-            $pm run -d --name "$name" -p "$port:8080" -e SEED_DEMO=true -e BACKUP_DIR=/backups \
-              -v "$dir:/backups$opt" "$img"
+            $pm run -d --name "$name" -p "$port:8080" -e SEED_DEMO=true -e ADMIN_PASSWORD=ci-losen1 \
+              -e BACKUP_DIR=/backups -v "$dir:/backups$opt" "$img"
             if ! wait_health "$port"; then $pm logs "$name"; exit 1; fi
             curl -fsS "http://localhost:$port/api/version"; echo
             test "$(curl -fsS "http://localhost:$port/api/planning" | jq '.resources | length')" -gt 0
             curl -fsS "http://localhost:$port/planering" | grep -q 'id="app"'
             $pm exec "$name" dotnet ResursKapacitet.Api.dll --healthcheck
-            # Backup medan appen kör, till katalogen på värden
-            $pm exec "$name" dotnet ResursKapacitet.Api.dll --backup manuell ci
+            # Säkerhetskopia via admin-API:t medan appen kör, till katalogen på värden
+            curl -fsS -c "$RUNNER_TEMP/jar-$port" -H 'Content-Type: application/json' \
+              -d '{"userName":"admin","password":"ci-losen1"}' "http://localhost:$port/api/auth/login" >/dev/null
+            curl -fsS -b "$RUNNER_TEMP/jar-$port" -X POST "http://localhost:$port/api/admin/backups" | jq -r .name
             $pm logs "$name" | tail -20
             $pm rm -f "$name"
           }
@@ -211,7 +206,7 @@ jobs:
           echo "::group::Standardvarianten under Podman som root (som i produktion)"
           smoke "$ROOT_PODMAN" localhost/rk:standard 8080 "$RUNNER_TEMP/backups-root" ":U"
           sudo ls -ln "$RUNNER_TEMP/backups-root"
-          sudo ls "$RUNNER_TEMP/backups-root" | grep -q -- '-manuell-ci\.db$'
+          sudo ls "$RUNNER_TEMP/backups-root" | grep -q -- '-manuell-admin\.db$'
           echo "::endgroup::"
 
           echo "::group::Rootless-varianten under rootless Podman (runner-användaren)"
@@ -219,20 +214,7 @@ jobs:
           smoke podman localhost/rk:rootless 8081 "$RUNNER_TEMP/backups-rootless"
           ls -l "$RUNNER_TEMP/backups-rootless"
           # Backuperna ska ägas av den vanliga användaren på värden – det är hela poängen med varianten.
-          test "$(stat -c %U "$RUNNER_TEMP"/backups-rootless/*-manuell-ci.db)" = "$(id -un)"
-          echo "::endgroup::"
-
-          echo "::group::Rootless-varianten ska vägra starta som riktig root"
-          set +e
-          # shellcheck disable=SC2086 # ROOT_PODMAN är ett kommando med argument och ska delas upp
-          timeout 120 $ROOT_PODMAN run --rm --name guard localhost/rk:rootless
-          rc=$?
-          set -e
-          $ROOT_PODMAN rm -f guard >/dev/null 2>&1 || true
-          if [ "$rc" -ne 2 ]; then
-            echo "::error::Rootless-varianten borde avsluta med kod 2 under riktig root, fick $rc."
-            exit 1
-          fi
+          test "$(stat -c %U "$RUNNER_TEMP"/backups-rootless/*-manuell-admin.db)" = "$(id -un)"
           echo "::endgroup::"
 
       - name: Uppgraderingstest (föregående :latest -> ny image, samma volym)
@@ -455,33 +437,3 @@ jobs:
             ].join('\n')
             await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha: context.sha })
             await github.rest.repos.createRelease({ owner, repo, tag_name: tag, name: `${tag} – ${notes.title}`, body })
-
-  deploy:
-    name: Driftsätt produktion
-    needs: [image]
-    if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.image.outputs.pushed == 'true' && vars.PRODUCTION_DEPLOY == 'true'
-    runs-on: [self-hosted, podman]
-    environment:
-      name: production
-      url: ${{ vars.PRODUCTION_URL }}
-    concurrency:
-      group: production
-      cancel-in-progress: false
-    steps:
-      - name: Säker uppgradering (backup -> ny image -> hälsokontroll -> automatisk rollback)
-        env:
-          TAG: ${{ needs.image.outputs.tag }}
-        run: |
-          set -euo pipefail
-          # rk körs som root via en sudoers-rad som bara tillåter "rk upgrade" och "rk status" (se docs/drift.md).
-          if ! sudo -n /usr/local/sbin/rk upgrade "$TAG"; then
-            echo "::error::Uppgraderingen till $TAG misslyckades. rk har rullat tillbaka image och databas till föregående version – se loggen ovan."
-            exit 1
-          fi
-          {
-            echo '```'
-            sudo -n /usr/local/sbin/rk status
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"

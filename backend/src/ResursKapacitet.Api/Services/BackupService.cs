@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ResursKapacitet.Api.Services;
 
-/// <summary>Var appens data ligger. Samma regler i webbappen och i kommandoraden (--backup, --restore …).</summary>
+/// <summary>Var appens data ligger.</summary>
 public sealed record AppPaths(string DataDir, string ConnectionString, string DatabasePath)
 {
     public static AppPaths Resolve(IConfiguration config, string contentRoot)
@@ -46,12 +46,9 @@ public static class BackupTypes
     public const string Nightly = "nattlig";
     public const string Manual = "manuell";
     public const string BeforeMigration = "fore-migrering";
-    public const string BeforeUpgrade = "fore-uppgradering";
-    public const string Replaced = "ersatt";
-    public const string Failed = "misslyckad";
 
     // Längsta först, så att "fore-migrering" inte tolkas som något kortare.
-    public static readonly string[] All = [BeforeMigration, BeforeUpgrade, Nightly, Manual, Replaced, Failed];
+    public static readonly string[] All = [BeforeMigration, Nightly, Manual];
 }
 
 public sealed record BackupFile(string Name, string Type, string? Label, long Size, DateTimeOffset Created)
@@ -59,12 +56,10 @@ public sealed record BackupFile(string Name, string Type, string? Label, long Si
     [JsonIgnore] public string Path { get; init; } = "";
 }
 
-public sealed record BackupVerification(bool Ok, string Message, string? LastMigration);
-
 public sealed class BackupException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Skapar, verifierar, listar, gallrar och återställer säkerhetskopior av SQLite-databasen.
+/// Skapar, verifierar, listar och gallrar säkerhetskopior av SQLite-databasen.
 /// Kopiorna görs med VACUUM INTO, som ger en konsistent ögonblicksbild även medan appen skriver.
 /// </summary>
 public sealed partial class BackupService(BackupOptions options, string databasePath, TimeProvider time, ILogger<BackupService>? log = null)
@@ -116,8 +111,8 @@ public sealed partial class BackupService(BackupOptions options, string database
                     await cmd.ExecuteNonQueryAsync(ct);
                 }
 
-                var check = await VerifyAsync(tmp, ct);
-                if (!check.Ok) throw new BackupException($"Kopian klarade inte integritetskontrollen: {check.Message}");
+                if (await IntegrityErrorAsync(tmp, ct) is { } error)
+                    throw new BackupException($"Kopian klarade inte integritetskontrollen: {error}");
                 File.Move(tmp, target);
             }
             catch (Exception ex) when (ex is not BackupException)
@@ -143,10 +138,10 @@ public sealed partial class BackupService(BackupOptions options, string database
 
     public void ReportError(string message) => LastError = (message, time.GetLocalNow());
 
-    /// <summary>Kör PRAGMA integrity_check och läser vilken migrering (schemaversion) filen har.</summary>
-    public static async Task<BackupVerification> VerifyAsync(string path, CancellationToken ct = default)
+    /// <summary>Kör PRAGMA integrity_check på en databasfil. Returnerar felet, eller null om filen är hel.</summary>
+    public static async Task<string?> IntegrityErrorAsync(string path, CancellationToken ct = default)
     {
-        if (!File.Exists(path)) return new(false, $"Filen {path} finns inte.", null);
+        if (!File.Exists(path)) return $"Filen {path} finns inte.";
         try
         {
             await using var conn = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
@@ -154,17 +149,11 @@ public sealed partial class BackupService(BackupOptions options, string database
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = "PRAGMA integrity_check";
             var result = (await cmd.ExecuteScalarAsync(ct))?.ToString();
-            if (result != "ok") return new(false, $"integrity_check: {result}", null);
-
-            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
-            if (await cmd.ExecuteScalarAsync(ct) is null) return new(false, "Filen är ingen databas från Resurs & Kapacitet.", null);
-            cmd.CommandText = "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC LIMIT 1";
-            var migration = (await cmd.ExecuteScalarAsync(ct))?.ToString();
-            return new(true, "ok", migration);
+            return result == "ok" ? null : $"integrity_check: {result}";
         }
         catch (SqliteException ex)
         {
-            return new(false, ex.Message, null);
+            return ex.Message;
         }
     }
 
@@ -221,82 +210,6 @@ public sealed partial class BackupService(BackupOptions options, string database
         }
         if (deleted.Count > 0) logger.LogInformation("Gallrade {Count} gamla säkerhetskopior.", deleted.Count);
         return deleted;
-    }
-
-    /// <summary>
-    /// Ersätter databasen med en säkerhetskopia. Får bara köras när appen är stoppad.
-    /// Den nuvarande databasen sparas först som en kopia av typen <paramref name="replacedType"/>, så inget går förlorat.
-    /// </summary>
-    public async Task<(BackupVerification Source, string? SavedCurrent)> RestoreAsync(
-        string source, string replacedType = BackupTypes.Replaced, CancellationToken ct = default)
-    {
-        var src = ResolveSource(source);
-        var check = await VerifyAsync(src, ct);
-        if (!check.Ok) throw new BackupException($"{System.IO.Path.GetFileName(src)} går inte att återställa: {check.Message}");
-
-        string? saved = null;
-        if (File.Exists(databasePath))
-        {
-            try
-            {
-                saved = (await CreateAsync(replacedType, "fore-aterstallning", ct)).Path;
-            }
-            catch (BackupException ex)
-            {
-                // Databasen kan vara trasig – spara då filerna som de är.
-                logger.LogWarning("Kunde inte göra en vanlig kopia av nuvarande databas ({Error}), sparar filerna som de är.", ex.Message);
-                saved = CopyRaw(replacedType);
-            }
-        }
-
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(databasePath)!);
-        var tmp = databasePath + ".aterstall.tmp";
-        File.Copy(src, tmp, overwrite: true);
-        foreach (var suffix in new[] { "-wal", "-shm", "-journal" }) TryDelete(databasePath + suffix);
-        File.Move(tmp, databasePath, overwrite: true);
-
-        await LogRestoreAsync(System.IO.Path.GetFileName(src), ct);
-        logger.LogInformation("Databasen återställd från {Source}. Tidigare databas sparad som {Saved}.", src, saved);
-        return (check, saved);
-    }
-
-    private string ResolveSource(string source)
-    {
-        if (File.Exists(source)) return System.IO.Path.GetFullPath(source);
-        var inBackupDir = System.IO.Path.Combine(options.BackupDir, System.IO.Path.GetFileName(source));
-        if (File.Exists(inBackupDir)) return inBackupDir;
-        throw new BackupException($"Hittar varken {source} eller {inBackupDir}.");
-    }
-
-    private string CopyRaw(string type)
-    {
-        Directory.CreateDirectory(options.BackupDir);
-        var target = System.IO.Path.Combine(options.BackupDir, $"resurs-{time.GetLocalNow():yyyyMMdd-HHmmss}-{type}-ra-kopia.db");
-        File.Copy(databasePath, target, overwrite: false);
-        if (File.Exists(databasePath + "-wal")) File.Copy(databasePath + "-wal", target + "-wal", overwrite: false);
-        return target;
-    }
-
-    // Skrivs med SQL (inte EF) eftersom den återställda databasen kan ha ett äldre schema än den här versionen.
-    private async Task LogRestoreAsync(string sourceName, CancellationToken ct)
-    {
-        try
-        {
-            await using var conn = new SqliteConnection(ConnectionString(databasePath, SqliteOpenMode.ReadWrite));
-            await conn.OpenAsync(ct);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO "ChangeLog" ("Timestamp", "User", "EntityType", "Action", "Summary")
-                VALUES ($ts, 'system', 'Databas', 'Återställd', $summary)
-                """;
-            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture));
-            cmd.Parameters.AddWithValue("$summary", $"Databasen återställdes från säkerhetskopian {sourceName}");
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning("Kunde inte skriva återställningen i ändringsloggen: {Error}", ex.Message);
-        }
     }
 
     private BackupFile? ToBackupFile(FileInfo file)

@@ -116,7 +116,7 @@ $env:RK_IMAGE = 'ghcr.io/thjo100/resurs-kapacitet:latest'; .\scripts\local.ps1 s
   databas som redan migrerats framåt, så återställ då backupen också.
 - Demodata skapas bara när databasen är **tom**. Befintlig data rörs aldrig av `SEED_DEMO`.
 - Appens egna backuper: *Admin → Säkerhetskopior* (ta en kopia nu eller ladda ner en `.db`-fil).
-- På en server används `deploy/rk` i stället för det här skriptet, se [drift.md](drift.md).
+- På en server används systemd-tjänsten `deploy/resurs-kapacitet.container` i stället för det här skriptet, se README.
 - Vill du kunna bläddra i filerna på disk: använd `backup` och packa upp `.tgz` (7-Zip eller `tar -xzf`). Montera
   inte en Windows-mapp direkt som `/data`: SQLite och filrättigheter beter sig illa över Windows-filsystemet.
 

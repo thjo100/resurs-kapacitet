@@ -99,29 +99,3 @@ public class ChangeLogTests
         Assert.Equal("Namn: A → B, Aktiv: ja → nej", diff);
     }
 }
-
-public class RootlessGuardTests
-{
-    private const string RootStatus = "Name:\tdotnet\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n";
-    private const string AppStatus = "Name:\tdotnet\nUid:\t1654\t1654\t1654\t1654\n";
-
-    [Theory]
-    [InlineData(RootStatus, "         0          0 4294967295\n", true)]   // Podman som root / Docker
-    [InlineData(RootStatus, "         0       1000          1\n         1     100000      65536\n", false)] // rootless Podman
-    [InlineData(RootStatus, "         0     100000      65536\n", false)] // root med --userns=auto
-    [InlineData(AppStatus, "         0          0 4294967295\n", false)]  // standardvarianten
-    public void Detects_real_root(string status, string uidMap, bool expected) =>
-        Assert.Equal(expected, RootlessGuard.IsRealRoot(status, uidMap));
-
-    [Fact]
-    public void Blocks_rootless_variant_under_real_root_unless_overridden()
-    {
-        string? Files(string path) => path.EndsWith("uid_map") ? "0 0 4294967295" : RootStatus;
-        var env = new Dictionary<string, string?> { ["RK_VARIANT"] = "rootless" };
-
-        Assert.NotNull(RootlessGuard.Check(k => env.GetValueOrDefault(k), Files));
-        env["ALLOW_REAL_ROOT"] = "true";
-        Assert.Null(RootlessGuard.Check(k => env.GetValueOrDefault(k), Files));
-        Assert.Null(RootlessGuard.Check(_ => null, Files)); // standardvarianten påverkas aldrig
-    }
-}

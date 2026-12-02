@@ -226,14 +226,11 @@ async function copyYear() {
 }
 
 // ---------- Säkerhetskopior ----------
-// Återställning görs medvetet inte här utan på servern (rk restore), eftersom appen måste vara stoppad.
+// Återställning görs medvetet inte här utan på servern (se README), eftersom appen måste vara stoppad.
 const BACKUP_TYPES = {
   nattlig: 'Nattlig',
   manuell: 'Manuell',
-  'fore-migrering': 'Före migrering',
-  'fore-uppgradering': 'Före uppgradering',
-  ersatt: 'Ersatt vid återställning',
-  misslyckad: 'Misslyckad uppgradering',
+  'fore-migrering': 'Före uppgradering',
 }
 const bk = reactive({ status: null, busy: false })
 async function loadBackups() {
@@ -478,8 +475,7 @@ const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.
           </section>
 
           <p class="muted small">
-            Återställning görs på servern med <code>rk restore &lt;fil&gt;</code>. Appen stoppas en kort stund och den nuvarande
-            databasen sparas först som en egen kopia, så inget skrivs över. Se <code>docs/drift.md</code>.
+            Återställning av en kopia görs på servern medan appen är stoppad, se avsnittet om säkerhetskopior i README.
           </p>
         </template>
       </div>
@@ -603,15 +599,9 @@ const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.
   color: var(--occ-ok-fg);
 }
 .badge.bk-manuell,
-.badge.bk-fore-uppgradering,
 .badge.bk-fore-migrering {
   background: var(--accent-soft);
   color: var(--accent);
-}
-.badge.bk-ersatt,
-.badge.bk-misslyckad {
-  background: var(--occ-over-bg);
-  color: var(--occ-over-fg);
 }
 @media (max-width: 1023px) {
   .io {

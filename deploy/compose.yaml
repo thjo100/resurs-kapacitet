@@ -1,5 +1,5 @@
 # Resurs & Kapacitet med compose (podman-compose eller docker compose) – för test och utvärdering.
-# Produktion: använd deploy/rk (Podman + systemd) som ger nattliga backuper, säkra uppgraderingar och rollback.
+# Produktion: använd i stället deploy/resurs-kapacitet.container (Podman + systemd), se README.
 #
 #   podman-compose -f deploy/compose.yaml up -d
 #   SEED_DEMO=true podman-compose -f deploy/compose.yaml up -d    # med demodata (bara när databasen är tom)

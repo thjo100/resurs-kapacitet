@@ -4,8 +4,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 using ResursKapacitet.Api.Data;
 using ResursKapacitet.Api.Services;
 
@@ -41,11 +39,6 @@ internal sealed class TempDatabase : IDisposable
         new(options ?? new BackupOptions(BackupDir, true, new TimeOnly(2, 0), 14, 8, 12), DbPath,
             time ?? new FixedTime(new DateTimeOffset(2026, 12, 1, 2, 0, 0, TimeSpan.Zero)));
 
-    public IConfiguration Config() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-    {
-        ["DATA_DIR"] = DataDir, ["BACKUP_DIR"] = BackupDir,
-    }).Build();
-
     public int TeamCount()
     {
         using var db = Context();
@@ -78,9 +71,7 @@ public class BackupServiceTests
         Assert.Equal(BackupTypes.Manual, file.Type);
         Assert.True(File.Exists(file.Path));
         Assert.Empty(Directory.GetFiles(t.BackupDir, "*.tmp"));
-        var check = await BackupService.VerifyAsync(file.Path);
-        Assert.True(check.Ok, check.Message);
-        Assert.NotNull(check.LastMigration);
+        Assert.Null(await BackupService.IntegrityErrorAsync(file.Path));
     }
 
     [Fact]
@@ -95,13 +86,13 @@ public class BackupServiceTests
     }
 
     [Fact]
-    public async Task Verify_rejects_files_that_are_not_app_databases()
+    public async Task Integrity_check_rejects_broken_and_missing_files()
     {
         using var t = new TempDatabase();
         var junk = Path.Combine(t.Dir, "junk.db");
         await File.WriteAllTextAsync(junk, "inte en databas");
-        Assert.False((await BackupService.VerifyAsync(junk)).Ok);
-        Assert.False((await BackupService.VerifyAsync(Path.Combine(t.Dir, "saknas.db"))).Ok);
+        Assert.NotNull(await BackupService.IntegrityErrorAsync(junk));
+        Assert.NotNull(await BackupService.IntegrityErrorAsync(Path.Combine(t.Dir, "saknas.db")));
     }
 
     [Fact]
@@ -161,120 +152,25 @@ public class BackupServiceTests
     }
 }
 
-public class RestoreAndCliTests
-{
-    private static async Task<(int Code, string Out, string Err)> Cli(TempDatabase t, params string[] args)
-    {
-        var o = new StringWriter();
-        var e = new StringWriter();
-        var code = await Api.Services.Cli.RunAsync(args, t.Config(), o, e);
-        return (code, o.ToString(), e.ToString());
-    }
-
-    [Fact]
-    public async Task Backup_and_restore_round_trip_keeps_the_replaced_database()
-    {
-        using var t = new TempDatabase();
-        t.AddTeam("Före");
-
-        var (code, output, _) = await Cli(t, "--backup", BackupTypes.BeforeUpgrade, "1.4.0-till-1.5.0");
-        Assert.Equal(0, code);
-        var backupPath = output.Trim();
-        Assert.True(File.Exists(backupPath));
-
-        t.AddTeam("Efter");
-        Assert.Equal(2, t.TeamCount());
-
-        (code, output, var err) = await Cli(t, "--restore", Path.GetFileName(backupPath), BackupTypes.Failed);
-        Assert.True(code == 0, err);
-        Assert.Equal(1, t.TeamCount());
-
-        // Databasen som ersattes finns kvar som kopia av typen "misslyckad" – och innehåller båda teamen.
-        var saved = Directory.GetFiles(t.BackupDir, "*-misslyckad-*.db").Single();
-        await using (var conn = new SqliteConnection($"Data Source={saved};Mode=ReadOnly;Pooling=False"))
-        {
-            await conn.OpenAsync();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT COUNT(*) FROM Teams";
-            Assert.Equal(2L, (long)(await cmd.ExecuteScalarAsync())!);
-        }
-
-        using var db = t.Context();
-        Assert.Contains(db.ChangeLog, c => c.EntityType == "Databas" && c.Action == "Återställd");
-    }
-
-    [Fact]
-    public async Task Restore_is_refused_while_the_app_holds_the_data_dir()
-    {
-        using var t = new TempDatabase();
-        var (_, output, _) = await Cli(t, "--backup");
-        using (DataDirLock.TryAcquire(t.DataDir))
-        {
-            var (code, _, err) = await Cli(t, "--restore", output.Trim());
-            Assert.Equal(1, code);
-            Assert.Contains("kör fortfarande", err);
-        }
-        Assert.Equal(0, (await Cli(t, "--restore", output.Trim())).Code);
-    }
-
-    [Fact]
-    public async Task Restore_refuses_a_broken_file_and_leaves_the_database_alone()
-    {
-        using var t = new TempDatabase();
-        t.AddTeam("Kvar");
-        var junk = Path.Combine(t.Dir, "trasig.db");
-        await File.WriteAllTextAsync(junk, "inte en databas");
-
-        var (code, _, err) = await Cli(t, "--restore", junk);
-        Assert.Equal(1, code);
-        Assert.Contains("går inte att återställa", err);
-        Assert.Equal(1, t.TeamCount());
-    }
-
-    [Fact]
-    public async Task Verify_and_list_commands()
-    {
-        using var t = new TempDatabase();
-        var (_, output, _) = await Cli(t, "--backup", BackupTypes.Manual);
-        var (code, verify, _) = await Cli(t, "--verify", output.Trim());
-        Assert.Equal(0, code);
-        Assert.StartsWith("OK ", verify);
-        var (_, list, _) = await Cli(t, "--list-backups");
-        Assert.Contains(Path.GetFileName(output.Trim()), list);
-        Assert.Equal(1, (await Cli(t, "--backup", "påhittad-typ")).Code);
-    }
-
-    [Fact]
-    public void Data_dir_lock_is_exclusive()
-    {
-        using var t = new TempDatabase();
-        using (var first = DataDirLock.TryAcquire(t.DataDir))
-        {
-            Assert.NotNull(first);
-            Assert.Null(DataDirLock.TryAcquire(t.DataDir));
-        }
-        using var again = DataDirLock.TryAcquire(t.DataDir);
-        Assert.NotNull(again);
-    }
-}
-
-public class SchemaGuardTests
+public class WritableCheckTests
 {
     [Fact]
-    public async Task Refuses_database_from_a_newer_version_unless_allowed()
+    public void Accepts_a_writable_data_dir()
     {
         using var t = new TempDatabase();
-        await using (var db = t.Context())
-            await db.Database.ExecuteSqlRawAsync(
-                "INSERT INTO __EFMigrationsHistory (MigrationId, ProductVersion) VALUES ('29991231000000_Framtid', '10.0.0')");
+        Assert.Null(DatabaseMaintenance.CheckWritable(t.DataDir, t.DbPath));
+    }
 
-        await using (var db = t.Context())
-        {
-            var ex = await Assert.ThrowsAsync<NewerSchemaException>(() =>
-                DatabaseMaintenance.MigrateWithBackupAsync(db, t.Service(), false, NullLogger.Instance));
-            Assert.Contains("29991231000000_Framtid", ex.Message);
-            await DatabaseMaintenance.MigrateWithBackupAsync(db, t.Service(), true, NullLogger.Instance);
-        }
+    [Fact]
+    public void Reports_a_database_file_the_app_cannot_write()
+    {
+        if (Environment.UserName == "root") return; // root får skriva i allt – testet säger bara något som vanlig användare
+        using var t = new TempDatabase();
+        File.SetUnixFileMode(t.DbPath, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        var error = DatabaseMaintenance.CheckWritable(t.DataDir, t.DbPath);
+        Assert.NotNull(error);
+        Assert.Contains("får inte skriva", error);
+        Assert.Contains("chown", error);
     }
 }
 

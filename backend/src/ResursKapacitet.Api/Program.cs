@@ -24,16 +24,6 @@ if (args.Contains("--healthcheck"))
     }
 }
 
-// Image-varianten "rootless" får inte köras som riktig root (se Services/RootlessGuard.cs).
-if (RootlessGuard.Check(Environment.GetEnvironmentVariable, RootlessGuard.TryRead) is { } rootError)
-{
-    Console.Error.WriteLine($"FEL: {rootError}");
-    return 2;
-}
-
-// Driftkommandon (--backup, --verify, --restore, --list-backups) – startar inte webbappen.
-if (Cli.IsCommand(args)) return await Cli.RunAsync(args);
-
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
@@ -42,13 +32,11 @@ var paths = AppPaths.Resolve(config, builder.Environment.ContentRootPath);
 var dataDir = paths.DataDir;
 Directory.CreateDirectory(dataDir);
 
-// Bara en instans åt gången får använda datakatalogen.
-using var dataLock = DataDirLock.TryAcquire(dataDir);
-if (dataLock is null)
+// Appen måste få skriva i databasen. Fel ägare på filen ger annars ett svårbegripligt fel lite senare.
+if (DatabaseMaintenance.CheckWritable(dataDir, paths.DatabasePath) is { } writeError)
 {
-    Console.Error.WriteLine($"FEL: En annan instans av Resurs & Kapacitet använder redan {dataDir}. " +
-                            "Stoppa den först (t.ex. en gammal container på samma volym).");
-    return 4;
+    Console.Error.WriteLine($"FEL: {writeError}");
+    return 5;
 }
 
 var backupOptions = BackupOptions.From(config, dataDir);
@@ -115,21 +103,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-// ---- Databas: spärr mot nyare schema, backup före migrering, migrera, seed ----
+// ---- Databas: backup före migrering, migrera, seed ----
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
-    try
-    {
-        await DatabaseMaintenance.MigrateWithBackupAsync(db, app.Services.GetRequiredService<BackupService>(),
-            config.GetValue("ALLOW_NEWER_SCHEMA", false), logger);
-    }
-    catch (NewerSchemaException ex)
-    {
-        logger.LogCritical("{Message}", ex.Message);
-        return 3;
-    }
+    await DatabaseMaintenance.MigrateWithBackupAsync(db, app.Services.GetRequiredService<BackupService>(), logger);
     await Seed.RunAsync(db, config, logger);
 }
 

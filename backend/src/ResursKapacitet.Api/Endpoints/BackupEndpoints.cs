@@ -12,7 +12,7 @@ public record BackupStatusDto(
 
 /// <summary>
 /// Säkerhetskopior för admin: status och varningar, ta en kopia nu, ladda ner. Återställning görs medvetet inte
-/// härifrån utan på servern (rk restore), eftersom appen måste vara stoppad.
+/// härifrån utan på servern (se README), eftersom appen måste vara stoppad.
 /// </summary>
 public static class BackupEndpoints
 {
@@ -39,7 +39,7 @@ public static class BackupEndpoints
                 warnings.Add($"Senaste schemalagda säkerhetskopian misslyckades {err.At:yyyy-MM-dd HH:mm}: {err.Message}");
             if (!separate)
                 warnings.Add("Säkerhetskopiorna ligger i samma volym som databasen och försvinner om volymen tas bort. " +
-                             "Montera en katalog på servern som /backups och sätt BACKUP_DIR=/backups (se docs/drift.md).");
+                             "Montera en katalog på servern som /backups och sätt BACKUP_DIR=/backups (se README).");
             foreach (var name in await SecurityCheck.AccountsWithDefaultPasswordAsync(db, ct))
                 warnings.Add($"Kontot '{name}' har fortfarande standardlösenordet. Byt lösenord eller inaktivera kontot under Användare.");
 

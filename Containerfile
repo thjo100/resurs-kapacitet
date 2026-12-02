@@ -7,7 +7,7 @@
 # Två varianter:
 #   standard  – appen kör som användaren "app" (uid 1654) i containern. För Podman som root och Docker.
 #   rootless  – appen kör som root i containern, vilket i rootless Podman är din egen användare på värden.
-#               Filer i bind-monterade kataloger (t.ex. backuper) ägs då av dig. Vägrar starta under riktig root.
+#               Filer i bind-monterade kataloger (t.ex. backuper) ägs då av dig. Använd den inte med Podman som root.
 
 # ---------- Frontend (Vue 3 + Vite) ----------
 FROM docker.io/library/node:22-alpine AS frontend
@@ -39,16 +39,14 @@ LABEL org.opencontainers.image.title="Resurs & Kapacitet" \
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.source="https://github.com/thjo100/resurs-kapacitet" \
-      se.resurs-kapacitet.variant="${VARIANT}" \
-      se.resurs-kapacitet.cli="1"
+      se.resurs-kapacitet.variant="${VARIANT}"
 
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DATA_DIR=/data \
     TZ=Europe/Stockholm \
     APP_VERSION=${APP_VERSION} \
     GIT_SHA=${GIT_SHA} \
-    BUILD_DATE=${BUILD_DATE} \
-    RK_VARIANT=${VARIANT}
+    BUILD_DATE=${BUILD_DATE}
 
 WORKDIR /app
 COPY --from=backend /app ./

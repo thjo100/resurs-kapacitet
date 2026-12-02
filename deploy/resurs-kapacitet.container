@@ -1,23 +1,27 @@
-# EXEMPEL – den här filen skrivs av "rk install" (deploy/rk) till /etc/containers/systemd/resurs-kapacitet.container
-# (rootless: ~/.config/containers/systemd/). Installera med rk i stället för att kopiera den för hand – se docs/drift.md.
-# Visa exakt vad rk skriver på din server: rk unit
+# Resurs & Kapacitet som systemd-tjänst med Podman (Quadlet). Installation och uppdatering: se README.
 #
-# Genererad av rk. Ändra /etc/resurs-kapacitet/rk.env eller /etc/resurs-kapacitet/app.env och kör "rk install" i stället för att redigera här.
+#   Podman som root:  /etc/containers/systemd/resurs-kapacitet.container
+#   Rootless Podman:  ~/.config/containers/systemd/resurs-kapacitet.container
+#                     och byt Image till ...:latest-rootless och backupkatalogen till en i din hemkatalog.
+
 [Unit]
 Description=Resurs & Kapacitet (resursplanering)
 Wants=network-online.target
 After=network-online.target
 
 [Container]
-# rk bestämmer vilken version som körs genom att tagga den som :current (inget hämtas vid omstart).
-Image=localhost/resurs-kapacitet:current
+Image=ghcr.io/thjo100/resurs-kapacitet:latest
 ContainerName=resurs-kapacitet
 PublishPort=8080:8080
-Volume=resurs-kapacitet-data:/data:Z
-Volume=/var/lib/resurs-kapacitet/backups:/backups:Z
-Environment=TZ=Europe/Stockholm
+# Datan. Samma volymnamn som den första installationen (docker-compose) fick, så att befintlig data används.
+# U: Podman ger filerna till appens användare vid start, så att appen alltid får skriva i databasen.
+Volume=deploy_resurs-data:/data:Z,U
+# Nattliga säkerhetskopior på serverns disk, utanför volymen (skapa katalogen först).
+Volume=/var/lib/resurs-kapacitet/backups:/backups:Z,U
 Environment=BACKUP_DIR=/backups
-EnvironmentFile=/etc/resurs-kapacitet/app.env
+Environment=TZ=Europe/Stockholm
+# "podman auto-update" hämtar ny :latest och startar om. Startar den nya versionen inte går Podman tillbaka till den förra.
+AutoUpdate=registry
 HealthCmd=dotnet ResursKapacitet.Api.dll --healthcheck
 HealthInterval=30s
 HealthRetries=3
@@ -28,4 +32,4 @@ Restart=always
 TimeoutStartSec=300
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target

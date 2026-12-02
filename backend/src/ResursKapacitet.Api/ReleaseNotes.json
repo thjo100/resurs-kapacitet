@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.5.1",
+    "date": "2026-12-02",
+    "title": "Tydligare fel vid fel ägare på databasen",
+    "items": [
+      { "type": "fix", "text": "Får appen inte skriva i databasfilen, till exempel för att filen har fel ägare på servern, stoppar den direkt med ett tydligt meddelande om hur det rättas. Tidigare kraschade den med ett svårbegripligt fel. Ingen data ändras." },
+      { "type": "improved", "text": "Uppgraderingen på servern sköts nu med Podmans inbyggda verktyg. Om en ny version inte startar går servern automatiskt tillbaka till den förra versionen." }
+    ]
+  },
+  {
     "version": "1.5.0",
     "date": "2026-12-01",
     "title": "Nattliga säkerhetskopior och säkrare uppgraderingar",
