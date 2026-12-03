@@ -138,6 +138,14 @@
 .tag button:hover {
   background: var(--surface);
 }
+a.tag,
+a.chip {
+  text-decoration: none;
+}
+a.tag:hover,
+a.chip:hover {
+  border-color: currentColor;
+}
 button.tag.suggest {
   background: var(--surface);
   border: 1px dashed var(--border-strong);
@@ -338,6 +346,9 @@ mark {
 }
 
 @media (max-width: 767px) {
+  .card-head .hint {
+    display: none;
+  }
   .dl {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px 0;

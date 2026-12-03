@@ -1,6 +1,6 @@
 # Plan: teamsidor, personsidor, applikationsregister och tidkoder
 
-Status 2026-12-03: **förslag**. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna. Ingen kod är ändrad ännu.
+Status 2026-12-03: **v1.7 (fas 1) är byggd** och väntar på test i PR-miljön. Fas 2 och 3 är fortfarande förslag. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna.
 
 Senaste release när planen skrevs: v1.6.0. Planen ger tre nya releaser, v1.7–v1.9, och **inga breaking changes**.
 
@@ -82,6 +82,15 @@ Datamodell, bara tillägg:
 Import och export: valfri del `profile` på resurser i JSON. Profilbilder följer med i backupen men inte i JSON. Excel oförändrat.
 
 Att besluta: får alla se beläggningen på teamsidan, är profilbild frivillig.
+
+Så blev det i v1.7:
+
+- Byggt enligt ovan, med de här avgränsningarna. Tidkoder på personsidan, och applikationer, tidkoder och teknik i sökningen kommer i fas 2.
+- Beläggningen visas på teamsidan för alla som får läsa. Planerare kan dölja den, och uppdragen, per team. Profilbilden är frivillig.
+- Teamets adress väljs på teamsidan. En persons adress följer namnet. Gamla adresser sparas som alias.
+- Planerare med ett konto kopplat till en resurs får redigera sin egen sida. Admin får redigera allas.
+- JSON har valfria delar `page` på team och `profile` på resurser (se `docs/egen-data.md`).
+- Rollback: en äldre version kan inte läsa konton med rollen Teammedlem. Ändra dem till Läsare innan du går tillbaka till v1.6.
 
 ### v1.8 · Fas 2 · Applikationer, uppdrag och tidkoder (storlek: stor)
 

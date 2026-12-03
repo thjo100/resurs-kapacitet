@@ -251,14 +251,18 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
 .profile-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sp-4) var(--sp-5);
-  padding: 0 var(--sp-5) var(--sp-5);
-  margin-top: -52px;
+  align-items: flex-start;
+  gap: var(--sp-3) var(--sp-5);
+  padding: var(--sp-3) var(--sp-5) var(--sp-5);
 }
+/* Bara bilden ligger över omslaget, så namnet alltid står på kortets bakgrund. */
 .photo {
+  margin-top: -66px;
   border: 4px solid var(--surface);
   box-shadow: var(--sh-1);
+}
+.ph-actions {
+  align-self: flex-end;
 }
 .ph-text {
   flex: 1 1 280px;
@@ -287,6 +291,8 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
 tfoot th {
   text-align: left;
   font-weight: 600;
+  border-bottom: none;
+  position: static;
 }
 .year-grid {
   display: grid;
@@ -322,7 +328,7 @@ tfoot th {
 }
 @media (max-width: 767px) {
   .profile-head {
-    padding: 0 var(--sp-4) var(--sp-4);
+    padding: var(--sp-3) var(--sp-4) var(--sp-4);
   }
   .year-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

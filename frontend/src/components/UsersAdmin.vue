@@ -164,83 +164,63 @@ const matrix = [
 
 <template>
   <div class="users-layout">
-    <section class="card">
-      <header class="card-head wrap">
-        <h3>Användare <span class="chip">{{ users.length }}</span></h3>
-        <span class="spacer" />
-        <label class="sr-only" for="user-role-filter">Visa roll</label>
-        <select id="user-role-filter" v-model="roleFilter" class="input sm-input">
-          <option value="">Alla roller</option>
-          <option v-for="r in ROLE_ORDER" :key="r" :value="r">{{ ROLES[r] }} ({{ roleCount(r) }})</option>
-        </select>
-        <div class="search">
-          <Icon name="search" :size="14" />
-          <input v-model="q" class="input" type="search" placeholder="Sök…" aria-label="Sök användare" />
-        </div>
-        <button class="btn primary sm" type="button" @click="openForm()"><Icon name="plus" :size="14" /> Ny användare</button>
-      </header>
-      <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Användare</th>
-              <th>Roll</th>
-              <th>Kopplad resurs</th>
-              <th>Senast inloggad</th>
-              <th class="actions"><span class="sr-only">Åtgärder</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in filtered" :key="u.id" :class="{ inactive: !u.isActive }" @dblclick="openForm(u)">
-              <td>
-                <strong>{{ u.displayName }}</strong>
-                <span class="mono faint">{{ u.userName }}</span>
-              </td>
-              <td>
-                <span class="badge" :class="`role-${u.role}`">{{ ROLES[u.role] }}</span>
-                <span v-if="!u.isActive" class="chip">Inaktiv</span>
-              </td>
-              <td>
-                <RouterLink v-if="resourceById.get(u.resourceId)" :to="`/person/${resourceById.get(u.resourceId).slug}`">
-                  {{ resourceById.get(u.resourceId).name }}
-                </RouterLink>
-                <span v-else class="faint">–</span>
-              </td>
-              <td>
-                {{ u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'Aldrig' }}
-                <span v-if="u.mustChangePassword" class="faint xs block">Byter lösenord vid inloggning</span>
-              </td>
-              <td class="actions">
-                <button class="btn ghost icon sm" :aria-label="`Redigera ${u.displayName}`" @click="openForm(u)"><Icon name="edit" :size="15" /></button>
-                <button class="btn ghost icon sm danger" :aria-label="`Ta bort ${u.displayName}`" @click="remove(u)"><Icon name="trash" :size="15" /></button>
-              </td>
-            </tr>
-            <tr v-if="!filtered.length">
-              <td colspan="5" class="muted" style="text-align: center; padding: 24px">Inga användare matchar.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <div class="stack side">
+    <div class="stack">
       <section class="card">
-        <header class="card-head"><h3>Resurser utan konto</h3></header>
-        <div class="card-body stack">
-          <p v-if="!withoutAccount.length" class="muted small">Alla aktiva resurser har ett konto.</p>
-          <template v-else>
-            <label class="checkbox"><input type="checkbox" :checked="allSelected" @change="toggleAll($event.target.checked)" /> <strong>Markera alla ({{ withoutAccount.length }})</strong></label>
-            <div class="res-list">
-              <label v-for="r in withoutAccount" :key="r.id" class="checkbox">
-                <input type="checkbox" :checked="bulk.selected.has(r.id)" @change="toggleOne(r.id, $event.target.checked)" />
-                {{ r.name }} <span class="faint small">{{ r.role }}</span>
-              </label>
-            </div>
-            <button class="btn primary" type="button" :disabled="!bulk.selected.size || bulk.busy" @click="createBulk">
-              Skapa {{ bulk.selected.size || '' }} {{ bulk.selected.size === 1 ? 'konto' : 'konton' }} som Teammedlem
-            </button>
-            <p class="faint small">Användarnamnen blir förnamn.efternamn. Engångslösenorden visas en gång efteråt och måste bytas vid första inloggningen.</p>
-          </template>
+        <header class="card-head wrap">
+          <h3>Användare <span class="chip">{{ users.length }}</span></h3>
+          <span class="spacer" />
+          <label class="sr-only" for="user-role-filter">Visa roll</label>
+          <select id="user-role-filter" v-model="roleFilter" class="input sm-input">
+            <option value="">Alla roller</option>
+            <option v-for="r in ROLE_ORDER" :key="r" :value="r">{{ ROLES[r] }} ({{ roleCount(r) }})</option>
+          </select>
+          <div class="search">
+            <Icon name="search" :size="14" />
+            <input v-model="q" class="input" type="search" placeholder="Sök…" aria-label="Sök användare" />
+          </div>
+          <button class="btn primary sm" type="button" @click="openForm()"><Icon name="plus" :size="14" /> Ny användare</button>
+        </header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Användare</th>
+                <th>Roll</th>
+                <th>Kopplad resurs</th>
+                <th>Senast inloggad</th>
+                <th class="actions"><span class="sr-only">Åtgärder</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="u in filtered" :key="u.id" :class="{ inactive: !u.isActive }" @dblclick="openForm(u)">
+                <td>
+                  <strong>{{ u.displayName }}</strong>
+                  <span class="mono faint">{{ u.userName }}</span>
+                </td>
+                <td>
+                  <span class="badge" :class="`role-${u.role}`">{{ ROLES[u.role] }}</span>
+                  <span v-if="!u.isActive" class="chip">Inaktiv</span>
+                </td>
+                <td>
+                  <RouterLink v-if="resourceById.get(u.resourceId)" :to="`/person/${resourceById.get(u.resourceId).slug}`">
+                    {{ resourceById.get(u.resourceId).name }}
+                  </RouterLink>
+                  <span v-else class="faint">–</span>
+                </td>
+                <td>
+                  {{ u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'Aldrig' }}
+                  <span v-if="u.mustChangePassword" class="faint xs block">Byter lösenord vid inloggning</span>
+                </td>
+                <td class="actions">
+                  <button class="btn ghost icon sm" :aria-label="`Redigera ${u.displayName}`" @click="openForm(u)"><Icon name="edit" :size="15" /></button>
+                  <button class="btn ghost icon sm danger" :aria-label="`Ta bort ${u.displayName}`" @click="remove(u)"><Icon name="trash" :size="15" /></button>
+                </td>
+              </tr>
+              <tr v-if="!filtered.length">
+                <td colspan="5" class="muted" style="text-align: center; padding: 24px">Inga användare matchar.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -264,6 +244,29 @@ const matrix = [
         </div>
         <p class="card-body faint small">Befintliga konton behåller sin roll. En ändrad roll gäller från nästa inloggning.</p>
       </section>
+    </div>
+
+    <div class="stack side">
+      <section class="card">
+        <header class="card-head"><h3>Resurser utan konto</h3></header>
+        <div class="card-body stack">
+          <p v-if="!withoutAccount.length" class="muted small">Alla aktiva resurser har ett konto.</p>
+          <template v-else>
+            <label class="checkbox"><input type="checkbox" :checked="allSelected" @change="toggleAll($event.target.checked)" /> <strong>Markera alla ({{ withoutAccount.length }})</strong></label>
+            <div class="res-list">
+              <label v-for="r in withoutAccount" :key="r.id" class="checkbox">
+                <input type="checkbox" :checked="bulk.selected.has(r.id)" @change="toggleOne(r.id, $event.target.checked)" />
+                {{ r.name }} <span class="faint small">{{ r.role }}</span>
+              </label>
+            </div>
+            <button class="btn primary" type="button" :disabled="!bulk.selected.size || bulk.busy" @click="createBulk">
+              Skapa {{ bulk.selected.size || '' }} {{ bulk.selected.size === 1 ? 'konto' : 'konton' }} som Teammedlem
+            </button>
+            <p class="faint small">Användarnamnen blir förnamn.efternamn. Engångslösenorden visas en gång efteråt och måste bytas vid första inloggningen.</p>
+          </template>
+        </div>
+      </section>
+
     </div>
 
     <Modal

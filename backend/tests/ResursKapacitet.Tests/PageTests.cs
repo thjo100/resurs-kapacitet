@@ -113,6 +113,8 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(3, t1.GetProperty("capacity").GetArrayLength());
         Assert.Equal(3, t1.GetProperty("people").GetInt32());
         Assert.Equal("anna-svensson", t1.GetProperty("leadPerson").GetProperty("slug").GetString());
+        // Utan profilbild finns ingen bildversion (annars försöker sidan hämta en bild som inte finns).
+        Assert.Equal(JsonValueKind.Null, t1.GetProperty("leadPerson").GetProperty("photoVersion").ValueKind);
 
         // Resurser och team i planeringen har också adresser.
         var p = await Get(Anon(), $"/api/planning?year={DateTime.Now.Year}");
@@ -128,6 +130,7 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(3, page.GetProperty("links").GetArrayLength());
         var kalle = page.GetProperty("members").EnumerateArray().First(m => m.GetProperty("name").GetString() == "Kalle Anka");
         Assert.Equal("kalle-anka", kalle.GetProperty("slug").GetString());
+        Assert.Equal(JsonValueKind.Null, kalle.GetProperty("photoVersion").ValueKind);
         Assert.Contains(page.GetProperty("assignments").EnumerateArray(), a => a.GetProperty("name").GetString() == "UppdragX");
         Assert.Equal(HttpStatusCode.NotFound, (await Anon().GetAsync("/api/teams/page/finns-inte")).StatusCode);
     }
@@ -203,7 +206,8 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False(after.GetProperty("canEdit").GetBoolean());
 
         var changes = await Get(Anon(), $"/api/changes?resourceId={kalleId}&take=1");
-        Assert.StartsWith("Kalle Anka uppdaterade sin sida", changes[0].GetProperty("summary").GetString());
+        // Standardmönstret räknas inte som ett ändrat omslag.
+        Assert.Equal("Kalle Anka uppdaterade sin sida (Just nu, Om mig, kompetenser)", changes[0].GetProperty("summary").GetString());
 
         var annaId = await ResourceId(kalle, "Anna Svensson");
         Assert.Equal(HttpStatusCode.Forbidden, (await kalle.PutAsJsonAsync($"/api/people/{annaId}/profile", Profile("x"))).StatusCode);

@@ -7,14 +7,15 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 | Entitet | Fält |
 |---|---|
-| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar |
+| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell) |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
-| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv |
+| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
+| **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
 | **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, färg, aktiv |
 | **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
-| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Planerare / Admin), aktiv, måste byta lösenord |
+| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Teammedlem / Planerare / Admin), kopplad resurs (valfri), aktiv, måste byta lösenord |
 | **Inställningar** | standardkapacitet, planeringstak, månadsfaktorer, färgtrösklar, kräv inloggning för läsning, lagringstid för logg |
 | **Release notes** | `ReleaseNotes.json` i koden – version, datum, rubrik, punkter (Nytt / Förbättrat / Rättat) |
 
@@ -106,3 +107,20 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 19. ⏳ Jämföra plan mot utfall genom import från tidrapporteringen.
 20. ⏳ Rullande vy över 18 månader.
 21. ⏳ Inloggning via AD/LDAP om kraven på säkerhet ökar.
+
+### Teamsidor, personsidor och sök (v1.7)
+
+22. ✅ **Teamsidor** (v1.7) på `/team` och `/team/:slug`
+    - Medlemmar med beläggning de tre kommande månaderna, uppdrag teamet arbetar med, Om oss, länkar, Så beställer du och kontakt.
+    - Planerare och admin redigerar sidan, adressen och vilka delar som visas.
+23. ✅ **Personsidor** (v1.7) på `/person/:slug`
+    - Bild, omslag, Just nu-status, Om mig med formatering, kompetenser, uppdrag, beläggning över året, fakta och senaste ändringar.
+    - Personen själv (konto kopplat till resursen) eller admin redigerar sidan och väljer vilka delar som visas för andra.
+    - Gamla adresser fungerar efter namnbyte.
+24. ✅ **Sök i allt** (v1.7): sökrutan i toppmenyn (Ctrl K eller /) och sidan `/sok`.
+    - Personer, kontaktpersoner (objektägare, teamledare, beställare och ansvariga som inte är resurser), team, uppdrag och objekt.
+    - Träff i namnet först, sedan i fält som kompetenser, roller och beställare, sist i fritext.
+    - Bara det användaren har behörighet till. Delar som en person har dolt på sin sida söks inte.
+25. ✅ **Rollen Teammedlem och användaradmin** (v1.7)
+    - Teammedlem ser samma sak som Läsare och redigerar sin egen personsida.
+    - Konton kopplas till resurser. Konton för flera resurser skapas på en gång med engångslösenord.

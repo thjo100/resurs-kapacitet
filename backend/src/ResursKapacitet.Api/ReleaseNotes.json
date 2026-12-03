@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2026-12-03",
+    "title": "Teamsidor, personsidor och sök",
+    "items": [
+      { "type": "new", "text": "Varje team har fått en egen sida under Team. Där syns vilka som är med, hur belagda de är de närmaste tre månaderna, vilka uppdrag teamet arbetar med, länkar och hur man beställer arbete av teamet. Planerare och admin redigerar sidan och kan ge den en egen adress, till exempel /team/plattform." },
+      { "type": "new", "text": "Varje person har fått en egen sida med bild, omslag, Just nu-status, Om mig, kompetenser, uppdrag, beläggning över året och senaste ändringar. Klicka på ett namn i översikten eller planeringen för att komma dit." },
+      { "type": "new", "text": "Redigera min sida: den som har ett konto kopplat till sin resurs kan själv lägga upp bild, skriva om sig själv, välja kompetenser och bestämma vilka delar av sidan som visas för andra. Admin kan redigera allas sidor." },
+      { "type": "new", "text": "Sök i allt: sökrutan i toppmenyn (Ctrl K) hittar personer, kontaktpersoner, team, uppdrag och objekt. Träffar på namn visas först, sedan träffar i till exempel kompetenser och roller. Alla träffar finns på sidan Sök." },
+      { "type": "new", "text": "Ny roll: Teammedlem. En teammedlem ser samma sak som en läsare och kan dessutom redigera sin egen personsida." },
+      { "type": "improved", "text": "Användaradmin är omgjord. Ett konto kan kopplas till en resurs, och under Resurser utan konto skapas konton för flera personer på en gång med engångslösenord." },
+      { "type": "improved", "text": "Gamla adresser fortsätter att fungera när ett team eller en person byter namn eller adress." },
+      { "type": "improved", "text": "JSON-exporten och -importen tar med team- och personsidorna (fälten page och profile). Excel-filen är oförändrad." }
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-03",
     "title": "Enklare drift",

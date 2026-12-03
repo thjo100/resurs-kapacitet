@@ -75,9 +75,13 @@ public static class PageEndpoints
 
     private static long? PhotoVersion(DateTime? updatedAt) => updatedAt is { } u ? PersonPages.PhotoVersion(u) : null;
 
-    private static Dictionary<int, DateTime> PhotoVersions(AppDbContext db) =>
+    /// <summary>Profilbildernas versioner per resurs. Den som saknar bild finns inte med.</summary>
+    private static Dictionary<int, long> PhotoVersions(AppDbContext db) =>
         db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt })
-            .AsEnumerable().ToDictionary(p => p.ResourceId, p => p.UpdatedAt);
+            .AsEnumerable().ToDictionary(p => p.ResourceId, p => PersonPages.PhotoVersion(p.UpdatedAt));
+
+    private static long? PhotoOf(Dictionary<int, long> versions, int resourceId) =>
+        versions.TryGetValue(resourceId, out var v) ? v : null;
 
     /// <summary>Teamledaren anges som text. Finns en resurs med samma namn länkas den.</summary>
     private static Resource? LeadResource(Team team, IEnumerable<Resource> resources) =>
@@ -128,7 +132,7 @@ public static class PageEndpoints
                 var assignments = window.ByAssignment.Where(kv => own.Any(r => r.Id == kv.Key.ResourceId) && kv.Value.Sum() > 0)
                     .Select(kv => kv.Key.AssignmentId).Distinct().Count();
                 return new TeamCardDto(t.Id, t.Name, t.Slug ?? "", t.Lead,
-                    lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoVersion(photos.GetValueOrDefault(lead.Id))),
+                    lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoOf(photos, lead.Id)),
                     t.Description, t.Color, t.IsActive, t.SortOrder, own.Count, assignments, window.Months,
                     showOccupancy ? Sum(own.Select(r => window.AllocatedOf(r.Id)), window.Months.Count) : null,
                     showOccupancy ? Sum(own.Select(r => window.CapacityOf(r.Id)), window.Months.Count) : null);
@@ -177,12 +181,12 @@ public static class PageEndpoints
             }
 
             return Results.Ok(new TeamPageDto(team.Id, team.Name, team.Slug ?? "", team.Lead,
-                lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoVersion(photos.GetValueOrDefault(lead.Id))),
+                lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoOf(photos, lead.Id)),
                 team.Description, team.Color, team.IsActive, team.About, team.OrderInfo,
                 team.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList(),
                 hidden, window.Months,
                 members.Select(r => new TeamMemberDto(r.Id, r.Name, r.Slug ?? "", r.Role, r.Type, r.EmploymentPercent,
-                    lead?.Id == r.Id, PhotoVersion(photos.GetValueOrDefault(r.Id)),
+                    lead?.Id == r.Id, PhotoOf(photos, r.Id),
                     showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
@@ -401,7 +405,7 @@ public static class PageEndpoints
             if (r.AboutHtml != about) parts.Add("Om mig");
             var newSkills = skills.Count == 0 ? null : string.Join('\n', skills);
             if (r.Skills != newSkills) parts.Add("kompetenser");
-            if (r.CoverColor != cover || r.CoverPattern != pattern) parts.Add("omslag");
+            if (r.CoverColor != cover || (r.CoverPattern ?? PersonPages.DefaultPattern) != (pattern ?? PersonPages.DefaultPattern)) parts.Add("omslag");
             if (r.HiddenSections != hidden) parts.Add("vad som visas");
 
             r.Status = status;

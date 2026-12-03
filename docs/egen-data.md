@@ -16,6 +16,43 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 - `absence` på en resurs sätter **kapacitet i timmar** en viss månad (t.ex. semester).
 - Importen är **allt eller inget**: ett enda fel i filen betyder att ingenting sparas, och felen listas.
 
+## Team- och personsidor (från v1.7)
+
+Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Saknas delen lämnas sidan orörd. Inom delen
+ändras bara de fält du anger; en tom sträng eller tom lista tömmer fältet.
+
+```jsonc
+"teams": [
+  {
+    "name": "Team 1",
+    "page": {
+      "slug": "plattform",                  // adressen /team/plattform (a–z, 0–9, bindestreck)
+      "about": "Vi förvaltar kärnsystemen.", // Om oss, vanlig text med radbrytningar
+      "orderInfo": "Beskriv behovet i formuläret.\nVi återkommer inom en vecka.",
+      "links": [{ "label": "Teamets board", "url": "https://dev.azure.com/exempel/plattform" }], // ersätter alla länkar
+      "hiddenSections": ["belaggning"]      // dölj belaggning och/eller uppdrag
+    }
+  }
+],
+"resources": [
+  {
+    "name": "Kalle Anka",
+    "profile": {
+      "slug": "kalle-anka",
+      "status": "Release av UppdragY i januari.", // Just nu
+      "statusUntil": "2027-01-31",               // valfritt: när statusen försvinner
+      "about": "<p>Hej! Fråga mig om <b>.NET</b>.</p>", // Om mig, rensas till tillåten formatering
+      "skills": [".NET", "C#", "Vue"],
+      "coverColor": "#4f6bed",
+      "coverPattern": "lines",                  // none, lines eller dots
+      "hiddenSections": ["andringar"]           // uppdrag, belaggning, kompetenser, andringar
+    }
+  }
+]
+```
+
+Profilbilder följer inte med i JSON, men finns i säkerhetskopian av databasen. Excel-importen och -exporten är oförändrade.
+
 ## Två sätt att använda filen
 
 **A. Fyll en befintlig installation (rekommenderas när du itererar).** Appen ska köra. Torrkörning först:
