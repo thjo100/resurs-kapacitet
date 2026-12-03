@@ -12,10 +12,19 @@ public record LoginRequest(string UserName, string Password);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public record MeDto(int Id, string UserName, string DisplayName, UserRole Role, bool MustChangePassword,
-    int? ResourceId = null, string? ResourceSlug = null)
+    int? ResourceId = null, string? ResourceSlug = null, long? PhotoVersion = null)
 {
-    public static MeDto From(User u) => new(u.Id, u.UserName, u.DisplayName, u.Role, u.MustChangePassword,
-        u.ResourceId, u.Resource?.Slug);
+    public static MeDto From(User u, long? photoVersion = null) => new(u.Id, u.UserName, u.DisplayName, u.Role,
+        u.MustChangePassword, u.ResourceId, u.Resource?.Slug, photoVersion);
+
+    /// <summary>Med profilbildens version, så att toppmenyn kan visa bilden för den som har en kopplad resurs.</summary>
+    public static async Task<MeDto> FromAsync(AppDbContext db, User u)
+    {
+        if (u.ResourceId is not { } rid) return From(u);
+        var updated = await db.ProfilePhotos.AsNoTracking().Where(p => p.ResourceId == rid)
+            .Select(p => (DateTime?)p.UpdatedAt).FirstOrDefaultAsync();
+        return From(u, updated is { } d ? PersonPages.PhotoVersion(d) : null);
+    }
 }
 
 public static class AuthEndpoints
@@ -44,7 +53,7 @@ public static class AuthEndpoints
             var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
                 new AuthenticationProperties { IsPersistent = true });
-            return Results.Ok(MeDto.From(user));
+            return Results.Ok(await MeDto.FromAsync(db, user));
         }).RequireRateLimiting("login");
 
         g.MapPost("/logout", async (HttpContext http) =>
@@ -57,7 +66,7 @@ public static class AuthEndpoints
         {
             if (principal.UserId() is not { } id) return Results.Ok((MeDto?)null);
             var user = await db.Users.AsNoTracking().Include(u => u.Resource).FirstOrDefaultAsync(u => u.Id == id && u.IsActive);
-            return Results.Ok(user is null ? null : MeDto.From(user));
+            return Results.Ok(user is null ? null : await MeDto.FromAsync(db, user));
         });
 
         g.MapPost("/password", async (ChangePasswordRequest req, ClaimsPrincipal principal, AppDbContext db) =>

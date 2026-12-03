@@ -6,6 +6,22 @@ const routes = [
   { path: '/planering', name: 'planning', component: () => import('./views/PlanningView.vue'), meta: { title: 'Planering' } },
   { path: '/backlogg', name: 'backlog', component: () => import('./views/BacklogView.vue'), meta: { title: 'Backlogg' } },
   { path: '/uppdrag', name: 'assignments', component: () => import('./views/AssignmentsView.vue'), meta: { title: 'Uppdrag' } },
+  { path: '/team', name: 'teams', component: () => import('./views/TeamsView.vue'), meta: { title: 'Team' } },
+  { path: '/team/:slug', name: 'team', component: () => import('./views/TeamView.vue'), meta: { title: 'Team' } },
+  {
+    path: '/team/:slug/redigera',
+    name: 'team-edit',
+    component: () => import('./views/TeamEditView.vue'),
+    meta: { title: 'Redigera team', requiresRole: ['Admin', 'Planerare'] },
+  },
+  { path: '/person/:slug', name: 'person', component: () => import('./views/PersonView.vue'), meta: { title: 'Person' } },
+  {
+    path: '/person/:slug/redigera',
+    name: 'person-edit',
+    component: () => import('./views/PersonEditView.vue'),
+    meta: { title: 'Redigera sidan', requiresLogin: true },
+  },
+  { path: '/sok', name: 'search', component: () => import('./views/SearchView.vue'), meta: { title: 'Sök' } },
   { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg' } },
   { path: '/nyheter', name: 'news', component: () => import('./views/NewsView.vue'), meta: { title: 'Nyheter' } },
   { path: '/logga-in', name: 'login', component: () => import('./views/LoginView.vue'), meta: { title: 'Logga in' } },
@@ -22,7 +38,8 @@ export const router = createRouter({
   // Demoläget körs inbäddat (t.ex. som publicerad sida) och använder därför minnesbaserad historik.
   history: import.meta.env.VITE_DEMO === 'true' ? createMemoryHistory() : createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  // Bara sökparametrar ändras (t.ex. på /sok): behåll scrollningen.
+  scrollBehavior: (to, from) => (to.path === from.path ? false : { top: 0 }),
 })
 
 router.beforeEach(async (to) => {
@@ -30,6 +47,7 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresRole && !to.meta.requiresRole.includes(store.me?.role)) {
     return { name: 'login', query: { till: to.fullPath } }
   }
+  if (to.meta.requiresLogin && !store.me) return { name: 'login', query: { till: to.fullPath } }
 })
 
 router.afterEach((to) => {

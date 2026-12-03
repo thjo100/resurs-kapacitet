@@ -18,11 +18,13 @@ import {
   toast,
 } from './store.js'
 import { api } from './api.js'
-import { fmtTime } from './utils/format.js'
+import { ROLES, fmtTime } from './utils/format.js'
 import { confirmState, closeConfirm } from './components/dialogs.js'
 import Icon from './components/Icon.vue'
 import Toasts from './components/Toasts.vue'
 import Modal from './components/Modal.vue'
+import GlobalSearch from './components/GlobalSearch.vue'
+import PersonPhoto from './components/PersonPhoto.vue'
 
 // Surfplatta är alltid ikonrad; mobil har bottennavigering (inga dolda menyer).
 const mqTablet = window.matchMedia('(min-width: 768px) and (max-width: 1199px)')
@@ -43,6 +45,7 @@ const nav = computed(() =>
     { to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
     { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase' },
+    { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit', 'person', 'person-edit'] },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings' },
@@ -123,7 +126,7 @@ async function resetDemo() {
   toast('Demodatan är återställd.', { type: 'success' })
 }
 const toggleTheme = () => setTheme(store.theme === 'dark' ? 'light' : 'dark')
-const isActive = (item) => (item.name === 'admin' ? route.name === 'admin' : route.name === item.name)
+const isActive = (item) => (item.match ? item.match.includes(route.name) : route.name === item.name)
 </script>
 
 <template>
@@ -156,6 +159,8 @@ const isActive = (item) => (item.name === 'admin' ? route.name === 'admin' : rou
         </button>
       </div>
 
+      <GlobalSearch />
+
       <div class="spacer" />
 
       <span
@@ -183,15 +188,18 @@ const isActive = (item) => (item.name === 'admin' ? route.name === 'admin' : rou
 
       <div v-if="store.me" class="user">
         <button class="btn ghost user-btn" :aria-expanded="userMenu" @click="userMenu = !userMenu">
-          <span class="avatar">{{ store.me.displayName.slice(0, 1) }}</span>
+          <PersonPhoto :id="store.me.resourceId" :name="store.me.displayName" :version="store.me.photoVersion" :size="26" />
           <span class="hide-sm">{{ store.me.displayName }}</span>
         </button>
         <Transition name="pop">
           <div v-if="userMenu" class="menu" @mouseleave="userMenu = false">
             <div class="menu-head">
               <strong>{{ store.me.displayName }}</strong>
-              <span class="muted small">{{ store.me.userName }} · {{ store.me.role === 'Lasare' ? 'Läsare' : store.me.role }}</span>
+              <span class="muted small">{{ store.me.userName }} · {{ ROLES[store.me.role] ?? store.me.role }}</span>
             </div>
+            <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="userMenu = false">
+              <Icon name="user" :size="16" /> Min sida
+            </RouterLink>
             <button class="menu-item" @click="((pwOpen = true), (userMenu = false))"><Icon name="key" :size="16" /> Byt lösenord</button>
             <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="16" /> Återställ demodata</button>
             <button class="menu-item" @click="doLogout"><Icon name="logout" :size="16" /> Logga ut</button>
@@ -270,6 +278,9 @@ const isActive = (item) => (item.name === 'admin' ? route.name === 'admin' : rou
           <Icon :name="store.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
           {{ store.theme === 'dark' ? 'Ljust tema' : 'Mörkt tema' }}
         </button>
+        <RouterLink v-if="store.me?.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="moreOpen = false">
+          <Icon name="user" :size="18" /> Min sida
+        </RouterLink>
         <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="18" /> Återställ demodata</button>
         <button v-if="store.me" class="menu-item" @click="doLogout"><Icon name="logout" :size="18" /> Logga ut</button>
         <RouterLink v-else class="menu-item" to="/logga-in" @click="moreOpen = false"><Icon name="login" :size="18" /> Logga in</RouterLink>
@@ -409,17 +420,6 @@ const isActive = (item) => (item.name === 'admin' ? route.name === 'admin' : rou
 }
 .user-btn {
   gap: 8px;
-}
-.avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 700;
-  font-size: var(--fs-sm);
 }
 .menu {
   position: absolute;

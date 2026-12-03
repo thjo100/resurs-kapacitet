@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { store } from '../store.js'
 import { fmtDateTime, fmtRelative } from '../utils/format.js'
@@ -8,10 +9,12 @@ import Icon from '../components/Icon.vue'
 const items = ref([])
 const loading = ref(false)
 const done = ref(false)
+const route = useRoute()
 const q = ref('')
 const type = ref('')
-const resourceId = ref('')
-const types = ['Allokering', 'Uppdrag', 'Backlogg', 'Resurs', 'Kapacitet', 'Team', 'Objekt', 'Användare', 'Inställningar', 'Import', 'Planering']
+// Från en personsida: /andringar?resurs=12
+const resourceId = ref(String(route.query.resurs ?? ''))
+const types = ['Allokering', 'Uppdrag', 'Backlogg', 'Resurs', 'Kapacitet', 'Team', 'Teamsida', 'Personsida', 'Objekt', 'Användare', 'Inställningar', 'Import', 'Planering']
 
 const icons = {
   Allokering: 'table',
@@ -20,6 +23,8 @@ const icons = {
   Resurs: 'user',
   Kapacitet: 'calendar',
   Team: 'users',
+  Teamsida: 'users',
+  Personsida: 'user',
   Objekt: 'folder',
   Användare: 'key',
   Inställningar: 'settings',

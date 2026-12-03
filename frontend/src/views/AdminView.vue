@@ -4,8 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { MONTHS, sum } from '../utils/calc.js'
-import { fmt, fmtDate, fmtDateTime, ROLES, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
+import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
 import CrudSection from '../components/CrudSection.vue'
+import UsersAdmin from '../components/UsersAdmin.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
 
@@ -134,22 +135,6 @@ async function loadUsers() {
   }
 }
 watch(tab, (t) => t === 'anvandare' && loadUsers(), { immediate: true })
-const userColumns = [
-  { key: 'displayName', label: 'Namn' },
-  { key: 'userName', label: 'Användarnamn' },
-  { key: 'role', label: 'Roll', format: (u) => ROLES[u.role] },
-  { key: 'lastLoginAt', label: 'Senast inloggad', format: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'Aldrig') },
-  { key: 'isActive', label: 'Aktiv', format: (u) => (u.isActive ? 'Ja' : 'Nej') },
-]
-const userFields = [
-  { key: 'displayName', label: 'Namn', required: true },
-  { key: 'userName', label: 'Användarnamn', required: true, hint: 'Små bokstäver, används vid inloggning.' },
-  { key: 'role', label: 'Roll', type: 'select', options: enumOptions(ROLES), default: 'Planerare', hint: 'Läsare: ser allt. Planerare: fördelar tid och hanterar backlogg. Admin: allt.' },
-  { key: 'password', label: 'Lösenord', type: 'password', empty: '', hint: 'Minst 6 tecken. Lämna tomt för att behålla befintligt.' },
-  { key: 'mustChangePassword', label: 'Måste byta lösenord vid inloggning', type: 'checkbox', default: true },
-  { key: 'isActive', label: 'Aktiv', type: 'checkbox', default: true },
-]
-
 // ---------- Inställningar ----------
 const settings = reactive({})
 watch(
@@ -268,7 +253,7 @@ async function copyYear() {
         :delete-message="(a) => `${a.name} tas bort tillsammans med alla fördelade timmar.`"
         @changed="refresh"
       />
-      <CrudSection v-else-if="tab === 'anvandare'" title="Användare" singular="Användare" endpoint="/api/users" :items="users" :columns="userColumns" :fields="userFields" :new-defaults="{ role: 'Planerare' }" :delete-message="(u) => `${u.displayName} (${u.userName}) tas bort.`" description="Enkel inloggning för intranätet. Lösenord lagras hashade (PBKDF2)." @changed="loadUsers" />
+      <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
 
       <section v-else-if="tab === 'installningar'" class="card">
         <header class="card-head"><h3>Inställningar</h3></header>

@@ -205,6 +205,15 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
             </span>
           </span>
         </button>
+        <RouterLink
+          v-if="resource.slug"
+          :to="`/person/${resource.slug}`"
+          class="btn ghost icon sm page-link"
+          :aria-label="`Personsida för ${resource.name}`"
+          title="Öppna personsidan"
+        >
+          <Icon name="user" :size="14" />
+        </RouterLink>
         <span v-if="resource.type === 'Konsult'" class="chip" title="Konsult">K</span>
         <span v-if="resource.type === 'Praktikant'" class="chip" title="Praktikant">P</span>
         <span v-if="!resource.isActive" class="chip" title="Inaktiv">Inaktiv</span>
@@ -343,6 +352,24 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
   padding: 4px 4px 4px 0;
   cursor: pointer;
   border-radius: var(--r-sm);
+}
+.page-link {
+  flex: none;
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity var(--dur-1);
+}
+.res-row:hover .page-link,
+.page-link:focus-visible {
+  opacity: 1;
+}
+.page-link:hover {
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .page-link {
+    opacity: 1;
+  }
 }
 .res-toggle:hover strong {
   color: var(--accent);

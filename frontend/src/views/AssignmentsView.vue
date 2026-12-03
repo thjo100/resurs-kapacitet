@@ -1,6 +1,7 @@
 <script setup>
 // Uppdragssammanställning: per förvaltningsobjekt/projekt med estimat, fördelat, kvar och timmar per månad.
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { store, index, canEdit, assignmentAllocatedTotal, assignmentYearByMonth } from '../store.js'
 import { MONTHS, sum, sumMonths } from '../utils/calc.js'
 import { fmt, STATUS, STATUS_ORDER } from '../utils/format.js'
@@ -11,7 +12,13 @@ import AssignmentDialog from '../components/AssignmentDialog.vue'
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
 const statusFilter = ref(new Set(['Backlogg', 'Planerad', 'Pagaende', 'Pausad']))
-const q = ref('')
+const route = useRoute()
+// Länkar från sök, teamsidor och personsidor: /uppdrag?q=UppdragX
+const q = ref(String(route.query.q ?? ''))
+watch(
+  () => route.query.q,
+  (v) => v !== undefined && (q.value = String(v)),
+)
 const openObjects = ref(new Set(['all']))
 const openAsg = ref(new Set())
 const asgDlg = reactive({ open: false, assignment: null })
@@ -28,7 +35,11 @@ const rows = computed(() => {
   const term = q.value.trim().toLowerCase()
   return p.assignments
     .filter((a) => statusFilter.value.has(a.status))
-    .filter((a) => !term || `${a.name} ${a.requester ?? ''} ${a.responsible ?? ''}`.toLowerCase().includes(term))
+    .filter(
+      (a) =>
+        !term ||
+        `${a.name} ${a.requester ?? ''} ${a.responsible ?? ''} ${index.value?.objects.get(a.objectId)?.name ?? ''}`.toLowerCase().includes(term),
+    )
     .map((a) => {
       const allocated = assignmentAllocatedTotal(a)
       const months = assignmentYearByMonth(a.id)

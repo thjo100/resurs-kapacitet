@@ -1,0 +1,350 @@
+<script setup>
+// Teamsida (/team/:slug): om teamet, medlemmar och beläggning, uppdrag, länkar och hur man beställer.
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api.js'
+import { store } from '../store.js'
+import { STATUS, fmt, fmtDate } from '../utils/format.js'
+import { pct } from '../utils/calc.js'
+import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
+import OccCell from '../components/OccCell.vue'
+import PersonPhoto from '../components/PersonPhoto.vue'
+import LinkText from '../components/LinkText.vue'
+import Icon from '../components/Icon.vue'
+
+const route = useRoute()
+const router = useRouter()
+const team = ref(null)
+const error = ref(null)
+
+async function load(slug) {
+  error.value = null
+  try {
+    const t = await api.get(`/api/teams/page/${encodeURIComponent(slug)}`)
+    team.value = t
+    document.title = `${t.name} · Resurs & Kapacitet`
+    // Gammal adress eller id: visa teamets nuvarande adress.
+    if (t.slug && t.slug !== slug) router.replace({ path: `/team/${t.slug}`, query: route.query, hash: route.hash })
+  } catch (e) {
+    team.value = null
+    error.value = e
+  }
+}
+watch(
+  () => route.params.slug,
+  (slug) => slug && load(String(slug)),
+  { immediate: true },
+)
+
+const thresholds = computed(() => store.planning?.settings)
+const hidden = computed(() => new Set(team.value?.hiddenSections ?? []))
+const showOccupancy = computed(() => !!team.value?.totalCapacity)
+const orderSteps = computed(() =>
+  (team.value?.orderInfo ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean),
+)
+const linkHost = (url) => {
+  if (url.startsWith('mailto:')) return url.slice(7)
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+const linkIcon = (url) => (url.startsWith('mailto:') ? 'mail' : /teams\.microsoft/.test(url) ? 'message' : 'external')
+const memberPct = (m) => {
+  const p = pct(sumArr(m.allocated), sumArr(m.capacity))
+  return Number.isFinite(p) ? `${Math.round(p)} %` : '–'
+}
+</script>
+
+<template>
+  <div class="page">
+    <nav class="crumbs" aria-label="Brödsmulor">
+      <RouterLink to="/team">Team</RouterLink>
+      <Icon name="chevron-right" :size="14" />
+      <span>{{ team?.name ?? '…' }}</span>
+    </nav>
+
+    <div v-if="error" class="card empty">
+      <Icon name="users" :size="28" />
+      <h3>{{ error.status === 404 ? 'Teamet finns inte' : 'Kunde inte visa teamet' }}</h3>
+      <p>{{ error.status === 404 ? 'Adressen kan vara fel, eller så har teamet tagits bort.' : error.message }}</p>
+      <RouterLink class="btn" to="/team">Visa alla team</RouterLink>
+    </div>
+    <div v-else-if="!team" class="skeleton" style="height: 360px; border-radius: 10px" />
+
+    <template v-else>
+      <section class="card hero" :style="{ '--team': team.color }">
+        <div class="hero-top">
+          <div class="hero-title">
+            <h1>{{ team.name }} <span v-if="!team.isActive" class="chip">Inaktivt</span></h1>
+            <span class="url">/team/{{ team.slug }}</span>
+            <p v-if="team.description" class="muted">{{ team.description }}</p>
+          </div>
+          <div class="row wrap hero-actions">
+            <RouterLink class="btn" :to="{ path: '/planering', query: { team: team.id } }"><Icon name="table" :size="16" /> Visa i planeringen</RouterLink>
+            <RouterLink v-if="team.canEdit" class="btn" :to="`/team/${team.slug}/redigera`"><Icon name="edit" :size="16" /> Redigera sidan</RouterLink>
+            <button class="btn" type="button" @click="copyLink(`/team/${team.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
+          </div>
+        </div>
+        <div v-if="team.lead" class="hero-lead">
+          <component :is="team.leadPerson ? 'RouterLink' : 'span'" :to="team.leadPerson ? `/person/${team.leadPerson.slug}` : undefined" class="person-link">
+            <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
+            <span><span class="muted small">Teamledare</span><br /><span class="pl-name">{{ team.lead }}</span></span>
+          </component>
+          <span class="muted small">{{ team.members.length }} {{ team.members.length === 1 ? 'person' : 'personer' }}</span>
+        </div>
+      </section>
+
+      <div class="cols-21">
+        <div class="col">
+          <section v-if="team.about" class="card">
+            <header class="card-head"><h2>Om oss</h2></header>
+            <div class="card-body prose"><LinkText :text="team.about" /></div>
+          </section>
+
+          <section class="card">
+            <header class="card-head">
+              <h2>Medlemmar{{ showOccupancy ? ' och beläggning' : '' }}</h2>
+              <span class="spacer" />
+              <span v-if="showOccupancy" class="hint">Planerat / kapacitet per månad</span>
+            </header>
+            <div v-if="!team.members.length" class="card-body muted">Teamet har inga aktiva medlemmar.</div>
+            <div v-else class="members" :class="{ occ: showOccupancy }">
+              <div v-if="showOccupancy" class="m-row m-head">
+                <span>Person</span>
+                <span v-for="(m, i) in team.months" :key="i" class="num">{{ monthLabel(m) }}</span>
+                <span class="num">Snitt</span>
+              </div>
+              <div v-for="m in team.members" :key="m.id" class="m-row">
+                <RouterLink :to="`/person/${m.slug}`" class="person-link">
+                  <PersonPhoto :id="m.id" :name="m.name" :version="m.photoVersion" :size="32" />
+                  <span class="m-name">
+                    <span class="pl-name">{{ m.name }}</span>
+                    <span class="muted small ellipsis">
+                      {{ m.role ?? '' }}{{ m.isLead ? (m.role ? ' · ' : '') + 'Teamledare' : '' }}{{ m.type === 'Konsult' ? ' · konsult' : '' }}{{ m.employmentPercent < 100 ? ` · ${m.employmentPercent} %` : '' }}
+                    </span>
+                  </span>
+                </RouterLink>
+                <template v-if="showOccupancy">
+                  <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
+                    <OccCell :allocated="m.allocated[i]" :capacity="m.capacity[i]" :label="`${m.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
+                    <span class="faint xs num">{{ fmt(m.allocated[i]) }} / {{ fmt(m.capacity[i]) }} h</span>
+                  </div>
+                  <span class="num m-pct">{{ memberPct(m) }}</span>
+                </template>
+              </div>
+              <div v-if="showOccupancy" class="m-row m-total">
+                <strong>Hela teamet</strong>
+                <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
+                  <OccCell :allocated="team.totalAllocated[i]" :capacity="team.totalCapacity[i]" :label="`${team.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
+                  <span class="faint xs num">{{ fmt(team.totalAllocated[i]) }} / {{ fmt(team.totalCapacity[i]) }} h</span>
+                </div>
+                <span class="num m-pct">{{ memberPct({ allocated: team.totalAllocated, capacity: team.totalCapacity }) }}</span>
+              </div>
+            </div>
+            <div v-if="showOccupancy" class="card-body legend-wrap">
+              <div class="legend">
+                <span><i class="lg-low" />Ledig kapacitet</span>
+                <span><i class="lg-ok" />Bra beläggning</span>
+                <span><i class="lg-near" />Överbelagd</span>
+                <span><i class="lg-over" />Kraftigt överbelagd</span>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="team.assignments" class="card">
+            <header class="card-head">
+              <h2>Uppdrag vi arbetar med</h2>
+              <span class="spacer" />
+              <span class="hint">Timmar de kommande tre månaderna</span>
+            </header>
+            <div v-if="!team.assignments.length" class="card-body muted">Inga pågående eller planerade uppdrag.</div>
+            <div v-else class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Uppdrag</th>
+                    <th>Objekt</th>
+                    <th>Status</th>
+                    <th>Från teamet</th>
+                    <th class="num">Timmar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in team.assignments" :key="a.id">
+                    <td><RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink></td>
+                    <td>
+                      <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
+                      <span v-else class="faint">–</span>
+                    </td>
+                    <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
+                    <td>
+                      <span class="people">
+                        <RouterLink v-for="p in a.people" :key="p.id" :to="`/person/${p.slug}`" :title="p.name">{{ p.name.split(' ')[0] }}</RouterLink>
+                      </span>
+                    </td>
+                    <td class="num">{{ fmt(a.hours) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <aside class="col">
+          <section v-if="team.links.length" class="card">
+            <header class="card-head"><h2>Länkar</h2></header>
+            <div class="card-body stack tight">
+              <a v-for="l in team.links" :key="l.id" class="link-tile" :href="l.url" target="_blank" rel="noopener noreferrer">
+                <span class="ico-box"><Icon :name="linkIcon(l.url)" :size="16" /></span>
+                <span class="lt-text"><strong>{{ l.label }}</strong><span class="muted small">{{ linkHost(l.url) }}</span></span>
+              </a>
+            </div>
+          </section>
+
+          <section v-if="orderSteps.length" class="card">
+            <header class="card-head"><h2>Så beställer du arbete av oss</h2></header>
+            <ol class="card-body steps">
+              <li v-for="(s, i) in orderSteps" :key="i"><LinkText :text="s" /></li>
+            </ol>
+          </section>
+
+          <section class="card">
+            <header class="card-head"><h2>Kontakt</h2></header>
+            <div class="card-body stack tight">
+              <component
+                :is="team.leadPerson ? 'RouterLink' : 'div'"
+                v-if="team.lead"
+                :to="team.leadPerson ? `/person/${team.leadPerson.slug}` : undefined"
+                class="person-link"
+              >
+                <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
+                <span><span class="pl-name">{{ team.lead }}</span><br /><span class="muted small">Teamledare</span></span>
+              </component>
+              <p v-else class="muted small">Teamet har ingen teamledare angiven.</p>
+              <p v-if="team.lastEdit" class="faint xs">Sidan ändrades senast {{ fmtDate(team.lastEdit.timestamp) }} av {{ team.lastEdit.user }}.</p>
+              <p v-if="hidden.size && team.canEdit" class="faint xs">Dolt på sidan: {{ [...hidden].map((h) => (h === 'belaggning' ? 'beläggning' : h)).join(', ') }}.</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border-top: 6px solid var(--team);
+  margin-bottom: var(--sp-4);
+}
+.hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+.hero-title {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hero-title h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.hero-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+.members {
+  display: flex;
+  flex-direction: column;
+}
+.m-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  padding: 8px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.members.occ .m-row {
+  grid-template-columns: minmax(170px, 1.5fr) repeat(3, minmax(70px, 1fr)) 52px;
+}
+.m-head {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+}
+.m-total {
+  background: var(--surface-2);
+  border-bottom: 0;
+}
+.m-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.m-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m-cell .xs {
+  text-align: right;
+}
+.m-pct {
+  font-weight: 600;
+}
+.legend-wrap {
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
+}
+.people {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.stack.tight {
+  gap: var(--sp-2);
+}
+.steps {
+  margin: 0;
+  padding-left: calc(var(--sp-4) + 18px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  line-height: 1.5;
+}
+@media (max-width: 767px) {
+  .hero {
+    padding: var(--sp-4);
+  }
+  .members.occ .m-row {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 60px);
+  }
+  .m-pct,
+  .m-head > :last-child,
+  .m-cell .xs {
+    display: none;
+  }
+  .m-row {
+    padding: 8px var(--sp-3);
+  }
+}
+</style>

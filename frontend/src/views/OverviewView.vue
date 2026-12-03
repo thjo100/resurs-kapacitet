@@ -224,6 +224,15 @@ watch(() => store.planning?.lastChangeId, loadChanges)
                     <span class="ellipsis">{{ g.team.name }}</span>
                     <span class="chip">{{ g.resources.length }}</span>
                   </button>
+                  <RouterLink
+                    v-if="g.team.slug"
+                    :to="`/team/${g.team.slug}`"
+                    class="btn ghost icon sm page-link"
+                    :aria-label="`Teamsida för ${g.team.name}`"
+                    title="Öppna teamets sida"
+                  >
+                    <Icon name="arrow-right" :size="14" />
+                  </RouterLink>
                 </div>
                 <div v-for="(c, m) in g.capacity" :key="m" class="c-occ">
                   <OccCell :allocated="g.allocated[m]" :capacity="c" :month="m" :label="g.team.name" mode="percent" :thresholds="thresholds" :current="m === currentMonth" />
@@ -236,7 +245,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
                 <div v-for="r in g.resources" :key="r.id" class="g-row res-mini">
                   <div class="c-name">
                     <span class="indent" />
-                    <span class="ellipsis">{{ r.name }}</span>
+                    <RouterLink v-if="r.slug" :to="`/person/${r.slug}`" class="ellipsis person-name">{{ r.name }}</RouterLink>
+                    <span v-else class="ellipsis">{{ r.name }}</span>
                     <span class="faint xs ellipsis">{{ r.role }}</span>
                   </div>
                   <div v-for="(c, m) in r.capacity" :key="m" class="c-occ">
@@ -382,6 +392,21 @@ watch(() => store.planning?.lastChangeId, loadChanges)
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+.page-link {
+  flex: none;
+  color: var(--text-faint);
+}
+.page-link:hover {
+  color: var(--accent);
+}
+.person-name {
+  color: var(--text);
+  text-decoration: none;
+}
+.person-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .res-mini {
   min-height: 36px;

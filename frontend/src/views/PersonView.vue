@@ -1,0 +1,331 @@
+<script setup>
+// Personsida (/person/:slug): bild och omslag, status, om mig, uppdrag, beläggning, kompetenser och fakta.
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api.js'
+import { store } from '../store.js'
+import { MONTHS, MONTH_NAMES, pct } from '../utils/calc.js'
+import { ROLES, STATUS, fmt, fmtDate, fmtDateTime, fmtRelative } from '../utils/format.js'
+import { sanitizeHtml } from '../utils/richtext.js'
+import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
+import OccCell from '../components/OccCell.vue'
+import PersonPhoto from '../components/PersonPhoto.vue'
+import Icon from '../components/Icon.vue'
+
+const route = useRoute()
+const router = useRouter()
+const person = ref(null)
+const error = ref(null)
+const year = ref(new Date().getFullYear())
+
+async function load(slug, y = year.value) {
+  error.value = null
+  try {
+    const p = await api.get(`/api/people/${encodeURIComponent(slug)}?year=${y}`)
+    person.value = p
+    year.value = p.year
+    document.title = `${p.name} · Resurs & Kapacitet`
+    if (p.slug && p.slug !== slug) router.replace({ path: `/person/${p.slug}`, query: route.query })
+  } catch (e) {
+    person.value = null
+    error.value = e
+  }
+}
+watch(
+  () => route.params.slug,
+  (slug) => slug && load(String(slug), new Date().getFullYear()),
+  { immediate: true },
+)
+const changeYear = (d) => load(person.value.slug, year.value + d)
+
+const thresholds = computed(() => store.planning?.settings)
+const hidden = computed(() => new Set(person.value?.hiddenSections ?? []))
+// Den som får redigera sidan får all data, men dolda delar visas inte på sidan (som för andra).
+const shows = (key) => !hidden.value.has(key)
+const about = computed(() => sanitizeHtml(person.value?.aboutHtml))
+const coverColor = computed(() => person.value?.coverColor || person.value?.team?.color || null)
+const subtitle = computed(() => {
+  const p = person.value
+  if (!p) return ''
+  const role = [p.role, p.type === 'Konsult' ? 'konsult' : p.type === 'Praktikant' ? 'praktikant' : null].filter(Boolean).join(', ')
+  return [role, p.isTeamLead ? 'teamledare' : null].filter(Boolean).join(' · ')
+})
+const windowPct = computed(() => {
+  const p = person.value
+  if (!p?.windowCapacity) return null
+  const v = pct(sumArr(p.windowAllocated), sumArr(p.windowCapacity))
+  return Number.isFinite(v) ? Math.round(v) : null
+})
+const yearSum = computed(() => ({ a: sumArr(person.value?.yearAllocated), c: sumArr(person.value?.yearCapacity) }))
+const availability = computed(() => {
+  const p = person.value
+  const parts = [`${p.employmentPercent} %`]
+  if (p.startDate) parts.push(`från ${fmtDate(p.startDate)}`)
+  if (p.endDate) parts.push(`till ${fmtDate(p.endDate)}`)
+  return parts.join(' ')
+})
+const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : 'Redigera sidan'))
+</script>
+
+<template>
+  <div class="page">
+    <nav class="crumbs" aria-label="Brödsmulor">
+      <template v-if="person?.team">
+        <RouterLink to="/team">Team</RouterLink>
+        <Icon name="chevron-right" :size="14" />
+        <RouterLink :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
+        <Icon name="chevron-right" :size="14" />
+      </template>
+      <span>{{ person?.name ?? '…' }}</span>
+    </nav>
+
+    <div v-if="error" class="card empty">
+      <Icon name="user" :size="28" />
+      <h3>{{ error.status === 404 ? 'Personen finns inte' : 'Kunde inte visa sidan' }}</h3>
+      <p>{{ error.status === 404 ? 'Adressen kan vara fel, eller så har personen slutat.' : error.message }}</p>
+      <RouterLink class="btn" to="/team">Visa alla team</RouterLink>
+    </div>
+    <div v-else-if="!person" class="skeleton" style="height: 420px; border-radius: 10px" />
+
+    <template v-else>
+      <section class="card profile">
+        <div class="cover" :class="person.coverPattern" :style="coverColor ? { '--cover': coverColor } : null" />
+        <div class="profile-head">
+          <PersonPhoto class="photo" :id="person.id" :name="person.name" :version="person.photoVersion" :size="116" />
+          <div class="ph-text">
+            <h1>{{ person.name }} <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
+            <p class="muted">
+              {{ subtitle }}<template v-if="subtitle && person.team"> · </template>
+              <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
+            </p>
+            <span v-if="person.status" class="status-bubble"><span class="sr-only">Just nu:</span>{{ person.status }}</span>
+          </div>
+          <div class="row wrap ph-actions">
+            <RouterLink v-if="person.canEdit" class="btn primary" :to="`/person/${person.slug}/redigera`"><Icon name="edit" :size="16" /> {{ editLabel }}</RouterLink>
+            <RouterLink class="btn" :to="{ path: '/planering', query: { q: person.name } }"><Icon name="table" :size="16" /> Visa i planeringen</RouterLink>
+            <button class="btn" type="button" @click="copyLink(`/person/${person.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="cols-21">
+        <div class="col">
+          <section class="card">
+            <header class="card-head"><h2>Om mig</h2></header>
+            <!-- eslint-disable-next-line vue/no-v-html -- saneras både på servern och här -->
+            <div v-if="about" class="card-body rich" v-html="about" />
+            <div v-else class="card-body muted">
+              {{ person.canEdit ? 'Berätta vad du jobbar med och vad andra kan fråga dig om.' : `${person.name.split(' ')[0]} har inte skrivit något här än.` }}
+              <RouterLink v-if="person.canEdit" :to="`/person/${person.slug}/redigera`">Skriv något</RouterLink>
+            </div>
+          </section>
+
+          <section v-if="person.assignments && shows('uppdrag')" class="card">
+            <header class="card-head">
+              <h2>{{ person.isSelf ? 'Mina uppdrag' : 'Uppdrag' }}</h2>
+              <span class="spacer" />
+              <span class="hint">Planerade timmar de kommande månaderna</span>
+            </header>
+            <div v-if="!person.assignments.length" class="card-body muted">Inga planerade uppdrag de kommande månaderna.</div>
+            <div v-else class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Uppdrag</th>
+                    <th>Status</th>
+                    <th v-for="(m, i) in person.months" :key="i" class="num">{{ monthLabel(m) }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in person.assignments" :key="a.id">
+                    <td>
+                      <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink>
+                      <span v-if="a.objectName" class="chip dot obj" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
+                    </td>
+                    <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
+                    <td v-for="(h, i) in a.hours" :key="i" class="num">{{ h ? fmt(h) : '–' }}</td>
+                  </tr>
+                </tbody>
+                <tfoot v-if="person.windowCapacity">
+                  <tr>
+                    <th colspan="2">Summa mot kapacitet</th>
+                    <td v-for="(m, i) in person.months" :key="i" class="sum-cell">
+                      <OccCell :allocated="person.windowAllocated[i]" :capacity="person.windowCapacity[i]" :label="`${person.name}, ${monthLabel(m)}`" :thresholds="thresholds" />
+                      <span class="faint xs num">av {{ fmt(person.windowCapacity[i]) }} h</span>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
+          <section v-if="person.yearCapacity && shows('belaggning')" class="card">
+            <header class="card-head">
+              <h2>Beläggning {{ year }}</h2>
+              <span class="spacer" />
+              <div class="row">
+                <button class="btn ghost icon sm" type="button" aria-label="Föregående år" @click="changeYear(-1)"><Icon name="chevron-left" :size="16" /></button>
+                <button class="btn ghost icon sm" type="button" aria-label="Nästa år" @click="changeYear(1)"><Icon name="chevron-right" :size="16" /></button>
+              </div>
+            </header>
+            <div class="card-body stack">
+              <div class="year-grid">
+                <div v-for="(m, i) in MONTHS" :key="m" class="yg-cell">
+                  <span class="faint xs">{{ m }}</span>
+                  <OccCell :allocated="person.yearAllocated[i]" :capacity="person.yearCapacity[i]" :month="i" :label="person.name" mode="percent" :thresholds="thresholds" />
+                </div>
+              </div>
+              <p class="muted small">
+                {{ fmt(yearSum.a) }} av {{ fmt(yearSum.c) }} h planerat under {{ year }}<template v-if="windowPct !== null">, {{ windowPct }} % de kommande tre månaderna</template>.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <aside class="col">
+          <section v-if="person.skills.length && shows('kompetenser')" class="card">
+            <header class="card-head"><h2>Kompetenser</h2></header>
+            <div class="card-body tags">
+              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/sok', query: { q: s } }" :title="`Sök fler med ${s}`">{{ s }}</RouterLink>
+            </div>
+          </section>
+
+          <section class="card">
+            <header class="card-head"><h2>Fakta</h2></header>
+            <dl class="card-body dl">
+              <dt>Team</dt>
+              <dd>
+                <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`" class="chip dot" :style="{ '--chip-color': person.team.color }">{{ person.team.name }}</RouterLink>
+                <span v-else class="faint">Inget team</span>
+              </dd>
+              <dt>Roll</dt>
+              <dd>{{ person.role ?? '–' }}{{ person.type !== 'Intern' ? ` (${person.type.toLowerCase()})` : '' }}</dd>
+              <dt>Tillgänglighet</dt>
+              <dd>{{ availability }}</dd>
+              <template v-if="shows('belaggning') && person.absences.length">
+                <dt>Frånvaro</dt>
+                <dd>
+                  <span v-for="a in person.absences" :key="`${a.year}-${a.month}`" class="abs">
+                    {{ MONTH_NAMES[a.month - 1] }}{{ a.year !== new Date().getFullYear() ? ` ${a.year}` : '' }}: {{ a.reason ?? 'avvikande kapacitet' }} ({{ fmt(a.hours) }} h)
+                  </span>
+                </dd>
+              </template>
+              <template v-if="person.accountRole">
+                <dt>Inloggning</dt>
+                <dd><span class="badge role">{{ ROLES[person.accountRole] }}</span></dd>
+              </template>
+            </dl>
+          </section>
+
+          <section v-if="person.recentChanges && shows('andringar')" class="card">
+            <header class="card-head"><h2>Senaste ändringar</h2></header>
+            <div v-if="!person.recentChanges.length" class="card-body muted small">Inga ändringar ännu.</div>
+            <ul v-else class="changes">
+              <li v-for="c in person.recentChanges" :key="c.id">
+                <p>{{ c.summary }}</p>
+                <span class="faint xs">{{ c.user }} · <time :datetime="c.timestamp" :title="fmtDateTime(c.timestamp)">{{ fmtRelative(c.timestamp) }}</time></span>
+              </li>
+            </ul>
+            <div class="card-body more">
+              <RouterLink class="small" :to="{ path: '/andringar', query: { resurs: person.id } }">Visa alla ändringar</RouterLink>
+            </div>
+          </section>
+
+          <p v-if="person.canEdit && hidden.size" class="faint xs">
+            <Icon name="lock" :size="12" /> Dolt för andra: {{ [...hidden].map((h) => ({ uppdrag: 'uppdrag', belaggning: 'beläggning', kompetenser: 'kompetenser', andringar: 'ändringar' })[h]).join(', ') }}.
+          </p>
+        </aside>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.profile {
+  margin-bottom: var(--sp-4);
+  overflow: hidden;
+}
+.profile .cover {
+  height: 128px;
+}
+.profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4) var(--sp-5);
+  padding: 0 var(--sp-5) var(--sp-5);
+  margin-top: -52px;
+}
+.photo {
+  border: 4px solid var(--surface);
+  box-shadow: var(--sh-1);
+}
+.ph-text {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.ph-text h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.obj {
+  margin-left: 8px;
+}
+.sum-cell {
+  min-width: 80px;
+}
+.sum-cell .xs {
+  display: block;
+  text-align: right;
+  margin-top: 2px;
+}
+tfoot th {
+  text-align: left;
+  font-weight: 600;
+}
+.year-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.yg-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.abs {
+  display: block;
+}
+.badge.role {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.changes li {
+  padding: 10px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-table);
+  overflow-wrap: anywhere;
+}
+.more {
+  padding-top: var(--sp-2);
+  padding-bottom: var(--sp-3);
+}
+@media (max-width: 767px) {
+  .profile-head {
+    padding: 0 var(--sp-4) var(--sp-4);
+  }
+  .year-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+</style>
