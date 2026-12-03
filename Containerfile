@@ -53,8 +53,7 @@ COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/dist ./wwwroot
 
 USER root
-# /backups är monteringspunkt för nattliga backuper från en katalog på värden (BACKUP_DIR=/backups).
-RUN mkdir -p /data /backups && chown "$APP_UID":"$APP_UID" /data /backups
+RUN mkdir -p /data && chown "$APP_UID":"$APP_UID" /data
 USER ${RUN_AS}
 
 VOLUME /data

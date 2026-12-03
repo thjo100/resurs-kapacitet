@@ -99,3 +99,42 @@ public class ChangeLogTests
         Assert.Equal("Namn: A → B, Aktiv: ja → nej", diff);
     }
 }
+
+public class WritableCheckTests
+{
+    [Fact]
+    public void Accepts_a_writable_data_dir_and_database()
+    {
+        var dir = Directory.CreateTempSubdirectory("rk-skriv-").FullName;
+        try
+        {
+            var db = Path.Combine(dir, "resurs.db");
+            File.WriteAllText(db, "");
+            Assert.Null(DatabaseMaintenance.CheckWritable(dir, db));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Reports_a_database_file_the_app_cannot_write()
+    {
+        if (Environment.UserName == "root") return; // root får skriva i allt – testet säger bara något som vanlig användare
+        var dir = Directory.CreateTempSubdirectory("rk-skriv-").FullName;
+        try
+        {
+            var db = Path.Combine(dir, "resurs.db");
+            File.WriteAllText(db, "");
+            File.SetUnixFileMode(db, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            var error = DatabaseMaintenance.CheckWritable(dir, db);
+            Assert.NotNull(error);
+            Assert.Contains("får inte skriva", error);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}

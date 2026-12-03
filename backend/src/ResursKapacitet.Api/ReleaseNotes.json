@@ -1,11 +1,11 @@
 [
   {
-    "version": "1.5.1",
-    "date": "2026-12-02",
-    "title": "Tydligare fel vid fel ägare på databasen",
+    "version": "1.6.0",
+    "date": "2026-12-03",
+    "title": "Enklare drift",
     "items": [
-      { "type": "fix", "text": "Får appen inte skriva i databasfilen, till exempel för att filen har fel ägare på servern, stoppar den direkt med ett tydligt meddelande om hur det rättas. Tidigare kraschade den med ett svårbegripligt fel. Ingen data ändras." },
-      { "type": "improved", "text": "Uppgraderingen på servern sköts nu med Podmans inbyggda verktyg. Om en ny version inte startar går servern automatiskt tillbaka till den förra versionen." }
+      { "type": "improved", "text": "Driften är förenklad. Servern uppdateras med docker-compose eller podman-compose, och innan dess tas en säkerhetskopia med ett enda kommando. Fliken Säkerhetskopior och de nattliga kopiorna är borttagna. Databasen kan fortfarande laddas ner under Admin → Import & export → Säkerhetskopia av databasen." },
+      { "type": "fix", "text": "Får appen inte skriva i databasfilen, till exempel för att filen har fel ägare på servern, stoppar den direkt med ett tydligt meddelande om hur det rättas. Tidigare kraschade den med ett svårbegripligt fel. Ingen data ändras." }
     ]
   },
   {
