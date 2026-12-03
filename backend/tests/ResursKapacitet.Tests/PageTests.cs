@@ -1,0 +1,382 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.Testing;
+using ResursKapacitet.Api.Services;
+
+namespace ResursKapacitet.Tests;
+
+public class SlugAndRichTextTests
+{
+    [Theory]
+    [InlineData("Kalle Anka", "kalle-anka")]
+    [InlineData("  Åsa Östlund-Ärlig ", "asa-ostlund-arlig")]
+    [InlineData("Team 1", "team-1")]
+    [InlineData("René Müller", "rene-muller")]
+    [InlineData("!!!", "")]
+    public void Slugify_ger_läsbara_adresser(string name, string expected) => Assert.Equal(expected, Slugs.Slugify(name));
+
+    [Fact]
+    public void Unique_lägger_till_nummer()
+    {
+        var taken = new HashSet<string> { "kalle-anka", "kalle-anka-2" };
+        Assert.Equal("kalle-anka-3", Slugs.Unique("kalle-anka", taken, "person"));
+        Assert.Equal("person", Slugs.Unique("", taken, "person"));
+        Assert.True(Slugs.IsValid("team-1"));
+        Assert.False(Slugs.IsValid("Team 1"));
+        Assert.False(Slugs.IsValid("-team"));
+    }
+
+    [Theory]
+    [InlineData("<p>Hej <b>du</b></p>", "<p>Hej <b>du</b></p>")]
+    [InlineData("<p onclick=\"alert(1)\">Hej</p>", "<p>Hej</p>")]
+    [InlineData("<script>alert(1)</script><p>Text</p>", "<p>Text</p>")]
+    [InlineData("<a href=\"javascript:alert(1)\">länk</a>", "länk")]
+    [InlineData("<a href=\"https://wiki.exempel.se/a?b=1&amp;c=2\" style=\"x\">wiki</a>",
+        "<a href=\"https://wiki.exempel.se/a?b=1&amp;c=2\" target=\"_blank\" rel=\"noopener noreferrer\">wiki</a>")]
+    [InlineData("<h1>Rubrik</h1><div>rad</div><strong>f</strong><em>k</em>", "<h3>Rubrik</h3><p>rad</p><b>f</b><i>k</i>")]
+    [InlineData("<ul><li>a<li>b</ul>", "<ul><li>a<li>b</li></li></ul>")]
+    [InlineData("<b>öppen", "<b>öppen</b>")]
+    [InlineData("1 < 2 & 3 > 2", "1 &lt; 2 &amp; 3 &gt; 2")]
+    [InlineData("<img src=x onerror=alert(1)>bild", "bild")]
+    [InlineData("<scr<script>ipt>alert(1)</script>", "ipt&gt;alert(1)")]
+    [InlineData("<p><span style=\"color:red\">röd</span></p><!-- kommentar -->", "<p>röd</p>")]
+    [InlineData("<svg><script>alert(1)</script></svg>ok", "ok")]
+    [InlineData("<a href='mailto:kalle@exempel.se'>mejl</a>",
+        "<a href=\"mailto:kalle@exempel.se\" target=\"_blank\" rel=\"noopener noreferrer\">mejl</a>")]
+    public void Sanitize_behåller_bara_tillåten_formatering(string input, string expected) =>
+        Assert.Equal(expected == "" ? null : expected, RichText.Sanitize(input) is { } s ? s.Replace("&#228;", "ä").Replace("&#246;", "ö") : null);
+
+    [Fact]
+    public void Sanitize_kodar_citattecken_i_länkar()
+    {
+        var html = RichText.Sanitize("<a href=\"https://x.se/?q=&quot;><script>\">x</a>");
+        Assert.DoesNotContain("<script", html);
+        Assert.Contains("&quot;", html);
+    }
+
+    [Fact]
+    public void Tom_text_blir_null_och_ren_text_kan_tas_fram()
+    {
+        Assert.Null(RichText.Sanitize("<p> </p><br>"));
+        Assert.Equal("Rubrik Text och fet", RichText.ToPlainText("<h3>Rubrik</h3><p>Text och <b>fet</b></p>"));
+    }
+}
+
+public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private HttpClient Anon() => factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+    // Inloggningen är begränsad till tio försök i minuten, så inloggade klienter återanvänds.
+    private static readonly Dictionary<(ApiFactory, string), HttpClient> Clients = [];
+
+    private async Task<HttpClient> Login(string user, string password)
+    {
+        lock (Clients)
+            if (Clients.TryGetValue((factory, user), out var cached)) return cached;
+        var c = Anon();
+        (await c.PostAsJsonAsync("/api/auth/login", new { userName = user, password })).EnsureSuccessStatusCode();
+        lock (Clients) Clients[(factory, user)] = c;
+        return c;
+    }
+
+    private Task<HttpClient> Admin() => Login("admin", "hemligt1");
+
+    private static async Task<JsonElement> Get(HttpClient c, string url)
+    {
+        var res = await c.GetAsync(url);
+        Assert.True(res.IsSuccessStatusCode, $"{url}: {(int)res.StatusCode} {await res.Content.ReadAsStringAsync()}");
+        return await res.Content.ReadFromJsonAsync<JsonElement>(Json);
+    }
+
+    private static async Task<int> ResourceId(HttpClient c, string name) =>
+        (await Get(c, "/api/resources")).EnumerateArray().First(r => r.GetProperty("name").GetString() == name)
+        .GetProperty("id").GetInt32();
+
+    private static object Profile(string? status = null, string? about = null, string[]? skills = null, string[]? hidden = null) =>
+        new { status, aboutHtml = about, skills = skills ?? [], coverColor = (string?)null, coverPattern = "lines", hiddenSections = hidden ?? [] };
+
+    [Fact]
+    public async Task Alla_team_har_adress_och_beläggning_för_tre_månader()
+    {
+        var teams = await Get(Anon(), "/api/teams/pages");
+        var t1 = teams.EnumerateArray().First(t => t.GetProperty("name").GetString() == "Team 1");
+        Assert.Equal("plattform", t1.GetProperty("slug").GetString());
+        Assert.Equal(3, t1.GetProperty("months").GetArrayLength());
+        Assert.Equal(3, t1.GetProperty("capacity").GetArrayLength());
+        Assert.Equal(3, t1.GetProperty("people").GetInt32());
+        Assert.Equal("anna-svensson", t1.GetProperty("leadPerson").GetProperty("slug").GetString());
+
+        // Resurser och team i planeringen har också adresser.
+        var p = await Get(Anon(), $"/api/planning?year={DateTime.Now.Year}");
+        Assert.All(p.GetProperty("resources").EnumerateArray(), r => Assert.False(string.IsNullOrEmpty(r.GetProperty("slug").GetString())));
+    }
+
+    [Fact]
+    public async Task Teamsidan_visar_medlemmar_länkar_och_uppdrag()
+    {
+        var page = await Get(Anon(), "/api/teams/page/plattform");
+        Assert.Equal("Team 1", page.GetProperty("name").GetString());
+        Assert.False(page.GetProperty("canEdit").GetBoolean());
+        Assert.Equal(3, page.GetProperty("links").GetArrayLength());
+        var kalle = page.GetProperty("members").EnumerateArray().First(m => m.GetProperty("name").GetString() == "Kalle Anka");
+        Assert.Equal("kalle-anka", kalle.GetProperty("slug").GetString());
+        Assert.Contains(page.GetProperty("assignments").EnumerateArray(), a => a.GetProperty("name").GetString() == "UppdragX");
+        Assert.Equal(HttpStatusCode.NotFound, (await Anon().GetAsync("/api/teams/page/finns-inte")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Planerare_redigerar_teamsidan_och_gamla_adressen_fungerar()
+    {
+        var planner = await Login("planerare", "planerare");
+        var page = await Get(planner, "/api/teams/page/webb");
+        var id = page.GetProperty("id").GetInt32();
+        Assert.True(page.GetProperty("canEdit").GetBoolean());
+
+        var req = new
+        {
+            name = "Team 3", lead = "Lisa Berg", description = "Webb och UX", color = "#c2410c", slug = "kundportal",
+            about = "Vi gör kundportalen.\nRad två.", orderInfo = (string?)null,
+            links = new[] { new { label = "Board", url = "https://dev.azure.com/x" } },
+            hiddenSections = new[] { "belaggning" },
+        };
+        (await planner.PutAsJsonAsync($"/api/teams/{id}/page", req)).EnsureSuccessStatusCode();
+
+        var viaOld = await Get(Anon(), "/api/teams/page/webb");
+        Assert.Equal("kundportal", viaOld.GetProperty("slug").GetString());
+        Assert.Equal(JsonValueKind.Null, viaOld.GetProperty("totalCapacity").ValueKind); // beläggningen är dold
+        Assert.Equal(1, viaOld.GetProperty("links").GetArrayLength());
+
+        var changes = await Get(planner, "/api/changes?entityType=Teamsida&take=1");
+        Assert.Contains("kundportal", changes[0].GetProperty("summary").GetString());
+
+        // Ogiltig länk och upptagen adress avvisas.
+        var bad = await planner.PutAsJsonAsync($"/api/teams/{id}/page", req with { });
+        bad.EnsureSuccessStatusCode();
+        var badLink = await planner.PutAsJsonAsync($"/api/teams/{id}/page",
+            new { name = "Team 3", slug = "kundportal", links = new[] { new { label = "x", url = "javascript:alert(1)" } } });
+        Assert.Equal(HttpStatusCode.BadRequest, badLink.StatusCode);
+        var taken = await planner.PutAsJsonAsync($"/api/teams/{id}/page", new { name = "Team 3", slug = "plattform" });
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+    }
+
+    [Fact]
+    public async Task Läsare_och_teammedlem_får_inte_redigera_teamsidan()
+    {
+        var page = await Get(Anon(), "/api/teams/page/integration");
+        var id = page.GetProperty("id").GetInt32();
+        var body = new { name = "Team 2" };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Anon().PutAsJsonAsync($"/api/teams/{id}/page", body)).StatusCode);
+        var kalle = await Login("kalle", "kalle");
+        Assert.Equal(HttpStatusCode.Forbidden, (await kalle.PutAsJsonAsync($"/api/teams/{id}/page", body)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Teammedlem_redigerar_sin_egen_sida_men_inte_andras()
+    {
+        var kalle = await Login("kalle", "kalle");
+        var me = await Get(kalle, "/api/auth/me");
+        Assert.Equal("Teammedlem", me.GetProperty("role").GetString());
+        Assert.Equal("kalle-anka", me.GetProperty("resourceSlug").GetString());
+        var kalleId = me.GetProperty("resourceId").GetInt32();
+
+        var page = await Get(kalle, "/api/people/kalle-anka");
+        Assert.True(page.GetProperty("canEdit").GetBoolean());
+        Assert.True(page.GetProperty("isSelf").GetBoolean());
+        Assert.Contains(".NET", page.GetProperty("skills").EnumerateArray().Select(s => s.GetString()));
+
+        var res = await kalle.PutAsJsonAsync($"/api/people/{kalleId}/profile",
+            Profile("Ledig 22 dec–2 jan", "<p>Hej <script>alert(1)</script><b>alla</b></p>", [".NET", "C#", ".net", " Vue "]));
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+
+        var after = await Get(Anon(), "/api/people/kalle-anka");
+        Assert.Equal("Ledig 22 dec–2 jan", after.GetProperty("status").GetString());
+        Assert.Equal("<p>Hej <b>alla</b></p>", after.GetProperty("aboutHtml").GetString());
+        Assert.Equal([".NET", "C#", "Vue"], after.GetProperty("skills").EnumerateArray().Select(s => s.GetString()!).ToArray());
+        Assert.False(after.GetProperty("canEdit").GetBoolean());
+
+        var changes = await Get(Anon(), $"/api/changes?resourceId={kalleId}&take=1");
+        Assert.StartsWith("Kalle Anka uppdaterade sin sida", changes[0].GetProperty("summary").GetString());
+
+        var annaId = await ResourceId(kalle, "Anna Svensson");
+        Assert.Equal(HttpStatusCode.Forbidden, (await kalle.PutAsJsonAsync($"/api/people/{annaId}/profile", Profile("x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Anon().PutAsJsonAsync($"/api/people/{annaId}/profile", Profile("x"))).StatusCode);
+        // Planerare utan kopplad resurs får inte redigera andras sidor, admin får.
+        var planner = await Login("planerare", "planerare");
+        Assert.Equal(HttpStatusCode.Forbidden, (await planner.PutAsJsonAsync($"/api/people/{annaId}/profile", Profile("x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await (await Admin()).PutAsJsonAsync($"/api/people/{annaId}/profile", Profile("Admin satte"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Dolda_delar_syns_inte_för_andra_och_söks_inte()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Joe Doe");
+        Assert.Contains(await Get(Anon(), "/api/search?q=kafka") is var s1 ? s1.GetProperty("groups").EnumerateArray() : default,
+            g => g.GetProperty("key").GetString() == "person");
+
+        (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            Profile(skills: ["Java", "Kafka"], hidden: ["kompetenser", "belaggning"]))).EnsureSuccessStatusCode();
+
+        var page = await Get(Anon(), "/api/people/joe-doe");
+        Assert.Equal(0, page.GetProperty("skills").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("yearCapacity").ValueKind);
+        var search = await Get(Anon(), "/api/search?q=kafka");
+        Assert.Equal(0, search.GetProperty("total").GetInt32());
+
+        // Admin (som får redigera sidan) ser fortfarande allt.
+        var asAdmin = await Get(admin, "/api/people/joe-doe");
+        Assert.Equal(2, asAdmin.GetProperty("skills").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Ogiltig_profil_avvisas()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Mohammed Ali");
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/people/{id}/profile", Profile(new string('x', 81)))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            new { coverColor = "red" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            new { hiddenSections = new[] { "hemligt" } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Profilbild_kan_laddas_upp_hämtas_och_tas_bort()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Sara Nilsson");
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        var content = new ByteArrayContent(png);
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        (await admin.PutAsync($"/api/people/{id}/photo", content)).EnsureSuccessStatusCode();
+
+        var get = await Anon().GetAsync($"/api/people/{id}/photo");
+        get.EnsureSuccessStatusCode();
+        Assert.Equal("image/png", get.Content.Headers.ContentType?.MediaType);
+        Assert.True((await Get(Anon(), "/api/people/sara-nilsson")).GetProperty("photoVersion").GetInt64() > 0);
+
+        var text = new StringContent("<svg onload=alert(1)>", System.Text.Encoding.UTF8, "image/svg+xml");
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await admin.PutAsync($"/api/people/{id}/photo", text)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Anon().PutAsync($"/api/people/{id}/photo", new ByteArrayContent(png))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/people/{id}/photo")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Anon().GetAsync($"/api/people/{id}/photo")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sök_rangordnar_namn_först_och_hittar_kontaktpersoner()
+    {
+        var c = Anon();
+        var kalle = await Get(c, "/api/search?q=kalle");
+        var first = kalle.GetProperty("groups")[0];
+        Assert.Equal("person", first.GetProperty("key").GetString());
+        Assert.Equal("Kalle Anka", first.GetProperty("items")[0].GetProperty("title").GetString());
+        Assert.Equal(90, first.GetProperty("items")[0].GetProperty("score").GetInt32());
+        Assert.Equal("/person/kalle-anka", first.GetProperty("items")[0].GetProperty("href").GetString());
+
+        var karin = await Get(c, "/api/search?q=Karin");
+        var contact = karin.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "person")
+            .GetProperty("items")[0];
+        Assert.Equal("Karin Holm", contact.GetProperty("title").GetString());
+        Assert.Equal("Kontaktperson", contact.GetProperty("badge").GetString());
+
+        var team = await Get(c, "/api/search?q=plattform");
+        Assert.Contains(team.GetProperty("groups").EnumerateArray(), g => g.GetProperty("key").GetString() == "team");
+
+        var obj = await Get(c, "/api/search?q=Område B");
+        Assert.Equal("objekt", obj.GetProperty("groups")[0].GetProperty("key").GetString());
+
+        var fritext = await Get(c, "/api/search?q=Entity Framework");
+        var hit = fritext.GetProperty("groups")[0].GetProperty("items")[0];
+        Assert.Equal("kompetenser", hit.GetProperty("field").GetString());
+
+        Assert.Equal(0, (await Get(c, "/api/search?q=k")).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task Admin_skapar_konton_kopplade_till_resurser()
+    {
+        var admin = await Admin();
+        var lisa = await ResourceId(admin, "Lisa Berg");
+        var johan = await ResourceId(admin, "Johan Ek");
+
+        var noRes = await admin.PostAsJsonAsync("/api/users", new { userName = "x.y", displayName = "X", role = "Teammedlem", password = "hemligt" });
+        Assert.Equal(HttpStatusCode.BadRequest, noRes.StatusCode);
+
+        var bulk = await admin.PostAsJsonAsync("/api/users/bulk", new { resourceIds = new[] { lisa, johan } });
+        bulk.EnsureSuccessStatusCode();
+        var created = await bulk.Content.ReadFromJsonAsync<JsonElement>(Json);
+        Assert.Equal(["lisa.berg", "johan.ek"], created.EnumerateArray().Select(u => u.GetProperty("userName").GetString()!).ToArray());
+        var password = created[0].GetProperty("password").GetString()!;
+
+        var again = await admin.PostAsJsonAsync("/api/users/bulk", new { resourceIds = new[] { lisa } });
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        var lisaClient = await Login("lisa.berg", password);
+        var me = await Get(lisaClient, "/api/auth/me");
+        Assert.True(me.GetProperty("mustChangePassword").GetBoolean());
+        Assert.Equal(lisa, me.GetProperty("resourceId").GetInt32());
+
+        var users = await Get(admin, "/api/users");
+        var lisaUser = users.EnumerateArray().First(u => u.GetProperty("userName").GetString() == "lisa.berg");
+        Assert.Equal("Teammedlem", lisaUser.GetProperty("role").GetString());
+
+        // Ta bort kopplingen (0) är inte tillåtet för en teammedlem, men går när rollen blir Läsare.
+        var uid = lisaUser.GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/users/{uid}",
+            new { userName = "lisa.berg", displayName = "Lisa Berg", resourceId = 0 })).StatusCode);
+        (await admin.PutAsJsonAsync($"/api/users/{uid}",
+            new { userName = "lisa.berg", displayName = "Lisa Berg", role = "Lasare", resourceId = 0 })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Namnbyte_flyttar_adressen_och_den_gamla_fungerar()
+    {
+        var admin = await Admin();
+        var resources = await Get(admin, "/api/resources");
+        var erik = resources.EnumerateArray().First(r => r.GetProperty("name").GetString() == "Erik Lindqvist");
+        var id = erik.GetProperty("id").GetInt32();
+        var body = JsonSerializer.Deserialize<Dictionary<string, object?>>(erik.GetRawText())!;
+        body["name"] = "Erik Lindgren";
+        (await admin.PutAsJsonAsync($"/api/resources/{id}", body)).EnsureSuccessStatusCode();
+
+        var page = await Get(Anon(), "/api/people/erik-lindqvist");
+        Assert.Equal("erik-lindgren", page.GetProperty("slug").GetString());
+        Assert.Equal("Erik Lindgren", page.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Json_export_har_teamsidor_och_profiler_och_kan_läsas_in_igen()
+    {
+        var admin = await Admin();
+        var json = await admin.GetStringAsync("/api/export/dataset.json");
+        Assert.Contains("\"page\"", json);
+        Assert.Contains("\"slug\": \"plattform\"", json);
+        Assert.Contains("\"profile\"", json);
+        Assert.Contains("\"skills\"", json);
+
+        var r = await (await admin.PostAsync("/api/import/json?dryRun=false",
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(r.GetProperty("applied").GetBoolean(), r.ToString());
+
+        var doc = """
+        { "teams": [ { "name": "Team Ny", "page": { "slug": "nya-teamet", "about": "Hej", "links": [ { "label": "Wiki", "url": "https://w.se" } ] } } ],
+          "resources": [ { "name": "Nina Ny", "team": "Team Ny", "profile": { "about": "<p>Hej<script>x</script></p>", "skills": ["Go"] } } ] }
+        """;
+        var res = await (await admin.PostAsync("/api/import/json?dryRun=false",
+            new StringContent(doc, System.Text.Encoding.UTF8, "application/json"))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(res.GetProperty("applied").GetBoolean(), res.ToString());
+        var team = await Get(Anon(), "/api/teams/page/nya-teamet");
+        Assert.Equal(1, team.GetProperty("links").GetArrayLength());
+        var nina = await Get(Anon(), "/api/people/nina-ny");
+        Assert.Equal("<p>Hej</p>", nina.GetProperty("aboutHtml").GetString());
+    }
+}

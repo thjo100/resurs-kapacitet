@@ -7,7 +7,8 @@ public enum ObjectType { Forvaltning, Projekt }
 
 public enum AssignmentStatus { Backlogg, Planerad, Pagaende, Pausad, Klar }
 
-public enum UserRole { Lasare, Planerare, Admin }
+// Teammedlem = Läsare som också får redigera sin egen personsida (kontot kopplas till en resurs).
+public enum UserRole { Lasare, Planerare, Admin, Teammedlem }
 
 public class Team
 {
@@ -18,7 +19,37 @@ public class Team
     public string Color { get; set; } = "#4f6bed";
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Adressen till teamsidan: /team/{Slug}. Sätts automatiskt från namnet om den saknas.</summary>
+    public string? Slug { get; set; }
+    /// <summary>"Om oss" på teamsidan. Enkel text, radbrytningar behålls.</summary>
+    public string? About { get; set; }
+    /// <summary>"Så beställer du arbete av oss" på teamsidan. Enkel text.</summary>
+    public string? OrderInfo { get; set; }
+    /// <summary>Delar av teamsidan som inte visas, kommaseparerade nycklar (se TeamPages.Sections).</summary>
+    public string? HiddenSections { get; set; }
     public List<Resource> Resources { get; set; } = [];
+    public List<TeamLink> Links { get; set; } = [];
+}
+
+/// <summary>Länk på en teamsida (board, Teams-kanal, wiki …).</summary>
+public class TeamLink
+{
+    public int Id { get; set; }
+    public int TeamId { get; set; }
+    public Team? Team { get; set; }
+    public string Label { get; set; } = "";
+    public string Url { get; set; } = "";
+    public int SortOrder { get; set; }
+}
+
+/// <summary>Gammal adress till en team- eller personsida. Gör att länkar fortsätter fungera när adressen byts.</summary>
+public class SlugAlias
+{
+    public int Id { get; set; }
+    /// <summary>"team" eller "person".</summary>
+    public string Kind { get; set; } = "";
+    public string Slug { get; set; } = "";
+    public int TargetId { get; set; }
 }
 
 public class Resource
@@ -37,8 +68,35 @@ public class Resource
     public bool IsActive { get; set; } = true;
     public string? Notes { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Adressen till personsidan: /person/{Slug}. Sätts automatiskt från namnet om den saknas.</summary>
+    public string? Slug { get; set; }
+    /// <summary>"Just nu" på personsidan (högst 80 tecken).</summary>
+    public string? Status { get; set; }
+    /// <summary>När statusen slutar visas (UTC). Null = visas tills den tas bort.</summary>
+    public DateTime? StatusUntil { get; set; }
+    /// <summary>"Om mig" som sanerad HTML (se RichText).</summary>
+    public string? AboutHtml { get; set; }
+    /// <summary>Kompetenser, en per rad.</summary>
+    public string? Skills { get; set; }
+    /// <summary>Omslagets färg (#rrggbb). Null = teamets färg.</summary>
+    public string? CoverColor { get; set; }
+    /// <summary>Omslagets mönster: none, lines eller dots. Null = lines.</summary>
+    public string? CoverPattern { get; set; }
+    /// <summary>Delar av personsidan som inte visas, kommaseparerade nycklar (se PersonPages.Sections).</summary>
+    public string? HiddenSections { get; set; }
+    public ProfilePhoto? Photo { get; set; }
     public List<CapacityOverride> CapacityOverrides { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
+}
+
+/// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
+public class ProfilePhoto
+{
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public string ContentType { get; set; } = "image/jpeg";
+    public byte[] Data { get; set; } = [];
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>Avvikande kapacitet en viss månad (semester, föräldraledighet, utbildning…).</summary>
@@ -137,6 +195,9 @@ public class User
     public bool MustChangePassword { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastLoginAt { get; set; }
+    /// <summary>Resursen som kontot hör till. Kontot får då redigera resursens personsida (Teammedlem, Planerare, Admin).</summary>
+    public int? ResourceId { get; set; }
+    public Resource? Resource { get; set; }
 }
 
 public class AppSettings

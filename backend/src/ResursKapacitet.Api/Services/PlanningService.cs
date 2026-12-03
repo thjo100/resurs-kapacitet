@@ -19,9 +19,10 @@ public record SettingsDto(
         s.RequireLoginToView, s.ChangeLogRetentionMonths);
 }
 
-public record TeamDto(int Id, string Name, string? Lead, string? Description, string Color, int SortOrder, bool IsActive)
+public record TeamDto(int Id, string Name, string? Lead, string? Description, string Color, int SortOrder, bool IsActive,
+    string? Slug = null)
 {
-    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive);
+    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive, t.Slug);
 }
 
 public record AbsenceDto(int Month, int Hours, string? Reason);
@@ -29,11 +30,11 @@ public record AbsenceDto(int Month, int Hours, string? Reason);
 public record ResourceDto(
     int Id, string Name, int? TeamId, string? Role, ResourceType Type, int? CapacityPerMonth,
     int EmploymentPercent, DateOnly? StartDate, DateOnly? EndDate, bool IsActive, string? Notes, int SortOrder,
-    int[] Capacity, List<AbsenceDto> Absences)
+    int[] Capacity, List<AbsenceDto> Absences, string? Slug = null)
 {
     public static ResourceDto From(Resource r, int[] capacity, List<AbsenceDto> absences) => new(r.Id, r.Name,
         r.TeamId, r.Role, r.Type, r.CapacityPerMonth, r.EmploymentPercent, r.StartDate, r.EndDate, r.IsActive,
-        r.Notes, r.SortOrder, capacity, absences);
+        r.Notes, r.SortOrder, capacity, absences, r.Slug);
 }
 
 public record ObjectDto(int Id, string Name, ObjectType Type, string? Owner, int? BudgetHoursPerYear,

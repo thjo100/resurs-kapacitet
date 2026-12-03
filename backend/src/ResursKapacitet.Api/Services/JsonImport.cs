@@ -7,11 +7,19 @@ using ResursKapacitet.Api.Data;
 namespace ResursKapacitet.Api.Services;
 
 public record DatasetSettings(string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors);
-public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null);
+public record DatasetLink(string Label, string Url);
+/// <summary>Teamsidan (v1.7). Valfri – saknas den lämnas sidan orörd.</summary>
+public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, List<DatasetLink>? Links, List<string>? HiddenSections);
+public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null,
+    DatasetTeamPage? Page = null);
 public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
+/// <summary>Personsidan (v1.7). Valfri – saknas den lämnas sidan orörd. Profilbilden följer inte med (finns i backupen).</summary>
+public record DatasetProfile(string? Slug, string? Status, string? StatusUntil, string? About, List<string>? Skills,
+    string? CoverColor, string? CoverPattern, List<string>? HiddenSections);
 public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
-    string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null);
+    string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
+    DatasetProfile? Profile = null);
 public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color, bool? IsActive = null);
 public record DatasetAssignment(
     string Name, string? Object, int? EstimatedHours, int? Priority, string? Status, string? StartDate,
@@ -85,6 +93,7 @@ public static class JsonImport
             if (t.Description is not null) team.Description = t.Description;
             if (!string.IsNullOrWhiteSpace(t.Color)) team.Color = t.Color;
             if (t.IsActive is { } ta) team.IsActive = ta;
+            if (t.Page is { } page) await ApplyTeamPage(db, team, page, teams, errors);
         }
 
         // ---- Objekt ----
@@ -139,6 +148,7 @@ public static class JsonImport
             if (ParseDate(r.EndDate, errors, $"resurs '{r.Name}' endDate") is { } ed) res.EndDate = ed;
             if (r.Notes is not null) res.Notes = r.Notes;
             if (r.IsActive is { } ra) res.IsActive = ra;
+            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, errors);
 
             foreach (var a in r.Absence ?? [])
             {
@@ -266,11 +276,111 @@ public static class JsonImport
             ds.Allocations?.Count ?? 0, nTeams, nRes, nObj, nAsg, nAlloc, hours, errors);
     }
 
+    private static async Task ApplyTeamPage(AppDbContext db, Team team, DatasetTeamPage page, List<Team> teams, List<string> errors)
+    {
+        var label = $"team '{team.Name}' page";
+        if (!string.IsNullOrWhiteSpace(page.Slug))
+        {
+            var slug = page.Slug.Trim().ToLowerInvariant();
+            if (!Slugs.IsValid(slug)) errors.Add($"{label}.slug: '{page.Slug}' är ingen giltig adress (a–z, 0–9 och bindestreck).");
+            else if (teams.Any(t => t != team && t.Slug == slug)) errors.Add($"{label}.slug: adressen {slug} används redan.");
+            else if (team.Slug != slug)
+            {
+                if (team.Id != 0) await Slugs.ChangeAsync(db, Slugs.TeamKind, team.Id, team.Slug, slug);
+                team.Slug = slug;
+            }
+        }
+        if (page.About is not null) team.About = string.IsNullOrWhiteSpace(page.About) ? null : page.About.Trim();
+        if (page.OrderInfo is not null) team.OrderInfo = string.IsNullOrWhiteSpace(page.OrderInfo) ? null : page.OrderInfo.Trim();
+        if (page.HiddenSections is not null)
+        {
+            if (Sections.Unknown(page.HiddenSections, TeamPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
+            team.HiddenSections = Sections.Join(page.HiddenSections, TeamPages.Sections);
+        }
+        if (page.Links is not null)
+        {
+            var links = new List<TeamLink>();
+            foreach (var l in page.Links)
+            {
+                if (!Endpoints.PageEndpoints.IsLinkUrl((l.Url ?? "").Trim()))
+                {
+                    errors.Add($"{label}.links: '{l.Url}' är ingen giltig adress (https://, http:// eller mailto:).");
+                    continue;
+                }
+                links.Add(new TeamLink { Label = string.IsNullOrWhiteSpace(l.Label) ? l.Url.Trim() : l.Label.Trim(), Url = l.Url.Trim(), SortOrder = links.Count + 1 });
+            }
+            if (team.Id != 0) db.TeamLinks.RemoveRange(await db.TeamLinks.Where(x => x.TeamId == team.Id).ToListAsync());
+            team.Links = links;
+        }
+    }
+
+    private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources, List<string> errors)
+    {
+        var label = $"resurs '{res.Name}' profile";
+        if (!string.IsNullOrWhiteSpace(p.Slug))
+        {
+            var slug = p.Slug.Trim().ToLowerInvariant();
+            if (!Slugs.IsValid(slug)) errors.Add($"{label}.slug: '{p.Slug}' är ingen giltig adress (a–z, 0–9 och bindestreck).");
+            else if (resources.Any(r => r != res && r.Slug == slug)) errors.Add($"{label}.slug: adressen {slug} används redan.");
+            else if (res.Slug != slug)
+            {
+                if (res.Id != 0) await Slugs.ChangeAsync(db, Slugs.PersonKind, res.Id, res.Slug, slug);
+                res.Slug = slug;
+            }
+        }
+        if (p.Status is not null)
+        {
+            var status = string.IsNullOrWhiteSpace(p.Status) ? null : p.Status.Trim();
+            if (status?.Length > PersonPages.StatusMaxLength) errors.Add($"{label}.status: högst {PersonPages.StatusMaxLength} tecken.");
+            res.Status = status;
+            res.StatusUntil = null;
+        }
+        if (!string.IsNullOrWhiteSpace(p.StatusUntil))
+        {
+            if (DateTime.TryParse(p.StatusUntil, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var until))
+                res.StatusUntil = until;
+            else errors.Add($"{label}.statusUntil: '{p.StatusUntil}' är ingen tidpunkt.");
+        }
+        if (p.About is not null)
+        {
+            try
+            {
+                res.AboutHtml = RichText.Sanitize(p.About);
+            }
+            catch (RichText.TooLongException ex)
+            {
+                errors.Add($"{label}.about: {ex.Message}");
+            }
+        }
+        if (p.Skills is not null)
+        {
+            var skills = PersonPages.CleanSkills(p.Skills);
+            if (skills.Count > PersonPages.MaxSkills) errors.Add($"{label}.skills: högst {PersonPages.MaxSkills} kompetenser.");
+            res.Skills = skills.Count == 0 ? null : string.Join('\n', skills.Select(x => x.Length > PersonPages.SkillMaxLength ? x[..PersonPages.SkillMaxLength] : x));
+        }
+        if (p.CoverColor is not null)
+        {
+            if (p.CoverColor.Length > 0 && !PersonPages.HexColor().IsMatch(p.CoverColor)) errors.Add($"{label}.coverColor: använd #rrggbb.");
+            else res.CoverColor = p.CoverColor.Length == 0 ? null : p.CoverColor;
+        }
+        if (p.CoverPattern is not null)
+        {
+            var pattern = p.CoverPattern.Trim().ToLowerInvariant();
+            if (pattern.Length > 0 && !PersonPages.Patterns.Contains(pattern)) errors.Add($"{label}.coverPattern: använd none, lines eller dots.");
+            else res.CoverPattern = pattern.Length == 0 ? null : pattern;
+        }
+        if (p.HiddenSections is not null)
+        {
+            if (Sections.Unknown(p.HiddenSections, PersonPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
+            res.HiddenSections = Sections.Join(p.HiddenSections, PersonPages.Sections);
+        }
+    }
+
     /// <summary>Exporterar hela databasen i samma format som importen läser (rundresa: exportera, redigera, importera).</summary>
     public static async Task<Dataset> ExportAsync(AppDbContext db, int year)
     {
         var st = await db.Settings.AsNoTracking().FirstAsync();
-        var teams = await db.Teams.AsNoTracking().OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
+        var teams = await db.Teams.AsNoTracking().Include(t => t.Links).OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
         var resources = await db.Resources.AsNoTracking().Include(r => r.Team).Include(r => r.CapacityOverrides)
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
@@ -295,11 +405,18 @@ public static class JsonImport
         return new Dataset(
             year,
             new DatasetSettings(st.OrganizationName, st.StandardCapacity, st.PlanningCeilingPercent, st.GetMonthFactors()),
-            teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive)).ToList(),
+            teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive,
+                new DatasetTeamPage(t.Slug, t.About, t.OrderInfo,
+                    t.Links.Count == 0 ? null : t.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList(),
+                    t.HiddenSections is null ? null : Sections.Parse(t.HiddenSections, TeamPages.Sections)))).ToList(),
             resources.Select(r => new DatasetResource(r.Name, r.Team?.Name, r.Role, r.Type.ToString(), r.CapacityPerMonth,
                 r.EmploymentPercent, D(r.StartDate), D(r.EndDate), r.Notes,
                 r.CapacityOverrides.OrderBy(o => o.Year).ThenBy(o => o.Month)
-                    .Select(o => new DatasetAbsence(o.Month, o.Hours, o.Reason, o.Year)).ToList(), r.IsActive)).ToList(),
+                    .Select(o => new DatasetAbsence(o.Month, o.Hours, o.Reason, o.Year)).ToList(), r.IsActive,
+                new DatasetProfile(r.Slug, r.Status,
+                    r.StatusUntil?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), r.AboutHtml,
+                    r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
+                    r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections)))).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description)).ToList(),

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using ResursKapacitet.Api.Services;
 
 namespace ResursKapacitet.Api.Data;
 
@@ -15,6 +16,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ChangeLogEntry> ChangeLog => Set<ChangeLogEntry>();
     public DbSet<User> Users => Set<User>();
     public DbSet<AppSettings> Settings => Set<AppSettings>();
+    public DbSet<TeamLink> TeamLinks => Set<TeamLink>();
+    public DbSet<SlugAlias> SlugAliases => Set<SlugAlias>();
+    public DbSet<ProfilePhoto> ProfilePhotos => Set<ProfilePhoto>();
+
+    // Team och resurser som saknar adress (slug) får en innan de sparas – oavsett var de skapas
+    // (admin, import, demodata). Se Services/Slugs.cs.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Slugs.AssignMissingAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        await Slugs.AssignMissingAsync(this, ct);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -34,6 +52,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.Color).HasMaxLength(16);
+            e.Property(x => x.Slug).HasMaxLength(Slugs.MaxLength);
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.Property(x => x.About).HasMaxLength(4000);
+            e.Property(x => x.OrderInfo).HasMaxLength(2000);
+            e.Property(x => x.HiddenSections).HasMaxLength(200);
+        });
+
+        b.Entity<TeamLink>(e =>
+        {
+            e.Property(x => x.Label).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(500).IsRequired();
+            e.HasOne(x => x.Team).WithMany(t => t.Links).HasForeignKey(x => x.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SlugAlias>(e =>
+        {
+            e.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Slug).HasMaxLength(Slugs.MaxLength).IsRequired();
+            e.HasIndex(x => new { x.Kind, x.Slug }).IsUnique();
         });
 
         b.Entity<Resource>(e =>
@@ -41,6 +79,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(120).IsRequired();
             e.HasOne(x => x.Team).WithMany(t => t.Resources).HasForeignKey(x => x.TeamId)
                 .OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Slug).HasMaxLength(Slugs.MaxLength);
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.Property(x => x.Status).HasMaxLength(PersonPages.StatusMaxLength);
+            e.Property(x => x.AboutHtml).HasMaxLength(RichText.MaxLength);
+            e.Property(x => x.Skills).HasMaxLength(2000);
+            e.Property(x => x.CoverColor).HasMaxLength(16);
+            e.Property(x => x.CoverPattern).HasMaxLength(16);
+            e.Property(x => x.HiddenSections).HasMaxLength(200);
+        });
+
+        b.Entity<ProfilePhoto>(e =>
+        {
+            e.HasKey(x => x.ResourceId);
+            e.Property(x => x.ContentType).HasMaxLength(40);
+            e.HasOne(x => x.Resource).WithOne(r => r.Photo).HasForeignKey<ProfilePhoto>(x => x.ResourceId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<CapacityOverride>(e =>
@@ -97,6 +151,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.UserName).HasMaxLength(60).IsRequired();
             e.HasIndex(x => x.UserName).IsUnique();
+            // Ett konto per resurs. Tas resursen bort finns kontot kvar utan koppling.
+            e.HasIndex(x => x.ResourceId).IsUnique();
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());

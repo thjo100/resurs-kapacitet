@@ -6,10 +6,16 @@ using ResursKapacitet.Api.Services;
 namespace ResursKapacitet.Api.Endpoints;
 
 public record UserDto(int Id, string UserName, string DisplayName, UserRole Role, bool IsActive,
-    bool MustChangePassword, DateTime CreatedAt, DateTime? LastLoginAt);
+    bool MustChangePassword, DateTime CreatedAt, DateTime? LastLoginAt, int? ResourceId = null);
 
+/// <summary>ResourceId: null = oförändrad, 0 = ingen kopplad resurs, annars resursens id.</summary>
 public record UserRequest(string UserName, string DisplayName, UserRole? Role, bool? IsActive, string? Password,
-    bool? MustChangePassword);
+    bool? MustChangePassword, int? ResourceId = null);
+
+/// <summary>Skapa konton för flera resurser på en gång. Lösenorden visas en gång i svaret.</summary>
+public record BulkUsersRequest(List<int> ResourceIds, UserRole? Role);
+
+public record CreatedAccountDto(int Id, int ResourceId, string DisplayName, string UserName, string Password);
 
 public record SettingsRequest(
     string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors,
@@ -29,12 +35,50 @@ public static class AdminEndpoints
     }
 
     private static UserDto ToDto(User u) => new(u.Id, u.UserName, u.DisplayName, u.Role, u.IsActive,
-        u.MustChangePassword, u.CreatedAt, u.LastLoginAt);
+        u.MustChangePassword, u.CreatedAt, u.LastLoginAt, u.ResourceId);
 
-    private static readonly Dictionary<UserRole, string> RoleNames = new()
+    public static readonly Dictionary<UserRole, string> RoleNames = new()
     {
         [UserRole.Lasare] = "Läsare", [UserRole.Planerare] = "Planerare", [UserRole.Admin] = "Admin",
+        [UserRole.Teammedlem] = "Teammedlem",
     };
+
+    /// <summary>Kontrollerar kopplingen mellan konto och resurs. Returnerar ett fel eller null.</summary>
+    private static async Task<IResult?> ValidateResourceLink(AppDbContext db, int? userId, int? resourceId, UserRole role)
+    {
+        if (resourceId is { } rid)
+        {
+            if (!await db.Resources.AnyAsync(r => r.Id == rid))
+                return Results.Problem("Resursen finns inte.", statusCode: 400);
+            var other = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.ResourceId == rid && u.Id != userId);
+            if (other is not null)
+                return Results.Problem($"Resursen är redan kopplad till kontot {other.UserName}.", statusCode: 409);
+        }
+        else if (role == UserRole.Teammedlem)
+            return Results.Problem("En teammedlem måste vara kopplad till en resurs.", statusCode: 400);
+        return null;
+    }
+
+    /// <summary>"Kalle Anka" → "kalle.anka", unikt bland befintliga användarnamn.</summary>
+    public static string SuggestUserName(string name, ISet<string> taken)
+    {
+        var parts = Slugs.Slugify(name).Split('-', StringSplitOptions.RemoveEmptyEntries);
+        var b = parts.Length == 0 ? "anvandare" : string.Join('.', parts);
+        if (b.Length > 50) b = b[..50].TrimEnd('.');
+        if (b.Length < 2) b += "1";
+        var candidate = b;
+        for (var i = 2; taken.Contains(candidate); i++) candidate = $"{b}{i}";
+        return candidate;
+    }
+
+    /// <summary>Engångslösenord som är lätt att läsa av, t.ex. Kx7-p2Qm-91 (inga förväxlingsbara tecken).</summary>
+    public static string OneTimePassword()
+    {
+        const string chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        string Part(int n) => new(Enumerable.Range(0, n)
+            .Select(_ => chars[System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length)]).ToArray());
+        return $"{Part(3)}-{Part(4)}-{Part(3)}";
+    }
 
     private static void MapUsers(IEndpointRouteBuilder app)
     {
@@ -51,18 +95,24 @@ public static class AdminEndpoints
                 return Results.Problem("Lösenordet måste vara minst 6 tecken.", statusCode: 400);
             if (await db.Users.AnyAsync(u => u.UserName == userName))
                 return Results.Problem($"Användarnamnet {userName} är upptaget.", statusCode: 409);
+            var role = req.Role ?? UserRole.Lasare;
+            var resourceId = req.ResourceId is > 0 ? req.ResourceId : null;
+            if (await ValidateResourceLink(db, null, resourceId, role) is { } linkError) return linkError;
             var u = new User
             {
                 UserName = userName,
                 DisplayName = string.IsNullOrWhiteSpace(req.DisplayName) ? userName : req.DisplayName.Trim(),
-                Role = req.Role ?? UserRole.Lasare,
+                Role = role,
                 IsActive = req.IsActive ?? true,
                 MustChangePassword = req.MustChangePassword ?? true,
+                ResourceId = resourceId,
             };
             u.PasswordHash = Passwords.Hash(u, req.Password!);
             db.Users.Add(u);
             await db.SaveChangesAsync();
-            db.Log(user, "Användare", u.Id, "Skapad", $"Användare {u.DisplayName} ({RoleNames[u.Role]}) skapades");
+            var resourceName = resourceId is { } rid ? await db.Resources.Where(r => r.Id == rid).Select(r => r.Name).FirstAsync() : null;
+            db.Log(user, "Användare", u.Id, "Skapad", $"Användare {u.DisplayName} ({RoleNames[u.Role]}) skapades" +
+                (resourceName is null ? "" : $", kopplad till {resourceName}"), resourceId: resourceId);
             await db.SaveChangesAsync();
             return Results.Ok(ToDto(u));
         });
@@ -77,11 +127,19 @@ public static class AdminEndpoints
                 await db.Users.CountAsync(x => x.Role == UserRole.Admin && x.IsActive) <= 1)
                 return Results.Problem("Det måste finnas minst en aktiv admin.", statusCode: 400);
 
+            var newResourceId = req.ResourceId switch { null => u.ResourceId, 0 => null, var x => x };
+            if (await ValidateResourceLink(db, u.Id, newResourceId, newRole) is { } linkError) return linkError;
+            var resourceNames = await db.Resources.AsNoTracking()
+                .Where(r => r.Id == u.ResourceId || r.Id == newResourceId).ToDictionaryAsync(r => r.Id, r => r.Name);
+
             var diff = ChangeLog.Diff(("Namn", u.DisplayName, req.DisplayName), ("Roll", RoleNames[u.Role], RoleNames[newRole]),
-                ("Aktiv", u.IsActive, newActive));
+                ("Aktiv", u.IsActive, newActive),
+                ("Kopplad resurs", u.ResourceId is { } a ? resourceNames.GetValueOrDefault(a) : null,
+                    newResourceId is { } b ? resourceNames.GetValueOrDefault(b) : null));
             if (!string.IsNullOrWhiteSpace(req.DisplayName)) u.DisplayName = req.DisplayName.Trim();
             u.Role = newRole;
             u.IsActive = newActive;
+            u.ResourceId = newResourceId;
             if (req.MustChangePassword is { } mcp) u.MustChangePassword = mcp;
             if (!string.IsNullOrEmpty(req.Password))
             {
@@ -105,6 +163,44 @@ public static class AdminEndpoints
             db.Log(user, "Användare", id, "Borttagen", $"Användare {u.DisplayName} togs bort");
             await db.SaveChangesAsync();
             return Results.NoContent();
+        });
+
+        // Konton för flera resurser på en gång (förnamn.efternamn och engångslösenord som måste bytas).
+        g.MapPost("/bulk", async (BulkUsersRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var role = req.Role ?? UserRole.Teammedlem;
+            var ids = (req.ResourceIds ?? []).Distinct().ToList();
+            if (ids.Count == 0) return Results.Problem("Välj minst en resurs.", statusCode: 400);
+            if (ids.Count > 200) return Results.Problem("Högst 200 konton åt gången.", statusCode: 400);
+            var resources = await db.Resources.Where(r => ids.Contains(r.Id)).ToListAsync();
+            if (resources.Count != ids.Count) return Results.Problem("En eller flera resurser finns inte.", statusCode: 400);
+            var linked = await db.Users.AsNoTracking().Where(u => u.ResourceId != null && ids.Contains(u.ResourceId.Value))
+                .Select(u => u.ResourceId!.Value).ToListAsync();
+            if (linked.Count > 0)
+                return Results.Problem("Har redan konto: " + string.Join(", ", resources.Where(r => linked.Contains(r.Id)).Select(r => r.Name)) + ".",
+                    statusCode: 409);
+
+            var taken = (await db.Users.Select(u => u.UserName).ToListAsync()).ToHashSet();
+            var created = new List<(User User, Resource Resource, string Password)>();
+            foreach (var r in resources.OrderBy(r => ids.IndexOf(r.Id)))
+            {
+                var u = new User
+                {
+                    UserName = SuggestUserName(r.Name, taken), DisplayName = r.Name, Role = role,
+                    MustChangePassword = true, ResourceId = r.Id,
+                };
+                taken.Add(u.UserName);
+                var password = OneTimePassword();
+                u.PasswordHash = Passwords.Hash(u, password);
+                db.Users.Add(u);
+                created.Add((u, r, password));
+            }
+            await db.SaveChangesAsync();
+            foreach (var (u, r, _) in created)
+                db.Log(user, "Användare", u.Id, "Skapad",
+                    $"Användare {u.DisplayName} ({RoleNames[u.Role]}) skapades, kopplad till {r.Name}", resourceId: r.Id);
+            await db.SaveChangesAsync();
+            return Results.Ok(created.Select(c => new CreatedAccountDto(c.User.Id, c.Resource.Id, c.User.DisplayName, c.User.UserName, c.Password)));
         });
     }
 

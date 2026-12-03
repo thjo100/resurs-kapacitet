@@ -54,6 +54,9 @@ public static class Seed
             }
         }
 
+        // Team och resurser från före v1.7 saknar adress (slug) till sin sida.
+        await Slugs.BackfillAsync(db);
+
         // Rensa gammal ändringslogg enligt inställd lagringstid.
         var settings = await db.Settings.AsNoTracking().FirstAsync();
         var cutoff = DateTime.UtcNow.AddMonths(-settings.ChangeLogRetentionMonths);
@@ -69,9 +72,33 @@ public static class Seed
             db.Users.Add(planner);
         }
 
-        var team1 = new Team { Name = "Team 1", Lead = "Anna Svensson", Color = "#4f6bed", SortOrder = 1, Description = "Plattform och kärnsystem" };
-        var team2 = new Team { Name = "Team 2", Lead = "Sara Nilsson", Color = "#0f9d8a", SortOrder = 2, Description = "Integration och e-tjänster" };
-        var team3 = new Team { Name = "Team 3", Lead = "Lisa Berg", Color = "#c2410c", SortOrder = 3, Description = "Webb och UX" };
+        var team1 = new Team
+        {
+            Name = "Team 1", Lead = "Anna Svensson", Color = "#4f6bed", SortOrder = 1, Description = "Plattform och kärnsystem",
+            Slug = "plattform",
+            About = "Vi förvaltar och vidareutvecklar kärnsystemen: ärendehantering, inloggning, rapporter och dokumentarkiv. " +
+                    "Vi ansvarar också för den gemensamma plattformen som de andra teamen bygger på.\n" +
+                    "Vi arbetar i tvåveckorssprintar med demo varannan fredag. Alla är välkomna.",
+            OrderInfo = "Beskriv behovet i formuläret under Länkar.\nVi återkommer med en första bedömning inom en vecka.\n" +
+                        "Prioritering sker med objektägaren på månadsavstämningen.",
+            Links =
+            [
+                new TeamLink { Label = "Teamets board", Url = "https://dev.azure.com/exempel/plattform", SortOrder = 1 },
+                new TeamLink { Label = "Teams-kanal", Url = "https://teams.microsoft.com/l/channel/exempel-plattform", SortOrder = 2 },
+                new TeamLink { Label = "Wiki och rutiner", Url = "https://wiki.exempel.se/plattform", SortOrder = 3 },
+            ],
+        };
+        var team2 = new Team
+        {
+            Name = "Team 2", Lead = "Sara Nilsson", Color = "#0f9d8a", SortOrder = 2, Description = "Integration och e-tjänster",
+            Slug = "integration",
+            About = "Vi bygger och förvaltar integrationer och e-tjänster. Fråga oss om API:er, meddelandeflöden och e-legitimation.",
+        };
+        var team3 = new Team
+        {
+            Name = "Team 3", Lead = "Lisa Berg", Color = "#c2410c", SortOrder = 3, Description = "Webb och UX", Slug = "webb",
+            About = "Vi gör kundportalen och hjälper andra team med UX och tillgänglighet.",
+        };
         db.Teams.AddRange(team1, team2, team3);
 
         var areaA = new WorkObject { Name = "Område A", Type = ObjectType.Forvaltning, Owner = "Karin Holm", Color = "#4f6bed" };
@@ -92,6 +119,31 @@ public static class Seed
         var lisa = R("Lisa Berg", team3, "UX-designer", order: 7);
         var johan = R("Johan Ek", team3, "Systemutvecklare", employment: 80, order: 8);
         db.Resources.AddRange(kalle, anna, erik, joe, sara, mohammed, lisa, johan);
+
+        // Personsidor (exempel)
+        kalle.Status = "Release av UppdragY i januari.";
+        kalle.AboutHtml = "<p>Hej! Jag är systemutvecklare i Team 1 och jobbar mest med <b>UppdragX</b> och <b>UppdragY</b>.</p>" +
+                          "<h3>Fråga mig gärna om</h3><ul><li>Backend i .NET och Entity Framework</li>" +
+                          "<li>Hur vi bygger och driftsätter i Azure DevOps</li></ul>" +
+                          "<blockquote>Bästa sättet att nå mig är i Teams.</blockquote>";
+        kalle.Skills = ".NET\nC#\nEntity Framework\nVue\nSQL Server\nAzure DevOps";
+        anna.Skills = "Arkitektur\n.NET\nAzure\nScrum";
+        erik.Skills = "Angular\nTypeScript\nNode";
+        joe.Skills = "Java\nSpring Boot\nKafka";
+        sara.Skills = "Testautomation\nPlaywright\nTillgänglighet";
+        mohammed.Skills = ".NET\nIntegrationer\nAzure Service Bus";
+        lisa.Skills = "UX\nFigma\nTillgänglighet\nVue";
+        johan.Skills = "Vue\nReact\nNode";
+        lisa.CoverColor = "#be185d";
+        lisa.CoverPattern = "dots";
+
+        // Teammedlem som får redigera sin egen sida.
+        if (!await db.Users.AnyAsync(u => u.UserName == "kalle"))
+        {
+            var member = new User { UserName = "kalle", DisplayName = "Kalle Anka", Role = UserRole.Teammedlem, Resource = kalle };
+            member.PasswordHash = Passwords.Hash(member, "kalle");
+            db.Users.Add(member);
+        }
 
         var p = 0;
         Assignment A(string name, WorkObject obj, int estimate, AssignmentStatus status, string? requester = null) =>
