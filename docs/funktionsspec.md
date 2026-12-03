@@ -12,7 +12,10 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 | **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
 | **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, färg, aktiv |
-| **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning |
+| **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8) |
+| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror), benämning, standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
+| **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
+| **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
 | **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Teammedlem / Planerare / Admin), kopplad resurs (valfri), aktiv, måste byta lösenord |
@@ -124,3 +127,23 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 25. ✅ **Rollen Teammedlem och användaradmin** (v1.7)
     - Teammedlem ser samma sak som Läsare och redigerar sin egen personsida.
     - Konton kopplas till resurser. Konton för flera resurser skapas på en gång med engångslösenord.
+
+### Applikationsregister och tidkoder (v1.8)
+
+26. ✅ **Applikationsregistret** (v1.8) på `/applikationer`
+    - En rad per applikation med team, förvaltningsobjekt, uppdrag och tidkod och de fält admin valt som kolumner.
+    - Filter på team, sök (namn, teknik, tidkod, kontaktperson, uppdrag), gruppering på team, objekt, uppdrag eller ett listfält, egna kolumnval.
+    - Inaktiva applikationer visas bara för planerare och admin. Excel-export i samma format som importen.
+27. ✅ **Applikationssida** (v1.8) på `/applikationer/:slug`
+    - Uppdrag och tidkoder med resurser och planerade timmar, grunduppgifter, teknik, kontaktpersoner IT och verksamheten, senaste ändringar.
+    - Planerare och admin skapar, ändrar och tar bort applikationer och kopplar uppdrag.
+28. ✅ **Tidkoder på uppdrag** (v1.8)
+    - Visas `71420 · 3120 · 0418` med kopieringsknapp som kopierar `71420 3120 0418`.
+    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror, alla tre koderna, samma tidkod inte på två uppdrag.
+    - Syns i uppdragslistan, på team- och personsidor och i sökningen.
+29. ✅ **Import av uppdragsmatrisen** (v1.8) på `/applikationer/importera`
+    - Klistra in från Excel eller Word, koppla kolumner (gissas från rubrikerna), granska varje rad och provkör innan något sparas.
+    - Matchning på applikationens namn. Tidkoden kopplar till uppdraget som har den; har uppdraget flera tidkoder räcker en.
+    - Saknas uppdraget: skapa i backloggen, koppla till befintligt uppdrag eller spara utan uppdrag. Inget tas bort.
+30. ✅ **Applikationsfält** (v1.8) under Admin
+    - Lista, text eller länk. Nya listvärden läggs till automatiskt; namnbyte på ett värde följer med till applikationerna. Ett värde som används kan inte tas bort.

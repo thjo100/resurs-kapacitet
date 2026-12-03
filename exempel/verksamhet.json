@@ -40,9 +40,29 @@
       "priority": 1,
       "status": "Pagaende",          // Backlogg | Planerad | Pagaende | Pausad | Klar
       "requester": "Beställare",
-      "responsible": "Anna Andersson"
+      "responsible": "Anna Andersson",
+      // Tidkoder: ProjKod, VHTKod och SpecKod som text (nollor först behålls). Samma tidkod kan bara finnas på ett uppdrag.
+      "timeCodes": [ { "projKod": "12345", "vhtKod": "1000", "specKod": "0001", "label": "Utveckling", "isDefault": true } ],
+      "applications": ["System X webb"]
     },
     { "name": "Ny rapportmodul", "object": "System X", "estimatedHours": 250, "status": "Backlogg" }
+  ],
+
+  // Applikationsregistret. Fälten Ramverk, JS-ramverk (Frontend), Node-version och Container finns från start.
+  "applicationFields": [
+    { "name": "Databas", "type": "Lista", "options": ["SQL Server", "PostgreSQL"] }   // Lista | Text | Lank
+  ],
+
+  "applications": [
+    {
+      "name": "System X webb",
+      "team": "Team Alfa",
+      "object": "System X",
+      "devOpsUrl": "https://dev.azure.com/min-organisation/system-x",
+      "fields": { "Ramverk": ".NET 10", "Databas": "SQL Server" },
+      "contactsIt": [ { "name": "Anna Andersson" } ],
+      "contactsBusiness": [ { "name": "Karin Holm", "role": "Objektägare" } ]
+    }
   ],
 
   "allocations": [
