@@ -190,6 +190,59 @@ public static class Seed
         Alloc(johan, y, 60, 60, 60, 60, 60, 50, null, 50, 60, 60, 60, 50);
         Alloc(johan, z, 40, 40, 40, 40, 40);
 
+        // Tidkoder (ProjKod · VHTKod · SpecKod) och applikationsregistret (v1.8).
+        AssignmentTimeCode Code(string pk, string vk, string sk, string? label = null, bool isDefault = true, int order = 1) =>
+            new() { ProjKod = pk, VhtKod = vk, SpecKod = sk, Label = label, IsDefault = isDefault, SortOrder = order };
+        x.TimeCodes = [Code("71420", "3120", "0418", "Utveckling"), Code("71420", "3120", "0419", "Förvaltning", false, 2)];
+        y.TimeCodes = [Code("71420", "3120", "0420")];
+        z.TimeCodes = [Code("80115", "3300", "0614")];
+        portal.TimeCodes = [Code("90210", "4100", "0101", "Projekt"), Code("90210", "4100", "0102", "Test", false, 2)];
+        integration.TimeCodes = [Code("80115", "3300", "0620")];
+        backlog[0].TimeCodes = [Code("71420", "3120", "0430")];
+        backlog[3].TimeCodes = [Code("71480", "3150", "0210")];
+
+        var fields = await db.ApplicationFields.Include(f => f.Options).ToListAsync();
+        Application App(string name, Team team, WorkObject obj, string description, string[] tech, string[] it, string[] business,
+            params Assignment[] assignments)
+        {
+            var app = new Application
+            {
+                Name = name, Team = team, Object = obj, Description = description,
+                DevOpsUrl = $"https://dev.azure.com/exempel/{Services.Slugs.Slugify(name)}",
+            };
+            // tech: ett värde per standardfält i ordning (Ramverk, JS-ramverk, Node-version, Container). Tomt = inget värde.
+            var ordered = fields.OrderBy(f => f.SortOrder).ToList();
+            for (var i = 0; i < tech.Length && i < ordered.Count; i++)
+                if (tech[i].Length > 0) Services.ApplicationViews.SetValue(db, app, ordered[i], tech[i]);
+            for (var i = 0; i < it.Length; i++) app.Contacts.Add(new ApplicationContact { Kind = ContactKind.It, Name = it[i], SortOrder = i + 1 });
+            for (var i = 0; i < business.Length; i++)
+                app.Contacts.Add(new ApplicationContact { Kind = ContactKind.Verksamhet, Name = business[i], SortOrder = i + 1 });
+            foreach (var a in assignments) app.Assignments.Add(new ApplicationAssignment { Assignment = a });
+            db.Applications.Add(app);
+            return app;
+        }
+
+        App("Ärendehantering", team1, areaA, "Handläggning av ärenden från e-tjänster, e-post och telefon.",
+            [".NET 10", "Vue 3", "22", "Ja"], ["Kalle Anka", "Anna Svensson"], ["Karin Holm"], x, y);
+        App("Rapporttjänst", team1, areaC, "Rapporter och uttag för verksamheten.",
+            [".NET 8", "Vue 3", "20", "Ja"], ["Kalle Anka"], ["Karin Holm"], backlog[3]);
+        App("Inloggningstjänst", team1, areaA, "Inloggning med e-legitimation för interna och externa tjänster.",
+            [".NET 10", "", "", "Ja"], ["Anna Svensson"], ["Karin Holm"], y, backlog[0]);
+        App("Dokumentarkiv", team1, areaA, "Arkiv för ärendedokument.",
+            [".NET Framework 4.8", "AngularJS", "", "Nej"], ["Erik Lindqvist"], ["Karin Holm"]);
+        App("Integrationsplattform", team2, areaB, "Meddelanden och API:er mellan systemen.",
+            [".NET 8", "", "", "Ja"], ["Mohammed Ali", "Joe Doe"], ["Per Ström"], integration, z);
+        App("E-tjänster", team2, areaB, "Formulär och e-tjänster för invånare.",
+            ["Java 21 (Spring Boot)", "React 18", "20", "Ja"], ["Joe Doe"], ["Per Ström"], z);
+        App("Öppna data-API", team2, areaC, "Öppna data för externa utvecklare.",
+            [".NET 10", "", "", "Ja"], ["Mohammed Ali"], []);
+        App("Mina sidor", team3, nova, "Kundportalen där invånare ser sina ärenden.",
+            [".NET 10", "Vue 3", "22", "Ja"], ["Johan Ek", "Lisa Berg"], ["Ola Dahl"], portal);
+        App("Intranät", team3, areaC, "Intern webbplats med nyheter och rutiner.",
+            ["", "React 18", "20", "Nej"], ["Johan Ek"], ["Karin Holm"]);
+        App("Bokning", team3, nova, "Bokning av tider och lokaler.",
+            [".NET 8", "Vue 2", "18", "Ja"], ["Lisa Berg"], ["Ola Dahl"], portal).IsActive = false;
+
         db.CapacityOverrides.Add(new CapacityOverride { Resource = kalle, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = sara, Year = year, Month = 10, Hours = 60, Reason = "Utbildning" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = lisa, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
@@ -197,7 +250,7 @@ public static class Seed
         db.ChangeLog.Add(new ChangeLogEntry
         {
             User = "System", EntityType = "System", Action = "Skapad",
-            Summary = $"Demodata skapades för {year} (3 team, 8 resurser, 10 uppdrag)",
+            Summary = $"Demodata skapades för {year} (3 team, 8 resurser, 10 uppdrag, 10 applikationer)",
         });
 
         await db.SaveChangesAsync();

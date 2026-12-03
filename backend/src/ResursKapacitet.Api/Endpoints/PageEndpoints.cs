@@ -23,13 +23,16 @@ public record TeamMemberDto(
 
 public record TeamAssignmentDto(
     int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, List<PersonRefDto> People,
-    int Hours);
+    int Hours, List<TimeCodeDto>? TimeCodes = null);
+
+/// <summary>Applikation som teamet förvaltar, med tidkoden från applikationens första uppdrag.</summary>
+public record TeamAppDto(int Id, string Name, string Slug, TimeCodeDto? TimeCode, int MoreTimeCodes, int Assignments);
 
 public record TeamPageDto(
     int Id, string Name, string Slug, string? Lead, PersonRefDto? LeadPerson, string? Description, string Color,
     bool IsActive, string? About, string? OrderInfo, List<TeamLinkDto> Links, List<string> HiddenSections,
     List<MonthRef> Months, List<TeamMemberDto> Members, int[]? TotalAllocated, int[]? TotalCapacity,
-    List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit);
+    List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit, List<TeamAppDto>? Applications = null);
 
 public record TeamLinkRequest(string? Label, string? Url);
 
@@ -38,7 +41,8 @@ public record TeamPageRequest(
     List<TeamLinkRequest>? Links, List<string>? HiddenSections);
 
 public record PersonAssignmentDto(
-    int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, int[] Hours);
+    int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, int[] Hours,
+    List<TimeCodeDto>? TimeCodes = null);
 
 public record PersonAbsenceDto(int Year, int Month, int Hours, string? Reason);
 
@@ -70,7 +74,7 @@ public static class PageEndpoints
             await Search.RunAsync(db, q, IsPlanner(user), ct));
     }
 
-    private static bool IsPlanner(ClaimsPrincipal user) =>
+    internal static bool IsPlanner(ClaimsPrincipal user) =>
         user.IsInRole(nameof(UserRole.Planerare)) || user.IsInRole(nameof(UserRole.Admin));
 
     private static long? PhotoVersion(DateTime? updatedAt) => updatedAt is { } u ? PersonPages.PhotoVersion(u) : null;
@@ -90,22 +94,12 @@ public static class PageEndpoints
             : resources.Where(r => string.Equals(r.Name.Trim(), team.Lead.Trim(), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(r => r.TeamId == team.Id).ThenByDescending(r => r.IsActive).FirstOrDefault();
 
-    private static async Task<LastEditDto?> LastEditAsync(AppDbContext db, string entityType, int id) =>
+    internal static async Task<LastEditDto?> LastEditAsync(AppDbContext db, string entityType, int id) =>
         await db.ChangeLog.AsNoTracking().Where(c => c.EntityType == entityType && c.EntityId == id)
             .OrderByDescending(c => c.Id).Select(c => new LastEditDto(c.User, c.Timestamp)).FirstOrDefaultAsync();
 
     /// <summary>Id som en adress pekar på: nuvarande adress, en gammal adress (alias) eller ett id.</summary>
-    private static async Task<int?> ResolveSlugAsync(AppDbContext db, string kind, string slug)
-    {
-        slug = (slug ?? "").Trim().ToLowerInvariant();
-        var id = kind == Slugs.TeamKind
-            ? await db.Teams.Where(t => t.Slug == slug).Select(t => (int?)t.Id).FirstOrDefaultAsync()
-            : await db.Resources.Where(r => r.Slug == slug).Select(r => (int?)r.Id).FirstOrDefaultAsync();
-        if (id is not null) return id;
-        var alias = await db.SlugAliases.AsNoTracking().FirstOrDefaultAsync(a => a.Kind == kind && a.Slug == slug);
-        if (alias is not null) return alias.TargetId;
-        return int.TryParse(slug, out var n) ? n : null;
-    }
+    private static Task<int?> ResolveSlugAsync(AppDbContext db, string kind, string slug) => Slugs.ResolveAsync(db, kind, slug);
 
     // ---------------- Team ----------------
     private static void MapTeamPages(IEndpointRouteBuilder app)
@@ -164,7 +158,7 @@ public static class PageEndpoints
                     .Where(a => memberIds.Contains(a.ResourceId))
                     .Select(a => new { a.ResourceId, a.AssignmentId }).ToListAsync();
                 var asgIds = rows.Select(r => r.AssignmentId).Distinct().ToList();
-                var asgs = await db.Assignments.AsNoTracking().Include(a => a.Object)
+                var asgs = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
                     .Where(a => asgIds.Contains(a.Id)).ToListAsync();
                 assignments = asgs.Select(a =>
                     {
@@ -176,9 +170,23 @@ public static class PageEndpoints
                     .Where(x => x.hours > 0 || x.a.Status is AssignmentStatus.Pagaende or AssignmentStatus.Planerad)
                     .OrderByDescending(x => x.hours).ThenBy(x => x.a.Priority)
                     .Select(x => new TeamAssignmentDto(x.a.Id, x.a.Name, x.a.Object?.Name, x.a.Object?.Color, x.a.Status,
-                        x.people.Select(p => new PersonRefDto(p.Id, p.Name, p.Slug ?? "")).ToList(), x.hours))
+                        x.people.Select(p => new PersonRefDto(p.Id, p.Name, p.Slug ?? "")).ToList(), x.hours,
+                        TimeCodes.Dtos(x.a.TimeCodes)))
                     .ToList();
             }
+
+            // Applikationer som teamet förvaltar.
+            var apps = (await db.Applications.AsNoTracking()
+                    .Where(a => a.TeamId == team.Id && a.IsActive)
+                    .Include(a => a.Assignments).ThenInclude(x => x.Assignment).ThenInclude(x => x!.TimeCodes)
+                    .ToListAsync())
+                .OrderBy(a => a.Name, StringComparer.Create(new System.Globalization.CultureInfo("sv-SE"), true))
+                .Select(a =>
+                {
+                    var codes = ApplicationViews.OrderedAssignments(a).SelectMany(x => TimeCodes.Ordered(x.TimeCodes)).ToList();
+                    return new TeamAppDto(a.Id, a.Name, a.Slug ?? "", codes.Count > 0 ? TimeCodeDto.From(codes[0]) : null,
+                        Math.Max(0, codes.Count - 1), a.Assignments.Count);
+                }).ToList();
 
             return Results.Ok(new TeamPageDto(team.Id, team.Name, team.Slug ?? "", team.Lead,
                 lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoOf(photos, lead.Id)),
@@ -190,7 +198,7 @@ public static class PageEndpoints
                     showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
-                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id)));
+                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps));
         });
 
         // Teamsidan: grunduppgifter, adress, texter, länkar och vad som visas. Planerare och admin.
@@ -310,13 +318,14 @@ public static class PageEndpoints
             {
                 var asgIds = await db.Allocations.AsNoTracking().Where(a => a.ResourceId == r.Id)
                     .Select(a => a.AssignmentId).ToListAsync();
-                var asgs = await db.Assignments.AsNoTracking().Include(a => a.Object)
+                var asgs = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
                     .Where(a => asgIds.Contains(a.Id)).ToListAsync();
                 assignments = asgs
                     .Select(a => (a, hours: window.ByAssignment.GetValueOrDefault((r.Id, a.Id)) ?? new int[window.Months.Count]))
                     .Where(x => x.hours.Sum() > 0 || x.a.Status is AssignmentStatus.Pagaende or AssignmentStatus.Planerad)
                     .OrderByDescending(x => x.hours.Sum()).ThenBy(x => x.a.Priority)
-                    .Select(x => new PersonAssignmentDto(x.a.Id, x.a.Name, x.a.Object?.Name, x.a.Object?.Color, x.a.Status, x.hours))
+                    .Select(x => new PersonAssignmentDto(x.a.Id, x.a.Name, x.a.Object?.Name, x.a.Object?.Color, x.a.Status, x.hours,
+                        TimeCodes.Dtos(x.a.TimeCodes)))
                     .ToList();
             }
 

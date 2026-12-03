@@ -19,8 +19,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TeamLink> TeamLinks => Set<TeamLink>();
     public DbSet<SlugAlias> SlugAliases => Set<SlugAlias>();
     public DbSet<ProfilePhoto> ProfilePhotos => Set<ProfilePhoto>();
+    public DbSet<AssignmentTimeCode> TimeCodes => Set<AssignmentTimeCode>();
+    public DbSet<Application> Applications => Set<Application>();
+    public DbSet<ApplicationField> ApplicationFields => Set<ApplicationField>();
+    public DbSet<ApplicationFieldOption> ApplicationFieldOptions => Set<ApplicationFieldOption>();
+    public DbSet<ApplicationFieldValue> ApplicationFieldValues => Set<ApplicationFieldValue>();
+    public DbSet<ApplicationContact> ApplicationContacts => Set<ApplicationContact>();
+    public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
 
-    // Team och resurser som saknar adress (slug) får en innan de sparas – oavsett var de skapas
+    // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -154,6 +161,74 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // Ett konto per resurs. Tas resursen bort finns kontot kvar utan koppling.
             e.HasIndex(x => x.ResourceId).IsUnique();
             e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<AssignmentTimeCode>(e =>
+        {
+            e.ToTable("AssignmentTimeCodes");
+            e.Property(x => x.ProjKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
+            e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
+            e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
+            e.Property(x => x.Label).HasMaxLength(Services.TimeCodes.LabelMaxLength);
+            // En tidkod kan bara höra till ett uppdrag.
+            e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod }).IsUnique();
+            e.HasOne(x => x.Assignment).WithMany(a => a.TimeCodes).HasForeignKey(x => x.AssignmentId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Application>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Slug).HasMaxLength(Slugs.MaxLength);
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.Property(x => x.DevOpsUrl).HasMaxLength(500);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Object).WithMany().HasForeignKey(x => x.ObjectId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<ApplicationField>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<ApplicationFieldOption>(e =>
+        {
+            e.Property(x => x.Value).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => new { x.FieldId, x.Value }).IsUnique();
+            e.HasOne(x => x.Field).WithMany(f => f.Options).HasForeignKey(x => x.FieldId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ApplicationFieldValue>(e =>
+        {
+            e.Property(x => x.Value).HasMaxLength(500).IsRequired();
+            e.HasIndex(x => new { x.ApplicationId, x.FieldId }).IsUnique();
+            e.HasIndex(x => x.FieldId);
+            e.HasOne(x => x.Application).WithMany(a => a.FieldValues).HasForeignKey(x => x.ApplicationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Field).WithMany().HasForeignKey(x => x.FieldId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ApplicationContact>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(120);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.HasOne(x => x.Application).WithMany(a => a.Contacts).HasForeignKey(x => x.ApplicationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ApplicationAssignment>(e =>
+        {
+            e.HasKey(x => new { x.ApplicationId, x.AssignmentId });
+            e.HasIndex(x => x.AssignmentId);
+            e.HasOne(x => x.Application).WithMany(a => a.Assignments).HasForeignKey(x => x.ApplicationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Assignment).WithMany(a => a.Applications).HasForeignKey(x => x.AssignmentId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());

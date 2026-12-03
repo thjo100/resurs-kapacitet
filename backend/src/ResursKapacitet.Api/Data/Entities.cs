@@ -10,6 +10,12 @@ public enum AssignmentStatus { Backlogg, Planerad, Pagaende, Pausad, Klar }
 // Teammedlem = Läsare som också får redigera sin egen personsida (kontot kopplas till en resurs).
 public enum UserRole { Lasare, Planerare, Admin, Teammedlem }
 
+// Fälttyp i applikationsregistret: Lista (värden väljs ur en lista), Text eller Länk.
+public enum ApplicationFieldType { Lista, Text, Lank }
+
+// Kontaktpersoner för en applikation: IT (personer utanför teamet) eller verksamheten.
+public enum ContactKind { It, Verksamhet }
+
 public class Team
 {
     public int Id { get; set; }
@@ -143,6 +149,104 @@ public class Assignment
     public string? Description { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public List<Allocation> Allocations { get; set; } = [];
+    /// <summary>Tidkoder (ProjKod + VHTKod + SpecKod). Oftast en, ibland flera.</summary>
+    public List<AssignmentTimeCode> TimeCodes { get; set; } = [];
+    public List<ApplicationAssignment> Applications { get; set; } = [];
+}
+
+/// <summary>
+/// Tidkod på ett uppdrag: ProjKod, VHTKod och SpecKod. Sparas som text så att nollor först behålls.
+/// En tidkod kan bara höra till ett uppdrag. Standardkoden visas först i listor.
+/// </summary>
+public class AssignmentTimeCode
+{
+    public int Id { get; set; }
+    public int AssignmentId { get; set; }
+    public Assignment? Assignment { get; set; }
+    public string ProjKod { get; set; } = "";
+    public string VhtKod { get; set; } = "";
+    public string SpecKod { get; set; } = "";
+    /// <summary>Valfri benämning, t.ex. "Utveckling".</summary>
+    public string? Label { get; set; }
+    public bool IsDefault { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>En applikation i applikationsregistret (uppdragsmatrisen).</summary>
+public class Application
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>Adressen till applikationssidan: /applikationer/{Slug}. Sätts automatiskt från namnet.</summary>
+    public string? Slug { get; set; }
+    /// <summary>Förvaltande team.</summary>
+    public int? TeamId { get; set; }
+    public Team? Team { get; set; }
+    public int? ObjectId { get; set; }
+    public WorkObject? Object { get; set; }
+    public string? DevOpsUrl { get; set; }
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<ApplicationFieldValue> FieldValues { get; set; } = [];
+    public List<ApplicationContact> Contacts { get; set; } = [];
+    public List<ApplicationAssignment> Assignments { get; set; } = [];
+}
+
+/// <summary>Fält som admin styr i applikationsregistret, t.ex. Ramverk, Node-version och Container.</summary>
+public class ApplicationField
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public ApplicationFieldType Type { get; set; } = ApplicationFieldType.Lista;
+    /// <summary>Visas som kolumn i registret.</summary>
+    public bool ShowInTable { get; set; } = true;
+    public int SortOrder { get; set; }
+    public List<ApplicationFieldOption> Options { get; set; } = [];
+}
+
+/// <summary>Ett värde i ett listfält, t.ex. "Node 24".</summary>
+public class ApplicationFieldOption
+{
+    public int Id { get; set; }
+    public int FieldId { get; set; }
+    public ApplicationField? Field { get; set; }
+    public string Value { get; set; } = "";
+    public int SortOrder { get; set; }
+}
+
+/// <summary>En applikations värde i ett fält. För listfält är värdet texten på ett av fältets värden.</summary>
+public class ApplicationFieldValue
+{
+    public int Id { get; set; }
+    public int ApplicationId { get; set; }
+    public Application? Application { get; set; }
+    public int FieldId { get; set; }
+    public ApplicationField? Field { get; set; }
+    public string Value { get; set; } = "";
+}
+
+/// <summary>Kontaktperson för en applikation, inom IT eller i verksamheten.</summary>
+public class ApplicationContact
+{
+    public int Id { get; set; }
+    public int ApplicationId { get; set; }
+    public Application? Application { get; set; }
+    public ContactKind Kind { get; set; } = ContactKind.It;
+    public string Name { get; set; } = "";
+    /// <summary>Roll eller ansvar, t.ex. "Drift och servrar".</summary>
+    public string? Role { get; set; }
+    public string? Email { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>Koppling mellan applikation och uppdrag (många-till-många).</summary>
+public class ApplicationAssignment
+{
+    public int ApplicationId { get; set; }
+    public Application? Application { get; set; }
+    public int AssignmentId { get; set; }
+    public Assignment? Assignment { get; set; }
 }
 
 /// <summary>En resurs bemannad på ett uppdrag (en rad i planeringsgriden).</summary>

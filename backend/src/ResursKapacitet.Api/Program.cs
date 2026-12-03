@@ -179,6 +179,7 @@ app.MapAllocationEndpoints();
 app.MapAdminEndpoints();
 app.MapImportExportEndpoints();
 app.MapPageEndpoints();
+app.MapApplicationEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

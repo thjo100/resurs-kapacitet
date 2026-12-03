@@ -1,0 +1,434 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.Testing;
+using ResursKapacitet.Api.Services;
+
+namespace ResursKapacitet.Tests;
+
+public class TimeCodeRuleTests
+{
+    [Fact]
+    public void Bara_siffror_och_alla_tre_koderna()
+    {
+        Assert.Null(TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "0418")]).Error);
+        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("7142A", "3120", "0418")]).Error);
+        Assert.Contains("Alla tre", TimeCodes.Clean([new TimeCodeRequest("71420", "", "0418")]).Error);
+        Assert.Contains("två gånger", TimeCodes.Clean([new("1", "2", "3"), new("1", "2", "3")]).Error);
+        // Tomma rader i formuläret hoppas över.
+        Assert.Empty(TimeCodes.Clean([new TimeCodeRequest(" ", "", null)]).Codes);
+    }
+
+    [Fact]
+    public void Exakt_en_standardkod_och_nollor_först_behålls()
+    {
+        var (codes, error) = TimeCodes.Clean([new("1", "2", "0003"), new("4", "5", "6", "Test", true), new("7", "8", "9", null, true)]);
+        Assert.Null(error);
+        Assert.Equal([false, true, false], codes.Select(c => c.IsDefault));
+        Assert.Equal("1 2 0003", TimeCodes.Text(codes[0]));
+        Assert.Equal("4 5 6 (Test), 1 2 0003, 7 8 9", TimeCodes.Describe(codes));
+    }
+}
+
+/// <summary>Applikationsregistret, fälten, tidkoder på uppdrag, uppdragsmatrisen, Excel, JSON och sök (v1.8).</summary>
+public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private HttpClient Anon() => factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+    // Inloggningen är begränsad till tio försök i minuten, så inloggade klienter återanvänds.
+    private static readonly Dictionary<(ApiFactory, string), HttpClient> Clients = [];
+
+    private async Task<HttpClient> Login(string user, string password)
+    {
+        lock (Clients)
+            if (Clients.TryGetValue((factory, user), out var cached)) return cached;
+        var c = Anon();
+        (await c.PostAsJsonAsync("/api/auth/login", new { userName = user, password })).EnsureSuccessStatusCode();
+        lock (Clients) Clients[(factory, user)] = c;
+        return c;
+    }
+
+    private Task<HttpClient> Admin() => Login("admin", "hemligt1");
+    private Task<HttpClient> Planner() => Login("planerare", "planerare");
+    private Task<HttpClient> Member() => Login("kalle", "kalle");
+
+    private static async Task<JsonElement> Get(HttpClient c, string url)
+    {
+        var res = await c.GetAsync(url);
+        Assert.True(res.IsSuccessStatusCode, $"{url}: {(int)res.StatusCode} {await res.Content.ReadAsStringAsync()}");
+        return await res.Content.ReadFromJsonAsync<JsonElement>(Json);
+    }
+
+    private static async Task<JsonElement> Send(HttpClient c, HttpMethod method, string url, object body, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var res = await c.SendAsync(new HttpRequestMessage(method, url) { Content = JsonContent.Create(body, options: Json) });
+        var text = await res.Content.ReadAsStringAsync();
+        Assert.True(res.StatusCode == expected, $"{method} {url}: {(int)res.StatusCode} {text}");
+        return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+    }
+
+    private static string Detail(JsonElement e) => e.GetProperty("detail").GetString() ?? "";
+
+    private static JsonElement ByName(JsonElement list, string name) =>
+        list.EnumerateArray().First(x => x.GetProperty("name").GetString() == name);
+
+    private static async Task<int> AssignmentId(HttpClient c, string name) =>
+        ByName(await Get(c, "/api/assignments"), name).GetProperty("id").GetInt32();
+
+    private static async Task<int> FieldId(HttpClient c, string name) =>
+        ByName(await Get(c, "/api/applications/fields"), name).GetProperty("id").GetInt32();
+
+    [Fact]
+    public async Task Registret_har_standardfält_och_inaktiva_syns_bara_för_planerare()
+    {
+        var fields = await Get(Anon(), "/api/applications/fields");
+        // Andra tester i klassen lägger till fält, så bara de fyra första jämförs.
+        Assert.Equal(["Ramverk", "JS-ramverk (Frontend)", "Node-version", "Container"],
+            fields.EnumerateArray().Select(f => f.GetProperty("name").GetString()).Take(4));
+        var ramverk = ByName(fields, "Ramverk");
+        Assert.Equal("Lista", ramverk.GetProperty("type").GetString());
+        Assert.Contains(ramverk.GetProperty("options").EnumerateArray(), o => o.GetProperty("value").GetString() == ".NET 10" && o.GetProperty("used").GetInt32() >= 3);
+
+        var anon = await Get(Anon(), "/api/applications");
+        var all = await Get(await Planner(), "/api/applications");
+        // Bokning är inaktiv i demodatan (andra tester i klassen kan ha lagt till fler aktiva).
+        Assert.Equal(all.GetArrayLength() - 1, anon.GetArrayLength());
+        Assert.Contains(all.EnumerateArray(), a => a.GetProperty("name").GetString() == "Bokning");
+        Assert.DoesNotContain(anon.EnumerateArray(), a => a.GetProperty("name").GetString() == "Bokning");
+        var arende = ByName(anon, "Ärendehantering");
+        Assert.Equal("arendehantering", arende.GetProperty("slug").GetString());
+        Assert.Equal(["Kalle Anka", "Anna Svensson"], arende.GetProperty("contactsIt").EnumerateArray().Select(x => x.GetString()));
+        var x = ByName(arende.GetProperty("assignments"), "UppdragX");
+        Assert.Equal("71420 3120 0418", x.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Anon().GetAsync("/api/applications/page/bokning")).StatusCode);
+        Assert.Equal("Bokning", (await Get(await Planner(), "/api/applications/page/bokning")).GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Applikationssidan_visar_uppdrag_tidkoder_och_kontaktpersoner()
+    {
+        var page = await Get(Anon(), "/api/applications/page/arendehantering");
+        Assert.Equal("Ärendehantering", page.GetProperty("name").GetString());
+        Assert.Equal("plattform", page.GetProperty("team").GetProperty("slug").GetString());
+        Assert.Equal("Område A", page.GetProperty("object").GetProperty("name").GetString());
+        Assert.False(page.GetProperty("canEdit").GetBoolean());
+        Assert.Equal(".NET 10", ByName(page.GetProperty("fields"), "Ramverk").GetProperty("value").GetString());
+        var x = ByName(page.GetProperty("assignments"), "UppdragX");
+        Assert.Equal(2, x.GetProperty("timeCodes").GetArrayLength());
+        Assert.True(x.GetProperty("timeCodes")[0].GetProperty("isDefault").GetBoolean());
+        Assert.Contains(x.GetProperty("people").EnumerateArray(), p => p.GetProperty("slug").GetString() == "kalle-anka");
+        Assert.True(x.GetProperty("plannedYear").GetInt32() > 0);
+        Assert.Contains(page.GetProperty("contacts").EnumerateArray(), c => c.GetProperty("name").GetString() == "Karin Holm" && c.GetProperty("kind").GetString() == "Verksamhet");
+
+        // Teamsidan visar teamets applikationer med standardtidkod.
+        var team = await Get(Anon(), "/api/teams/page/plattform");
+        var app = ByName(team.GetProperty("applications"), "Ärendehantering");
+        Assert.Equal("71420 3120 0418", app.GetProperty("timeCode").GetProperty("text").GetString());
+        Assert.DoesNotContain(team.GetProperty("applications").EnumerateArray(), a => a.GetProperty("name").GetString() == "Bokning");
+
+        // Personsidan visar tidkoder på uppdragen.
+        var kalle = await Get(Anon(), "/api/people/kalle-anka");
+        Assert.Contains(kalle.GetProperty("assignments").EnumerateArray(),
+            a => a.GetProperty("timeCodes").EnumerateArray().Any(t => t.GetProperty("text").GetString() == "71420 3120 0418"));
+    }
+
+    [Fact]
+    public async Task Planerare_skapar_ändrar_och_tar_bort_applikation()
+    {
+        var c = await Planner();
+        var ramverk = await FieldId(c, "Ramverk");
+        var x = await AssignmentId(c, "UppdragX");
+        var created = await Send(c, HttpMethod.Post, "/api/applications", new
+        {
+            name = "Lönesystem", teamId = (int?)null, devOpsUrl = "https://dev.azure.com/exempel/lon",
+            fields = new Dictionary<int, string> { [ramverk] = "Python 3.12" },
+            contacts = new[] { new { kind = "It", name = "Kalle Anka", role = "Utvecklare", email = "kalle@exempel.se" } },
+            assignmentIds = new[] { x },
+        });
+        var id = created.GetProperty("id").GetInt32();
+        Assert.Equal("lonesystem", created.GetProperty("slug").GetString());
+        // Nytt värde i ett listfält läggs till i listan.
+        Assert.Contains((await Get(c, "/api/applications/fields")).EnumerateArray().First(f => f.GetProperty("id").GetInt32() == ramverk)
+            .GetProperty("options").EnumerateArray(), o => o.GetProperty("value").GetString() == "Python 3.12");
+
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/api/applications", new { name = "lönesystem" })).StatusCode);
+        Assert.Contains("https://", Detail(await Send(c, HttpMethod.Post, "/api/applications", new { name = "Y", devOpsUrl = "javascript:alert(1)" }, HttpStatusCode.BadRequest)));
+
+        await Send(c, HttpMethod.Put, $"/api/applications/{id}", new
+        {
+            name = "Lön och HR", fields = new Dictionary<int, string?> { [ramverk] = ".NET 10" },
+            contacts = new[] { new { kind = "It", name = "Kalle Anka" }, new { kind = "Verksamhet", name = "Per Ström" } },
+            assignmentIds = new[] { x },
+        });
+        var page = await Get(c, "/api/applications/page/lonesystem");   // gamla adressen fungerar
+        Assert.Equal("lon-och-hr", page.GetProperty("slug").GetString());
+        // Roll och e-post följer med när namnet finns kvar.
+        var kalle = ByName(page.GetProperty("contacts"), "Kalle Anka");
+        Assert.Equal("kalle@exempel.se", kalle.GetProperty("email").GetString());
+        var log = page.GetProperty("recentChanges")[0].GetProperty("summary").GetString();
+        Assert.Contains("Namn: Lönesystem → Lön och HR", log);
+        Assert.Contains("Ramverk: Python 3.12 → .NET 10", log);
+
+        // Uppdraget visar applikationen.
+        var asg = (await Get(c, "/api/assignments")).EnumerateArray().First(a => a.GetProperty("id").GetInt32() == x);
+        Assert.Contains(id, asg.GetProperty("applicationIds").EnumerateArray().Select(e => e.GetInt32()));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await Member()).DeleteAsync($"/api/applications/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/applications/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/api/applications/page/lonesystem")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Tidkoder_på_uppdrag_kontrolleras_och_loggas()
+    {
+        var c = await Planner();
+        object Req(params object[] codes) => new { name = "Uppdrag med kod", estimatedHours = 10, timeCodes = codes };
+
+        var bad = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "31x0", specKod = "1" }), HttpStatusCode.BadRequest);
+        Assert.Contains("bara innehålla siffror", Detail(bad));
+        var taken = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "3120", specKod = "0418" }), HttpStatusCode.Conflict);
+        Assert.Equal("Tidkoden 71420 3120 0418 används redan av UppdragX. En tidkod kan bara höra till ett uppdrag.", Detail(taken));
+
+        var created = await Send(c, HttpMethod.Post, "/api/assignments", Req(
+            new { projKod = "55500", vhtKod = "1000", specKod = "0001", label = "Drift" },
+            new { projKod = "55500", vhtKod = "1000", specKod = "0002", isDefault = true }));
+        var id = created.GetProperty("id").GetInt32();
+        Assert.Equal("55500 1000 0002", created.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+
+        // Utan timeCodes i anropet lämnas koderna orörda.
+        await Send(c, HttpMethod.Put, $"/api/assignments/{id}", new { name = "Uppdrag med kod", estimatedHours = 20 });
+        var asg = (await Get(c, "/api/assignments")).EnumerateArray().First(a => a.GetProperty("id").GetInt32() == id);
+        Assert.Equal(2, asg.GetProperty("timeCodes").GetArrayLength());
+
+        // Samma kod kan sparas om på samma uppdrag (uppdateras på plats).
+        await Send(c, HttpMethod.Put, $"/api/assignments/{id}", new
+        {
+            name = "Uppdrag med kod", estimatedHours = 20,
+            timeCodes = new[] { new { projKod = "55500", vhtKod = "1000", specKod = "0001", label = "Drift och stöd" } },
+        });
+        var changes = await Get(c, "/api/changes?take=5");
+        Assert.Contains(changes.EnumerateArray(), e =>
+            e.GetProperty("summary").GetString()!.Contains("Tidkoder: 55500 1000 0002, 55500 1000 0001 (Drift) → 55500 1000 0001 (Drift och stöd)"));
+    }
+
+    [Fact]
+    public async Task Admin_styr_fälten_och_värden_som_används_kan_inte_tas_bort()
+    {
+        var planner = await Planner();
+        Assert.Equal(HttpStatusCode.Forbidden, (await planner.PostAsJsonAsync("/api/applications/fields", new { name = "Databas" })).StatusCode);
+
+        var c = await Admin();
+        var field = await Send(c, HttpMethod.Post, "/api/applications/fields", new
+        {
+            name = "Databas", type = "Lista", options = new[] { new { value = "SQL Server" }, new { value = "PostgreSQL" } },
+        });
+        var fid = field.GetProperty("id").GetInt32();
+        var sql = field.GetProperty("options")[0].GetProperty("id").GetInt32();
+        var pg = field.GetProperty("options")[1].GetProperty("id").GetInt32();
+
+        var app = ByName(await Get(c, "/api/applications"), "Rapporttjänst").GetProperty("id").GetInt32();
+        await Send(c, HttpMethod.Put, $"/api/applications/{app}", new { name = "Rapporttjänst", fields = new Dictionary<int, string> { [fid] = "SQL Server" } });
+
+        // Byta namn på ett värde ändrar applikationernas värden.
+        await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new
+        {
+            options = new object[] { new { id = sql, value = "Microsoft SQL Server" }, new { id = pg, value = "PostgreSQL" } },
+        });
+        var page = await Get(c, "/api/applications/page/rapporttjanst");
+        Assert.Equal("Microsoft SQL Server", ByName(page.GetProperty("fields"), "Databas").GetProperty("value").GetString());
+
+        var used = await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new { options = new[] { new { id = pg, value = "PostgreSQL" } } }, HttpStatusCode.Conflict);
+        Assert.Equal("Värdet Microsoft SQL Server används av 1 applikation och kan inte tas bort. Byt värde på dem först.", Detail(used));
+
+        // Oanvänt värde kan tas bort.
+        await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new { options = new[] { new { id = sql, value = "Microsoft SQL Server" } } });
+        Assert.Equal(1, ByName(await Get(c, "/api/applications/fields"), "Databas").GetProperty("options").GetArrayLength());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/applications/fields/{fid}")).StatusCode);
+        Assert.DoesNotContain((await Get(c, "/api/applications/page/rapporttjanst")).GetProperty("fields").EnumerateArray(),
+            f => f.GetProperty("name").GetString() == "Databas");
+    }
+
+    [Fact]
+    public async Task Uppdragsmatrisen_provkörs_och_kopplar_på_tidkod()
+    {
+        var c = await Planner();
+        var team3 = ByName(await Get(c, "/api/teams"), "Team 3").GetProperty("id").GetInt32();
+        string[] columns = ["name", "field:" + await FieldId(c, "Ramverk"), "contactsIt", "projKod", "vhtKod", "specKod", "skip"];
+        List<string>[] rows =
+        [
+            // Redan kopplad till UppdragX.
+            ["Ärendehantering", ".NET 10", "Kalle Anka; Anna Svensson", "71420", "3120", "0418", "x"],
+            // UppdragX har två tidkoder, det räcker att en stämmer.
+            ["Dokumentarkiv", ".NET Framework 4.8", "Erik Lindqvist", "71420", "3120", "0419", ""],
+            ["Ny portal", "Vue 3", "Lisa Berg", "60000", "1000", "0001", ""],
+            ["Statistik", "", "", "60000", "1000", "0002", ""],
+            ["", "Saknar namn", "", "", "", "", ""],
+            ["Mina sidor", "Svelte", "", "7142O", "3120", "0418", ""],
+        ];
+        var req = new
+        {
+            columns, rows, teamId = team3, dryRun = true,
+            rowOptions = new Dictionary<int, object> { [5] = new { assignment = "none" } },
+        };
+
+        var dry = await Send(c, HttpMethod.Post, "/api/import/applications", req);
+        Assert.False(dry.GetProperty("applied").GetBoolean());
+        var items = dry.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal("Oförändrad", items[0].GetProperty("status").GetString());
+        Assert.Equal("linked", items[0].GetProperty("assignmentState").GetString());
+        Assert.Equal("Uppdateras", items[1].GetProperty("status").GetString());
+        Assert.Equal("link", items[1].GetProperty("assignmentState").GetString());
+        Assert.Equal("UppdragX", items[1].GetProperty("assignmentName").GetString());
+        Assert.Equal(["kopplas till UppdragX"], items[1].GetProperty("changes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("Ny", items[2].GetProperty("status").GetString());
+        Assert.Equal("create", items[2].GetProperty("assignmentState").GetString());
+        Assert.Equal("none", items[3].GetProperty("assignmentState").GetString());
+        Assert.Equal("Fel", items[4].GetProperty("status").GetString());
+        Assert.Contains(items[5].GetProperty("warnings").EnumerateArray(), w => w.GetString()!.Contains("Tidkoden hoppas över"));
+        Assert.Contains(items[5].GetProperty("changes").EnumerateArray(), w => w.GetString() == "Ramverk: .NET 10 → Svelte");
+        Assert.Equal(2, dry.GetProperty("new").GetInt32());
+        Assert.Equal(["Ny portal (60000 1000 0001)"], dry.GetProperty("newAssignments").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("Ramverk: Svelte", dry.GetProperty("newValues").EnumerateArray().Select(e => e.GetString()));
+        // Provkörningen ändrar inget.
+        Assert.DoesNotContain((await Get(c, "/api/applications")).EnumerateArray(), a => a.GetProperty("name").GetString() == "Ny portal");
+
+        var applied = await Send(c, HttpMethod.Post, "/api/import/applications", new { columns, rows, teamId = team3, dryRun = false, req.rowOptions });
+        Assert.True(applied.GetProperty("applied").GetBoolean());
+        var apps = await Get(c, "/api/applications");
+        var portal = ByName(apps, "Ny portal");
+        Assert.Equal(team3, portal.GetProperty("teamId").GetInt32());
+        Assert.Equal("Ny portal", portal.GetProperty("assignments")[0].GetProperty("name").GetString());
+        Assert.Equal(0, ByName(apps, "Statistik").GetProperty("assignments").GetArrayLength());
+        var arende = ByName(apps, "Ärendehantering");
+        Assert.Contains(arende.GetProperty("assignments").EnumerateArray(), a => a.GetProperty("name").GetString() == "UppdragX");
+        var backlog = ByName(await Get(c, "/api/assignments"), "Ny portal");
+        Assert.Equal("Backlogg", backlog.GetProperty("status").GetString());
+        Assert.Equal("60000 1000 0001", backlog.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+
+        // Andra gången: inget nytt uppdrag, raden kopplas till uppdraget som skapades.
+        var again = await Send(c, HttpMethod.Post, "/api/import/applications", new { columns, rows = rows[..3], dryRun = true });
+        Assert.All(again.GetProperty("items").EnumerateArray(), i => Assert.Equal("linked", i.GetProperty("assignmentState").GetString()));
+        Assert.Equal(0, again.GetProperty("newAssignments").GetArrayLength());
+
+        var changes = await Get(c, "/api/changes?take=20");
+        Assert.Contains(changes.EnumerateArray(), e => e.GetProperty("summary").GetString()!.StartsWith("Uppdragsmatrisen importerades: 2 nya"));
+    }
+
+    [Fact]
+    public async Task Matrisen_kontrollerar_kolumner_och_behörighet()
+    {
+        var c = await Planner();
+        async Task<string> Error(object body) => Detail(await Send(c, HttpMethod.Post, "/api/import/applications", body, HttpStatusCode.BadRequest));
+        List<string>[] rows = [["A", "1"]];
+        Assert.Contains("exakt en kolumn till Namn", await Error(new { columns = new[] { "skip", "skip" }, rows }));
+        Assert.Contains("alla tre", await Error(new { columns = new[] { "name", "projKod" }, rows }));
+        Assert.Contains("Bara admin", await Error(new { columns = new[] { "name", "newField:Databas" }, rows }));
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await Member()).PostAsJsonAsync("/api/import/applications", new { columns = new[] { "name" }, rows })).StatusCode);
+
+        // Admin får lägga till ett nytt fält direkt från en kolumn.
+        var admin = await Admin();
+        var r = await Send(admin, HttpMethod.Post, "/api/import/applications", new
+        {
+            columns = new[] { "name", "newField:Molntjänst" }, rows = new[] { new[] { "Rapporttjänst", "Azure" } }, dryRun = false,
+        });
+        Assert.Equal(["Molntjänst"], r.GetProperty("newFields").EnumerateArray().Select(e => e.GetString()));
+        var page = await Get(admin, "/api/applications/page/rapporttjanst");
+        Assert.Equal("Azure", ByName(page.GetProperty("fields"), "Molntjänst").GetProperty("value").GetString());
+    }
+
+    private static string[] Lines(string csv) => csv.TrimStart('\uFEFF').Replace("\r\n", "\n").Split('\n');
+
+    [Fact]
+    public async Task Excel_för_uppdrag_och_applikationer()
+    {
+        var c = Anon();
+        var asg = await c.GetStringAsync($"/api/export/assignments.csv?year={DateTime.Now.Year}");
+        var lines = Lines(asg);
+        Assert.EndsWith(";Beställare;Ansvarig;Tidkod;Applikationer", lines[0]);
+        var x = lines.First(l => l.Contains(";UppdragX;"));
+        Assert.EndsWith(";\"71420 3120 0418; 71420 3120 0419\";Ärendehantering", x);
+
+        var apps = Lines(await c.GetStringAsync("/api/export/applications.csv"));
+        Assert.Equal("Applikation (Namn);Team;Förvaltningsobjekt;Ramverk;JS-ramverk (Frontend);Node-version;Container;Länk till DevOps;" +
+                     "Kontaktpersoner IT;Kontaktpersoner Verksamheten;ProjKod;VHTKod;SpecKod;Uppdrag;Beskrivning;Aktiv", apps[0]);
+        // En rad per uppdrag som applikationen hör till.
+        Assert.Equal(2, apps.Count(l => l.StartsWith("Ärendehantering;")));
+        Assert.Contains(apps, l => l.StartsWith("Ärendehantering;Team 1;Område A;.NET 10;Vue 3;22;Ja;") && l.Contains(";71420;3120;0418;UppdragX;"));
+    }
+
+    [Fact]
+    public async Task Json_med_applikationer_och_tidkoder_går_att_exportera_och_importera()
+    {
+        var c = await Admin();
+        var json = await c.GetStringAsync("/api/export/dataset.json");
+        var doc = JsonDocument.Parse(json).RootElement;
+        Assert.Contains(doc.GetProperty("applicationFields").EnumerateArray(), f => f.GetProperty("name").GetString() == "Ramverk");
+        var arende = ByName(doc.GetProperty("applications"), "Ärendehantering");
+        Assert.Equal(".NET 10", arende.GetProperty("fields").GetProperty("Ramverk").GetString());
+        var x = ByName(doc.GetProperty("assignments"), "UppdragX");
+        Assert.Equal("0418", x.GetProperty("timeCodes")[0].GetProperty("specKod").GetString());
+        Assert.Contains("Ärendehantering", x.GetProperty("applications").EnumerateArray().Select(e => e.GetString()));
+
+        var again = await (await c.PostAsync("/api/import/json?dryRun=false", new StringContent(json, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(again.GetProperty("applied").GetBoolean(), again.ToString());
+        Assert.Equal(0, again.GetProperty("newApplications").GetInt32());
+        Assert.Equal(10, again.GetProperty("applications").GetInt32());
+
+        const string doc2 = """
+        {
+          "applicationFields": [ { "name": "Databas", "type": "Lista", "options": ["SQL Server"] } ],
+          "applications": [ { "name": "Arkiv 2", "team": "Team 2", "fields": { "Databas": "PostgreSQL" },
+                              "contactsIt": [ { "name": "Joe Doe", "email": "joe@exempel.se" } ] } ],
+          "assignments": [ { "name": "Arkivflytt", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099" } ], "applications": ["Arkiv 2"] } ]
+        }
+        """;
+        var r = await (await c.PostAsync("/api/import/json?dryRun=false", new StringContent(doc2, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(r.GetProperty("applied").GetBoolean(), r.ToString());
+        var page = await Get(c, "/api/applications/page/arkiv-2");
+        Assert.Equal("PostgreSQL", ByName(page.GetProperty("fields"), "Databas").GetProperty("value").GetString());
+        Assert.Equal("12345 0001 0099", page.GetProperty("assignments")[0].GetProperty("timeCodes")[0].GetProperty("text").GetString());
+
+        // Samma tidkod på ett annat uppdrag ger fel, och inget sparas.
+        const string conflict = """{ "assignments": [ { "name": "UppdragZ", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099" } ] } ] }""";
+        var bad = await (await c.PostAsync("/api/import/json?dryRun=false", new StringContent(conflict, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(bad.GetProperty("applied").GetBoolean());
+        Assert.Contains("används redan av Arkivflytt", bad.GetProperty("errors")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Sök_hittar_tidkoder_teknik_och_kontaktpersoner()
+    {
+        var c = Anon();
+        var byCode = await Get(c, "/api/search?q=" + Uri.EscapeDataString("71420 · 3120 · 0418"));
+        var groups = byCode.GetProperty("groups").EnumerateArray().ToDictionary(g => g.GetProperty("key").GetString()!);
+        var x = groups["uppdrag"].GetProperty("items").EnumerateArray().First(h => h.GetProperty("title").GetString() == "UppdragX");
+        Assert.Equal("tidkod", x.GetProperty("field").GetString());
+        Assert.Equal("71420 3120 0418", x.GetProperty("timeCode").GetString());
+        Assert.Contains(groups["applikation"].GetProperty("items").EnumerateArray(), h => h.GetProperty("title").GetString() == "Ärendehantering");
+
+        var tech = await Get(c, "/api/search?q=AngularJS");
+        var hit = tech.GetProperty("groups")[0].GetProperty("items")[0];
+        Assert.Equal("Dokumentarkiv", hit.GetProperty("title").GetString());
+        Assert.Equal("teknik", hit.GetProperty("field").GetString());
+        Assert.Equal("/applikationer/dokumentarkiv", hit.GetProperty("href").GetString());
+
+        // Inaktiva applikationer syns inte för läsare.
+        var bokning = await Get(c, "/api/search?q=Bokning");
+        Assert.DoesNotContain(bokning.GetProperty("groups").EnumerateArray(), g => g.GetProperty("key").GetString() == "applikation");
+
+        var kalle = await Get(c, "/api/search?q=Kalle");
+        var person = kalle.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "person").GetProperty("items")[0];
+        Assert.Equal("Kalle Anka", person.GetProperty("title").GetString());
+    }
+}

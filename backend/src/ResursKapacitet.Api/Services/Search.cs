@@ -5,14 +5,15 @@ namespace ResursKapacitet.Api.Services;
 
 public record SearchHit(
     string Type, int? Id, string Title, string? Sub, string Href, string? Field, string? Snippet, int Score,
-    string? Badge = null, string? BadgeKind = null, long? PhotoVersion = null, string? Color = null);
+    string? Badge = null, string? BadgeKind = null, long? PhotoVersion = null, string? Color = null, string? TimeCode = null);
 
 public record SearchGroup(string Key, string Label, int Total, List<SearchHit> Items);
 
 public record SearchResult(string Query, int Total, List<SearchGroup> Groups);
 
 /// <summary>
-/// Sök i allt: personer, kontaktpersoner, team, uppdrag och objekt (applikationer, tidkoder och teknik kommer i v1.8).
+/// Sök i allt: personer, kontaktpersoner, team, applikationer, uppdrag och objekt. Tidkoder hittas på uppdrag
+/// och applikationer, och tekniken (applikationsfälten) på applikationerna.
 /// Ordning: träff i namnet först (exakt, början, ord, del), sedan fält som koder och kompetenser, sist fritext.
 /// Datamängden är liten (hundratals poster) så sökningen görs i minnet.
 /// </summary>
@@ -22,12 +23,12 @@ public static class Search
 
     private static readonly (string Key, string Label)[] GroupLabels =
     [
-        ("person", "Personer"), ("team", "Team"), ("uppdrag", "Uppdrag"), ("objekt", "Objekt"),
+        ("person", "Personer"), ("team", "Team"), ("applikation", "Applikationer"), ("uppdrag", "Uppdrag"), ("objekt", "Objekt"),
     ];
 
     private record Candidate(string Type, int? Id, string Title, string? Sub, string Href,
         (string Field, string? Value, int Weight)[] Fields, string? Badge = null, string? BadgeKind = null,
-        long? PhotoVersion = null, string? Color = null);
+        long? PhotoVersion = null, string? Color = null, string? TimeCode = null);
 
     public static async Task<SearchResult> RunAsync(AppDbContext db, string? query, bool planner, CancellationToken ct = default)
     {
@@ -37,7 +38,9 @@ public static class Search
         var teams = await db.Teams.AsNoTracking().ToListAsync(ct);
         var resources = await db.Resources.AsNoTracking().ToListAsync(ct);
         var objects = await db.Objects.AsNoTracking().ToListAsync(ct);
-        var assignments = await db.Assignments.AsNoTracking().ToListAsync(ct);
+        var assignments = await db.Assignments.AsNoTracking().Include(a => a.TimeCodes).ToListAsync(ct);
+        var apps = await db.Applications.AsNoTracking().Include(a => a.FieldValues).ThenInclude(v => v.Field)
+            .Include(a => a.Contacts).Include(a => a.Assignments).AsSplitQuery().ToListAsync(ct);
         var allocations = await db.Allocations.AsNoTracking().Select(a => new { a.ResourceId, a.AssignmentId }).ToListAsync(ct);
         var photos = await db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt }).ToListAsync(ct);
         var photoBy = photos.ToDictionary(p => p.ResourceId, p => PersonPages.PhotoVersion(p.UpdatedAt));
@@ -46,6 +49,10 @@ public static class Search
         var resourceBy = resources.ToDictionary(r => r.Id);
         var asgBy = assignments.ToDictionary(a => a.Id);
         var now = DateTime.UtcNow;
+        // Applikationer där en person är kontaktperson (matchas på namn).
+        var contactOf = apps.Where(x => planner || x.IsActive)
+            .SelectMany(x => x.Contacts.Select(c => (Key: c.Name.Trim().ToLowerInvariant(), x.Name)))
+            .ToLookup(x => x.Key, x => x.Name);
 
         var candidates = new List<Candidate>();
 
@@ -69,6 +76,7 @@ public static class Search
                 ("roll", r.Role, 12),
                 ("kompetenser", hidden.Contains(PersonPages.Skills) ? null : string.Join(", ", PersonPages.SplitSkills(r.Skills)), 15),
                 ("uppdrag", asgNames, 10),
+                ("kontaktperson för", string.Join(", ", contactOf[r.Name.Trim().ToLowerInvariant()].Distinct()), 8),
                 ("team", team?.Name, 5),
                 ("just nu", PersonPages.CurrentStatus(r, now), 2),
                 ("om mig", RichText.ToPlainText(r.AboutHtml), 0),
@@ -93,13 +101,19 @@ public static class Search
             AddContact(a.Requester, $"beställare {a.Name}");
             AddContact(a.Responsible, $"ansvarig {a.Name}");
         }
+        foreach (var app in apps.Where(x => planner || x.IsActive))
+        foreach (var c in app.Contacts.OrderBy(c => c.SortOrder))
+            AddContact(c.Name, $"kontaktperson {(c.Kind == ContactKind.It ? "IT" : "verksamheten")} {app.Name}");
         foreach (var (name, roles) in contacts.Values)
         {
             var owner = roles.Where(r => r.StartsWith("objektägare")).ToList();
             var requester = roles.Count(r => r.StartsWith("beställare"));
+            var appContact = roles.Where(r => r.StartsWith("kontaktperson")).ToList();
             var sub = string.Join(" · ", owner.Select(Capitalize)
                 .Concat(roles.Where(r => r.StartsWith("teamledare")).Select(Capitalize))
-                .Append(requester > 0 ? $"beställare för {requester} uppdrag" : null).OfType<string>());
+                .Append(requester > 0 ? $"beställare för {requester} uppdrag" : null)
+                .Append(appContact.Count == 1 ? Capitalize(appContact[0]) : appContact.Count > 1 ? $"kontaktperson för {appContact.Count} applikationer" : null)
+                .OfType<string>());
             candidates.Add(new Candidate("person", null, name, sub, $"/uppdrag?q={Uri.EscapeDataString(name)}",
                 [("roller", string.Join(", ", roles), 10)], "Kontaktperson", "chip"));
         }
@@ -120,6 +134,30 @@ public static class Search
             ], t.IsActive ? null : "Inaktivt", "chip", null, t.Color));
         }
 
+        // ---- Applikationer ----
+        var appsByAsg = apps.SelectMany(x => x.Assignments.Select(l => (l.AssignmentId, App: x)))
+            .ToLookup(x => x.AssignmentId, x => x.App);
+        foreach (var app in apps.Where(x => planner || x.IsActive))
+        {
+            var team = app.TeamId is { } tid ? teamBy.GetValueOrDefault(tid) : null;
+            var obj = app.ObjectId is { } oid ? objectBy.GetValueOrDefault(oid) : null;
+            var codes = app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)).OfType<Assignment>()
+                .SelectMany(x => TimeCodes.Ordered(x.TimeCodes)).ToList();
+            var tech = app.FieldValues.OrderBy(v => v.Field!.SortOrder).Select(v => $"{v.Field!.Name}: {v.Value}");
+            candidates.Add(new Candidate("applikation", app.Id, app.Name,
+                string.Join(" · ", new[] { team?.Name, obj?.Name }.Where(s => s is not null)),
+                $"/applikationer/{app.Slug}",
+            [
+                ("tidkod", string.Join(", ", codes.Select(TimeCodes.Text)), 14),
+                ("teknik", string.Join(", ", tech), 12),
+                ("kontaktpersoner", string.Join(", ", app.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder).Select(c => c.Name)), 10),
+                ("uppdrag", string.Join(", ", app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)?.Name).OfType<string>()), 8),
+                ("team", team?.Name, 5),
+                ("objekt", obj?.Name, 5),
+                ("beskrivning", app.Description, 0),
+            ], app.IsActive ? null : "Inaktiv", "chip", null, team?.Color, codes.Count > 0 ? TimeCodes.Text(codes[0]) : null));
+        }
+
         // ---- Uppdrag ----
         foreach (var a in assignments)
         {
@@ -131,12 +169,15 @@ public static class Search
                 string.Join(" · ", new[] { obj?.Name, a.Requester is null ? null : $"beställare {a.Requester}" }.Where(s => s is not null)),
                 $"/uppdrag?q={Uri.EscapeDataString(a.Name)}",
             [
+                ("tidkod", string.Join(", ", TimeCodes.Ordered(a.TimeCodes).Select(c => TimeCodes.Text(c) + (c.Label is null ? "" : $" ({c.Label})"))), 14),
                 ("objekt", obj?.Name, 10),
                 ("beställare", a.Requester, 8),
                 ("ansvarig", a.Responsible, 8),
+                ("applikationer", string.Join(", ", appsByAsg[a.Id].Where(x => planner || x.IsActive).Select(x => x.Name)), 6),
                 ("resurser", string.Join(", ", people), 5),
                 ("beskrivning", a.Description, 0),
-            ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color));
+            ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color,
+            TimeCodes.Ordered(a.TimeCodes).FirstOrDefault() is { } code ? TimeCodes.Text(code) : null));
         }
 
         // ---- Objekt ----
@@ -152,7 +193,7 @@ public static class Search
             ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color));
         }
 
-        var hits = candidates.Select(c => Score(c, q)).OfType<SearchHit>().ToList();
+        var hits = candidates.Select(c => Score(c, q, CodeQuery(q))).OfType<SearchHit>().ToList();
         var groups = GroupLabels
             .Select(g => (g, items: hits.Where(h => h.Type == g.Key)
                 .OrderByDescending(h => h.Score).ThenBy(h => h.Title, StringComparer.Create(new System.Globalization.CultureInfo("sv-SE"), true)).ToList()))
@@ -164,7 +205,7 @@ public static class Search
     }
 
     /// <summary>Poäng: exakt namn 100, början av namnet 90, början av ett ord 85, del av namnet 75, annars 40 + fältets vikt.</summary>
-    private static SearchHit? Score(Candidate c, string q)
+    private static SearchHit? Score(Candidate c, string q, string? codeQuery)
     {
         var title = c.Title;
         var i = title.IndexOf(q, StringComparison.OrdinalIgnoreCase);
@@ -179,16 +220,25 @@ public static class Search
         }
         else
         {
+            // Tidkoder matchar också i visningsformatet (71420 · 3120 · 0418).
+            string Needle((string Field, string? Value, int Weight) f) => f.Field == "tidkod" && codeQuery is not null ? codeQuery : q;
             var best = c.Fields
-                .Where(f => !string.IsNullOrEmpty(f.Value) && f.Value.Contains(q, StringComparison.OrdinalIgnoreCase))
+                .Where(f => !string.IsNullOrEmpty(f.Value) && f.Value.Contains(Needle(f), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(f => f.Weight).FirstOrDefault();
             if (best.Value is null) return null;
             score = 40 + best.Weight;
             field = best.Field;
-            snippet = Snippet(best.Value, q);
+            snippet = Snippet(best.Value, Needle(best));
         }
         return new SearchHit(c.Type, c.Id, c.Title, c.Sub, c.Href, field, snippet, score, c.Badge, c.BadgeKind,
-            c.PhotoVersion, c.Color);
+            c.PhotoVersion, c.Color, c.TimeCode);
+    }
+
+    /// <summary>Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".</summary>
+    private static string? CodeQuery(string q)
+    {
+        if (!q.Any(char.IsDigit) || q.Any(ch => !char.IsDigit(ch) && !char.IsWhiteSpace(ch) && ch is not ('·' or '.' or '-' or '/'))) return null;
+        return string.Join(' ', q.Split([' ', '·', '.', '-', '/', '\t'], StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>Utdrag runt träffen: lite text före och mer efter, med … där texten är avkortad.</summary>
