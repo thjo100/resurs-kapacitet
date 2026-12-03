@@ -191,7 +191,7 @@ jobs:
             if ! wait_health "$port"; then $pm logs "$name"; exit 1; fi
             curl -fsS "http://localhost:$port/api/version"; echo
             test "$(curl -fsS "http://localhost:$port/api/planning" | jq '.resources | length')" -gt 0
-            curl -fsS "http://localhost:$port/planering" | grep -q 'id="app"'
+            curl -fsS "http://localhost:$port/planering" | grep 'id="app"' >/dev/null
             $pm exec "$name" dotnet ResursKapacitet.Api.dll --healthcheck
             $pm logs "$name" | tail -20
             $pm rm -f "$name"
@@ -240,7 +240,9 @@ jobs:
           # shellcheck disable=SC2016 # date ska köras inne i containern, precis som i compose-filen
           $ROOT_PODMAN run --rm --user 0 --entrypoint sh -v rk-upg:/data -v "$RUNNER_TEMP/backups:/backups:Z" \
             localhost/rk:standard -c 'tar czf /backups/resurs-`date +%Y%m%d-%H%M%S`.tgz -C /data . && ls -lh /backups'
-          sudo tar tzf "$RUNNER_TEMP"/backups/resurs-*.tgz | grep -qx './resurs.db' ||
+          tar tzf "$RUNNER_TEMP"/backups/resurs-*.tgz > "$RUNNER_TEMP/backup-innehall.txt"
+          cat "$RUNNER_TEMP/backup-innehall.txt"
+          grep -qx './resurs.db' "$RUNNER_TEMP/backup-innehall.txt" ||
             { echo "::error::Säkerhetskopian saknar resurs.db."; exit 1; }
 
           $ROOT_PODMAN run -d --name upg-new -p 8090:8080 -v rk-upg:/data localhost/rk:standard
@@ -252,8 +254,8 @@ jobs:
             echo "::error::Datan skiljer sig efter uppgraderingen (resurser, uppdrag, fördelningsrader, timmar)."
             exit 1
           fi
-          if $ROOT_PODMAN logs upg-new 2>&1 | grep -q 'Kör databasmigreringar'; then
-            $ROOT_PODMAN exec upg-new ls /data/backups | grep -q -- '-fore-' ||
+          if $ROOT_PODMAN logs upg-new 2>&1 | grep 'Kör databasmigreringar' >/dev/null; then
+            $ROOT_PODMAN exec upg-new ls /data/backups | grep -- '-fore-' >/dev/null ||
               { echo "::error::Schemat ändrades men ingen backup togs före migreringen."; exit 1; }
           fi
           $ROOT_PODMAN rm -f upg-new >/dev/null
