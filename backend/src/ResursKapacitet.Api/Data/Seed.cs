@@ -54,11 +54,6 @@ public static class Seed
             }
         }
 
-        // Demokonton eller standardlösenord kvar i en riktig installation (t.ex. om den startades med SEED_DEMO=true).
-        if (!seedDemo)
-            foreach (var name in await SecurityCheck.AccountsWithDefaultPasswordAsync(db))
-                logger.LogWarning("Kontot '{User}' har fortfarande standardlösenordet. Byt lösenord eller inaktivera kontot.", name);
-
         // Rensa gammal ändringslogg enligt inställd lagringstid.
         var settings = await db.Settings.AsNoTracking().FirstAsync();
         var cutoff = DateTime.UtcNow.AddMonths(-settings.ChangeLogRetentionMonths);

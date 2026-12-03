@@ -21,7 +21,6 @@ const tabs = computed(() =>
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
     isAdmin.value && { id: 'installningar', label: 'Inställningar', icon: 'settings' },
     isAdmin.value && { id: 'import', label: 'Import & export', icon: 'upload' },
-    isAdmin.value && { id: 'sakerhetskopior', label: 'Säkerhetskopior', icon: 'database' },
   ].filter(Boolean),
 )
 const tab = computed(() => {
@@ -224,40 +223,6 @@ async function copyYear() {
     toastError(e)
   }
 }
-
-// ---------- Säkerhetskopior ----------
-// Återställning görs medvetet inte här utan på servern (rk restore), eftersom appen måste vara stoppad.
-const BACKUP_TYPES = {
-  nattlig: 'Nattlig',
-  manuell: 'Manuell',
-  'fore-migrering': 'Före migrering',
-  'fore-uppgradering': 'Före uppgradering',
-  ersatt: 'Ersatt vid återställning',
-  misslyckad: 'Misslyckad uppgradering',
-}
-const bk = reactive({ status: null, busy: false })
-async function loadBackups() {
-  if (!isAdmin.value) return
-  try {
-    bk.status = await api.get('/api/admin/backups')
-  } catch (e) {
-    toastError(e)
-  }
-}
-watch(tab, (t) => t === 'sakerhetskopior' && loadBackups(), { immediate: true })
-async function createBackup() {
-  bk.busy = true
-  try {
-    const f = await api.post('/api/admin/backups')
-    toast(`Säkerhetskopian ${f.name} är klar.`, { type: 'success' })
-    await loadBackups()
-  } catch (e) {
-    toastError(e)
-  } finally {
-    bk.busy = false
-  }
-}
-const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.6) / 10)} MB` : `${fmt(Math.max(1, Math.round(bytes / 1024)))} kB`)
 </script>
 
 <template>
@@ -399,7 +364,7 @@ const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.
               <a v-if="!demoMode" class="btn" :href="`/api/export/dataset.json?year=${year}`"><Icon name="database" :size="16" /> Verksamhetsdata (JSON)</a>
               <a class="btn" :href="`/api/export/planning.csv?year=${year}`"><Icon name="table" :size="16" /> Planering {{ year }} (Excel-format)</a>
               <a class="btn" :href="`/api/export/assignments.csv?year=${year}`"><Icon name="briefcase" :size="16" /> Uppdragssammanställning {{ year }}</a>
-              <a v-if="!demoMode" class="btn" href="/api/admin/backup"><Icon name="database" :size="16" /> Säkerhetskopia av databasen</a>
+              <a class="btn" href="/api/admin/backup"><Icon name="database" :size="16" /> Säkerhetskopia av databasen</a>
             </div>
           </section>
           <section class="card">
@@ -415,73 +380,6 @@ const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.
             </div>
           </section>
         </div>
-      </div>
-
-      <div v-else-if="tab === 'sakerhetskopior'" class="stack backups">
-        <div v-if="!bk.status" class="card card-body muted">Hämtar status …</div>
-        <template v-else>
-          <ul v-if="bk.status.warnings.length" class="bk-warnings" role="list">
-            <li v-for="(w, i) in bk.status.warnings" :key="i"><Icon name="alert" :size="16" /> <span>{{ w }}</span></li>
-          </ul>
-
-          <section class="card">
-            <header class="card-head"><Icon name="clock" :size="16" /><h3>Nattlig säkerhetskopia</h3></header>
-            <div class="card-body stack">
-              <p v-if="bk.status.lastNightly" class="bk-last">
-                <Icon name="check" :size="16" class="success-text" />
-                Senaste: <strong>{{ fmtDateTime(bk.status.lastNightly.created) }}</strong> ({{ fmtSize(bk.status.lastNightly.size) }})
-              </p>
-              <p v-else class="muted">Ingen nattlig säkerhetskopia ännu.</p>
-              <p class="muted small">
-                <template v-if="bk.status.nightlyEnabled">Tas varje natt kl {{ bk.status.nightlyTime }} och kontrolleras automatiskt.</template>
-                <template v-else>Nattliga säkerhetskopior är avstängda.</template>
-                Sparas: {{ bk.status.keepDaily }} dagar, {{ bk.status.keepWeekly }} veckor och {{ bk.status.keepMonthly }} månader bakåt.
-                Katalog på servern: <code>{{ bk.status.backupDir }}</code>
-              </p>
-              <div class="row wrap">
-                <button class="btn primary" :disabled="bk.busy" @click="createBackup"><Icon name="database" :size="16" /> Ta säkerhetskopia nu</button>
-                <a v-if="!demoMode" class="btn" href="/api/admin/backup"><Icon name="download" :size="16" /> Ladda ner aktuell databas</a>
-              </div>
-            </div>
-          </section>
-
-          <section class="card">
-            <header class="card-head"><Icon name="list" :size="16" /><h3>Sparade säkerhetskopior</h3></header>
-            <div v-if="!bk.status.backups.length" class="card-body muted">Inga säkerhetskopior ännu.</div>
-            <div v-else class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Tid</th>
-                    <th>Typ</th>
-                    <th class="num">Storlek</th>
-                    <th class="actions"><span class="sr-only">Ladda ner</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in bk.status.backups" :key="b.name">
-                    <td class="nowrap">{{ fmtDateTime(b.created) }}</td>
-                    <td>
-                      <span class="badge" :class="`bk-${b.type}`">{{ BACKUP_TYPES[b.type] ?? b.type }}</span>
-                      <span v-if="b.label" class="bk-label muted small">{{ b.label }}</span>
-                    </td>
-                    <td class="num nowrap">{{ fmtSize(b.size) }}</td>
-                    <td class="actions">
-                      <a v-if="!demoMode" class="btn ghost sm" :href="`/api/admin/backups/${encodeURIComponent(b.name)}`" :title="`Ladda ner ${b.name}`">
-                        <Icon name="download" :size="14" /><span class="sr-only">Ladda ner {{ b.name }}</span>
-                      </a>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <p class="muted small">
-            Återställning görs på servern med <code>rk restore &lt;fil&gt;</code>. Appen stoppas en kort stund och den nuvarande
-            databasen sparas först som en egen kopia, så inget skrivs över. Se <code>docs/drift.md</code>.
-          </p>
-        </template>
       </div>
     </template>
 
@@ -561,57 +459,6 @@ const fmtSize = (bytes) => (bytes >= 1048576 ? `${fmt(Math.round(bytes / 104857.
 }
 .errors {
   color: var(--danger);
-}
-.backups {
-  max-width: 960px;
-}
-.bk-warnings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-2);
-}
-.bk-warnings li {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  padding: var(--sp-3);
-  border-radius: var(--r-md);
-  background: var(--occ-near-bg);
-  color: var(--occ-near-fg);
-  font-size: var(--fs-table);
-}
-.bk-warnings li :deep(svg) {
-  flex: none;
-  margin-top: 2px;
-}
-.bk-label {
-  margin-left: var(--sp-2);
-}
-.backups th.num {
-  text-align: right;
-}
-.bk-last {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.badge.bk-nattlig {
-  background: var(--occ-ok-bg);
-  color: var(--occ-ok-fg);
-}
-.badge.bk-manuell,
-.badge.bk-fore-uppgradering,
-.badge.bk-fore-migrering {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.badge.bk-ersatt,
-.badge.bk-misslyckad {
-  background: var(--occ-over-bg);
-  color: var(--occ-over-fg);
 }
 @media (max-width: 1023px) {
   .io {

@@ -48,7 +48,6 @@ $LocalImage = 'resurs-kapacitet:local'
 $Image     = if ($env:RK_IMAGE) { $env:RK_IMAGE } else { $LocalImage }
 $Container = 'resurs-kapacitet'
 $Volume    = 'resurs-data'
-$BackupVolume = 'resurs-backups'   # appens nattliga backuper (/backups), skild från datavolymen
 $Port      = if ($env:RK_PORT) { $env:RK_PORT } else { '8080' }
 $Demo      = if ($env:RK_DEMO) { $env:RK_DEMO } else { 'true' }
 $BackupDir = Join-Path (Get-Location) 'backups'
@@ -93,8 +92,7 @@ function Build-Image {
 function Start-App {
     if (Test-Exists) { EngQuiet rm -f $Container | Out-Null }
     $run = @('run', '-d', '--name', $Container, '-p', "${Port}:8080",
-             '-v', "${Volume}:/data", '-v', "${BackupVolume}:/backups", '-e', 'BACKUP_DIR=/backups',
-             '-e', "SEED_DEMO=$Demo", '-e', 'TZ=Europe/Stockholm',
+             '-v', "${Volume}:/data", '-e', "SEED_DEMO=$Demo", '-e', 'TZ=Europe/Stockholm',
              '--restart', 'unless-stopped')
     if ($SeedFile) { $run += @('-e', "SEED_FILE=$SeedFile") }
     if ($env:ADMIN_PASSWORD) { $run += @('-e', "ADMIN_PASSWORD=$($env:ADMIN_PASSWORD)") }

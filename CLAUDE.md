@@ -10,7 +10,6 @@ UI-text och kodkommentarer skrivs på svenska.
 - Frontend: `cd frontend && npm install && npm run dev` (proxar `/api` till :5080), tester `npm test`, bygg `npm run build`
 - Ny migrering: `cd backend/src/ResursKapacitet.Api && dotnet ef migrations add <Namn> -o Data/Migrations`
 - Container (bara för utveckling – CI bygger och publicerar till ghcr.io): `podman build --format docker -t resurs-kapacitet .`
-- Driftskriptet: `shellcheck deploy/rk deploy/tests/rk-test.sh && deploy/tests/rk-test.sh`
 
 ## Konventioner
 
@@ -21,4 +20,4 @@ UI-text och kodkommentarer skrivs på svenska.
 - Timmar är heltal. Kapacitet räknas i `Services/CapacityCalculator.cs`; motsvarande nivålogik i `frontend/src/utils/calc.js`.
 - Designtokens i `frontend/src/styles/tokens.css` – använd variabler, inga hårdkodade färger. Mjuka övergångar via `components/Expander.vue`.
 - Experter finns som agenter i `.claude/agents/` (resursplanerare, ux-designer).
-- Drift och datasäkerhet (se `docs/drift.md`): inget får skriva över data utan en kopia först. Säkerhetskopior och återställning går genom `Services/BackupService.cs` (CLI: `--backup/--verify/--restore`), och servern sköts med `deploy/rk`. Ändringar i `rk` ska testas i `deploy/tests/rk-test.sh`. Vid tillbakarullning återställer `rk` databasen från kopian som togs före uppgraderingen, och en äldre version vägrar starta mot ett nyare schema.
+- Drift (se README): servern kör `deploy/compose.yaml` med färdig image från ghcr.io. Uppdatering = `pull`, `stop`, `run --rm backup`, `up -d`. Håll det så enkelt – inga egna driftskript eller extra driftfunktioner i appen. Migreringar ska vara bakåtkompatibla (lägg till, ta inte bort), så att man kan gå tillbaka till förra versionen.

@@ -632,50 +632,6 @@ on('GET', '/api/changes/latest', () => {
 })
 
 // Användare
-// ---------- Säkerhetskopior (låtsas: i demoläget finns ingen databasfil) ----------
-const pad = (n) => String(n).padStart(2, '0')
-const backupName = (d, type, label) =>
-  `resurs-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${type}${label ? `-${label}` : ''}.db`
-function demoBackups() {
-  if (!db.backups) {
-    // Sju nattliga kopior bakåt i tiden kl 02:00.
-    db.backups = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date()
-      d.setDate(d.getDate() - i - (d.getHours() < 2 ? 1 : 0))
-      d.setHours(2, 0, 0, 0)
-      return { name: backupName(d, 'nattlig'), type: 'nattlig', label: null, size: 180224, created: d.toISOString() }
-    })
-  }
-  return [...db.backups].sort((a, b) => b.created.localeCompare(a.created))
-}
-on('GET', '/api/admin/backups', () => {
-  admin()
-  const backups = demoBackups()
-  return {
-    nightlyEnabled: true,
-    nightlyTime: '02:00',
-    backupDir: '/backups',
-    separateFromData: true,
-    keepDaily: 14,
-    keepWeekly: 8,
-    keepMonthly: 12,
-    lastNightly: backups.find((b) => b.type === 'nattlig') ?? null,
-    lastError: null,
-    lastErrorAt: null,
-    backups,
-    warnings: ['Demoläge: säkerhetskopiorna är påhittade och kan inte laddas ner.'],
-  }
-})
-on('POST', '/api/admin/backups', () => {
-  const u = admin()
-  demoBackups()
-  const d = new Date()
-  const file = { name: backupName(d, 'manuell', u.userName), type: 'manuell', label: u.userName, size: 180224, created: d.toISOString() }
-  db.backups.push(file)
-  log('Databas', null, 'Säkerhetskopia', `Säkerhetskopian ${file.name} skapades (176 kB)`)
-  return file
-})
-
 on('GET', '/api/users', () => (admin(), [...db.users].sort((a, b) => a.displayName.localeCompare(b.displayName, 'sv')).map(userDto)))
 on('POST', '/api/users', (_, b) => {
   admin()
