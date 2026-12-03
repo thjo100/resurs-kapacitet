@@ -66,6 +66,11 @@ public static class MasterDataEndpoints
                 return Results.Problem($"Det finns redan ett team som heter {name}.", statusCode: 409);
             var diff = ChangeLog.Diff(("Namn", team.Name, name), ("Teamledare", team.Lead, req.Lead),
                 ("Aktiv", team.IsActive, req.IsActive ?? team.IsActive));
+            if (await Slugs.FollowRenameAsync(db, Slugs.TeamKind, team.Id, team.Slug, team.Name, name) is { } newSlug)
+            {
+                diff += (diff.Length > 0 ? ", " : "") + $"adress: /team/{team.Slug} → /team/{newSlug}";
+                team.Slug = newSlug;
+            }
             team.Name = name;
             team.Lead = req.Lead;
             team.Description = req.Description;
@@ -82,6 +87,7 @@ public static class MasterDataEndpoints
             var team = await db.Teams.FindAsync(id);
             if (team is null) return Results.NotFound();
             db.Teams.Remove(team);
+            await Slugs.RemoveAliasesAsync(db, Slugs.TeamKind, id);
             db.Log(user, "Team", id, "Borttagen", $"Team {team.Name} togs bort (resurserna ligger kvar utan team)");
             await db.SaveChangesAsync();
             return Results.NoContent();
@@ -142,6 +148,11 @@ public static class MasterDataEndpoints
                 ("Start", r.StartDate, req.StartDate),
                 ("Slut", r.EndDate, req.EndDate),
                 ("Aktiv", r.IsActive, req.IsActive ?? r.IsActive));
+            if (await Slugs.FollowRenameAsync(db, Slugs.PersonKind, r.Id, r.Slug, r.Name, req.Name.Trim()) is { } newSlug)
+            {
+                diff += (diff.Length > 0 ? ", " : "") + $"adress: /person/{r.Slug} → /person/{newSlug}";
+                r.Slug = newSlug;
+            }
             Apply(r, req);
             db.Log(user, "Resurs", r.Id, "Ändrad", $"Resurs {r.Name} ändrades" + (diff.Length > 0 ? $": {diff}" : ""),
                 resourceId: r.Id);
@@ -156,6 +167,7 @@ public static class MasterDataEndpoints
             if (r is null) return Results.NotFound();
             var allocations = await db.Allocations.CountAsync(a => a.ResourceId == id);
             db.Resources.Remove(r);
+            await Slugs.RemoveAliasesAsync(db, Slugs.PersonKind, id);
             db.Log(user, "Resurs", id, "Borttagen",
                 $"Resurs {r.Name} togs bort" + (allocations > 0 ? $" ({allocations} uppdragsrader togs också bort)" : ""),
                 resourceId: id);

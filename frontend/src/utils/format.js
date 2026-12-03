@@ -7,7 +7,13 @@ export const STATUS = {
 }
 export const STATUS_ORDER = ['Backlogg', 'Planerad', 'Pagaende', 'Pausad', 'Klar']
 
-export const ROLES = { Lasare: 'Läsare', Planerare: 'Planerare', Admin: 'Admin' }
+export const ROLES = { Lasare: 'Läsare', Teammedlem: 'Teammedlem', Planerare: 'Planerare', Admin: 'Admin' }
+export const ROLE_DESCRIPTIONS = {
+  Lasare: 'Ser allt, kan söka och exportera. Ändrar inget.',
+  Teammedlem: 'Som Läsare, och redigerar sin egen personsida.',
+  Planerare: 'Ändrar planering, uppdrag och teamsidor.',
+  Admin: 'Allt, även användare, inställningar, import och backup.',
+}
 export const OBJECT_TYPES = { Forvaltning: 'Förvaltningsobjekt', Projekt: 'Projekt' }
 export const RESOURCE_TYPES = { Intern: 'Intern', Konsult: 'Konsult', Praktikant: 'Praktikant' }
 

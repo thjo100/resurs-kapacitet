@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { MONTHS, sum } from '../utils/calc.js'
-import { fmt, fmtDate, fmtDateTime, ROLES, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
+import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
 import CrudSection from '../components/CrudSection.vue'
+import UsersAdmin from '../components/UsersAdmin.vue'
+import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
 
@@ -18,6 +20,7 @@ const tabs = computed(() =>
     isAdmin.value && { id: 'team', label: 'Team', icon: 'users' },
     isAdmin.value && { id: 'objekt', label: 'Objekt & projekt', icon: 'folder' },
     canEdit.value && { id: 'uppdrag', label: 'Uppdrag', icon: 'briefcase' },
+    isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
     isAdmin.value && { id: 'installningar', label: 'Inställningar', icon: 'settings' },
     isAdmin.value && { id: 'import', label: 'Import & export', icon: 'upload' },
@@ -134,22 +137,6 @@ async function loadUsers() {
   }
 }
 watch(tab, (t) => t === 'anvandare' && loadUsers(), { immediate: true })
-const userColumns = [
-  { key: 'displayName', label: 'Namn' },
-  { key: 'userName', label: 'Användarnamn' },
-  { key: 'role', label: 'Roll', format: (u) => ROLES[u.role] },
-  { key: 'lastLoginAt', label: 'Senast inloggad', format: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'Aldrig') },
-  { key: 'isActive', label: 'Aktiv', format: (u) => (u.isActive ? 'Ja' : 'Nej') },
-]
-const userFields = [
-  { key: 'displayName', label: 'Namn', required: true },
-  { key: 'userName', label: 'Användarnamn', required: true, hint: 'Små bokstäver, används vid inloggning.' },
-  { key: 'role', label: 'Roll', type: 'select', options: enumOptions(ROLES), default: 'Planerare', hint: 'Läsare: ser allt. Planerare: fördelar tid och hanterar backlogg. Admin: allt.' },
-  { key: 'password', label: 'Lösenord', type: 'password', empty: '', hint: 'Minst 6 tecken. Lämna tomt för att behålla befintligt.' },
-  { key: 'mustChangePassword', label: 'Måste byta lösenord vid inloggning', type: 'checkbox', default: true },
-  { key: 'isActive', label: 'Aktiv', type: 'checkbox', default: true },
-]
-
 // ---------- Inställningar ----------
 const settings = reactive({})
 watch(
@@ -268,7 +255,8 @@ async function copyYear() {
         :delete-message="(a) => `${a.name} tas bort tillsammans med alla fördelade timmar.`"
         @changed="refresh"
       />
-      <CrudSection v-else-if="tab === 'anvandare'" title="Användare" singular="Användare" endpoint="/api/users" :items="users" :columns="userColumns" :fields="userFields" :new-defaults="{ role: 'Planerare' }" :delete-message="(u) => `${u.displayName} (${u.userName}) tas bort.`" description="Enkel inloggning för intranätet. Lösenord lagras hashade (PBKDF2)." @changed="loadUsers" />
+      <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
+      <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
 
       <section v-else-if="tab === 'installningar'" class="card">
         <header class="card-head"><h3>Inställningar</h3></header>
@@ -335,11 +323,22 @@ async function copyYear() {
         </section>
 
         <div class="stack">
+          <section class="card">
+            <header class="card-head"><Icon name="layers" :size="16" /><h3>Importera uppdragsmatrisen</h3></header>
+            <div class="card-body stack">
+              <p class="muted small">
+                Teamens uppdragsmatriser (Applikation, Ramverk, … , ProjKod, VHTKod, SpecKod) läses in i applikationsregistret. Kolumnerna kopplas och
+                allt provkörs innan något sparas. Raderna kopplas till uppdraget som har samma tidkod.
+              </p>
+              <div><RouterLink class="btn" to="/applikationer/importera"><Icon name="upload" :size="16" /> Importera uppdragsmatrisen</RouterLink></div>
+            </div>
+          </section>
           <section v-if="!demoMode" class="card">
             <header class="card-head"><Icon name="upload" :size="16" /><h3>Importera JSON</h3></header>
             <div class="card-body stack">
               <p class="muted small">
-                Hela verksamhetsdatan (team, resurser, objekt, uppdrag, fördelning). Poster matchas på namn och uppdateras eller skapas, inget raderas.
+                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer och fördelning). Poster matchas på namn och uppdateras
+                eller skapas, inget raderas.
                 Fungerar på filen från <em>Exportera → Verksamhetsdata (JSON)</em>. Ett fel i filen betyder att ingenting sparas.
               </p>
               <input type="file" accept=".json,application/json" @change="pickJson" />
@@ -351,7 +350,8 @@ async function copyYear() {
               <div v-if="jimp.result" class="result" :class="{ ok: jimp.result.applied }">
                 <strong>{{ jimp.result.applied ? '✓ Importerat' : 'Förhandsgranskning' }}:</strong>
                 nya team {{ jimp.result.newTeams }}, resurser {{ jimp.result.newResources }}, objekt {{ jimp.result.newObjects }},
-                uppdrag {{ jimp.result.newAssignments }}, fördelningsrader {{ jimp.result.newAllocations }}; {{ fmt(jimp.result.hours) }} h i filen.
+                uppdrag {{ jimp.result.newAssignments }}, applikationer {{ jimp.result.newApplications ?? 0 }}, fördelningsrader {{ jimp.result.newAllocations }};
+                {{ fmt(jimp.result.hours) }} h i filen.
                 <ul v-if="jimp.result.errors.length" class="errors">
                   <li v-for="(e, i) in jimp.result.errors" :key="i">{{ e }}</li>
                 </ul>
@@ -364,6 +364,7 @@ async function copyYear() {
               <a v-if="!demoMode" class="btn" :href="`/api/export/dataset.json?year=${year}`"><Icon name="database" :size="16" /> Verksamhetsdata (JSON)</a>
               <a class="btn" :href="`/api/export/planning.csv?year=${year}`"><Icon name="table" :size="16" /> Planering {{ year }} (Excel-format)</a>
               <a class="btn" :href="`/api/export/assignments.csv?year=${year}`"><Icon name="briefcase" :size="16" /> Uppdragssammanställning {{ year }}</a>
+              <a class="btn" href="/api/export/applications.csv"><Icon name="layers" :size="16" /> Applikationsregistret (uppdragsmatrisen)</a>
               <a class="btn" href="/api/admin/backup"><Icon name="database" :size="16" /> Säkerhetskopia av databasen</a>
             </div>
           </section>

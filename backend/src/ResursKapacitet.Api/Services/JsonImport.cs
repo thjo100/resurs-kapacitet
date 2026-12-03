@@ -7,26 +7,52 @@ using ResursKapacitet.Api.Data;
 namespace ResursKapacitet.Api.Services;
 
 public record DatasetSettings(string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors);
-public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null);
+public record DatasetLink(string Label, string Url);
+/// <summary>Teamsidan (v1.7). Valfri – saknas den lämnas sidan orörd.</summary>
+public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, List<DatasetLink>? Links, List<string>? HiddenSections);
+public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null,
+    DatasetTeamPage? Page = null);
 public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
+/// <summary>Personsidan (v1.7). Valfri – saknas den lämnas sidan orörd. Profilbilden följer inte med (finns i backupen).</summary>
+public record DatasetProfile(string? Slug, string? Status, string? StatusUntil, string? About, List<string>? Skills,
+    string? CoverColor, string? CoverPattern, List<string>? HiddenSections);
 public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
-    string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null);
+    string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
+    DatasetProfile? Profile = null);
 public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color, bool? IsActive = null);
+/// <summary>Tidkod på ett uppdrag (v1.8). Koderna är text så att nollor först behålls.</summary>
+public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool? IsDefault = null);
+/// <summary>
+/// TimeCodes och Applications (v1.8) är valfria. Finns de ersätter de uppdragets tidkoder respektive
+/// applikationer (applikationerna anges med namn). Saknas de lämnas uppdraget orört.
+/// </summary>
 public record DatasetAssignment(
     string Name, string? Object, int? EstimatedHours, int? Priority, string? Status, string? StartDate,
-    string? EndDate, string? Requester, string? Responsible, string? Description);
+    string? EndDate, string? Requester, string? Responsible, string? Description,
+    List<DatasetTimeCode>? TimeCodes = null, List<string>? Applications = null);
+/// <summary>Fält i applikationsregistret (v1.8). Type: Lista, Text eller Lank. Options gäller listfält.</summary>
+public record DatasetApplicationField(string Name, string? Type = null, bool? ShowInTable = null, List<string>? Options = null);
+public record DatasetContact(string Name, string? Role = null, string? Email = null);
+/// <summary>
+/// Applikation (v1.8). Fields: fältnamn → värde (tomt värde tar bort). Kontaktlistorna ersätter dem som finns när de är med.
+/// </summary>
+public record DatasetApplication(
+    string Name, string? Slug = null, string? Team = null, string? Object = null, string? DevOpsUrl = null,
+    string? Description = null, bool? IsActive = null, Dictionary<string, string?>? Fields = null,
+    List<DatasetContact>? ContactsIt = null, List<DatasetContact>? ContactsBusiness = null);
 public record DatasetAllocation(string Resource, string Assignment, string? Object, int? Year, int[] Hours, string? Note);
 
 /// <summary>Hela verksamhetsdatan i ett JSON-dokument. Alla delar är valfria.</summary>
 public record Dataset(
     int? Year, DatasetSettings? Settings, List<DatasetTeam>? Teams, List<DatasetResource>? Resources,
-    List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations);
+    List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations,
+    List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null);
 
 public record DatasetImportResult(
     bool Applied, int Teams, int Resources, int Objects, int Assignments, int Allocations,
     int NewTeams, int NewResources, int NewObjects, int NewAssignments, int NewAllocations, int Hours,
-    List<string> Errors);
+    List<string> Errors, int Applications = 0, int NewApplications = 0);
 
 /// <summary>
 /// Läser in verksamhetsdata från JSON. Matchar på namn (skiftlägesokänsligt): finns posten uppdateras den,
@@ -46,7 +72,7 @@ public static class JsonImport
     {
         var errors = new List<string>();
         var year = ds.Year ?? DateTime.Now.Year;
-        int nTeams = 0, nRes = 0, nObj = 0, nAsg = 0, nAlloc = 0, hours = 0;
+        int nTeams = 0, nRes = 0, nObj = 0, nAsg = 0, nAlloc = 0, nApps = 0, hours = 0;
 
         await using var tx = await db.Database.BeginTransactionAsync();
 
@@ -66,8 +92,10 @@ public static class JsonImport
         var teams = await db.Teams.ToListAsync();
         var resources = await db.Resources.Include(r => r.CapacityOverrides).ToListAsync();
         var objects = await db.Objects.ToListAsync();
-        var assignments = await db.Assignments.ToListAsync();
+        var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.Include(a => a.Months).ToListAsync();
+        var fields = await db.ApplicationFields.Include(f => f.Options).ToListAsync();
+        var apps = await db.Applications.Include(a => a.FieldValues).Include(a => a.Contacts).AsSplitQuery().ToListAsync();
 
         // ---- Team ----
         foreach (var t in ds.Teams ?? [])
@@ -85,6 +113,7 @@ public static class JsonImport
             if (t.Description is not null) team.Description = t.Description;
             if (!string.IsNullOrWhiteSpace(t.Color)) team.Color = t.Color;
             if (t.IsActive is { } ta) team.IsActive = ta;
+            if (t.Page is { } page) await ApplyTeamPage(db, team, page, teams, errors);
         }
 
         // ---- Objekt ----
@@ -139,6 +168,7 @@ public static class JsonImport
             if (ParseDate(r.EndDate, errors, $"resurs '{r.Name}' endDate") is { } ed) res.EndDate = ed;
             if (r.Notes is not null) res.Notes = r.Notes;
             if (r.IsActive is { } ra) res.IsActive = ra;
+            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, errors);
 
             foreach (var a in r.Absence ?? [])
             {
@@ -154,6 +184,11 @@ public static class JsonImport
                 if (a.Reason is not null) o.Reason = a.Reason;
             }
         }
+
+        // ---- Applikationsfält och applikationer (v1.8) ----
+        foreach (var f in ds.ApplicationFields ?? []) ApplyField(db, f, fields, errors);
+        foreach (var a in ds.Applications ?? [])
+            if (await ApplyApplication(db, a, apps, fields, teams, objects, errors)) nApps++;
 
         // ---- Uppdrag ----
         var maxPriority = assignments.Count == 0 ? 0 : assignments.Max(a => a.Priority);
@@ -201,6 +236,24 @@ public static class JsonImport
             if (a.Requester is not null) asg.Requester = a.Requester;
             if (a.Responsible is not null) asg.Responsible = a.Responsible;
             if (a.Description is not null) asg.Description = a.Description;
+            if (a.TimeCodes is not null) ApplyTimeCodes(db, asg, a.TimeCodes, assignments, errors);
+            if (a.Applications is not null)
+            {
+                var wanted = new List<Application>();
+                foreach (var name in a.Applications)
+                {
+                    var app = apps.FirstOrDefault(x => Same(x.Name, name));
+                    if (app is null) errors.Add($"uppdrag '{a.Name}' applications: applikationen '{name}' finns inte (lägg den under \"applications\").");
+                    else if (!wanted.Contains(app)) wanted.Add(app);
+                }
+                foreach (var link in asg.Applications.Where(l => wanted.All(w => w.Id == 0 || w.Id != l.ApplicationId)).ToList())
+                {
+                    asg.Applications.Remove(link);
+                    db.ApplicationAssignments.Remove(link);
+                }
+                foreach (var app in wanted.Where(w => w.Id == 0 || asg.Applications.All(l => l.ApplicationId != w.Id)))
+                    asg.Applications.Add(new ApplicationAssignment { Application = app, ApplicationId = app.Id });
+            }
         }
 
         // ---- Fördelningar (timmar per månad) ----
@@ -250,7 +303,8 @@ public static class JsonImport
             {
                 User = "Import", EntityType = "Import", Action = "Importerad",
                 Summary = $"JSON-import {year}: {nTeams} nya team, {nRes} nya resurser, {nObj} nya objekt, " +
-                          $"{nAsg} nya uppdrag, {ds.Allocations?.Count ?? 0} fördelningar, {hours} h",
+                          $"{nAsg} nya uppdrag, {ds.Allocations?.Count ?? 0} fördelningar, {hours} h" +
+                          (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : ""),
             });
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -263,18 +317,247 @@ public static class JsonImport
 
         return new DatasetImportResult(apply,
             ds.Teams?.Count ?? 0, ds.Resources?.Count ?? 0, ds.Objects?.Count ?? 0, ds.Assignments?.Count ?? 0,
-            ds.Allocations?.Count ?? 0, nTeams, nRes, nObj, nAsg, nAlloc, hours, errors);
+            ds.Allocations?.Count ?? 0, nTeams, nRes, nObj, nAsg, nAlloc, hours, errors, ds.Applications?.Count ?? 0, nApps);
+    }
+
+    private static void ApplyField(AppDbContext db, DatasetApplicationField f, List<ApplicationField> fields, List<string> errors)
+    {
+        var name = ApplicationViews.Clean(f.Name);
+        if (name is null) { errors.Add("Applikationsfält utan namn hoppades över."); return; }
+        var label = $"applikationsfält '{name}'";
+        if (name.Length > ApplicationViews.FieldNameMaxLength) { errors.Add($"{label}: namnet får vara högst {ApplicationViews.FieldNameMaxLength} tecken."); return; }
+        var field = fields.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (field is null)
+        {
+            if (fields.Count >= ApplicationViews.MaxFields) { errors.Add($"{label}: högst {ApplicationViews.MaxFields} fält."); return; }
+            field = new ApplicationField { Name = name, SortOrder = (fields.Count == 0 ? 0 : fields.Max(x => x.SortOrder)) + 1 };
+            fields.Add(field);
+            db.ApplicationFields.Add(field);
+        }
+        if (f.Type is not null) field.Type = ParseEnum(f.Type, field.Type, errors, $"{label} type");
+        if (f.ShowInTable is { } show) field.ShowInTable = show;
+        // Värden läggs till, inget tas bort (de kan användas av applikationer).
+        foreach (var raw in f.Options ?? [])
+        {
+            var value = ApplicationViews.Clean(raw);
+            if (value is null) continue;
+            if (value.Length > ApplicationViews.OptionMaxLength) { errors.Add($"{label}: värdet '{value[..20]}…' är för långt."); continue; }
+            if (field.Options.Any(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))) continue;
+            field.Options.Add(new ApplicationFieldOption { Value = value, SortOrder = field.Options.Count + 1 });
+        }
+    }
+
+    private static async Task<bool> ApplyApplication(AppDbContext db, DatasetApplication a, List<Application> apps,
+        List<ApplicationField> fields, List<Team> teams, List<WorkObject> objects, List<string> errors)
+    {
+        var name = ApplicationViews.Clean(a.Name);
+        if (name is null) { errors.Add("Applikation utan namn hoppades över."); return false; }
+        var label = $"applikation '{name}'";
+        if (name.Length > ApplicationViews.NameMaxLength) { errors.Add($"{label}: namnet får vara högst {ApplicationViews.NameMaxLength} tecken."); return false; }
+        var app = apps.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        var isNew = app is null;
+        if (app is null)
+        {
+            app = new Application { Name = name };
+            apps.Add(app);
+            db.Applications.Add(app);
+        }
+        if (!string.IsNullOrWhiteSpace(a.Slug))
+        {
+            var slug = a.Slug.Trim().ToLowerInvariant();
+            if (!Slugs.IsValid(slug)) errors.Add($"{label}.slug: '{a.Slug}' är ingen giltig adress (a–z, 0–9 och bindestreck).");
+            else if (apps.Any(x => x != app && x.Slug == slug)) errors.Add($"{label}.slug: adressen {slug} används redan.");
+            else if (app.Slug != slug)
+            {
+                if (app.Id != 0) await Slugs.ChangeAsync(db, Slugs.AppKind, app.Id, app.Slug, slug);
+                app.Slug = slug;
+            }
+        }
+        if (a.Team is not null)
+        {
+            if (string.IsNullOrWhiteSpace(a.Team)) app.TeamId = null;
+            else if (teams.FirstOrDefault(t => string.Equals(t.Name, a.Team.Trim(), StringComparison.OrdinalIgnoreCase)) is { } team) app.Team = team;
+            else errors.Add($"{label}.team: teamet '{a.Team}' finns inte (lägg det under \"teams\").");
+        }
+        if (a.Object is not null)
+        {
+            if (string.IsNullOrWhiteSpace(a.Object)) app.ObjectId = null;
+            else if (objects.FirstOrDefault(o => string.Equals(o.Name, a.Object.Trim(), StringComparison.OrdinalIgnoreCase)) is { } obj) app.Object = obj;
+            else errors.Add($"{label}.object: objektet '{a.Object}' finns inte (lägg det under \"objects\").");
+        }
+        if (a.DevOpsUrl is not null)
+        {
+            var url = ApplicationViews.Clean(a.DevOpsUrl);
+            if (url is not null && !ApplicationViews.IsHttpUrl(url)) errors.Add($"{label}.devOpsUrl: '{a.DevOpsUrl}' är ingen giltig adress (https://).");
+            else app.DevOpsUrl = url;
+        }
+        if (a.Description is not null)
+        {
+            var text = string.IsNullOrWhiteSpace(a.Description) ? null : a.Description.Trim();
+            if (text?.Length > ApplicationViews.DescriptionMaxLength) errors.Add($"{label}.description: högst {ApplicationViews.DescriptionMaxLength} tecken.");
+            else app.Description = text;
+        }
+        if (a.IsActive is { } active) app.IsActive = active;
+        foreach (var (fieldName, value) in a.Fields ?? [])
+        {
+            var field = fields.FirstOrDefault(f => string.Equals(f.Name, fieldName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (field is null) { errors.Add($"{label}.fields: fältet '{fieldName}' finns inte (lägg det under \"applicationFields\")."); continue; }
+            if (ApplicationViews.SetValue(db, app, field, value) is { } err) errors.Add($"{label}.fields: {err}");
+        }
+        foreach (var (list, kind, key) in new[] { (a.ContactsIt, ContactKind.It, "contactsIt"), (a.ContactsBusiness, ContactKind.Verksamhet, "contactsBusiness") })
+        {
+            if (list is null) continue;
+            var wanted = new List<ApplicationContact>();
+            foreach (var c in list)
+            {
+                var cname = ApplicationViews.Clean(c.Name);
+                if (cname is null) continue;
+                var email = ApplicationViews.Clean(c.Email);
+                if (cname.Length > ApplicationViews.ContactNameMaxLength) { errors.Add($"{label}.{key}: namnet '{cname[..20]}…' är för långt."); continue; }
+                if (email is not null && !ApplicationViews.IsEmail(email)) { errors.Add($"{label}.{key}: '{email}' är ingen e-postadress."); continue; }
+                if (wanted.Any(w => string.Equals(w.Name, cname, StringComparison.OrdinalIgnoreCase))) continue;
+                var role = ApplicationViews.Clean(c.Role);
+                wanted.Add(new ApplicationContact
+                {
+                    Name = cname, Role = role is { Length: > ApplicationViews.ContactNameMaxLength } ? role[..ApplicationViews.ContactNameMaxLength] : role,
+                    Email = email, SortOrder = wanted.Count + 1,
+                });
+            }
+            if (wanted.Count > ApplicationViews.MaxContacts) { errors.Add($"{label}.{key}: högst {ApplicationViews.MaxContacts} kontaktpersoner."); continue; }
+            ApplicationViews.ReplaceContacts(db, app, kind, wanted, keepDetails: true);
+        }
+        return isNew;
+    }
+
+    private static void ApplyTimeCodes(AppDbContext db, Assignment asg, List<DatasetTimeCode> list, List<Assignment> assignments, List<string> errors)
+    {
+        var label = $"uppdrag '{asg.Name}' timeCodes";
+        var (codes, error) = TimeCodes.Clean(list.Select(c => new TimeCodeRequest(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ?? false)));
+        if (error is not null) { errors.Add($"{label}: {error}"); return; }
+        foreach (var c in codes)
+        {
+            var other = assignments.FirstOrDefault(a => a != asg &&
+                a.TimeCodes.Any(x => x.ProjKod == c.ProjKod && x.VhtKod == c.VhtKod && x.SpecKod == c.SpecKod));
+            if (other is null) continue;
+            errors.Add($"{label}: tidkoden {TimeCodes.Text(c)} används redan av {other.Name}. En tidkod kan bara höra till ett uppdrag.");
+            return;
+        }
+        TimeCodes.Replace(db, asg, codes);
+    }
+
+    private static async Task ApplyTeamPage(AppDbContext db, Team team, DatasetTeamPage page, List<Team> teams, List<string> errors)
+    {
+        var label = $"team '{team.Name}' page";
+        if (!string.IsNullOrWhiteSpace(page.Slug))
+        {
+            var slug = page.Slug.Trim().ToLowerInvariant();
+            if (!Slugs.IsValid(slug)) errors.Add($"{label}.slug: '{page.Slug}' är ingen giltig adress (a–z, 0–9 och bindestreck).");
+            else if (teams.Any(t => t != team && t.Slug == slug)) errors.Add($"{label}.slug: adressen {slug} används redan.");
+            else if (team.Slug != slug)
+            {
+                if (team.Id != 0) await Slugs.ChangeAsync(db, Slugs.TeamKind, team.Id, team.Slug, slug);
+                team.Slug = slug;
+            }
+        }
+        if (page.About is not null) team.About = string.IsNullOrWhiteSpace(page.About) ? null : page.About.Trim();
+        if (page.OrderInfo is not null) team.OrderInfo = string.IsNullOrWhiteSpace(page.OrderInfo) ? null : page.OrderInfo.Trim();
+        if (page.HiddenSections is not null)
+        {
+            if (Sections.Unknown(page.HiddenSections, TeamPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
+            team.HiddenSections = Sections.Join(page.HiddenSections, TeamPages.Sections);
+        }
+        if (page.Links is not null)
+        {
+            var links = new List<TeamLink>();
+            foreach (var l in page.Links)
+            {
+                if (!Endpoints.PageEndpoints.IsLinkUrl((l.Url ?? "").Trim()))
+                {
+                    errors.Add($"{label}.links: '{l.Url}' är ingen giltig adress (https://, http:// eller mailto:).");
+                    continue;
+                }
+                links.Add(new TeamLink { Label = string.IsNullOrWhiteSpace(l.Label) ? l.Url.Trim() : l.Label.Trim(), Url = l.Url.Trim(), SortOrder = links.Count + 1 });
+            }
+            if (team.Id != 0) db.TeamLinks.RemoveRange(await db.TeamLinks.Where(x => x.TeamId == team.Id).ToListAsync());
+            team.Links = links;
+        }
+    }
+
+    private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources, List<string> errors)
+    {
+        var label = $"resurs '{res.Name}' profile";
+        if (!string.IsNullOrWhiteSpace(p.Slug))
+        {
+            var slug = p.Slug.Trim().ToLowerInvariant();
+            if (!Slugs.IsValid(slug)) errors.Add($"{label}.slug: '{p.Slug}' är ingen giltig adress (a–z, 0–9 och bindestreck).");
+            else if (resources.Any(r => r != res && r.Slug == slug)) errors.Add($"{label}.slug: adressen {slug} används redan.");
+            else if (res.Slug != slug)
+            {
+                if (res.Id != 0) await Slugs.ChangeAsync(db, Slugs.PersonKind, res.Id, res.Slug, slug);
+                res.Slug = slug;
+            }
+        }
+        if (p.Status is not null)
+        {
+            var status = string.IsNullOrWhiteSpace(p.Status) ? null : p.Status.Trim();
+            if (status?.Length > PersonPages.StatusMaxLength) errors.Add($"{label}.status: högst {PersonPages.StatusMaxLength} tecken.");
+            res.Status = status;
+            res.StatusUntil = null;
+        }
+        if (!string.IsNullOrWhiteSpace(p.StatusUntil))
+        {
+            if (DateTime.TryParse(p.StatusUntil, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var until))
+                res.StatusUntil = until;
+            else errors.Add($"{label}.statusUntil: '{p.StatusUntil}' är ingen tidpunkt.");
+        }
+        if (p.About is not null)
+        {
+            try
+            {
+                res.AboutHtml = RichText.Sanitize(p.About);
+            }
+            catch (RichText.TooLongException ex)
+            {
+                errors.Add($"{label}.about: {ex.Message}");
+            }
+        }
+        if (p.Skills is not null)
+        {
+            var skills = PersonPages.CleanSkills(p.Skills);
+            if (skills.Count > PersonPages.MaxSkills) errors.Add($"{label}.skills: högst {PersonPages.MaxSkills} kompetenser.");
+            res.Skills = skills.Count == 0 ? null : string.Join('\n', skills.Select(x => x.Length > PersonPages.SkillMaxLength ? x[..PersonPages.SkillMaxLength] : x));
+        }
+        if (p.CoverColor is not null)
+        {
+            if (p.CoverColor.Length > 0 && !PersonPages.HexColor().IsMatch(p.CoverColor)) errors.Add($"{label}.coverColor: använd #rrggbb.");
+            else res.CoverColor = p.CoverColor.Length == 0 ? null : p.CoverColor;
+        }
+        if (p.CoverPattern is not null)
+        {
+            var pattern = p.CoverPattern.Trim().ToLowerInvariant();
+            if (pattern.Length > 0 && !PersonPages.Patterns.Contains(pattern)) errors.Add($"{label}.coverPattern: använd none, lines eller dots.");
+            else res.CoverPattern = pattern.Length == 0 ? null : pattern;
+        }
+        if (p.HiddenSections is not null)
+        {
+            if (Sections.Unknown(p.HiddenSections, PersonPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
+            res.HiddenSections = Sections.Join(p.HiddenSections, PersonPages.Sections);
+        }
     }
 
     /// <summary>Exporterar hela databasen i samma format som importen läser (rundresa: exportera, redigera, importera).</summary>
     public static async Task<Dataset> ExportAsync(AppDbContext db, int year)
     {
         var st = await db.Settings.AsNoTracking().FirstAsync();
-        var teams = await db.Teams.AsNoTracking().OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
+        var teams = await db.Teams.AsNoTracking().Include(t => t.Links).OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
         var resources = await db.Resources.AsNoTracking().Include(r => r.Team).Include(r => r.CapacityOverrides)
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
-        var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).OrderBy(a => a.Priority).ToListAsync();
+        var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
+            .Include(a => a.Applications).ThenInclude(l => l.Application).AsSplitQuery().OrderBy(a => a.Priority).ToListAsync();
+        var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+        var apps = await db.Applications.AsNoTracking().Include(a => a.Team).Include(a => a.Object).Include(a => a.FieldValues)
+            .ThenInclude(v => v.Field).Include(a => a.Contacts).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.AsNoTracking().Include(a => a.Resource).Include(a => a.Assignment)
             .ThenInclude(a => a!.Object).Include(a => a.Months).ToListAsync();
 
@@ -295,15 +578,38 @@ public static class JsonImport
         return new Dataset(
             year,
             new DatasetSettings(st.OrganizationName, st.StandardCapacity, st.PlanningCeilingPercent, st.GetMonthFactors()),
-            teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive)).ToList(),
+            teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive,
+                new DatasetTeamPage(t.Slug, t.About, t.OrderInfo,
+                    t.Links.Count == 0 ? null : t.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList(),
+                    t.HiddenSections is null ? null : Sections.Parse(t.HiddenSections, TeamPages.Sections)))).ToList(),
             resources.Select(r => new DatasetResource(r.Name, r.Team?.Name, r.Role, r.Type.ToString(), r.CapacityPerMonth,
                 r.EmploymentPercent, D(r.StartDate), D(r.EndDate), r.Notes,
                 r.CapacityOverrides.OrderBy(o => o.Year).ThenBy(o => o.Month)
-                    .Select(o => new DatasetAbsence(o.Month, o.Hours, o.Reason, o.Year)).ToList(), r.IsActive)).ToList(),
+                    .Select(o => new DatasetAbsence(o.Month, o.Hours, o.Reason, o.Year)).ToList(), r.IsActive,
+                new DatasetProfile(r.Slug, r.Status,
+                    r.StatusUntil?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), r.AboutHtml,
+                    r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
+                    r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections)))).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
-                D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description)).ToList(),
-            allocs);
+                D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,
+                a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)
+                    .Select(c => new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ? true : null)).ToList(),
+                a.Applications.Count == 0 ? null : a.Applications.Select(l => l.Application!.Name).Order(ApplicationViews.Swedish).ToList())).ToList(),
+            allocs,
+            fields.Select(f => new DatasetApplicationField(f.Name, f.Type.ToString(), f.ShowInTable,
+                f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList())).ToList(),
+            apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
+                a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
+                a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
+                Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet))).ToList());
+    }
+
+    private static List<DatasetContact>? Contacts(Application a, ContactKind kind)
+    {
+        var list = a.Contacts.Where(c => c.Kind == kind).OrderBy(c => c.SortOrder)
+            .Select(c => new DatasetContact(c.Name, c.Role, c.Email)).ToList();
+        return list.Count == 0 ? null : list;
     }
 
     private static string Norm(string s) => new string(s.Normalize(NormalizationForm.FormD)

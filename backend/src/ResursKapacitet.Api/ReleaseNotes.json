@@ -1,5 +1,35 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-12-03",
+    "title": "Applikationsregister och tidkoder",
+    "items": [
+      { "type": "new", "text": "Applikationsregistret under Applikationer samlar alla teams uppdragsmatriser på ett ställe. Filtrera på team, sök på namn, teknik, tidkod eller kontaktperson, gruppera på team, förvaltningsobjekt, uppdrag eller ett tekniskt fält och välj vilka kolumner som visas." },
+      { "type": "new", "text": "Varje applikation har en egen sida med uppdrag och tidkoder, grunduppgifter, teknik, kontaktpersoner inom IT och verksamheten och senaste ändringar. Planerare och admin lägger till och ändrar applikationer." },
+      { "type": "new", "text": "Tidkoder på uppdrag: ProjKod, VHTKod och SpecKod visas som 71420 · 3120 · 0418 och kopieras med knappen bredvid som 71420 3120 0418. Ett uppdrag kan ha flera tidkoder med benämning, och en av dem är standard. Appen kontrollerar att koderna bara innehåller siffror, att alla tre finns och att samma tidkod inte finns på två uppdrag." },
+      { "type": "new", "text": "Importera uppdragsmatrisen: markera tabellen i Excel eller Word, klistra in, koppla kolumnerna och granska innan något sparas. Applikationer matchas på namn och kopplas till det uppdrag som har samma tidkod. Saknas uppdraget kan det skapas i backloggen." },
+      { "type": "new", "text": "Admin styr fälten i registret under Admin → Applikationsfält, till exempel Ramverk, JS-ramverk, Node-version och Container. Nya värden i listfälten läggs till automatiskt, och byter du namn på ett värde ändras det på alla applikationer." },
+      { "type": "improved", "text": "Tidkoderna syns på uppdragssidan, teamsidan och personsidan. Teamsidan visar också vilka applikationer teamet förvaltar." },
+      { "type": "improved", "text": "Sökningen hittar applikationer, tidkoder (med eller utan punkter) och teknik, och personer som är kontaktpersoner för en applikation." },
+      { "type": "improved", "text": "Excel-filen för uppdrag har fått kolumnerna Tidkod och Applikationer sist. Registret kan laddas ner som Excel och importeras igen. JSON-exporten och -importen tar med applikationerna och tidkoderna." }
+    ]
+  },
+  {
+    "version": "1.7.0",
+    "date": "2026-12-03",
+    "title": "Teamsidor, personsidor och sök",
+    "items": [
+      { "type": "new", "text": "Varje team har fått en egen sida under Team. Där syns vilka som är med, hur belagda de är de närmaste tre månaderna, vilka uppdrag teamet arbetar med, länkar och hur man beställer arbete av teamet. Planerare och admin redigerar sidan och kan ge den en egen adress, till exempel /team/plattform." },
+      { "type": "new", "text": "Varje person har fått en egen sida med bild, omslag, Just nu-status, Om mig, kompetenser, uppdrag, beläggning över året och senaste ändringar. Klicka på ett namn i översikten eller planeringen för att komma dit." },
+      { "type": "new", "text": "Redigera min sida: den som har ett konto kopplat till sin resurs kan själv lägga upp bild, skriva om sig själv, välja kompetenser och bestämma vilka delar av sidan som visas för andra. Admin kan redigera allas sidor." },
+      { "type": "new", "text": "Sök i allt: sökrutan i toppmenyn (Ctrl K) hittar personer, kontaktpersoner, team, uppdrag och objekt. Träffar på namn visas först, sedan träffar i till exempel kompetenser och roller. Alla träffar finns på sidan Sök." },
+      { "type": "new", "text": "Ny roll: Teammedlem. En teammedlem ser samma sak som en läsare och kan dessutom redigera sin egen personsida." },
+      { "type": "improved", "text": "Användaradmin är omgjord. Ett konto kan kopplas till en resurs, och under Resurser utan konto skapas konton för flera personer på en gång med engångslösenord." },
+      { "type": "improved", "text": "Gamla adresser fortsätter att fungera när ett team eller en person byter namn eller adress." },
+      { "type": "improved", "text": "JSON-exporten och -importen tar med team- och personsidorna (fälten page och profile). Excel-filen är oförändrad." }
+    ]
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-03",
     "title": "Enklare drift",

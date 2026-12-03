@@ -4,6 +4,7 @@ import { router } from './router.js'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/grid.css'
+import './styles/pages.css'
 
 if (import.meta.env.VITE_DEMO === 'true') {
   // I demoläget finns ingen server – export och säkerhetskopia fungerar bara i den riktiga installationen.

@@ -61,8 +61,10 @@ public static class ImportExportEndpoints
             var p = await planning.BuildAsync(y);
             var objects = p.Objects.ToDictionary(o => o.Id, o => o.Name);
             var sb = new StringBuilder();
+            var appNames = (p.Applications ?? []).ToDictionary(x => x.Id, x => x.Name);
+            // Tidkod och Applikationer ligger sist (v1.8), så att äldre kalkylblad som läser kolumnerna i ordning fungerar.
             sb.AppendLine($"Prio;Uppdrag;Förvaltningsobjekt/Projekt;Status;Estimat;Fördelat totalt;Kvar att fördela;Fördelat {y};" +
-                          string.Join(';', ChangeLog.MonthNames) + ";Beställare;Ansvarig");
+                          string.Join(';', ChangeLog.MonthNames) + ";Beställare;Ansvarig;Tidkod;Applikationer");
             foreach (var a in p.Assignments)
             {
                 var months = Enumerable.Range(0, 12)
@@ -76,10 +78,45 @@ public static class ImportExportEndpoints
                     }
                     .Concat(months.Select(h => h == 0 ? "" : h.ToString()))
                     .Append(PlanningImport.CsvEscape(a.Requester))
-                    .Append(PlanningImport.CsvEscape(a.Responsible))));
+                    .Append(PlanningImport.CsvEscape(a.Responsible))
+                    .Append(PlanningImport.CsvEscape(string.Join("; ", (a.TimeCodes ?? []).Select(c => c.Text))))
+                    .Append(PlanningImport.CsvEscape(string.Join("; ", (a.ApplicationIds ?? [])
+                        .Select(id => appNames.GetValueOrDefault(id)).OfType<string>().Order(ApplicationViews.Swedish))))));
             }
 
             return CsvFile(sb, $"uppdrag-{y}.csv");
+        });
+
+        // Applikationsregistret med uppdragsmatrisens kolumner. Filen kan importeras igen.
+        // En rad per uppdrag som applikationen hör till (med uppdragets standardtidkod).
+        app.MapGet("/api/export/applications.csv", async (AppDbContext db) =>
+        {
+            var fields = await db.ApplicationFields.AsNoTracking().OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+            var apps = await db.Applications.AsNoTracking().Include(a => a.Team).Include(a => a.Object)
+                .Include(a => a.FieldValues).Include(a => a.Contacts)
+                .Include(a => a.Assignments).ThenInclude(l => l.Assignment).ThenInclude(x => x!.TimeCodes)
+                .AsSplitQuery().ToListAsync();
+            var sb = new StringBuilder();
+            sb.AppendLine(string.Join(';', new[] { "Applikation (Namn)", "Team", "Förvaltningsobjekt" }
+                .Concat(fields.Select(f => f.Name))
+                .Concat(["Länk till DevOps", "Kontaktpersoner IT", "Kontaktpersoner Verksamheten", "ProjKod", "VHTKod", "SpecKod",
+                    "Uppdrag", "Beskrivning", "Aktiv"])
+                .Select(PlanningImport.CsvEscape)));
+            foreach (var a in apps.OrderBy(a => a.Name, ApplicationViews.Swedish))
+            {
+                var head = new[] { a.Name, a.Team?.Name, a.Object?.Name }
+                    .Concat(fields.Select(f => a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value))
+                    .Concat([a.DevOpsUrl, ContactCell(a, ContactKind.It), ContactCell(a, ContactKind.Verksamhet)]);
+                var assignments = ApplicationViews.OrderedAssignments(a).ToList();
+                foreach (var asg in assignments.DefaultIfEmpty())
+                {
+                    var code = asg is null ? null : TimeCodes.Ordered(asg.TimeCodes).FirstOrDefault();
+                    sb.AppendLine(string.Join(';', head
+                        .Concat([code?.ProjKod, code?.VhtKod, code?.SpecKod, asg?.Name, a.Description, a.IsActive ? "Ja" : "Nej"])
+                        .Select(PlanningImport.CsvEscape)));
+                }
+            }
+            return CsvFile(sb, $"applikationer-{DateTime.Now:yyyy-MM-dd}.csv");
         });
 
         // Hela verksamhetsdatan som JSON i samma format som importen (rundresa: exportera, redigera, importera).
@@ -112,6 +149,13 @@ public static class ImportExportEndpoints
             var result = await JsonImport.ApplyAsync(db, ds, dryRun ?? true);
             return Results.Ok(result);
         }).RequireAuthorization("Admin");
+
+        // Uppdragsmatrisen: kolumner kopplade i gränssnittet. Standard är provkörning (DryRun).
+        app.MapPost("/api/import/applications", async (MatrixImportRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var (result, error) = await ApplicationImport.RunAsync(db, req, user, user.IsInRole(nameof(UserRole.Admin)));
+            return error is not null ? Results.Problem(error, statusCode: 400) : Results.Ok(result);
+        }).RequireAuthorization("Planner");
 
         app.MapPost("/api/import/planning", async (ImportRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
@@ -237,6 +281,10 @@ public static class ImportExportEndpoints
             return Results.Ok(result);
         }).RequireAuthorization("Admin");
     }
+
+    /// <summary>Kontaktpersonerna i en cell, separerade med semikolon (samma som importen läser).</summary>
+    private static string ContactCell(Application a, ContactKind kind) =>
+        string.Join("; ", a.Contacts.Where(c => c.Kind == kind).OrderBy(c => c.SortOrder).Select(c => c.Name));
 
     private static IResult CsvFile(StringBuilder sb, string fileName)
     {

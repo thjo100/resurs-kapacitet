@@ -1,0 +1,395 @@
+<script setup>
+// Applikationssida (/applikationer/:slug): uppdrag och tidkoder, grunduppgifter, teknik och kontaktpersoner.
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api.js'
+import { store } from '../store.js'
+import { STATUS, fmt, fmtDate } from '../utils/format.js'
+import { initials } from '../utils/calc.js'
+import { copyLink } from '../utils/pages.js'
+import Icon from '../components/Icon.vue'
+import TimeCode from '../components/TimeCode.vue'
+import AssignmentDialog from '../components/AssignmentDialog.vue'
+
+const route = useRoute()
+const router = useRouter()
+const app = ref(null)
+const error = ref(null)
+const year = computed(() => store.planningYear ?? store.year)
+
+async function load(slug = String(route.params.slug)) {
+  error.value = null
+  try {
+    const a = await api.get(`/api/applications/page/${encodeURIComponent(slug)}?year=${year.value}`)
+    app.value = a
+    document.title = `${a.name} · Resurs & Kapacitet`
+    // Gammal adress: visa applikationens nuvarande adress.
+    if (a.slug && a.slug !== slug) router.replace({ path: `/applikationer/${a.slug}`, query: route.query })
+  } catch (e) {
+    app.value = null
+    error.value = e
+  }
+}
+watch(
+  () => route.params.slug,
+  (slug) => slug && route.name === 'application' && load(String(slug)),
+  { immediate: true },
+)
+watch(year, () => app.value && load(app.value.slug))
+
+const contacts = computed(() => ({
+  It: (app.value?.contacts ?? []).filter((c) => c.kind === 'It'),
+  Verksamhet: (app.value?.contacts ?? []).filter((c) => c.kind === 'Verksamhet'),
+}))
+// Kontaktpersoner som också är resurser länkas till personsidan.
+const personSlug = (name) => store.planning?.resources.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.slug)?.slug
+const devOpsHost = (url) => {
+  try {
+    const u = new URL(url)
+    const parts = u.pathname.split('/').filter(Boolean)
+    return parts.length > 1 ? `${u.host}/…/${parts.at(-1)}` : u.host + u.pathname
+  } catch {
+    return url
+  }
+}
+const filledFields = computed(() => (app.value?.fields ?? []).filter((f) => f.value))
+const emptyFields = computed(() => (app.value?.fields ?? []).filter((f) => !f.value))
+
+const asgDlg = reactive({ open: false, assignment: null })
+function editAssignment(id) {
+  const a = store.planning?.assignments.find((x) => x.id === id)
+  if (a) Object.assign(asgDlg, { open: true, assignment: a })
+}
+</script>
+
+<template>
+  <div class="page">
+    <nav class="crumbs" aria-label="Brödsmulor">
+      <RouterLink to="/applikationer">Applikationer</RouterLink>
+      <Icon name="chevron-right" :size="14" />
+      <span>{{ app?.name ?? '…' }}</span>
+    </nav>
+
+    <div v-if="error" class="card empty">
+      <Icon name="layers" :size="28" />
+      <h3>{{ error.status === 404 ? 'Applikationen finns inte' : 'Kunde inte visa applikationen' }}</h3>
+      <p>{{ error.status === 404 ? 'Adressen kan vara fel, eller så har applikationen tagits bort.' : error.message }}</p>
+      <RouterLink class="btn" to="/applikationer">Visa alla applikationer</RouterLink>
+    </div>
+    <div v-else-if="!app" class="skeleton" style="height: 360px; border-radius: 10px" />
+
+    <template v-else>
+      <section class="card hero" :style="{ '--team': app.team?.color }">
+        <div class="hero-top">
+          <div class="hero-title">
+            <h1>
+              {{ app.name }}
+              <span v-if="app.isActive" class="badge st-Pagaende">Aktiv</span>
+              <span v-else class="chip">Inaktiv</span>
+            </h1>
+            <span class="url">/applikationer/{{ app.slug }}</span>
+            <p class="muted">
+              <template v-if="app.team">Förvaltas av <RouterLink :to="`/team/${app.team.slug}`">{{ app.team.name }}</RouterLink></template>
+              <template v-else>Inget förvaltande team</template>
+              <template v-if="app.object"> · {{ app.object.name }}</template>
+            </p>
+          </div>
+          <div class="row wrap hero-actions">
+            <a v-if="app.devOpsUrl" class="btn" :href="app.devOpsUrl" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="16" /> Öppna i DevOps</a>
+            <RouterLink v-if="app.canEdit" class="btn" :to="`/applikationer/${app.slug}/redigera`"><Icon name="edit" :size="16" /> Redigera</RouterLink>
+            <button class="btn" type="button" @click="copyLink(`/applikationer/${app.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="cols-21">
+        <div class="col">
+          <section class="card">
+            <header class="card-head">
+              <h2>Uppdrag och tidkoder</h2>
+              <span class="chip">{{ app.assignments.length }} uppdrag</span>
+              <span class="spacer" />
+              <RouterLink v-if="app.canEdit" class="btn sm" :to="`/applikationer/${app.slug}/redigera#uppdrag`"><Icon name="plus" :size="14" /> Koppla uppdrag</RouterLink>
+            </header>
+            <div v-if="!app.assignments.length" class="card-body muted">
+              Applikationen har inget uppdrag än. Tidkoderna hämtas från uppdragen.
+            </div>
+            <div v-else class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Uppdrag</th>
+                    <th>Tidkod <span class="th-sub">ProjKod · VHTKod · SpecKod</span></th>
+                    <th>Resurser</th>
+                    <th class="num">Estimat</th>
+                    <th class="num">Planerat {{ app.year }}</th>
+                    <th v-if="app.canEdit" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in app.assignments" :key="a.id">
+                    <td>
+                      <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }" class="asg-name">{{ a.name }}</RouterLink>
+                      <span class="asg-meta">
+                        <span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span>
+                        <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
+                        <span v-if="a.otherApplications" class="faint xs">gäller {{ a.otherApplications }} {{ a.otherApplications === 1 ? 'applikation' : 'applikationer' }} till</span>
+                      </span>
+                    </td>
+                    <td>
+                      <div v-if="a.timeCodes.length" class="codes">
+                        <TimeCode v-for="c in a.timeCodes" :key="c.id" :code="c" label />
+                      </div>
+                      <span v-else class="faint small">Ingen tidkod</span>
+                    </td>
+                    <td>
+                      <span v-if="a.people.length" class="people">
+                        <RouterLink v-for="p in a.people" :key="p.id" :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>
+                      </span>
+                      <span v-else class="faint">–</span>
+                    </td>
+                    <td class="num">{{ fmt(a.estimatedHours) }} h</td>
+                    <td class="num">{{ fmt(a.plannedYear) }} h</td>
+                    <td v-if="app.canEdit" class="actions">
+                      <button class="btn sm ghost" type="button" :aria-label="`Redigera ${a.name}`" @click="editAssignment(a.id)"><Icon name="edit" :size="14" /></button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="card-body faint xs hint-text">
+              Kopiera tidkoden med knappen när du rapporterar tid. Ett uppdrag har oftast en tidkod, i sällsynta fall flera.
+            </p>
+          </section>
+
+          <section class="card">
+            <header class="card-head"><h2>Grunduppgifter</h2></header>
+            <dl class="card-body facts">
+              <dt>Förvaltande team</dt>
+              <dd>
+                <RouterLink v-if="app.team" :to="`/team/${app.team.slug}`" class="chip dot" :style="{ '--chip-color': app.team.color }">{{ app.team.name }}</RouterLink>
+                <span v-else class="faint">–</span>
+              </dd>
+              <dt>Förvaltningsobjekt</dt>
+              <dd>
+                <template v-if="app.object">
+                  {{ app.object.name }}<span v-if="app.object.owner" class="muted"> · objektägare {{ app.object.owner }}</span>
+                </template>
+                <span v-else class="faint">–</span>
+              </dd>
+              <dt>Länk till DevOps</dt>
+              <dd>
+                <a v-if="app.devOpsUrl" :href="app.devOpsUrl" target="_blank" rel="noopener noreferrer">{{ devOpsHost(app.devOpsUrl) }}</a>
+                <span v-else class="faint">–</span>
+              </dd>
+              <dt>Beskrivning</dt>
+              <dd class="pre">{{ app.description ?? '–' }}</dd>
+            </dl>
+          </section>
+
+          <section class="card">
+            <header class="card-head">
+              <h2>Teknik</h2>
+              <span class="spacer" />
+              <span class="hint">Fälten styrs under Admin › Applikationsfält</span>
+            </header>
+            <div v-if="!app.fields.length" class="card-body muted">Det finns inga fält i registret.</div>
+            <table v-else class="table">
+              <tbody>
+                <tr v-for="f in filledFields" :key="f.fieldId">
+                  <th scope="row" class="f-name">{{ f.name }}</th>
+                  <td>
+                    <a v-if="f.type === 'Lank'" :href="f.value" target="_blank" rel="noopener noreferrer">{{ f.value }}</a>
+                    <template v-else>{{ f.value }}</template>
+                  </td>
+                </tr>
+                <tr v-if="emptyFields.length">
+                  <th scope="row" class="f-name">Saknar värde</th>
+                  <td class="faint">{{ emptyFields.map((f) => f.name).join(', ') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+
+        <aside class="col">
+          <section class="card">
+            <header class="card-head"><h2>Kontaktpersoner</h2></header>
+            <div class="card-body stack">
+              <div v-for="(label, kind) in { It: 'IT', Verksamhet: 'Verksamheten' }" :key="kind" class="stack tight">
+                <h3 class="sub-head">{{ label }}</h3>
+                <p v-if="!contacts[kind].length" class="faint small">Ingen angiven.</p>
+                <div v-for="c in contacts[kind]" :key="c.id" class="contact">
+                  <span class="avatar" aria-hidden="true">{{ initials(c.name) }}</span>
+                  <span class="c-text">
+                    <RouterLink v-if="personSlug(c.name)" :to="`/person/${personSlug(c.name)}`" class="pl-name">{{ c.name }}</RouterLink>
+                    <span v-else class="pl-name">{{ c.name }}</span>
+                    <span v-if="c.role" class="muted small">{{ c.role }}</span>
+                    <a v-if="c.email" :href="`mailto:${c.email}`" class="small">{{ c.email }}</a>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="app.recentChanges.length" class="card">
+            <header class="card-head">
+              <h2>Senaste ändringar</h2>
+              <span class="spacer" />
+              <RouterLink class="small" :to="{ path: '/andringar', query: { typ: 'Applikation', q: app.name } }">Visa alla</RouterLink>
+            </header>
+            <ul class="card-body changes">
+              <li v-for="c in app.recentChanges" :key="c.id">
+                <span class="small"><strong>{{ c.user }}</strong> · {{ c.summary }}</span>
+                <span class="faint xs">{{ fmtDate(c.timestamp) }}</span>
+              </li>
+            </ul>
+          </section>
+          <p v-if="app.lastEdit" class="faint xs">Ändrades senast {{ fmtDate(app.lastEdit.timestamp) }} av {{ app.lastEdit.user }}.</p>
+        </aside>
+      </div>
+    </template>
+
+    <AssignmentDialog v-if="asgDlg.open" :assignment="asgDlg.assignment" @close="asgDlg.open = false" @saved="load(app.slug)" />
+  </div>
+</template>
+
+<style scoped>
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border-top: 6px solid var(--team, var(--team-default));
+  margin-bottom: var(--sp-4);
+}
+.hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-start;
+}
+.hero-title {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hero-title h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.hero-title p {
+  margin: 0;
+}
+.asg-name {
+  font-weight: 600;
+}
+.asg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.codes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.th-sub {
+  display: block;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.hint-text {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-3);
+  margin: 0;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+}
+.facts dt {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  padding-top: 2px;
+}
+.facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pre {
+  white-space: pre-line;
+}
+.f-name {
+  width: 40%;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-table);
+  position: static;
+}
+.sub-head {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.contact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.c-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.changes {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.changes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+@media (max-width: 767px) {
+  .facts {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

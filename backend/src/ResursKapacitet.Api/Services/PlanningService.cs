@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ResursKapacitet.Api.Data;
+using ResursKapacitet.Api.Endpoints;
 
 namespace ResursKapacitet.Api.Services;
 
@@ -19,9 +20,10 @@ public record SettingsDto(
         s.RequireLoginToView, s.ChangeLogRetentionMonths);
 }
 
-public record TeamDto(int Id, string Name, string? Lead, string? Description, string Color, int SortOrder, bool IsActive)
+public record TeamDto(int Id, string Name, string? Lead, string? Description, string Color, int SortOrder, bool IsActive,
+    string? Slug = null)
 {
-    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive);
+    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive, t.Slug);
 }
 
 public record AbsenceDto(int Month, int Hours, string? Reason);
@@ -29,11 +31,11 @@ public record AbsenceDto(int Month, int Hours, string? Reason);
 public record ResourceDto(
     int Id, string Name, int? TeamId, string? Role, ResourceType Type, int? CapacityPerMonth,
     int EmploymentPercent, DateOnly? StartDate, DateOnly? EndDate, bool IsActive, string? Notes, int SortOrder,
-    int[] Capacity, List<AbsenceDto> Absences)
+    int[] Capacity, List<AbsenceDto> Absences, string? Slug = null)
 {
     public static ResourceDto From(Resource r, int[] capacity, List<AbsenceDto> absences) => new(r.Id, r.Name,
         r.TeamId, r.Role, r.Type, r.CapacityPerMonth, r.EmploymentPercent, r.StartDate, r.EndDate, r.IsActive,
-        r.Notes, r.SortOrder, capacity, absences);
+        r.Notes, r.SortOrder, capacity, absences, r.Slug);
 }
 
 public record ObjectDto(int Id, string Name, ObjectType Type, string? Owner, int? BudgetHoursPerYear,
@@ -46,7 +48,8 @@ public record ObjectDto(int Id, string Name, ObjectType Type, string? Owner, int
 public record AssignmentDto(
     int Id, string Name, int? ObjectId, int EstimatedHours, int Priority, AssignmentStatus Status,
     DateOnly? StartDate, DateOnly? EndDate, string? Requester, string? Responsible, string? Description,
-    DateTime CreatedAt, int AllocatedTotal, int AllocatedYear)
+    DateTime CreatedAt, int AllocatedTotal, int AllocatedYear, List<TimeCodeDto>? TimeCodes = null,
+    List<int>? ApplicationIds = null)
 {
     public int Remaining => EstimatedHours - AllocatedTotal;
 }
@@ -61,7 +64,8 @@ public record PlanningDto(
     List<ObjectDto> Objects,
     List<AssignmentDto> Assignments,
     List<AllocationDto> Allocations,
-    long LastChangeId);
+    long LastChangeId,
+    List<ApplicationRefDto>? Applications = null);
 
 public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 {
@@ -113,6 +117,12 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             allocationDtos.Add(new AllocationDto(a.Id, a.ResourceId, a.AssignmentId, a.Note, hours, other));
         }
 
+        var codes = await TimeCodes.ByAssignmentAsync(db, ct);
+        var appIds = await ApplicationViews.AppIdsByAssignmentAsync(db, ct);
+        var apps = (await db.Applications.AsNoTracking().ToListAsync(ct))
+            .OrderBy(a => a.Name, ApplicationViews.Swedish)
+            .Select(a => new ApplicationRefDto(a.Id, a.Name, a.Slug ?? "", a.TeamId, a.ObjectId, a.IsActive)).ToList();
+
         var lastChangeId = await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id).Select(c => c.Id)
             .FirstOrDefaultAsync(ct);
 
@@ -127,9 +137,10 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
                     .Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList())).ToList(),
             objects.Select(ObjectDto.From).ToList(),
             assignments.Select(a => ToDto(a, totalByAssignment.GetValueOrDefault(a.Id),
-                yearByAssignment.GetValueOrDefault(a.Id))).ToList(),
+                yearByAssignment.GetValueOrDefault(a.Id), codes.GetValueOrDefault(a.Id) ?? [], appIds.GetValueOrDefault(a.Id) ?? [])).ToList(),
             allocationDtos,
-            lastChangeId);
+            lastChangeId,
+            apps);
     }
 
     /// <summary>En rad utan timmar visas för ett år om uppdraget är aktivt och dess period omfattar året.</summary>
@@ -143,7 +154,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         return true;
     }
 
-    public static AssignmentDto ToDto(Assignment a, int allocatedTotal, int allocatedYear) => new(a.Id, a.Name,
+    public static AssignmentDto ToDto(Assignment a, int allocatedTotal, int allocatedYear,
+        List<TimeCodeDto>? timeCodes = null, List<int>? applicationIds = null) => new(a.Id, a.Name,
         a.ObjectId, a.EstimatedHours, a.Priority, a.Status, a.StartDate, a.EndDate, a.Requester, a.Responsible,
-        a.Description, a.CreatedAt, allocatedTotal, allocatedYear);
+        a.Description, a.CreatedAt, allocatedTotal, allocatedYear, timeCodes ?? [], applicationIds ?? []);
 }

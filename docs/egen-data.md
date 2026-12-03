@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -15,6 +15,85 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
   `Backlogg|Planerad|Pagaende|Pausad|Klar`. Datum skrivs `ÅÅÅÅ-MM-DD`.
 - `absence` på en resurs sätter **kapacitet i timmar** en viss månad (t.ex. semester).
 - Importen är **allt eller inget**: ett enda fel i filen betyder att ingenting sparas, och felen listas.
+
+## Team- och personsidor (från v1.7)
+
+Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Saknas delen lämnas sidan orörd. Inom delen
+ändras bara de fält du anger; en tom sträng eller tom lista tömmer fältet.
+
+```jsonc
+"teams": [
+  {
+    "name": "Team 1",
+    "page": {
+      "slug": "plattform",                  // adressen /team/plattform (a–z, 0–9, bindestreck)
+      "about": "Vi förvaltar kärnsystemen.", // Om oss, vanlig text med radbrytningar
+      "orderInfo": "Beskriv behovet i formuläret.\nVi återkommer inom en vecka.",
+      "links": [{ "label": "Teamets board", "url": "https://dev.azure.com/exempel/plattform" }], // ersätter alla länkar
+      "hiddenSections": ["belaggning"]      // dölj belaggning och/eller uppdrag
+    }
+  }
+],
+"resources": [
+  {
+    "name": "Kalle Anka",
+    "profile": {
+      "slug": "kalle-anka",
+      "status": "Release av UppdragY i januari.", // Just nu
+      "statusUntil": "2027-01-31",               // valfritt: när statusen försvinner
+      "about": "<p>Hej! Fråga mig om <b>.NET</b>.</p>", // Om mig, rensas till tillåten formatering
+      "skills": [".NET", "C#", "Vue"],
+      "coverColor": "#4f6bed",
+      "coverPattern": "lines",                  // none, lines eller dots
+      "hiddenSections": ["andringar"]           // uppdrag, belaggning, kompetenser, andringar
+    }
+  }
+]
+```
+
+Profilbilder följer inte med i JSON, men finns i säkerhetskopian av databasen. Excel-importen och -exporten är oförändrade.
+
+## Applikationer och tidkoder (från v1.8)
+
+Delen `applicationFields` lägger till fält i applikationsregistret och `applications` lägger till eller uppdaterar
+applikationer. Ett uppdrag kan ha `timeCodes` och `applications`. Finns de ersätter de uppdragets tidkoder respektive
+applikationer, saknas de lämnas uppdraget orört.
+
+```jsonc
+"applicationFields": [
+  { "name": "Databas", "type": "Lista", "options": ["SQL Server", "PostgreSQL"] }  // Lista, Text eller Lank
+],
+"applications": [
+  {
+    "name": "Ärendehantering",
+    "slug": "arendehantering",               // valfritt: adressen /applikationer/arendehantering
+    "team": "Team 1",
+    "object": "Område A",
+    "devOpsUrl": "https://dev.azure.com/exempel/arendehantering",
+    "description": "Handläggning av ärenden.",
+    "fields": { "Ramverk": ".NET 10", "Databas": "SQL Server" }, // fältnamn → värde, tomt värde tar bort
+    "contactsIt": [{ "name": "Kalle Anka", "role": "Utvecklare", "email": "kalle@exempel.se" }],
+    "contactsBusiness": [{ "name": "Karin Holm" }]  // listorna ersätter kontaktpersonerna när de är med
+  }
+],
+"assignments": [
+  {
+    "name": "UppdragX",
+    "timeCodes": [
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true },
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning" }
+    ],
+    "applications": ["Ärendehantering"]       // applikationerna med namn
+  }
+]
+```
+
+Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror, alla tre
+koderna och samma tidkod inte på två uppdrag. Värden i listfält som inte finns läggs till i listan.
+
+I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera värden åtskilda av semikolon. Registret
+laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under
+Applikationer → Importera från Excel.
 
 ## Två sätt att använda filen
 

@@ -1,10 +1,13 @@
 <script setup>
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { STATUS, STATUS_ORDER, fmt } from '../utils/format.js'
+import { checkTimeCodes } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
+import Icon from './Icon.vue'
+import TimeCode from './TimeCode.vue'
 
 const props = defineProps({
   assignment: { type: Object, default: null },
@@ -25,12 +28,44 @@ const form = reactive({
   responsible: a.responsible ?? '',
   description: a.description ?? '',
 })
+// Tidkoder: oftast en, ibland flera. En tom rad visas för nya uppdrag.
+const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', isDefault: false })
+const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '' })))
+if (!codes.value.length) codes.value.push({ ...emptyCode(), isDefault: true })
+const appIds = ref([...(a.applicationIds ?? props.defaults.applicationIds ?? [])])
+const addApp = ref('')
+const otherCodes = computed(() =>
+  (store.planning?.assignments ?? [])
+    .filter((x) => x.id !== props.assignment?.id)
+    .flatMap((x) => (x.timeCodes ?? []).map((c) => ({ ...c, assignmentName: x.name }))),
+)
+const check = computed(() => checkTimeCodes(codes.value, otherCodes.value))
+const shownCodes = computed(() => codes.value.filter((c) => c.projKod || c.vhtKod || c.specKod))
+const preview = computed(() => (check.value.ok ? check.value.codes : []))
+const apps = computed(() => store.planning?.applications ?? [])
+const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'
+const appSlug = (id) => apps.value.find((x) => x.id === id)?.slug
+const addable = computed(() => apps.value.filter((x) => !appIds.value.includes(x.id) && x.isActive))
+function setDefault(i) {
+  codes.value.forEach((c, j) => (c.isDefault = i === j))
+}
+function removeCode(i) {
+  const wasDefault = codes.value[i].isDefault
+  codes.value.splice(i, 1)
+  if (wasDefault && codes.value.length) codes.value[0].isDefault = true
+}
+function linkApp() {
+  const id = Number(addApp.value)
+  if (id && !appIds.value.includes(id)) appIds.value.push(id)
+  addApp.value = ''
+}
 const busy = reactive({ saving: false })
 const objects = computed(() => (store.planning?.objects ?? []).filter((o) => o.isActive || o.id === form.objectId))
 const allocated = computed(() => (props.assignment?.id ? assignmentAllocatedTotal(props.assignment) : 0))
 
 async function save() {
   if (!form.name.trim()) return toast('Ange ett namn.', { type: 'error' })
+  if (!check.value.ok) return toast(check.value.errors.find(Boolean), { type: 'error' })
   busy.saving = true
   try {
     const body = {
@@ -38,6 +73,8 @@ async function save() {
       estimatedHours: Number(form.estimatedHours) || 0,
       startDate: form.startDate || null,
       endDate: form.endDate || null,
+      timeCodes: check.value.codes,
+      applicationIds: appIds.value,
     }
     const saved = isNew.value
       ? await api.post('/api/assignments', body)
@@ -73,7 +110,7 @@ async function remove() {
 </script>
 
 <template>
-  <Modal :title="isNew ? 'Nytt uppdrag' : 'Redigera uppdrag'" :subtitle="isNew ? '' : `Fördelat hittills: ${fmt(allocated)} h`" width="620px" @close="emit('close')">
+  <Modal :title="isNew ? 'Nytt uppdrag' : 'Redigera uppdrag'" :subtitle="isNew ? '' : `Fördelat hittills: ${fmt(allocated)} h`" width="720px" @close="emit('close')">
     <form id="asg-form" class="form-grid" @submit.prevent="save">
       <label class="field full"><span>Namn *</span><input v-model="form.name" class="input" required autofocus maxlength="160" /></label>
       <label class="field">
@@ -95,6 +132,58 @@ async function remove() {
       <label class="field"><span>Start</span><input v-model="form.startDate" class="input" type="date" /></label>
       <label class="field"><span>Slut</span><input v-model="form.endDate" class="input" type="date" /></label>
       <label class="field full"><span>Beskrivning</span><textarea v-model="form.description" class="input" rows="3" /></label>
+
+      <fieldset class="full sect">
+        <legend>
+          Tidkoder <span v-if="shownCodes.length" class="chip">{{ shownCodes.length }}</span>
+          <span class="muted small">ProjKod, VHTKod och SpecKod bildar en tidkod</span>
+        </legend>
+        <div class="tc-grid" role="table" aria-label="Tidkoder">
+          <div class="tc-row tc-head" role="row">
+            <span role="columnheader">Std</span>
+            <span role="columnheader">ProjKod</span>
+            <span role="columnheader">VHTKod</span>
+            <span role="columnheader">SpecKod</span>
+            <span role="columnheader">Benämning, valfri</span>
+            <span />
+          </div>
+          <template v-for="(c, i) in codes" :key="i">
+            <div class="tc-row" role="row" :class="{ bad: check.errors[i] }">
+              <input type="radio" name="tc-default" :checked="c.isDefault" :aria-label="`Standardkod rad ${i + 1}`" @change="setDefault(i)" />
+              <input v-model="c.projKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
+              <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
+              <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="0418" />
+              <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
+              <button type="button" class="btn icon sm ghost" :aria-label="`Ta bort tidkod rad ${i + 1}`" @click="removeCode(i)"><Icon name="x" :size="14" /></button>
+            </div>
+            <p v-if="check.errors[i]" class="tc-msg" role="alert">{{ check.errors[i] }}</p>
+          </template>
+        </div>
+        <div class="row wrap">
+          <button type="button" class="btn sm" :disabled="codes.length >= 10" @click="codes.push(emptyCode())"><Icon name="plus" :size="14" /> Lägg till tidkod</button>
+          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder. Nollor först behålls.</span>
+        </div>
+        <div v-if="preview.length" class="row wrap tc-preview">
+          <span class="muted small">Så visas den:</span>
+          <TimeCode :code="preview.find((c) => c.isDefault)" :more="preview.length - 1" />
+        </div>
+      </fieldset>
+
+      <fieldset class="full sect">
+        <legend>Applikationer <span v-if="appIds.length" class="chip">{{ appIds.length }}</span></legend>
+        <div class="row wrap">
+          <span v-for="id in appIds" :key="id" class="chip app-chip">
+            <RouterLink v-if="appSlug(id)" :to="`/applikationer/${appSlug(id)}`" @click="emit('close')">{{ appName(id) }}</RouterLink>
+            <span v-else>{{ appName(id) }}</span>
+            <button type="button" class="chip-x" :aria-label="`Ta bort kopplingen till ${appName(id)}`" @click="appIds = appIds.filter((x) => x !== id)"><Icon name="x" :size="12" /></button>
+          </span>
+          <select v-if="addable.length" v-model="addApp" class="input app-add" aria-label="Koppla applikation" @change="linkApp">
+            <option value="">+ Koppla applikation</option>
+            <option v-for="x in addable" :key="x.id" :value="x.id">{{ x.name }}</option>
+          </select>
+          <span v-if="!apps.length" class="faint xs">Det finns inga applikationer i registret än.</span>
+        </div>
+      </fieldset>
     </form>
     <template #footer>
       <button v-if="!isNew" class="btn danger" type="button" @click="remove">Ta bort</button>
@@ -104,3 +193,101 @@ async function remove() {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.sect {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-3) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.sect legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0;
+  font-weight: 650;
+}
+.tc-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tc-row {
+  display: grid;
+  grid-template-columns: 32px 1fr 1fr 1fr 1.4fr 30px;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.tc-head {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tc-row input[type='radio'] {
+  justify-self: center;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.tc-row.bad .mono {
+  border-color: var(--danger);
+}
+.tc-msg {
+  margin: 0 0 4px 40px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+.tc-preview {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.app-chip {
+  height: 26px;
+  padding-right: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.app-chip a {
+  color: inherit;
+}
+.chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chip-x:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.app-add {
+  width: auto;
+  height: 28px;
+}
+@media (max-width: 600px) {
+  .tc-row {
+    grid-template-columns: 24px 1fr 1fr 1fr 30px;
+  }
+  .tc-row > :nth-child(5) {
+    grid-column: 2 / 5;
+  }
+  .tc-head > :nth-child(5) {
+    display: none;
+  }
+}
+</style>

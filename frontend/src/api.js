@@ -14,7 +14,11 @@ async function request(method, url, body, raw = false) {
     return mockRequest(method, url, body)
   }
   const opts = { method, headers: {}, credentials: 'same-origin' }
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    // Filer (t.ex. profilbild) skickas som de är.
+    opts.headers['Content-Type'] = body.type || 'application/octet-stream'
+    opts.body = body
+  } else if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json'
     opts.body = raw ? body : JSON.stringify(body)
   }
@@ -35,6 +39,8 @@ async function request(method, url, body, raw = false) {
         403: 'Du saknar behörighet för detta.',
         404: 'Hittades inte.',
         409: 'Konflikt med befintlig data.',
+        413: 'Filen är för stor.',
+        415: 'Filtypen stöds inte.',
         429: 'För många försök. Vänta en stund.',
       }[res.status] ||
       `Något gick fel (${res.status}).`
@@ -49,5 +55,18 @@ export const api = {
   // Skickar text som den är (t.ex. JSON med kommentarer som servern själv tolkar).
   postText: (url, text) => request('POST', url, text, true),
   put: (url, body) => request('PUT', url, body ?? {}),
+  // Skickar en fil (Blob) som anropets kropp.
+  putFile: (url, blob) => request('PUT', url, blob),
   del: (url) => request('DELETE', url),
+}
+
+// Demoläget har ingen server som kan visa bilder – där slås bilden upp i demodatan.
+let demoPhoto = null
+export const setDemoPhotoLookup = (fn) => (demoPhoto = fn)
+
+/** Adress till en persons profilbild, eller null om personen saknar bild. */
+export function photoSrc(id, version) {
+  if (!id || !version) return null
+  if (import.meta.env.VITE_DEMO === 'true') return demoPhoto?.(id) ?? null
+  return `/api/people/${id}/photo?v=${version}`
 }

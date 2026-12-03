@@ -1,0 +1,126 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using ResursKapacitet.Api.Data;
+
+namespace ResursKapacitet.Api.Services;
+
+/// <summary>Tidkod som den visas i API:t. <see cref="Text"/> är formatet som kopieras: "71420 3120 0418".</summary>
+public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod, string? Label, bool IsDefault)
+{
+    public string Text => TimeCodes.Text(ProjKod, VhtKod, SpecKod);
+
+    public static TimeCodeDto From(AssignmentTimeCode c) => new(c.Id, c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault);
+}
+
+public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false);
+
+/// <summary>
+/// Tidkoder på uppdrag: ProjKod + VHTKod + SpecKod. Bara siffror, alla tre behövs, och samma tidkod kan
+/// inte finnas på två uppdrag. Koderna sparas som text så att nollor först (0418) behålls.
+/// </summary>
+public static partial class TimeCodes
+{
+    public const int PartMaxLength = 12;
+    public const int LabelMaxLength = 40;
+    public const int MaxPerAssignment = 10;
+
+    [GeneratedRegex("^[0-9]+$")]
+    private static partial Regex DigitsPattern();
+
+    /// <summary>Formatet som kopieras och som sökningen matchar: "71420 3120 0418".</summary>
+    public static string Text(string p, string v, string s) => $"{p} {v} {s}";
+
+    public static string Text(AssignmentTimeCode c) => Text(c.ProjKod, c.VhtKod, c.SpecKod);
+
+    /// <summary>Kort beskrivning för ändringsloggen: "71420 3120 0418 (Utveckling), 80115 3300 0614".</summary>
+    public static string Describe(IEnumerable<AssignmentTimeCode> codes) =>
+        string.Join(", ", Ordered(codes).Select(c => Text(c) + (c.Label is null ? "" : $" ({c.Label})")));
+
+    /// <summary>Standardkoden först, sedan i ordning.</summary>
+    public static IEnumerable<T> Ordered<T>(IEnumerable<T> codes) where T : AssignmentTimeCode =>
+        codes.OrderByDescending(c => c.IsDefault).ThenBy(c => c.SortOrder).ThenBy(c => c.Id);
+
+    public static List<TimeCodeDto> Dtos(IEnumerable<AssignmentTimeCode> codes) => Ordered(codes).Select(TimeCodeDto.From).ToList();
+
+    /// <summary>Kontrollerar en del av tidkoden. Null om den är giltig.</summary>
+    public static string? PartError(string name, string value)
+    {
+        if (value.Length == 0) return "Alla tre koderna behövs: ProjKod, VHTKod och SpecKod.";
+        if (!DigitsPattern().IsMatch(value)) return $"{name} får bara innehålla siffror ({value}).";
+        if (value.Length > PartMaxLength) return $"{name} får vara högst {PartMaxLength} siffror.";
+        return null;
+    }
+
+    /// <summary>
+    /// Rensar och kontrollerar tidkoder från ett formulär eller en fil. Helt tomma rader hoppas över.
+    /// Exakt en blir standard: den första som är markerad, annars den första.
+    /// </summary>
+    public static (List<AssignmentTimeCode> Codes, string? Error) Clean(IEnumerable<TimeCodeRequest>? requests)
+    {
+        var result = new List<AssignmentTimeCode>();
+        foreach (var r in requests ?? [])
+        {
+            var p = (r.ProjKod ?? "").Trim();
+            var v = (r.VhtKod ?? "").Trim();
+            var s = (r.SpecKod ?? "").Trim();
+            var label = string.IsNullOrWhiteSpace(r.Label) ? null : r.Label.Trim();
+            if (p.Length == 0 && v.Length == 0 && s.Length == 0 && label is null) continue;
+            if ((PartError("ProjKod", p) ?? PartError("VHTKod", v) ?? PartError("SpecKod", s)) is { } err) return ([], err);
+            if (label is { Length: > LabelMaxLength }) return ([], $"Benämningen får vara högst {LabelMaxLength} tecken.");
+            if (result.Any(c => c.ProjKod == p && c.VhtKod == v && c.SpecKod == s))
+                return ([], $"Tidkoden {Text(p, v, s)} finns två gånger.");
+            result.Add(new AssignmentTimeCode
+            {
+                ProjKod = p, VhtKod = v, SpecKod = s, Label = label, IsDefault = r.IsDefault, SortOrder = result.Count + 1,
+            });
+        }
+        if (result.Count > MaxPerAssignment) return ([], $"Högst {MaxPerAssignment} tidkoder per uppdrag.");
+        var first = result.FirstOrDefault(c => c.IsDefault) ?? result.FirstOrDefault();
+        foreach (var c in result) c.IsDefault = c == first;
+        return (result, null);
+    }
+
+    /// <summary>Felmeddelande om någon av koderna redan hör till ett annat uppdrag.</summary>
+    public static async Task<string?> ConflictAsync(AppDbContext db, int assignmentId, IEnumerable<AssignmentTimeCode> codes)
+    {
+        foreach (var c in codes)
+        {
+            var other = await db.TimeCodes.AsNoTracking()
+                .Where(x => x.ProjKod == c.ProjKod && x.VhtKod == c.VhtKod && x.SpecKod == c.SpecKod && x.AssignmentId != assignmentId)
+                .Select(x => x.Assignment!.Name).FirstOrDefaultAsync();
+            if (other is not null)
+                return $"Tidkoden {Text(c)} används redan av {other}. En tidkod kan bara höra till ett uppdrag.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Ersätter uppdragets tidkoder. Befintliga rader med samma kod uppdateras på plats, så att en kod som
+    /// finns kvar aldrig tas bort och läggs till i samma sparning (koderna är unika i databasen).
+    /// </summary>
+    public static void Replace(AppDbContext db, Assignment a, List<AssignmentTimeCode> wanted)
+    {
+        foreach (var old in a.TimeCodes.ToList())
+        {
+            var keep = wanted.FirstOrDefault(w => w.ProjKod == old.ProjKod && w.VhtKod == old.VhtKod && w.SpecKod == old.SpecKod);
+            if (keep is null)
+            {
+                a.TimeCodes.Remove(old);
+                db.TimeCodes.Remove(old);
+                continue;
+            }
+            old.Label = keep.Label;
+            old.IsDefault = keep.IsDefault;
+            old.SortOrder = keep.SortOrder;
+            wanted.Remove(keep);
+        }
+        foreach (var w in wanted) a.TimeCodes.Add(w);
+    }
+
+    /// <summary>Tidkoder per uppdrag, standardkoden först.</summary>
+    public static async Task<Dictionary<int, List<TimeCodeDto>>> ByAssignmentAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var all = await db.TimeCodes.AsNoTracking().ToListAsync(ct);
+        return all.GroupBy(c => c.AssignmentId).ToDictionary(g => g.Key, g => Dtos(g));
+    }
+}

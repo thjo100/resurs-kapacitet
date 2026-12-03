@@ -5,9 +5,13 @@ using ResursKapacitet.Api.Services;
 
 namespace ResursKapacitet.Api.Endpoints;
 
+/// <summary>
+/// TimeCodes och ApplicationIds är valfria: saknas de lämnas uppdragets tidkoder och applikationer orörda.
+/// </summary>
 public record AssignmentRequest(
     string Name, int? ObjectId, int? EstimatedHours, AssignmentStatus? Status, DateOnly? StartDate,
-    DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority);
+    DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
+    List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
 public static class AssignmentEndpoints
 {
@@ -28,31 +32,42 @@ public static class AssignmentEndpoints
         {
             var assignments = await db.Assignments.AsNoTracking().OrderBy(a => a.Priority).ThenBy(a => a.Name).ToListAsync();
             var totals = await Totals(db);
-            return assignments.Select(a => PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0));
+            var codes = await TimeCodes.ByAssignmentAsync(db);
+            var apps = await ApplicationViews.AppIdsByAssignmentAsync(db);
+            return assignments.Select(a => PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0,
+                codes.GetValueOrDefault(a.Id), apps.GetValueOrDefault(a.Id)));
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
             if (Validate(req) is { } err) return err;
             var a = new Assignment();
+            if (await LinksAsync(db, a, req) is { } linkError) return linkError;
             Apply(a, req);
             a.Status = req.Status ?? AssignmentStatus.Backlogg;
             // Nya backloggposter hamnar sist i prioritetsordningen.
             a.Priority = req.Priority ?? (await db.Assignments.MaxAsync(x => (int?)x.Priority) ?? 0) + 1;
             db.Assignments.Add(a);
             await db.SaveChangesAsync();
+            var extra = a.TimeCodes.Count > 0 ? $", tidkod {TimeCodes.Describe(a.TimeCodes)}" : "";
             db.Log(user, "Uppdrag", a.Id, "Skapad",
-                $"Uppdrag {a.Name} skapades ({a.EstimatedHours} h, {StatusNames[a.Status]})", assignmentId: a.Id);
+                $"Uppdrag {a.Name} skapades ({a.EstimatedHours} h, {StatusNames[a.Status]}{extra})", assignmentId: a.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(PlanningService.ToDto(a, 0, 0));
+            return Results.Ok(PlanningService.ToDto(a, 0, 0, TimeCodes.Dtos(a.TimeCodes), a.Applications.Select(x => x.ApplicationId).ToList()));
         }).RequireAuthorization("Planner");
 
         g.MapPut("/{id:int}", async (int id, AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
             if (Validate(req) is { } err) return err;
-            var a = await db.Assignments.FindAsync(id);
+            var a = await db.Assignments.Include(x => x.TimeCodes).Include(x => x.Applications).FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
             var objectNames = await db.Objects.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.Name);
+            var appNames = await db.Applications.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Name);
+            string AppList() => string.Join(", ", a.Applications.Select(x => appNames.GetValueOrDefault(x.ApplicationId)).OfType<string>()
+                .Order(ApplicationViews.Swedish));
+            var oldCodes = TimeCodes.Describe(a.TimeCodes);
+            var oldApps = AppList();
+            if (await LinksAsync(db, a, req) is { } linkError) return linkError;
             var newStatus = req.Status ?? a.Status;
             var diff = ChangeLog.Diff(
                 ("Namn", a.Name, req.Name.Trim()),
@@ -63,7 +78,9 @@ public static class AssignmentEndpoints
                 ("Start", a.StartDate, req.StartDate),
                 ("Slut", a.EndDate, req.EndDate),
                 ("Beställare", a.Requester, req.Requester),
-                ("Ansvarig", a.Responsible, req.Responsible));
+                ("Ansvarig", a.Responsible, req.Responsible),
+                ("Tidkoder", oldCodes, TimeCodes.Describe(a.TimeCodes)),
+                ("Applikationer", oldApps, AppList()));
             Apply(a, req);
             a.Status = newStatus;
             a.Priority = req.Priority ?? a.Priority;
@@ -71,7 +88,8 @@ public static class AssignmentEndpoints
                 assignmentId: a.Id);
             await db.SaveChangesAsync();
             var totals = await Totals(db, a.Id);
-            return Results.Ok(PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0));
+            return Results.Ok(PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0, TimeCodes.Dtos(a.TimeCodes),
+                a.Applications.Select(x => x.ApplicationId).ToList()));
         }).RequireAuthorization("Planner");
 
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>
@@ -119,6 +137,35 @@ public static class AssignmentEndpoints
         if (req.EstimatedHours is < 0 or > 1_000_000) return Results.Problem("Ogiltigt estimat.", statusCode: 400);
         if (req.StartDate is { } s && req.EndDate is { } e && e < s)
             return Results.Problem("Slutdatum kan inte vara före startdatum.", statusCode: 400);
+        return null;
+    }
+
+    /// <summary>
+    /// Tidkoder och applikationer från formuläret. Bara siffror, alla tre koderna, och samma tidkod får inte
+    /// finnas på ett annat uppdrag. Null i requesten = lämna orört.
+    /// </summary>
+    private static async Task<IResult?> LinksAsync(AppDbContext db, Assignment a, AssignmentRequest req)
+    {
+        if (req.TimeCodes is not null)
+        {
+            var (codes, error) = TimeCodes.Clean(req.TimeCodes);
+            if (error is not null) return Results.Problem(error, statusCode: 400);
+            if (await TimeCodes.ConflictAsync(db, a.Id, codes) is { } conflict) return Results.Problem(conflict, statusCode: 409);
+            TimeCodes.Replace(db, a, codes);
+        }
+        if (req.ApplicationIds is not null)
+        {
+            var ids = req.ApplicationIds.Distinct().ToList();
+            var existing = await db.Applications.Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToListAsync();
+            if (existing.Count != ids.Count) return Results.Problem("En av applikationerna finns inte.", statusCode: 400);
+            foreach (var link in a.Applications.Where(x => !ids.Contains(x.ApplicationId)).ToList())
+            {
+                a.Applications.Remove(link);
+                db.ApplicationAssignments.Remove(link);
+            }
+            foreach (var id in ids.Where(x => a.Applications.All(l => l.ApplicationId != x)))
+                a.Applications.Add(new ApplicationAssignment { ApplicationId = id });
+        }
         return null;
     }
 

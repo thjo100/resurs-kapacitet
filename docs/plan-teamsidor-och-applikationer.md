@@ -1,6 +1,6 @@
 # Plan: teamsidor, personsidor, applikationsregister och tidkoder
 
-Status 2026-12-03: **förslag**. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna. Ingen kod är ändrad ännu.
+Status 2026-12-03: **v1.7 (fas 1) och v1.8 (fas 2) är byggda** och väntar på test i PR-miljön. Fas 3 är fortfarande ett förslag. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna.
 
 Senaste release när planen skrevs: v1.6.0. Planen ger tre nya releaser, v1.7–v1.9, och **inga breaking changes**.
 
@@ -83,6 +83,15 @@ Import och export: valfri del `profile` på resurser i JSON. Profilbilder följe
 
 Att besluta: får alla se beläggningen på teamsidan, är profilbild frivillig.
 
+Så blev det i v1.7:
+
+- Byggt enligt ovan, med de här avgränsningarna. Tidkoder på personsidan, och applikationer, tidkoder och teknik i sökningen kommer i fas 2.
+- Beläggningen visas på teamsidan för alla som får läsa. Planerare kan dölja den, och uppdragen, per team. Profilbilden är frivillig.
+- Teamets adress väljs på teamsidan. En persons adress följer namnet. Gamla adresser sparas som alias.
+- Planerare med ett konto kopplat till en resurs får redigera sin egen sida. Admin får redigera allas.
+- JSON har valfria delar `page` på team och `profile` på resurser (se `docs/egen-data.md`).
+- Rollback: en äldre version kan inte läsa konton med rollen Teammedlem. Ändra dem till Läsare innan du går tillbaka till v1.6.
+
 ### v1.8 · Fas 2 · Applikationer, uppdrag och tidkoder (storlek: stor)
 
 Innehåll:
@@ -107,6 +116,18 @@ Import och export:
 - Ny Excel för applikationer med matrisens kolumner, som kan importeras igen.
 
 Att besluta: vem håller registret aktuellt, vilka fält som ska finnas från start.
+
+Så blev det i v1.8:
+
+- Byggt enligt ovan. Registret finns på `/applikationer`, applikationssidan på `/applikationer/:slug` och importen på `/applikationer/importera`.
+- Fälten från start är Ramverk, JS-ramverk (Frontend), Node-version och Container, alla listfält. Admin lägger till fler under Admin → Applikationsfält (lista, text eller länk), ändrar ordningen och väljer vilka som visas som kolumn.
+- Planerare och admin ändrar applikationer och tidkoder och importerar matrisen. Bara admin kan skapa nya fält, också vid import. Läsare och teammedlemmar ser registret om läsning är öppen.
+- Inaktiva (avvecklade) applikationer visas bara för planerare och admin, som inaktiva team och personer.
+- Importen ändrar bara kopplade kolumner och tar inte bort något. Tomma celler lämnar värdet orört. Samma applikation på flera rader (en per uppdrag) läggs ihop. Finns inget uppdrag med tidkoden väljer man per rad: skapa uppdrag i backloggen (förval), koppla till ett befintligt uppdrag eller spara utan uppdrag.
+- Tidkoden visas med standardkoden först. Har en applikation flera uppdrag visas det första och antalet övriga i registret.
+- Excel för registret (`applications.csv`) har en rad per applikation och uppdrag och samma kolumner som importen förväntar sig, så filen kan klistras in igen.
+- JSON: `applicationFields` och `applications`, och `timeCodes` och `applications` på uppdrag (se `docs/egen-data.md`).
+- Rollback till v1.7 går bra: de nya tabellerna lämnas orörda och används inte av den äldre versionen.
 
 ### v1.9 · Fas 3 · Livscykel och uppgraderingar (storlek: liten)
 

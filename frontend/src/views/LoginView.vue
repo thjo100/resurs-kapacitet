@@ -35,7 +35,7 @@ async function submit() {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button class="btn primary" type="submit" :disabled="busy">{{ busy ? 'Loggar in…' : 'Logga in' }}</button>
       <p v-if="store.version?.environment" class="hint small">
-        {{ store.version.environment === 'Demo' ? 'Demo' : 'Testmiljö' }}: logga in med <code>admin</code> / <code>admin</code> eller <code>planerare</code> / <code>planerare</code>.
+        {{ store.version.environment === 'Demo' ? 'Demo' : 'Testmiljö' }}: logga in med <code>admin</code> / <code>admin</code>, <code>planerare</code> / <code>planerare</code> eller teammedlemmen <code>kalle</code> / <code>kalle</code>.
       </p>
     </form>
   </div>
