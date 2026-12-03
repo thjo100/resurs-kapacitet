@@ -173,6 +173,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 
 Mer i [docs/funktionsspec.md](docs/funktionsspec.md) och [docs/designspec.md](docs/designspec.md).
 
+Planerat (förslag): teamsidor, personsidor, sök, applikationsregister och tidkoder, se [docs/plan-teamsidor-och-applikationer.md](docs/plan-teamsidor-och-applikationer.md).
+
 ## Roller och inloggning
 
 Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas av under *Admin → Inställningar*.
