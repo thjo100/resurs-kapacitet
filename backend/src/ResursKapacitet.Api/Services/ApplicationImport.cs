@@ -215,7 +215,7 @@ public static class ApplicationImport
                 var old = ApplicationViews.Names(app.Contacts, kind);
                 if (string.Equals(old, string.Join(", ", names), StringComparison.OrdinalIgnoreCase)) continue;
                 ApplicationViews.ReplaceContacts(db, app, kind,
-                    names.Select((n, idx) => new ApplicationContact { Name = n, SortOrder = idx + 1 }).ToList());
+                    names.Select((n, idx) => new ApplicationContact { Name = n, SortOrder = idx + 1 }).ToList(), keepDetails: true);
                 if (!isNew) changes.Add($"{label}: {(old.Length == 0 ? "–" : old)} → {string.Join(", ", names)}");
             }
 
@@ -294,7 +294,8 @@ public static class ApplicationImport
 
             var status = isNew ? "Ny" : changes.Count > 0 ? "Uppdateras" : "Oförändrad";
             if (touched.FirstOrDefault(t => t.App == app) is { App: not null } earlier) earlier.Changes.AddRange(changes);
-            else if (isNew || changes.Count > 0) touched.Add((app, isNew, changes));
+            // En kopia: ändringar från senare rader ska inte synas på den första raden i granskningen.
+            else if (isNew || changes.Count > 0) touched.Add((app, isNew, [.. changes]));
             var objName = objects.FirstOrDefault(o => o.Id == app.ObjectId)?.Name;
             items.Add(new MatrixRowResult(rowNo, name, status, changes, warnings, null, timeCode, state, asgId, asgName, kept,
                 app.ObjectId, objName, isNew));

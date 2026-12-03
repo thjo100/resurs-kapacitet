@@ -164,14 +164,15 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await Send(c, HttpMethod.Put, $"/api/applications/{id}", new
         {
             name = "Lön och HR", fields = new Dictionary<int, string?> { [ramverk] = ".NET 10" },
-            contacts = new[] { new { kind = "It", name = "Kalle Anka" }, new { kind = "Verksamhet", name = "Per Ström" } },
+            contacts = new object[] { new { kind = "It", name = "Kalle Anka", role = "Utvecklare", email = "" }, new { kind = "Verksamhet", name = "Per Ström" } },
             assignmentIds = new[] { x },
         });
         var page = await Get(c, "/api/applications/page/lonesystem");   // gamla adressen fungerar
         Assert.Equal("lon-och-hr", page.GetProperty("slug").GetString());
-        // Roll och e-post följer med när namnet finns kvar.
+        // Formuläret skickar hela kontaktpersonen: en tömd e-postadress tas bort.
         var kalle = ByName(page.GetProperty("contacts"), "Kalle Anka");
-        Assert.Equal("kalle@exempel.se", kalle.GetProperty("email").GetString());
+        Assert.Equal("Utvecklare", kalle.GetProperty("role").GetString());
+        Assert.Equal(JsonValueKind.Null, kalle.GetProperty("email").ValueKind);
         var log = page.GetProperty("recentChanges")[0].GetProperty("summary").GetString();
         Assert.Contains("Namn: Lönesystem → Lön och HR", log);
         Assert.Contains("Ramverk: Python 3.12 → .NET 10", log);
@@ -416,6 +417,10 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("tidkod", x.GetProperty("field").GetString());
         Assert.Equal("71420 3120 0418", x.GetProperty("timeCode").GetString());
         Assert.Contains(groups["applikation"].GetProperty("items").EnumerateArray(), h => h.GetProperty("title").GetString() == "Ärendehantering");
+        // Träffen visar koden som matchade, inte standardkoden.
+        var second = await Get(c, "/api/search?q=0419");
+        var x2 = second.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "uppdrag").GetProperty("items")[0];
+        Assert.Equal("71420 3120 0419", x2.GetProperty("timeCode").GetString());
 
         var tech = await Get(c, "/api/search?q=AngularJS");
         var hit = tech.GetProperty("groups")[0].GetProperty("items")[0];

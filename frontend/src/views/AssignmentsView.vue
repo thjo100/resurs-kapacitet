@@ -8,6 +8,8 @@ import { fmt, STATUS, STATUS_ORDER } from '../utils/format.js'
 import Expander from '../components/Expander.vue'
 import Icon from '../components/Icon.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import TimeCode from '../components/TimeCode.vue'
+import { defaultCode } from '../utils/timecode.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -33,13 +35,23 @@ const rows = computed(() => {
   const p = store.planning
   if (!p) return []
   const term = q.value.trim().toLowerCase()
+  // Tidkoder hittas också i visningsformatet (71420 · 3120 · 0418).
+  const codeTerm = term.replace(/[·.\-/]/g, ' ').replace(/\s+/g, ' ').trim()
+  const appNames = new Map((p.applications ?? []).map((x) => [x.id, x.name]))
+  const text = (a) =>
+    [
+      a.name,
+      a.requester,
+      a.responsible,
+      index.value?.objects.get(a.objectId)?.name,
+      ...(a.timeCodes ?? []).map((c) => `${c.text} ${c.label ?? ''}`),
+      ...(a.applicationIds ?? []).map((id) => appNames.get(id)),
+    ]
+      .join(' ')
+      .toLowerCase()
   return p.assignments
     .filter((a) => statusFilter.value.has(a.status))
-    .filter(
-      (a) =>
-        !term ||
-        `${a.name} ${a.requester ?? ''} ${a.responsible ?? ''} ${index.value?.objects.get(a.objectId)?.name ?? ''}`.toLowerCase().includes(term),
-    )
+    .filter((a) => !term || text(a).includes(term) || (!!codeTerm && (a.timeCodes ?? []).some((c) => c.text.includes(codeTerm))))
     .map((a) => {
       const allocated = assignmentAllocatedTotal(a)
       const months = assignmentYearByMonth(a.id)
@@ -47,7 +59,7 @@ const rows = computed(() => {
         allocation: al,
         resource: index.value.resources.get(al.resourceId),
       }))
-      return { a, allocated, remaining: a.estimatedHours - allocated, months, people }
+      return { a, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) }
     })
 })
 
@@ -102,7 +114,7 @@ function toggleStatus(s) {
     <div class="filters">
       <div class="search">
         <Icon name="search" :size="14" />
-        <input v-model="q" class="input" type="search" placeholder="Sök uppdrag, beställare…" aria-label="Sök uppdrag" />
+        <input v-model="q" class="input" type="search" placeholder="Sök uppdrag, tidkod, applikation…" aria-label="Sök uppdrag" />
       </div>
       <div class="row wrap" role="group" aria-label="Filtrera på status">
         <button v-for="s in STATUS_ORDER" :key="s" class="chip" :aria-pressed="statusFilter.has(s)" @click="toggleStatus(s)">{{ STATUS[s] }}</button>
@@ -146,6 +158,7 @@ function toggleStatus(s) {
                     <button class="a-name ellipsis" @click="Object.assign(asgDlg, { open: true, assignment: r.a })">{{ r.a.name }}</button>
                     <span class="a-meta">
                       <span class="badge" :class="`st-${r.a.status}`">{{ STATUS[r.a.status] }}</span>
+                      <TimeCode v-if="r.code" :code="r.code" :more="r.a.timeCodes.length - 1" />
                       <span class="people" :title="r.people.map((p) => p.resource?.name).join(', ')">
                         <span v-for="pp in r.people.slice(0, 4)" :key="pp.allocation.id" class="pp">{{ pp.resource?.name.split(' ').map((x) => x[0]).join('').slice(0, 2) }}</span>
                         <span v-if="r.people.length > 4" class="pp more">+{{ r.people.length - 4 }}</span>
@@ -213,7 +226,7 @@ function toggleStatus(s) {
   min-height: 300px;
 }
 .asg-grid {
-  --name-w: 280px;
+  --name-w: 340px;
   --cell-w: 56px;
   min-width: calc(var(--name-w) + 15 * var(--cell-w) + 60px);
 }

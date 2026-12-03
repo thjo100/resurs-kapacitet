@@ -424,7 +424,7 @@ public static class JsonImport
                 });
             }
             if (wanted.Count > ApplicationViews.MaxContacts) { errors.Add($"{label}.{key}: högst {ApplicationViews.MaxContacts} kontaktpersoner."); continue; }
-            ApplicationViews.ReplaceContacts(db, app, kind, wanted);
+            ApplicationViews.ReplaceContacts(db, app, kind, wanted, keepDetails: true);
         }
         return isNew;
     }

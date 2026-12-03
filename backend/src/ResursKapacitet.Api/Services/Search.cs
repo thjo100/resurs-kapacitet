@@ -230,8 +230,13 @@ public static class Search
             field = best.Field;
             snippet = Snippet(best.Value, Needle(best));
         }
+        // Träff på en tidkod: visa den koden (med kopieringsknapp), inte standardkoden.
+        var code = c.TimeCode;
+        if (field == "tidkod")
+            code = c.Fields.First(f => f.Field == "tidkod").Value!.Split(", ")
+                .Select(x => x.Split(" (")[0]).FirstOrDefault(x => x.Contains(codeQuery ?? q, StringComparison.OrdinalIgnoreCase)) ?? code;
         return new SearchHit(c.Type, c.Id, c.Title, c.Sub, c.Href, field, snippet, score, c.Badge, c.BadgeKind,
-            c.PhotoVersion, c.Color, c.TimeCode);
+            c.PhotoVersion, c.Color, code);
     }
 
     /// <summary>Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".</summary>

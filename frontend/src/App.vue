@@ -46,6 +46,13 @@ const nav = computed(() =>
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
     { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase' },
     { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit', 'person', 'person-edit'] },
+    {
+      to: '/applikationer',
+      name: 'applications',
+      label: 'Applikationer',
+      icon: 'layers',
+      match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
+    },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings' },

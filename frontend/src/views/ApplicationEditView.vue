@@ -1,0 +1,403 @@
+<script setup>
+// Ny eller ändra applikation: grunduppgifter, teknik (fälten som admin styr), kontaktpersoner och uppdrag.
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api.js'
+import { loadPlanning, store, isAdmin, toast, toastError } from '../store.js'
+import { isValidSlug, slugify } from '../utils/richtext.js'
+import { STATUS } from '../utils/format.js'
+import { defaultCode } from '../utils/timecode.js'
+import { confirmDialog } from '../components/dialogs.js'
+import Icon from '../components/Icon.vue'
+import TimeCode from '../components/TimeCode.vue'
+import AssignmentDialog from '../components/AssignmentDialog.vue'
+
+const route = useRoute()
+const router = useRouter()
+const isNew = computed(() => route.name === 'application-new')
+const app = ref(null)
+const fields = ref([])
+const error = ref(null)
+const busy = ref(false)
+const ready = ref(false)
+let keySeq = 0
+const form = reactive({
+  name: '',
+  slug: '',
+  teamId: null,
+  objectId: null,
+  devOpsUrl: '',
+  description: '',
+  isActive: true,
+  values: {},
+  contacts: { It: [], Verksamhet: [] },
+  assignmentIds: [],
+})
+
+async function load() {
+  error.value = null
+  ready.value = false
+  try {
+    fields.value = await api.get('/api/applications/fields')
+    if (isNew.value) {
+      app.value = null
+      Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', isActive: true })
+      form.values = {}
+      form.contacts = { It: [], Verksamhet: [] }
+      form.assignmentIds = []
+    } else {
+      const a = await api.get(`/api/applications/page/${encodeURIComponent(String(route.params.slug))}`)
+      if (!a.canEdit) return router.replace(`/applikationer/${a.slug}`)
+      app.value = a
+      Object.assign(form, {
+        name: a.name,
+        slug: a.slug,
+        teamId: a.team?.id ?? null,
+        objectId: a.object?.id ?? null,
+        devOpsUrl: a.devOpsUrl ?? '',
+        description: a.description ?? '',
+        isActive: a.isActive,
+      })
+      form.values = Object.fromEntries(a.fields.map((f) => [f.fieldId, f.value ?? '']))
+      form.contacts = {
+        It: a.contacts.filter((c) => c.kind === 'It').map((c) => ({ key: ++keySeq, name: c.name, role: c.role ?? '', email: c.email ?? '' })),
+        Verksamhet: a.contacts.filter((c) => c.kind === 'Verksamhet').map((c) => ({ key: ++keySeq, name: c.name, role: c.role ?? '', email: c.email ?? '' })),
+      }
+      form.assignmentIds = a.assignments.map((x) => x.id)
+      document.title = `Redigera ${a.name} · Resurs & Kapacitet`
+    }
+    ready.value = true
+    if (route.hash) {
+      await nextTick()
+      document.querySelector(route.hash)?.scrollIntoView({ block: 'start' })
+    }
+  } catch (e) {
+    error.value = e
+  }
+}
+watch(() => [route.name, route.params.slug], () => ['application-new', 'application-edit'].includes(route.name) && load(), { immediate: true })
+
+const teams = computed(() => (store.planning?.teams ?? []).filter((t) => t.isActive || t.id === form.teamId))
+const objects = computed(() => (store.planning?.objects ?? []).filter((o) => o.isActive || o.id === form.objectId))
+const people = computed(() => (store.planning?.resources ?? []).filter((r) => r.isActive).map((r) => r.name).sort((a, b) => a.localeCompare(b, 'sv')))
+const assignments = computed(() => store.planning?.assignments ?? [])
+const linked = computed(() => form.assignmentIds.map((id) => assignments.value.find((a) => a.id === id)).filter(Boolean))
+const addable = computed(() => assignments.value.filter((a) => !form.assignmentIds.includes(a.id)))
+const addAsg = ref('')
+function linkAssignment() {
+  const id = Number(addAsg.value)
+  if (id && !form.assignmentIds.includes(id)) form.assignmentIds.push(id)
+  addAsg.value = ''
+}
+
+const slugError = computed(() => (form.slug && !isValidSlug(form.slug) ? 'Små bokstäver a–z, siffror och bindestreck.' : ''))
+const urlError = computed(() => (form.devOpsUrl.trim() && !/^https?:\/\/\S+$/i.test(form.devOpsUrl.trim()) ? 'Länken ska börja med https://' : ''))
+const fieldError = (f) => {
+  const v = (form.values[f.id] ?? '').trim()
+  if (f.type === 'Lank' && v && !/^(https?:\/\/|mailto:)\S+$/i.test(v)) return 'Länken ska börja med https://, http:// eller mailto:'
+  return ''
+}
+const emailError = (c) => (c.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim()) ? 'E-postadressen ser inte rätt ut.' : '')
+const isNewOption = (f) => {
+  const v = (form.values[f.id] ?? '').trim().toLowerCase()
+  return f.type === 'Lista' && v && !f.options.some((o) => o.value.toLowerCase() === v)
+}
+const addContact = (kind) => form.contacts[kind].push({ key: ++keySeq, name: '', role: '', email: '' })
+
+async function save() {
+  if (!form.name.trim()) return toast('Ange ett namn.', { type: 'error' })
+  const anyError = slugError.value || urlError.value || fields.value.some(fieldError) || [...form.contacts.It, ...form.contacts.Verksamhet].some(emailError)
+  if (anyError) return toast('Rätta det som är markerat först.', { type: 'error' })
+  busy.value = true
+  try {
+    const body = {
+      name: form.name,
+      // Adressen skickas bara när den ändrats, annars följer den namnet.
+      slug: isNew.value ? form.slug || null : form.slug !== app.value.slug ? form.slug : null,
+      teamId: form.teamId ?? 0,
+      objectId: form.objectId ?? 0,
+      devOpsUrl: form.devOpsUrl,
+      description: form.description,
+      isActive: form.isActive,
+      fields: Object.fromEntries(fields.value.map((f) => [f.id, (form.values[f.id] ?? '').trim() || null])),
+      contacts: ['It', 'Verksamhet'].flatMap((kind) =>
+        form.contacts[kind].filter((c) => c.name.trim() || c.role.trim() || c.email.trim()).map((c) => ({ kind, name: c.name, role: c.role, email: c.email })),
+      ),
+      assignmentIds: form.assignmentIds,
+    }
+    const res = isNew.value ? await api.post('/api/applications', body) : await api.put(`/api/applications/${app.value.id}`, body)
+    toast(isNew.value ? `Applikationen ${form.name.trim()} skapades.` : 'Applikationen är sparad.', { type: 'success' })
+    loadPlanning(store.planningYear ?? store.year, { silent: true })
+    router.push(`/applikationer/${res.slug}`)
+  } catch (e) {
+    toastError(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function remove() {
+  const ok = await confirmDialog({
+    title: 'Ta bort applikationen?',
+    message: `${app.value.name} tas bort ur registret. Uppdragen och deras tidkoder finns kvar. Det går inte att ångra.`,
+    confirmLabel: 'Ta bort',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await api.del(`/api/applications/${app.value.id}`)
+    toast('Applikationen togs bort.')
+    loadPlanning(store.planningYear ?? store.year, { silent: true })
+    router.push('/applikationer')
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+// Nytt uppdrag direkt härifrån: kopplas till applikationen när den sparas.
+const asgDlg = reactive({ open: false })
+function onAssignmentSaved(saved) {
+  if (saved?.id && !form.assignmentIds.includes(saved.id)) form.assignmentIds.push(saved.id)
+}
+</script>
+
+<template>
+  <div class="page narrow">
+    <nav class="crumbs" aria-label="Brödsmulor">
+      <RouterLink to="/applikationer">Applikationer</RouterLink>
+      <Icon name="chevron-right" :size="14" />
+      <template v-if="app">
+        <RouterLink :to="`/applikationer/${app.slug}`">{{ app.name }}</RouterLink>
+        <Icon name="chevron-right" :size="14" />
+      </template>
+      <span>{{ isNew ? 'Ny applikation' : 'Redigera' }}</span>
+    </nav>
+
+    <div v-if="error" class="card empty">
+      <h3>Kunde inte öppna applikationen</h3>
+      <p>{{ error.message }}</p>
+      <RouterLink class="btn" to="/applikationer">Visa alla applikationer</RouterLink>
+    </div>
+    <div v-else-if="!ready" class="skeleton" style="height: 400px; border-radius: 10px" />
+
+    <form v-else class="stack form" @submit.prevent="save">
+      <div class="page-head">
+        <div>
+          <h1>{{ isNew ? 'Ny applikation' : `Redigera ${app.name}` }}</h1>
+          <p class="sub">Planerare och admin kan ändra. Ändringen loggas i ändringsloggen.</p>
+        </div>
+      </div>
+
+      <section class="card">
+        <header class="card-head"><h2>Grunduppgifter</h2></header>
+        <div class="card-body form-grid">
+          <label class="field"><span>Namn *</span><input v-model="form.name" class="input" required maxlength="120" autofocus /></label>
+          <label class="field">
+            <span>Förvaltande team</span>
+            <select v-model="form.teamId" class="input">
+              <option :value="null">– Inget –</option>
+              <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Förvaltningsobjekt</span>
+            <select v-model="form.objectId" class="input">
+              <option :value="null">– Inget –</option>
+              <option v-for="o in objects" :key="o.id" :value="o.id">{{ o.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Länk till DevOps</span>
+            <input v-model.trim="form.devOpsUrl" class="input" type="url" maxlength="500" placeholder="https://dev.azure.com/…" :aria-invalid="!!urlError" />
+            <small v-if="urlError" class="danger-text">{{ urlError }}</small>
+          </label>
+          <label class="field full">
+            <span>Adress</span>
+            <span class="prefix">
+              <span>/applikationer/</span>
+              <input v-model.trim="form.slug" class="input" maxlength="60" :placeholder="slugify(form.name) || 'skapas från namnet'" :aria-invalid="!!slugError" @blur="form.slug = slugify(form.slug) || form.slug" />
+            </span>
+            <small v-if="slugError" class="danger-text">{{ slugError }}</small>
+            <small v-else-if="app && form.slug !== app.slug" class="faint">Den gamla länken /applikationer/{{ app.slug }} fortsätter att fungera.</small>
+          </label>
+          <label class="field full">
+            <span>Beskrivning</span>
+            <textarea v-model="form.description" class="input" rows="3" maxlength="2000" placeholder="Vad applikationen gör och vilka som använder den." />
+          </label>
+          <label class="checkbox full">
+            <input v-model="form.isActive" type="checkbox" /> Aktiv (avvecklade applikationer visas bara för planerare)
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <h2>Teknik</h2>
+          <span class="spacer" />
+          <RouterLink v-if="isAdmin" class="small" to="/admin/applikationsfalt">Ändra fälten</RouterLink>
+          <span v-else class="hint">Fälten styrs av admin</span>
+        </header>
+        <div v-if="!fields.length" class="card-body muted">Det finns inga fält i registret.</div>
+        <div v-else class="card-body form-grid">
+          <label v-for="f in fields" :key="f.id" class="field">
+            <span>{{ f.name }}</span>
+            <template v-if="f.type === 'Lista'">
+              <input v-model="form.values[f.id]" class="input" :list="`opts-${f.id}`" maxlength="100" placeholder="Välj eller skriv" />
+              <datalist :id="`opts-${f.id}`"><option v-for="o in f.options" :key="o.id" :value="o.value" /></datalist>
+              <small v-if="isNewOption(f)" class="faint">Nytt värde – läggs till i listan.</small>
+            </template>
+            <template v-else>
+              <input v-model="form.values[f.id]" class="input" :type="f.type === 'Lank' ? 'url' : 'text'" :maxlength="f.type === 'Lank' ? 500 : 500" :aria-invalid="!!fieldError(f)" />
+              <small v-if="fieldError(f)" class="danger-text">{{ fieldError(f) }}</small>
+            </template>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head"><h2>Kontaktpersoner</h2></header>
+        <div class="card-body stack">
+          <datalist id="app-contact-people"><option v-for="n in people" :key="n" :value="n" /></datalist>
+          <div v-for="(label, kind) in { It: 'IT (utanför teamet)', Verksamhet: 'Verksamheten' }" :key="kind" class="stack tight">
+            <div class="row">
+              <h3 class="sub-head">{{ label }}</h3>
+              <span class="spacer" />
+              <button type="button" class="btn sm" @click="addContact(kind)"><Icon name="plus" :size="14" /> Lägg till</button>
+            </div>
+            <p v-if="!form.contacts[kind].length" class="faint small">Ingen angiven.</p>
+            <div v-for="(c, i) in form.contacts[kind]" :key="c.key" class="contact-row">
+              <label class="field"><span>Namn</span><input v-model="c.name" class="input" maxlength="120" list="app-contact-people" /></label>
+              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" placeholder="t.ex. Objektägare" /></label>
+              <label class="field">
+                <span>E-post</span>
+                <input v-model.trim="c.email" class="input" type="email" maxlength="200" :aria-invalid="!!emailError(c)" />
+                <small v-if="emailError(c)" class="danger-text">{{ emailError(c) }}</small>
+              </label>
+              <button type="button" class="btn ghost icon sm danger" :aria-label="`Ta bort ${c.name || 'kontaktpersonen'}`" @click="form.contacts[kind].splice(i, 1)"><Icon name="trash" :size="15" /></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="uppdrag" class="card">
+        <header class="card-head">
+          <h2>Uppdrag och tidkoder</h2>
+          <span class="spacer" />
+          <button type="button" class="btn sm" @click="asgDlg.open = true"><Icon name="plus" :size="14" /> Nytt uppdrag</button>
+        </header>
+        <div class="card-body stack">
+          <p class="muted small">Tidkoderna sitter på uppdragen. Oftast har en applikation ett uppdrag, ibland flera (t.ex. förvaltning och vidareutveckling).</p>
+          <div v-for="a in linked" :key="a.id" class="asg-row">
+            <span class="asg-name">
+              <strong>{{ a.name }}</strong>
+              <span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span>
+            </span>
+            <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="a.timeCodes.length - 1" />
+            <span v-else class="faint small">Ingen tidkod</span>
+            <button type="button" class="btn ghost icon sm" :aria-label="`Ta bort kopplingen till ${a.name}`" @click="form.assignmentIds = form.assignmentIds.filter((x) => x !== a.id)"><Icon name="x" :size="14" /></button>
+          </div>
+          <select v-if="addable.length" v-model="addAsg" class="input add-asg" aria-label="Koppla uppdrag" @change="linkAssignment">
+            <option value="">+ Koppla uppdrag …</option>
+            <option v-for="a in addable" :key="a.id" :value="a.id">{{ a.name }}{{ a.timeCodes?.length ? ` (${defaultCode(a.timeCodes).text})` : '' }}</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="row wrap actions">
+        <button class="btn primary" type="submit" :disabled="busy || !form.name.trim()">{{ isNew ? 'Skapa' : 'Spara' }}</button>
+        <RouterLink class="btn" :to="app ? `/applikationer/${app.slug}` : '/applikationer'">Avbryt</RouterLink>
+        <span class="spacer" />
+        <button v-if="app" class="btn danger" type="button" @click="remove">Ta bort</button>
+      </div>
+    </form>
+
+    <AssignmentDialog
+      v-if="asgDlg.open"
+      :defaults="{ name: form.name, objectId: form.objectId }"
+      @close="asgDlg.open = false"
+      @saved="onAssignmentSaved"
+    />
+  </div>
+</template>
+
+<style scoped>
+.page.narrow {
+  max-width: 860px;
+}
+.prefix {
+  display: flex;
+  min-width: 0;
+}
+.prefix > span {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--fs-table);
+}
+.prefix .input {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  font-family: var(--mono);
+  font-size: var(--fs-table);
+}
+.sub-head {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.contact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: var(--sp-2);
+  align-items: end;
+}
+.contact-row > .btn {
+  margin-bottom: 3px;
+}
+.asg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.asg-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.add-asg {
+  max-width: 360px;
+}
+.actions {
+  position: sticky;
+  bottom: calc(var(--bottomnav-h) + var(--sp-3));
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-2);
+}
+@media (max-width: 767px) {
+  .contact-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .contact-row > .field:not(:first-child) {
+    grid-column: 1 / 2;
+  }
+  .asg-row {
+    flex-wrap: wrap;
+  }
+}
+</style>

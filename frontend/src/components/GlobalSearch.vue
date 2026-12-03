@@ -118,7 +118,7 @@ const activeId = computed(() => (active.value >= 0 ? `gs-opt-${active.value}` : 
         v-model="q"
         class="gs-input"
         type="search"
-        placeholder="Sök personer, team, uppdrag, objekt …"
+        placeholder="Sök personer, team, applikationer, uppdrag, tidkoder …"
         aria-label="Sök i allt"
         role="combobox"
         aria-autocomplete="list"

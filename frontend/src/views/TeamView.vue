@@ -11,6 +11,8 @@ import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import LinkText from '../components/LinkText.vue'
 import Icon from '../components/Icon.vue'
+import TimeCode from '../components/TimeCode.vue'
+import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,6 +170,7 @@ const memberPct = (m) => {
                 <thead>
                   <tr>
                     <th>Uppdrag</th>
+                    <th>Tidkod</th>
                     <th>Objekt</th>
                     <th>Status</th>
                     <th>Från teamet</th>
@@ -177,6 +180,10 @@ const memberPct = (m) => {
                 <tbody>
                   <tr v-for="a in team.assignments" :key="a.id">
                     <td><RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink></td>
+                    <td>
+                      <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
+                      <span v-else class="faint">–</span>
+                    </td>
                     <td>
                       <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
                       <span v-else class="faint">–</span>
@@ -188,6 +195,35 @@ const memberPct = (m) => {
                       </span>
                     </td>
                     <td class="num">{{ fmt(a.hours) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section v-if="team.applications?.length" class="card">
+            <header class="card-head">
+              <h2>Applikationer vi förvaltar</h2>
+              <span class="spacer" />
+              <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id } }">Visa i registret</RouterLink>
+            </header>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Applikation</th>
+                    <th>Tidkod</th>
+                    <th class="num">Uppdrag</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="x in team.applications" :key="x.id">
+                    <td><RouterLink :to="`/applikationer/${x.slug}`">{{ x.name }}</RouterLink></td>
+                    <td>
+                      <TimeCode v-if="x.timeCode" :code="x.timeCode" :more="x.moreTimeCodes" />
+                      <span v-else class="faint small">{{ x.assignments ? 'Ingen tidkod' : 'Saknar uppdrag' }}</span>
+                    </td>
+                    <td class="num">{{ x.assignments }}</td>
                   </tr>
                 </tbody>
               </table>

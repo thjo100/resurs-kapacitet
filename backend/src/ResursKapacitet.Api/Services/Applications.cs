@@ -62,9 +62,11 @@ public static partial class ApplicationViews
         string.Join(", ", contacts.Where(c => c.Kind == kind).OrderBy(c => c.SortOrder).Select(c => c.Name));
 
     /// <summary>
-    /// Ersätter kontaktpersonerna av ett slag. Roll och e-post behålls för namn som finns kvar.
+    /// Ersätter kontaktpersonerna av ett slag. Från formuläret gäller roll och e-post som de skickas. Vid import
+    /// (keepDetails) behålls roll och e-post för namn som finns kvar när filen saknar dem.
     /// </summary>
-    public static void ReplaceContacts(AppDbContext db, Application app, ContactKind kind, List<ApplicationContact> wanted)
+    public static void ReplaceContacts(AppDbContext db, Application app, ContactKind kind, List<ApplicationContact> wanted,
+        bool keepDetails = false)
     {
         var old = app.Contacts.Where(c => c.Kind == kind).ToList();
         foreach (var c in old)
@@ -77,8 +79,8 @@ public static partial class ApplicationViews
                 continue;
             }
             c.Name = keep.Name;
-            c.Role = keep.Role ?? c.Role;
-            c.Email = keep.Email ?? c.Email;
+            c.Role = keepDetails ? keep.Role ?? c.Role : keep.Role;
+            c.Email = keepDetails ? keep.Email ?? c.Email : keep.Email;
             c.SortOrder = keep.SortOrder;
             wanted.Remove(keep);
         }

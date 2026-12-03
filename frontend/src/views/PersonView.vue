@@ -11,6 +11,8 @@ import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
+import TimeCode from '../components/TimeCode.vue'
+import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -132,6 +134,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
                 <thead>
                   <tr>
                     <th>Uppdrag</th>
+                    <th>Tidkod</th>
                     <th>Status</th>
                     <th v-for="(m, i) in person.months" :key="i" class="num">{{ monthLabel(m) }}</th>
                   </tr>
@@ -142,13 +145,17 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
                       <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink>
                       <span v-if="a.objectName" class="chip dot obj" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
                     </td>
+                    <td>
+                      <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
+                      <span v-else class="faint">–</span>
+                    </td>
                     <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
                     <td v-for="(h, i) in a.hours" :key="i" class="num">{{ h ? fmt(h) : '–' }}</td>
                   </tr>
                 </tbody>
                 <tfoot v-if="person.windowCapacity">
                   <tr>
-                    <th colspan="2">Summa mot kapacitet</th>
+                    <th colspan="3">Summa mot kapacitet</th>
                     <td v-for="(m, i) in person.months" :key="i" class="sum-cell">
                       <OccCell :allocated="person.windowAllocated[i]" :capacity="person.windowCapacity[i]" :label="`${person.name}, ${monthLabel(m)}`" :thresholds="thresholds" />
                       <span class="faint xs num">av {{ fmt(person.windowCapacity[i]) }} h</span>

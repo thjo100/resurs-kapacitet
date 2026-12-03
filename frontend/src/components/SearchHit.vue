@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { highlight, TYPE_LABELS } from '../utils/search.js'
 import { initials } from '../utils/calc.js'
 import PersonPhoto from './PersonPhoto.vue'
+import TimeCode from './TimeCode.vue'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -17,7 +18,12 @@ const props = defineProps({
 })
 const title = computed(() => highlight(props.hit.title, props.q))
 const snippet = computed(() => (props.hit.snippet ? highlight(props.hit.snippet, props.q) : null))
-const icon = { uppdrag: 'briefcase', objekt: 'folder' }
+const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers' }
+// Tidkoden i träffen ("71420 3120 0418") kan kopieras direkt.
+const code = computed(() => {
+  const [projKod, vhtKod, specKod] = (props.hit.timeCode ?? '').split(' ')
+  return specKod ? { projKod, vhtKod, specKod, text: props.hit.timeCode } : null
+})
 </script>
 
 <template>
@@ -38,6 +44,7 @@ const icon = { uppdrag: 'briefcase', objekt: 'folder' }
         Träff i {{ hit.field }}: <template v-for="(p, i) in snippet" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
       </span>
     </span>
+    <TimeCode v-if="code && !compact" :code="code" class="hit-code" />
     <span v-if="hit.badge" class="badge" :class="hit.badgeKind === 'chip' ? 'neutral' : hit.badgeKind">{{ hit.badge }}</span>
     <Icon v-if="!compact" name="chevron-right" :size="16" class="hit-go" />
   </component>
@@ -62,6 +69,14 @@ const icon = { uppdrag: 'briefcase', objekt: 'folder' }
 }
 .hit.compact {
   cursor: pointer;
+}
+.hit-code {
+  flex: none;
+}
+@media (max-width: 767px) {
+  .hit-code {
+    display: none;
+  }
 }
 .hit:hover,
 .hit.active {
@@ -97,6 +112,10 @@ const icon = { uppdrag: 'briefcase', objekt: 'folder' }
 }
 .hit-ico.objekt {
   border: 1px solid var(--border);
+}
+.hit-ico.applikation {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .hit-dot {
   position: absolute;

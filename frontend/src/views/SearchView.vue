@@ -70,7 +70,9 @@ const examples = computed(() => {
   const p = store.planning
   if (!p) return []
   const person = p.resources.find((r) => r.isActive)?.name.split(' ')[0]
-  return [person, p.teams[0]?.name, p.objects[0]?.name, p.assignments.find((a) => a.status === 'Pagaende')?.name].filter(Boolean)
+  const app = (p.applications ?? []).find((a) => a.isActive)?.name
+  const code = p.assignments.flatMap((a) => a.timeCodes ?? [])[0]
+  return [person, p.teams[0]?.name, app, p.assignments.find((a) => a.status === 'Pagaende')?.name, code?.text].filter(Boolean)
 })
 </script>
 
@@ -79,7 +81,7 @@ const examples = computed(() => {
     <div class="page-head">
       <div>
         <h1>Sök</h1>
-        <p class="sub">Personer, kontaktpersoner, team, uppdrag och objekt.</p>
+        <p class="sub">Personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder och objekt.</p>
       </div>
     </div>
 
@@ -88,7 +90,7 @@ const examples = computed(() => {
         <label class="bigsearch">
           <Icon name="search" :size="20" />
           <span class="sr-only">Sök i allt</span>
-          <input ref="input" v-model="q" type="search" placeholder="Sök på namn, kompetens, objekt, beställare …" autocomplete="off" />
+          <input ref="input" v-model="q" type="search" placeholder="Sök på namn, kompetens, tidkod, teknik, beställare …" autocomplete="off" />
           <span v-if="loading" class="bs-spin" aria-hidden="true" />
         </label>
 
@@ -127,13 +129,14 @@ const examples = computed(() => {
         <section class="card">
           <header class="card-head"><h2>Så fungerar sökningen</h2></header>
           <div class="card-body stack help">
-            <p>Du hittar personer, kontaktpersoner (objektägare och beställare), team, uppdrag och objekt.</p>
+            <p>Du hittar personer, kontaktpersoner (objektägare, beställare och applikationernas kontakter), team, applikationer, uppdrag och objekt.</p>
             <ol>
               <li><strong>Namn först.</strong> Exakt namn, sedan början av namnet och sist en del av det.</li>
-              <li><strong>Sedan fält.</strong> Kompetenser, roller, objekt, beställare och teamets adress.</li>
+              <li><strong>Sedan fält.</strong> Tidkoder, teknik, kompetenser, roller, objekt, beställare och teamets adress.</li>
               <li><strong>Sist fritext.</strong> Om mig, Om oss och beskrivningar.</li>
             </ol>
             <p class="muted small">Du ser bara det du har behörighet till. Det en person har dolt på sin sida söks inte.</p>
+            <p class="muted small">Tidkoder hittas med eller utan punkter: 71420 3120 0418 eller 71420 · 3120 · 0418.</p>
             <p class="muted small"><kbd>Ctrl K</kbd> eller <kbd>/</kbd> öppnar sökningen var du än är.</p>
           </div>
         </section>

@@ -10,11 +10,28 @@ const items = ref([])
 const loading = ref(false)
 const done = ref(false)
 const route = useRoute()
-const q = ref('')
-const type = ref('')
+// Från en applikationssida: /andringar?typ=Applikation&q=Ärendehantering
+const q = ref(String(route.query.q ?? ''))
+const type = ref(String(route.query.typ ?? ''))
 // Från en personsida: /andringar?resurs=12
 const resourceId = ref(String(route.query.resurs ?? ''))
-const types = ['Allokering', 'Uppdrag', 'Backlogg', 'Resurs', 'Kapacitet', 'Team', 'Teamsida', 'Personsida', 'Objekt', 'Användare', 'Inställningar', 'Import', 'Planering']
+const types = [
+  'Allokering',
+  'Uppdrag',
+  'Backlogg',
+  'Resurs',
+  'Kapacitet',
+  'Team',
+  'Teamsida',
+  'Personsida',
+  'Objekt',
+  'Applikation',
+  'Applikationsfält',
+  'Användare',
+  'Inställningar',
+  'Import',
+  'Planering',
+]
 
 const icons = {
   Allokering: 'table',
@@ -26,6 +43,8 @@ const icons = {
   Teamsida: 'users',
   Personsida: 'user',
   Objekt: 'folder',
+  Applikation: 'layers',
+  Applikationsfält: 'list',
   Användare: 'key',
   Inställningar: 'settings',
   Import: 'upload',
