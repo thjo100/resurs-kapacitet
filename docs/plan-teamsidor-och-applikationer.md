@@ -1,0 +1,162 @@
+# Plan: teamsidor, personsidor, applikationsregister och tidkoder
+
+Status 2026-12-03: **förslag**. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna. Ingen kod är ändrad ännu.
+
+Senaste release när planen skrevs: v1.6.0. Planen ger tre nya releaser, v1.7–v1.9, och **inga breaking changes**.
+
+## Prototyp
+
+UX-skisserna ligger i en Design canvas-artefakt (privat, dela via Dela-menyn):
+**https://claude.ai/artifact/DWpyLrAnbk2ppPfxbfVZk6**
+
+Canvasen har tre sidor: **Skisser** (en rad per fas), **Införandeplan** och **Komponenter** (toppmeny och sidomeny). Tryck Play på en skiss för att klicka runt. Under Tweaks går det att växla tema och dölja de lila markeringarna.
+
+| Skiss | Fil | Innehåll |
+|---|---|---|
+| 1a | `Main.dc.html` | Alla team (`/team`) |
+| 1b | `TeamSida.dc.html` | Teamsida (`/team/plattform`), medlemmar länkar till personsidan, uppdrag med tidkod |
+| 1c | `TeamRedigera.dc.html` | Redigera teamsidan: adress, färg, länkar, synlighet |
+| 1d | `Person.dc.html` | Personsida för Kalle Anka. Tweak: se som Kalle själv eller som kollega |
+| 1e | `PersonRedigera.dc.html` | Redigera min sida: bild, omslag, status, Om mig (rich text), kompetenser, vad som visas |
+| 1f | `Sok.dc.html` | Sök i allt, grupperat per område, tidkod med kopieringsknapp i träffen |
+| 1g | `AdminAnvandare.dc.html` | Användare, rollmatris med Teammedlem, ny användare kopplad till resurs, konton för flera resurser |
+| 2a | `Applikationer.dc.html` | Applikationsregistret med kolumnen Uppdrag och tidkod |
+| 2b | `AppDetalj.dc.html` | En applikation: uppdrag med tidkoder, grunduppgifter, kontaktpersoner |
+| 2c | `UppdragTidkoder.dc.html` | Redigera uppdrag med flera tidkoder (ovanligt fall), kontroller och förhandsvisning |
+| 2d | `Import.dc.html` | Importera uppdragsmatrisen från Excel, matchning på tidkod |
+| 2e | `AdminFalt.dc.html` | Admin: applikationsfält och livscykel |
+| 2f | `ImportExport.dc.html` | Admin: import och export, exempel på ny JSON |
+| 3a–3c | `Oversikt.dc.html`, `SkapaUppdrag.dc.html`, `Backlogg.dc.html` | Teknik att uppgradera, skapa uppgraderingsuppdrag, backloggen |
+| Plan | `Plan.dc.html` | Införandeplanen |
+
+## Bakgrund
+
+Teamen har uppdragsmatriser med kolumnerna Applikation(Namn), Ramverk, JS-ramverk (Frontend), Node version, Länk till DevOps, Kontaktpersoner IT (personer utanför teamet), Kontaktpersoner Verksamheten, ProjKod, VHTKod, SpecKod och Container.
+
+Önskemål:
+
+- Matriserna hanteras i systemet som ett lätt applikationsregister.
+- Varje team får en egen sida med egen adress.
+- Varje teammedlem får en personsida som nås genom att klicka på personen och kan göras personlig.
+- En ny roll, Teammedlem, som admin skapar.
+- ProjKod, VHTKod och SpecKod syns på uppdragen under applikationerna och kan kopieras med en liten knapp.
+- En sökruta överst som söker i allt.
+- Import och export till JSON och Excel fungerar som förut.
+- Inga breaking changes.
+
+## Beslut och tolkningar
+
+- **Tidkod** = ProjKod + VHTKod + SpecKod. Visas som `71420 · 3120 · 0418`.
+- Tidkoden sitter på **uppdraget**, inte på applikationen. Ett uppdrag har oftast en tidkod, i sällsynta fall flera. En av dem är standard och visas först. Varje tidkod kan ha en valfri benämning, t.ex. "Utveckling". Koderna sparas som text så att nollor först behålls.
+- En liten **kopieringsknapp** finns överallt där en tidkod visas. Förslag på kopierat format: `71420 3120 0418`. Formatet ska bekräftas.
+- Uppdrag och applikationer kopplas **många-till-många**. Oftast har en applikation ett uppdrag, men det kan vara flera (t.ex. förvaltning och vidareutveckling). Ett uppdrag kan gälla flera applikationer (t.ex. Kundportal 2.0 för Mina sidor och Bokning).
+- **Teammedlem** = Läsare plus att redigera sin egen personsida. Kontot kopplas till en resurs. Admin skapar kontot, även för flera resurser på en gång. Rollen läggs sist i `UserRole`.
+- **Tidrapporter och utfall ingår inte**. Det togs bort helt på användarens begäran. Tidkoderna gör att det kan läggas till senare utan ombyggnad.
+- Behörigheter i dag (från koden): CSV-exporterna är öppna för läsning. JSON-export, JSON-import och planeringsimport kräver Admin. Rollmatrisen i skissen 1g följer det.
+
+## Faser
+
+### Steg 0 · Förankra (december–januari)
+
+- Gå igenom skisserna med teamledarna och samla två eller tre riktiga uppdragsmatriser.
+- Ingen kod ändras.
+- Att besluta: konton med lösenord eller organisationens inloggning, format när tidkoden kopieras, om samma tidkod kan höra till flera uppdrag (i skisserna går det inte).
+
+### v1.7 · Fas 1 · Team, personer och sök (storlek: medel)
+
+Innehåll:
+
+- Teamsidor med egen adress: `/team` och `/team/:slug`.
+- Personsidor: `/person/:slug` med bild, omslag (färg och mönster), status ("Just nu"), Om mig med formatering, kompetenser, mina uppdrag med tidkoder, beläggning, fakta och senaste ändringar. Man kommer dit genom att klicka på en medlem.
+- Redigera min sida. Personen själv eller admin kan välja vilka delar som visas.
+- Sök i allt: sökruta i toppmenyn (Ctrl K), sidan `/sok`. Söker i personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder (även delar), objekt och teknik. Träff i namnet först, sedan tidkoder och teknik, sist fritext. Bara det man har behörighet till.
+- Rollen Teammedlem och användaradmin med koppling till resurs.
+
+Datamodell, bara tillägg:
+
+- `Team`: `Slug` (unik), text om teamet, länkar (ny tabell), synlighet.
+- `Resource`: `Slug`, status och när den tas bort, Om mig (sanerad HTML), kompetenser, omslag. Bilden ligger i en egen tabell.
+- `User`: `ResourceId` (valfri).
+- `UserRole`: `Teammedlem` läggs sist. Enum lagras som text, så befintliga rader påverkas inte.
+
+Import och export: valfri del `profile` på resurser i JSON. Profilbilder följer med i backupen men inte i JSON. Excel oförändrat.
+
+Att besluta: får alla se beläggningen på teamsidan, är profilbild frivillig.
+
+### v1.8 · Fas 2 · Applikationer, uppdrag och tidkoder (storlek: stor)
+
+Innehåll:
+
+- Applikationsregistret med fält som admin styr (Ramverk, JS-ramverk, Node, Container …), filter, gruppering och sök.
+- Applikationssida med uppdrag och tidkoder, grunduppgifter och kontaktpersoner IT och verksamheten.
+- Tidkoder på uppdrag med kopieringsknapp. Redigering med standardkod, benämning och kontroller: bara siffror, alla tre koderna, inte samma tidkod på två uppdrag.
+- Import av uppdragsmatrisen: klistra in, koppla kolumner, granska och provkör. Raden kopplas till det uppdrag som har samma tidkod. Har uppdraget flera tidkoder räcker det att en stämmer.
+
+Datamodell, bara tillägg:
+
+- `Application`: namn, team, objekt, DevOps-länk, beskrivning, aktiv.
+- Fält och fältvärden för applikationer.
+- Kontaktpersoner för applikationer.
+- `ApplicationAssignment`: koppling mellan applikation och uppdrag.
+- `AssignmentTimeCode`: `AssignmentId`, `ProjKod`, `VHTKod`, `SpecKod` (text), `Label`, `IsDefault`, `SortOrder`. Unik på de tre koderna.
+
+Import och export:
+
+- JSON: ny del `applications`. Uppdrag får valfria `timeCodes` (lista) och `applications`.
+- Uppdrag-Excel (`assignments.csv`): kolumnerna Tidkod och Applikationer läggs sist. Flera värden skrivs med semikolon i samma cell.
+- Ny Excel för applikationer med matrisens kolumner, som kan importeras igen.
+
+Att besluta: vem håller registret aktuellt, vilka fält som ska finnas från start.
+
+### v1.9 · Fas 3 · Livscykel och uppgraderingar (storlek: liten)
+
+Innehåll:
+
+- Livscykel per tekniskt val: Aktuell, Utgående och Ej supporterad, med slutdatum.
+- Varningar på översikten och på applikationen.
+- Skapa uppgraderingsuppdrag i backloggen.
+- Filtrera backloggen på applikation.
+
+Datamodell: livscykel och slutdatum på fältvärden. JSON: livscykel på fältvärden.
+
+Att besluta: vem bestämmer livscykeln.
+
+Ordning: Fas 3 bygger på applikationsregistret i fas 2.
+
+## Därför blir det inga breaking changes
+
+- **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.
+- **API:** befintliga anrop svarar som förut. Nya fält är valfria.
+- **JSON:** gamla filer importeras som förut, och delar som saknas lämnas orörda. Äldre versioner hoppar över okända delar (`JsonImport.Options` använder standardinställningen som ignorerar okända fält). Import tar aldrig bort något.
+- **Excel:** planeringen har samma kolumner. Nya kolumner i uppdragsexporten läggs sist.
+- **Roller:** alla behåller sin roll. Teammedlem är ny.
+- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…` och `/sok`.
+
+## Öppna frågor till teamledarna
+
+1. Vad vill ni att andra ska hitta på teamsidan, och vilka länkar behövs?
+2. Är det okej att beläggningen syns för alla? Ska teamsidan synas utan inloggning?
+3. Vad ska alltid synas på en personsida, och vad väljer man själv? Är profilbild frivillig?
+4. Ska Teammedlem kunna ändra något mer än sin egen sida? Vilka konton ska skapas först?
+5. Finns applikationsuppgifterna redan någon annanstans (CMDB, wiki)? Har alla matriser samma kolumner?
+6. Stämmer det att tidkoden sitter på uppdraget, oftast en och ibland flera?
+7. Hur ska tidkoden se ut när den kopieras? Eller behövs en kod i taget?
+8. Kan samma tidkod höra till flera uppdrag?
+9. Vem håller registret aktuellt? Vem bestämmer livscykeln?
+
+## Fortsätta i en ny session
+
+- **Bygga:** börja med v1.7 och följ `CLAUDE.md`:
+  - EF-migrering för databasändringar.
+  - Ny post i `ReleaseNotes.json`.
+  - `db.Log(...)` för varje skrivning.
+  - Policyerna `Planner` och `Admin`.
+  - Designtokens i `tokens.css`.
+- **Ändra skisserna:**
+  - Läs artefakten med Artifact-verktyget (`action: read`) och hämta filerna under `project/` med `path`.
+  - Publicera tillbaka till samma länk.
+  - Gemensam stil finns i `project/rk.css`, som speglar `tokens.css`.
+  - Tidkod med kopieringsknapp görs med klasserna `tk` och `copy`.
+  - Varje skiss har tweaks för tema och markeringar.
+  - `project/canvas.json` styr placering, rubriker och lappar.
+- Skisserna är inte incheckade i repot. Artefakten är originalet.

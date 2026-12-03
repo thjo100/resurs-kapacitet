@@ -20,4 +20,5 @@ UI-text och kodkommentarer skrivs på svenska.
 - Timmar är heltal. Kapacitet räknas i `Services/CapacityCalculator.cs`; motsvarande nivålogik i `frontend/src/utils/calc.js`.
 - Designtokens i `frontend/src/styles/tokens.css` – använd variabler, inga hårdkodade färger. Mjuka övergångar via `components/Expander.vue`.
 - Experter finns som agenter i `.claude/agents/` (resursplanerare, ux-designer).
+- Pågående planering (teamsidor, personsidor, sök, applikationsregister, tidkoder): läs `docs/plan-teamsidor-och-applikationer.md` först. Där finns faserna, besluten och länken till UX-skisserna.
 - Drift (se README): servern kör `deploy/compose.yaml` med färdig image från ghcr.io. Uppdatering = `pull`, `stop`, `run --rm backup`, `up -d`. Håll det så enkelt – inga egna driftskript eller extra driftfunktioner i appen. Migreringar ska vara bakåtkompatibla (lägg till, ta inte bort), så att man kan gå tillbaka till förra versionen.
