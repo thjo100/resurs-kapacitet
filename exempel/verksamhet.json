@@ -41,7 +41,7 @@
       "status": "Pagaende",          // Backlogg | Planerad | Pagaende | Pausad | Klar
       "requester": "Beställare",
       "responsible": "Anna Andersson",
-      // Tidkoder: ProjKod, VHTKod och SpecKod som text (nollor först behålls). Samma tidkod kan bara finnas på ett uppdrag.
+      // Tidkoder: ProjKod och VHTKod som text (nollor först behålls), SpecKod är valfri. Samma tidkod kan bara finnas på ett uppdrag.
       "timeCodes": [ { "projKod": "12345", "vhtKod": "1000", "specKod": "0001", "label": "Utveckling", "isDefault": true } ],
       "applications": ["System X webb"]
     },
@@ -50,7 +50,9 @@
 
   // Applikationsregistret. Fälten Ramverk, JS-ramverk (Frontend), Node-version och Container finns från start.
   "applicationFields": [
-    { "name": "Databas", "type": "Lista", "options": ["SQL Server", "PostgreSQL"] }   // Lista | Text | Lank
+    { "name": "Databas", "type": "Lista", "options": ["SQL Server", "PostgreSQL"] },  // Lista | Text | Lank
+    // Livscykel (v1.9): Aktuell | Utgaende | EjSupporterad och datum när supporten upphör.
+    { "name": "Ramverk", "lifecycle": [ { "value": ".NET 8", "status": "Aktuell", "supportEndsOn": "2026-11-10" } ] }
   ],
 
   "applications": [

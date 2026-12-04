@@ -88,8 +88,33 @@ applikationer, saknas de lämnas uppdraget orört.
 ]
 ```
 
-Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror, alla tre
-koderna och samma tidkod inte på två uppdrag. Värden i listfält som inte finns läggs till i listan.
+Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror, ProjKod och
+VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
+uppdrag. Värden i listfält som inte finns läggs till i listan.
+
+## Livscykel och uppgraderingar (från v1.9)
+
+Ett listfält kan ha `lifecycle`: livscykeln för de värden som inte är aktuella eller som har ett datum när supporten
+upphör. Värden som saknas i listan läggs till. Ett uppdrag kan ha `upgrade`: vilket värde uppdraget uppgraderar från.
+Värdet måste finnas i fältet.
+
+```jsonc
+"applicationFields": [
+  {
+    "name": "Ramverk",
+    "lifecycle": [
+      { "value": ".NET 8", "status": "Aktuell", "supportEndsOn": "2026-11-10" },  // blir Ej supporterad efter datumet
+      { "value": ".NET Framework 4.8", "status": "Utgaende" }                      // Aktuell, Utgaende eller EjSupporterad
+    ]
+  }
+],
+"assignments": [
+  { "name": "Migrering till .NET 10", "upgrade": { "field": "Ramverk", "value": ".NET 8" } }
+]
+```
+
+`status` tål å/ä/ö och mellanslag ("Utgående", "Ej supporterad"). Ett tomt `supportEndsOn` tar bort datumet, och en
+del som saknas lämnar livscykeln orörd. Exporten tar bara med värden som inte är aktuella eller som har ett datum.
 
 I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera värden åtskilda av semikolon. Registret
 laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under

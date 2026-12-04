@@ -1,6 +1,6 @@
 # Plan: teamsidor, personsidor, applikationsregister och tidkoder
 
-Status 2026-12-03: **v1.7 (fas 1) och v1.8 (fas 2) är byggda** och väntar på test i PR-miljön. Fas 3 är fortfarande ett förslag. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna.
+Status 2026-12-04: **v1.7 (fas 1) och v1.8 (fas 2) är släppta, v1.9 (fas 3) är byggd** och väntar på test i PR-miljön. UX-skisserna är klara i version 3 och ska stämmas av med teamledarna.
 
 Senaste release när planen skrevs: v1.6.0. Planen ger tre nya releaser, v1.7–v1.9, och **inga breaking changes**.
 
@@ -143,6 +143,18 @@ Datamodell: livscykel och slutdatum på fältvärden. JSON: livscykel på fältv
 Att besluta: vem bestämmer livscykeln.
 
 Ordning: Fas 3 bygger på applikationsregistret i fas 2.
+
+Så blev det i v1.9:
+
+- Beslut: admin bestämmer livscykeln, under Admin › Applikationsfält. Varje värde i ett listfält har livscykel (Aktuell, Utgående eller Ej supporterad) och ett valfritt datum när supporten upphör.
+- Livscykeln som gäller i dag räknas fram: har datumet passerats är värdet ej supporterat, och inom ett år blir ett aktuellt värde utgående. Samma regel finns i `Services/Lifecycles.cs` och `frontend/src/utils/lifecycle.js`. Ett värde som bara är ett versionsnummer visas med fältets namn, till exempel Node-version 20.
+- Översikten har kortet Teknik som behöver uppgraderas (bara aktiva applikationer, filter per team) och en rad per applikation under Att hålla koll på när den kör teknik som inte supporteras. Applikationssidan varnar och visar livscykeln i Teknik. Registret färgar värdena och har filtret Bara teknik som behöver uppgraderas (`?uppgradera=1`). Teamsidan visar Teknik att uppgradera.
+- Uppgraderingsuppdrag skapas från översikten eller applikationssidan: ett per applikation, per team eller ett samlat, med förslag på vad man uppgraderar till (senaste aktuella värdet i samma familj). Uppdragen läggs i backloggen med status Backlogg, överst eller sist, och kopplas till applikationerna. Finns ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Toasten har Ångra.
+- Uppdraget kommer ihåg vilket värde det uppgraderar (`UpgradeOptionId`). Det visas på backloggkortet, som också visar applikationerna. Backloggen filtreras på applikation (`?app=`).
+- API: `GET /api/applications/lifecycle`, `POST /api/applications/upgrades` och `POST /api/applications/upgrades/undo`.
+- JSON: `lifecycle` på listfält och `upgrade` på uppdrag (se `docs/egen-data.md`).
+- I samma release: SpecKod är valfri, och tidkoden kopieras fält för fält.
+- Rollback till v1.8 går bra: de nya kolumnerna är valfria och används inte av den äldre versionen.
 
 ## Därför blir det inga breaking changes
 

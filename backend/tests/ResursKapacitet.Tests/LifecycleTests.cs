@@ -252,6 +252,20 @@ public class LifecycleTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Målet_skrivs_med_fältnamnet_när_värdet_är_ett_versionsnummer()
+    {
+        var c = await Admin();
+        var optionId = (await Row("Node-version 20")).GetProperty("optionId").GetInt32();
+        var result = await Send(c, HttpMethod.Post, "/api/applications/upgrades",
+            new { optionId, target = "24", items = new[] { new { name = "Uppgradera Node", applicationIds = Array.Empty<int>() } } });
+        var created = result.GetProperty("created")[0];
+        Assert.Equal("Uppgradering från Node-version 20 till Node-version 24.", created.GetProperty("description").GetString());
+        var log = (await Get(c, "/api/changes?take=5")).EnumerateArray().Select(e => e.GetProperty("summary").GetString()!).ToList();
+        Assert.Contains(log, s => s == "Uppgraderingsuppdrag Uppgradera Node skapades (0 h, Backlogg): Node-version 20 till Node-version 24");
+        await Send(c, HttpMethod.Post, "/api/applications/upgrades/undo", new { assignmentIds = new[] { created.GetProperty("id").GetInt32() } });
+    }
+
+    [Fact]
     public async Task Json_har_livscykel_på_fältvärden_och_uppgradering_på_uppdrag()
     {
         var c = await Admin();

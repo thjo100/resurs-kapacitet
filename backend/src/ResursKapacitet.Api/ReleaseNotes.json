@@ -4,6 +4,12 @@
     "date": "2026-12-04",
     "title": "Livscykel och uppgraderingar",
     "items": [
+      { "type": "new", "text": "Livscykel för tekniska val: admin anger under Admin › Applikationsfält om ett värde, till exempel .NET 8 eller Node-version 20, är Aktuellt, Utgående eller Ej supporterat och när supporten upphör. Ett år innan datumet blir värdet utgående och när datumet passerats ej supporterat." },
+      { "type": "new", "text": "Översikten visar Teknik som behöver uppgraderas: vilka applikationer och team som berörs och om det finns ett uppdrag för uppgraderingen. Applikationer som kör teknik som inte längre supporteras syns också under Att hålla koll på." },
+      { "type": "new", "text": "Skapa uppgraderingsuppdrag direkt från översikten eller applikationssidan: ett per applikation, ett per team eller ett samlat. Uppdragen läggs i backloggen, överst eller sist, och kopplas till applikationerna. Finns redan ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Ångra direkt om det blev fel." },
+      { "type": "improved", "text": "Applikationssidan varnar för teknik som är utgående eller inte supporteras och visar livscykeln i Teknik. I registret färgas sådana värden, och filtret Bara teknik som behöver uppgraderas visar bara de applikationerna. Teamsidan har fått Teknik att uppgradera." },
+      { "type": "improved", "text": "Backloggen kan filtreras på applikation, och korten visar vilka applikationer ett uppdrag gäller och vilken teknik som uppgraderas." },
+      { "type": "improved", "text": "JSON-exporten och -importen tar med livscykeln på fältvärdena och vilken teknik ett uppgraderingsuppdrag gäller." },
       { "type": "improved", "text": "SpecKod är valfri. En tidkod kan vara bara ProjKod och VHTKod, till exempel 123456 · 12300, både i formuläret och när uppdragsmatrisen importeras." },
       { "type": "improved", "text": "Tidkoden kopieras fält för fält: klicka på ProjKod, VHTKod eller SpecKod för att kopiera just det fältet och klistra in det i tidrapporten." },
       { "type": "improved", "text": "Knappen som minimerar eller fäster menyn är nu en liten knapp högst upp i menyn." },

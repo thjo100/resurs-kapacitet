@@ -83,6 +83,8 @@ public static class LifecycleEndpoints
             var label = Lifecycles.Label(option);
             var target = ApplicationViews.Clean(req.Target);
             if (target is { Length: > ApplicationViews.OptionMaxLength }) return Bad("Värdet att uppgradera till är för långt.");
+            // "24" i fältet Node-version blir "Node-version 24", som värdet det uppgraderas från.
+            var targetLabel = target is null ? null : Lifecycles.Label(option.Field!.Name, target);
             var requester = ApplicationViews.Clean(req.Requester);
             if (requester is { Length: > 120 }) return Bad("Beställaren får vara högst 120 tecken.");
             var items = req.Items ?? [];
@@ -107,7 +109,7 @@ public static class LifecycleEndpoints
                 {
                     Name = name, ObjectId = objectId, EstimatedHours = item.EstimatedHours ?? 0,
                     Status = AssignmentStatus.Backlogg, Requester = requester, UpgradeOptionId = option.Id,
-                    Description = target is null ? $"Uppgradering från {label}." : $"Uppgradering från {label} till {target}.",
+                    Description = target is null ? $"Uppgradering från {label}." : $"Uppgradering från {label} till {targetLabel}.",
                     Applications = ids.Select(id => new ApplicationAssignment { ApplicationId = id }).ToList(),
                 }, ids));
             }
@@ -139,7 +141,7 @@ public static class LifecycleEndpoints
             db.Assignments.AddRange(created.Select(c => c.Asg));
             await db.SaveChangesAsync();
 
-            var to = target is null ? "" : $" till {target}";
+            var to = targetLabel is null ? "" : $" till {targetLabel}";
             foreach (var (a, ids) in created)
             {
                 var appText = ids.Count == 0 ? "" : ", " + string.Join(", ", ids.Select(id => apps[id]).Order(ApplicationViews.Swedish));

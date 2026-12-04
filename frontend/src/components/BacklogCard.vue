@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { index, assignmentAllocatedTotal, canEdit } from '../store.js'
+import { store, index, assignmentAllocatedTotal, canEdit } from '../store.js'
 import { fmt, STATUS } from '../utils/format.js'
 import Icon from './Icon.vue'
 
@@ -13,6 +13,13 @@ const props = defineProps({
 const emit = defineEmits(['assign', 'edit'])
 
 const obj = computed(() => (props.assignment.objectId ? index.value?.objects.get(props.assignment.objectId) : null))
+// Kopplade applikationer (v1.8), högst två chip och sedan +N.
+const apps = computed(() => {
+  const ids = props.assignment.applicationIds ?? []
+  if (!ids.length) return []
+  const byId = new Map((store.planning?.applications ?? []).map((a) => [a.id, a]))
+  return ids.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+})
 const allocated = computed(() => assignmentAllocatedTotal(props.assignment))
 const remaining = computed(() => props.assignment.estimatedHours - allocated.value)
 const progress = computed(() =>
@@ -42,6 +49,11 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
       </div>
       <div class="meta">
         <span v-if="obj" class="chip dot" :style="{ '--chip-color': obj.color }">{{ obj.name }}</span>
+        <span v-for="a in apps.slice(0, 2)" :key="a.id" class="chip app" title="Kopplad applikation"><Icon name="layers" :size="11" />{{ a.name }}</span>
+        <span v-if="apps.length > 2" class="chip app" :title="apps.slice(2).map((a) => a.name).join(', ')">+{{ apps.length - 2 }}</span>
+        <span v-if="assignment.upgradeFrom" class="chip upg" :title="`Uppgraderingsuppdrag: uppgraderar bort ${assignment.upgradeFrom}`">
+          <Icon name="refresh" :size="11" />{{ assignment.upgradeFrom }}
+        </span>
         <span v-if="showStatus" class="badge" :class="`st-${assignment.status}`">{{ STATUS[assignment.status] }}</span>
         <span class="spacer" />
         <span class="chip kvar" :class="kvarClass" :title="`Estimat ${fmt(assignment.estimatedHours)} h, fördelat ${fmt(allocated)} h`">
@@ -160,5 +172,19 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
 }
 .assign {
   flex: none;
+}
+.chip.app,
+.chip.upg {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.app :deep(svg),
+.chip.upg :deep(svg) {
+  flex: none;
+}
+.chip.upg {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
 }
 </style>
