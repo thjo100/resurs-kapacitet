@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-04",
+    "title": "Livscykel och uppgraderingar",
+    "items": [
+      { "type": "improved", "text": "SpecKod är valfri. En tidkod kan vara bara ProjKod och VHTKod, till exempel 123456 · 12300, både i formuläret och när uppdragsmatrisen importeras." },
+      { "type": "improved", "text": "Tidkoden kopieras fält för fält: klicka på ProjKod, VHTKod eller SpecKod för att kopiera just det fältet och klistra in det i tidrapporten." },
+      { "type": "improved", "text": "Knappen som minimerar eller fäster menyn är nu en liten knapp högst upp i menyn." },
+      { "type": "fix", "text": "Uppdragen i vyn Uppdrag går att fälla ut igen för att se vilka resurser som arbetar med dem." }
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-12-03",
     "title": "Applikationsregister och tidkoder",
