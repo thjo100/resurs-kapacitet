@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2026-12-04",
+    "title": "Utvecklare, egna länkar och uppdrag i en lista",
+    "items": [
+      { "type": "new", "text": "Menyvalet Utvecklare visar alla personer: roll, team, Just nu, kompetenser och beläggning de kommande tre månaderna. Sök på namn, roll eller kompetens, filtrera på team och typ och sortera på namn, team eller mest ledig tid. Klicka på ett kort för att komma till personsidan." },
+      { "type": "new", "text": "Egna länkar på personsidan: lägg till till exempel GitHub, din kalender eller en blogg under Redigera min sida. Länkarna visas i rutan Länkar och öppnas i en ny flik. Admin kan också lägga till länkar åt andra." },
+      { "type": "new", "text": "Vyn Uppdrag kan visa alla uppdrag i en lista i stället för grupperade per förvaltningsobjekt och projekt. Välj Per objekt eller Lista uppe till höger, och sortera listan på prioritet, namn, objekt, mest kvar eller störst estimat. Valet sparas till nästa gång." },
+      { "type": "improved", "text": "Personerna i ett utfällt uppdrag och initialerna på uppdragsraden länkar till personsidan." },
+      { "type": "improved", "text": "JSON-exporten och -importen tar med personernas egna länkar." },
+      { "type": "fix", "text": "Teamkorten under Team blev för breda på mobilen." }
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-12-04",
     "title": "Livscykel och uppgraderingar",

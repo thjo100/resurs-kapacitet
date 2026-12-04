@@ -1,5 +1,5 @@
 <script setup>
-// Redigera personsidan: bild och omslag, "Just nu", Om mig, kompetenser och vad som visas.
+// Redigera personsidan: bild och omslag, "Just nu", Om mig, kompetenser, egna länkar och vad som visas.
 // Personen själv (Teammedlem eller Planerare med kopplat konto) eller admin.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -9,7 +9,9 @@ import { fmtDate } from '../utils/format.js'
 import { sanitizeHtml } from '../utils/richtext.js'
 import { squarePhoto } from '../utils/image.js'
 import { PAGE_COLORS } from '../utils/pages.js'
+import { cleanLinks, editableLinks, linkError } from '../utils/links.js'
 import PersonPhoto from '../components/PersonPhoto.vue'
+import LinksEditor from '../components/LinksEditor.vue'
 import RichEditor from '../components/RichEditor.vue'
 import Icon from '../components/Icon.vue'
 
@@ -18,13 +20,14 @@ const router = useRouter()
 const person = ref(null)
 const error = ref(null)
 const busy = ref(false)
-const form = reactive({ status: '', until: '', aboutHtml: '', skills: [], coverColor: null, coverPattern: 'lines', hidden: [] })
+const form = reactive({ status: '', until: '', aboutHtml: '', skills: [], links: [], coverColor: null, coverPattern: 'lines', hidden: [] })
 const photo = reactive({ blob: null, url: null, remove: false, dragging: false })
 const newSkill = ref('')
 const fileInput = ref(null)
 
 const STATUS_MAX = 80
 const MAX_SKILLS = 30
+const MAX_LINKS = 10
 const untilOptions = [
   { value: '1d', label: 'Efter 1 dag', days: 1 },
   { value: '1w', label: 'Efter 1 vecka', days: 7 },
@@ -42,6 +45,7 @@ async function load(slug) {
       until: p.statusUntil ? 'keep' : '',
       aboutHtml: p.aboutHtml ?? '',
       skills: [...p.skills],
+      links: editableLinks(p.links),
       coverColor: p.coverColor,
       coverPattern: p.coverPattern ?? 'lines',
       hidden: [...p.hiddenSections],
@@ -137,6 +141,7 @@ function statusUntil() {
 
 async function save() {
   if (newSkill.value.trim()) addSkill()
+  if (form.links.some(linkError)) return toast('Rätta länken som är markerad först.', { type: 'error' })
   busy.value = true
   const p = person.value
   try {
@@ -145,6 +150,7 @@ async function save() {
       statusUntil: statusUntil(),
       aboutHtml: sanitizeHtml(form.aboutHtml),
       skills: form.skills,
+      links: cleanLinks(form.links),
       coverColor: form.coverColor,
       coverPattern: form.coverPattern,
       hiddenSections: form.hidden,
@@ -165,6 +171,8 @@ async function save() {
 <template>
   <div class="page">
     <nav class="crumbs" aria-label="Brödsmulor">
+      <RouterLink to="/utvecklare">Utvecklare</RouterLink>
+      <Icon name="chevron-right" :size="14" />
       <RouterLink v-if="person" :to="`/person/${person.slug}`">{{ person.name }}</RouterLink>
       <Icon name="chevron-right" :size="14" />
       <span>Redigera</span>
@@ -305,6 +313,8 @@ async function save() {
           </div>
         </section>
 
+        <LinksEditor v-model="form.links" :max="MAX_LINKS" placeholder="Min kalender" hint="Till exempel din GitHub, kalender, blogg eller ett sätt att boka tid med dig." />
+
         <section class="card">
           <header class="card-head"><h2>Vad visas på {{ person.isSelf ? 'min sida' : 'sidan' }}?</h2></header>
           <div class="card-body stack">
@@ -312,7 +322,7 @@ async function save() {
               <input type="checkbox" :checked="!form.hidden.includes(s.key)" @change="toggleSection(s.key, $event.target.checked)" />
               {{ s.label }}
             </label>
-            <p class="faint small">Namn, bild, team, roll och Om mig visas alltid. Det som döljs syns inte heller i sökningen.</p>
+            <p class="faint small">Namn, bild, team, roll, Om mig och länkar visas alltid. Det som döljs syns inte heller i sökningen.</p>
           </div>
         </section>
 

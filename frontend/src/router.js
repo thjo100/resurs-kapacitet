@@ -14,6 +14,7 @@ const routes = [
     component: () => import('./views/TeamEditView.vue'),
     meta: { title: 'Redigera team', requiresRole: ['Admin', 'Planerare'] },
   },
+  { path: '/utvecklare', name: 'people', component: () => import('./views/PeopleView.vue'), meta: { title: 'Utvecklare' } },
   { path: '/person/:slug', name: 'person', component: () => import('./views/PersonView.vue'), meta: { title: 'Person' } },
   {
     path: '/person/:slug/redigera',

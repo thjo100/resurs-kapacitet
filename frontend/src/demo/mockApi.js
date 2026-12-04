@@ -781,6 +781,22 @@ const TEAM_SECTIONS = ['belaggning', 'uppdrag']
 const PERSON_SECTIONS = ['uppdrag', 'belaggning', 'kompetenser', 'andringar']
 const isSlug = (s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s ?? '') && s.length <= 60
 const isLinkUrl = (u) => /^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u ?? '') && u.length <= 500
+// Länkar från ett formulär (team- och personsidor), som ParseLinks i PageEndpoints.cs.
+function parseLinks(list, max) {
+  const links = []
+  for (const l of list ?? []) {
+    let label = (l.label ?? '').trim()
+    const url = (l.url ?? '').trim()
+    if (!label && !url) continue
+    if (!label) label = url
+    if (label.length > 80) fail('Länktexten får vara högst 80 tecken.')
+    if (!isLinkUrl(url)) fail(`Länken "${label}" behöver en adress som börjar med https://, http:// eller mailto:.`)
+    links.push({ label, url })
+  }
+  if (links.length > max) fail(`Högst ${max} länkar.`)
+  return links
+}
+const linkDtos = (links) => (links ?? []).map((l, i) => ({ id: i + 1, label: l.label, url: l.url }))
 const listOf = (kind) => (kind === 'team' ? db.teams : kind === 'app' ? db.applications : db.resources)
 
 // Demodata från före v1.7 saknar adresser, länkar och bilder.
@@ -969,7 +985,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
   }
   return {
     id: t.id, name: t.name, slug: t.slug, lead: t.lead ?? null, leadPerson: personRef(lead), description: t.description ?? null, color: t.color,
-    isActive: t.isActive, about: t.about ?? null, orderInfo: t.orderInfo ?? null, links: (t.links ?? []).map((l, i) => ({ id: i + 1, label: l.label, url: l.url })),
+    isActive: t.isActive, about: t.about ?? null, orderInfo: t.orderInfo ?? null, links: linkDtos(t.links),
     hiddenSections: hidden, months: w.months,
     members: members.map((r) => ({
       id: r.id, name: r.name, slug: r.slug, role: r.role ?? null, type: r.type, employmentPercent: r.employmentPercent, isLead: lead?.id === r.id,
@@ -1008,17 +1024,7 @@ on('PUT', '/api/teams/:id/page', (_, b, id) => {
   const orderInfo = clean(b.orderInfo)?.replace(/\r\n/g, '\n') ?? null
   if (about?.length > 4000) fail('Om oss får vara högst 4 000 tecken.')
   if (orderInfo?.length > 2000) fail('Så beställer du arbete av oss får vara högst 2 000 tecken.')
-  const links = []
-  for (const l of b.links ?? []) {
-    let label = (l.label ?? '').trim()
-    const url = (l.url ?? '').trim()
-    if (!label && !url) continue
-    if (!label) label = url
-    if (label.length > 80) fail('Länktexten får vara högst 80 tecken.')
-    if (!isLinkUrl(url)) fail(`Länken "${label}" behöver en adress som börjar med https://, http:// eller mailto:.`)
-    links.push({ label, url })
-  }
-  if (links.length > 20) fail('Högst 20 länkar.')
+  const links = parseLinks(b.links, 20)
   const hidden = joinSections(b.hiddenSections, TEAM_SECTIONS)
   const d = diff(['Namn', t.name, name], ['Teamledare', t.lead, clean(b.lead)], ['Beskrivning', t.description, clean(b.description)], ['Färg', t.color, b.color || t.color], ['Adress', t.slug, slug], ['Dolda delar', t.hiddenSections, hidden])
   const texts = []
@@ -1030,6 +1036,27 @@ on('PUT', '/api/teams/:id/page', (_, b, id) => {
   Object.assign(t, { name, lead: clean(b.lead), description: clean(b.description), color: b.color || t.color, about, orderInfo, links, hiddenSections: hidden })
   log('Teamsida', t.id, 'Ändrad', `Teamsidan för ${t.name} ändrades${summary ? `: ${summary}` : ''}`)
   return { id: t.id, slug: t.slug }
+})
+
+// Alla personer (/utvecklare). Det som är dolt på personsidan visas inte; inaktiva bara för planerare.
+on('GET', '/api/people', () => {
+  const people = db.resources.filter((r) => isPlanner() || r.isActive).sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+  const w = loadWindow(people, upcoming())
+  const leads = new Set(db.teams.map((t) => leadOf(t)?.id).filter(Boolean))
+  return {
+    months: w.months,
+    people: people.map((r) => {
+      const hidden = parseSections(r.hiddenSections, PERSON_SECTIONS)
+      const team = db.teams.find((t) => t.id === r.teamId)
+      const occ = !hidden.includes('belaggning')
+      return {
+        id: r.id, name: r.name, slug: r.slug, role: r.role ?? null, type: r.type, isActive: r.isActive,
+        team: team ? { id: team.id, name: team.name, slug: team.slug, color: team.color } : null, isTeamLead: leads.has(r.id),
+        status: currentStatus(r), skills: hidden.includes('kompetenser') ? [] : splitSkills(r.skills), photoVersion: photoVersion(r.id),
+        allocated: occ ? w.allocatedOf(r.id) : null, capacity: occ ? w.capacityOf(r.id) : null,
+      }
+    }),
+  }
 })
 
 on('GET', '/api/people/([^/]+)', (q, __, slug) => {
@@ -1089,7 +1116,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
     year: y, yearAllocated: show('belaggning') ? yl.allocatedOf(r.id) : null, yearCapacity: show('belaggning') ? yl.capacityOf(r.id) : null,
     absences: show('belaggning') ? absences : [],
     recentChanges: show('andringar') ? [...db.changes].reverse().filter((c) => c.resourceId === r.id).slice(0, 6) : null,
-    suggestedSkills: suggested, lastEdit: lastEdit('Personsida', r.id),
+    suggestedSkills: suggested, lastEdit: lastEdit('Personsida', r.id), links: linkDtos(r.links),
   }
 })
 
@@ -1120,6 +1147,8 @@ on('PUT', '/api/people/:id/profile', (_, b, id) => {
   if (pattern && !['none', 'lines', 'dots'].includes(pattern)) fail('Okänt mönster. Välj none, lines eller dots.')
   const hidden = joinSections(b.hiddenSections, PERSON_SECTIONS)
   const until = status && b.statusUntil ? new Date(b.statusUntil).toISOString() : null
+  // links saknas = lämna länkarna orörda (som backend).
+  const links = b.links ? parseLinks(b.links, 10) : null
   const newSkills = skills.length ? skills.join('\n') : null
   const parts = []
   if ((r.status ?? null) !== status || (status && (r.statusUntil ?? null) !== until)) parts.push('Just nu')
@@ -1127,7 +1156,10 @@ on('PUT', '/api/people/:id/profile', (_, b, id) => {
   if ((r.skills ?? null) !== newSkills) parts.push('kompetenser')
   if ((r.coverColor ?? null) !== cover || (r.coverPattern ?? 'lines') !== (pattern ?? 'lines')) parts.push('omslag')
   if ((r.hiddenSections ?? null) !== hidden) parts.push('vad som visas')
+  const linksChanged = links && JSON.stringify(r.links ?? []) !== JSON.stringify(links)
+  if (linksChanged) parts.push(`länkar (${links.length})`)
   Object.assign(r, { status, statusUntil: until, aboutHtml: about, skills: newSkills, coverColor: cover, coverPattern: pattern, hiddenSections: hidden })
+  if (linksChanged) r.links = links
   if (parts.length) {
     const self = me()?.resourceId === id
     log('Personsida', id, 'Ändrad', `${self ? `${r.name} uppdaterade sin sida` : `Personsidan för ${r.name} ändrades`} (${parts.join(', ')})`, { resourceId: id })
@@ -2233,6 +2265,10 @@ function seed(year) {
     '<blockquote>Bästa sättet att nå mig är i Teams.</blockquote>'
   lisa.coverColor = '#be185d'
   lisa.coverPattern = 'dots'
+  kalle.links = [
+    { label: 'Boka tid med mig', url: 'https://outlook.office.com/bookwithme' },
+    { label: 'Mina anteckningar i wikin', url: 'https://wiki.example.se/kalle' },
+  ]
   // Teammedlem som får redigera sin egen sida.
   d.users.push({ id: id('users'), userName: 'kalle', displayName: 'Kalle Anka', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'kalle', createdAt: t, lastLoginAt: null, resourceId: kalle.id })
   const asg = (name, o, estimate, status, requester = null) => {

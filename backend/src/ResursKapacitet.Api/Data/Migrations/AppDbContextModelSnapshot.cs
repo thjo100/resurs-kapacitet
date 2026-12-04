@@ -491,6 +491,35 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("ChangeLog");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.PersonLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId");
+
+                    b.ToTable("PersonLinks");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.ProfilePhoto", b =>
                 {
                     b.Property<int>("ResourceId")
@@ -945,6 +974,17 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Resource");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.PersonLink", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("Links")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Resource");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.ProfilePhoto", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
@@ -1020,6 +1060,8 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Allocations");
 
                     b.Navigation("CapacityOverrides");
+
+                    b.Navigation("Links");
 
                     b.Navigation("Photo");
                 });

@@ -241,6 +241,67 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Egna_länkar_sparas_valideras_och_lämnas_orörda_när_de_saknas()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Mohammed Ali");
+        object WithLinks(params object[] links) =>
+            new { skills = new[] { "Angular" }, coverPattern = "lines", hiddenSections = Array.Empty<string>(), links };
+
+        var res = await admin.PutAsJsonAsync($"/api/people/{id}/profile", WithLinks(
+            new { label = " GitHub ", url = "https://github.com/erik" },
+            new { label = "", url = "mailto:erik@example.se" },
+            new { label = "", url = "" }));
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+        var page = await Get(Anon(), "/api/people/mohammed-ali");
+        var links = page.GetProperty("links").EnumerateArray().ToList();
+        Assert.Equal(["GitHub", "mailto:erik@example.se"], links.Select(l => l.GetProperty("label").GetString()!).ToArray());
+        Assert.Equal("https://github.com/erik", links[0].GetProperty("url").GetString());
+        var change = (await Get(Anon(), $"/api/changes?resourceId={id}&take=1"))[0].GetProperty("summary").GetString();
+        Assert.Contains("länkar (2)", change);
+
+        // Utan links (äldre klienter) lämnas länkarna orörda.
+        (await admin.PutAsJsonAsync($"/api/people/{id}/profile", Profile(skills: ["Angular"]))).EnsureSuccessStatusCode();
+        Assert.Equal(2, (await Get(Anon(), "/api/people/mohammed-ali")).GetProperty("links").GetArrayLength());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            WithLinks(new { label = "Skript", url = "javascript:alert(1)" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            WithLinks(Enumerable.Range(1, 11).Select(i => (object)new { label = $"L{i}", url = $"https://x.se/{i}" }).ToArray()))).StatusCode);
+        Assert.Equal(2, (await Get(Anon(), "/api/people/mohammed-ali")).GetProperty("links").GetArrayLength());
+
+        (await admin.PutAsJsonAsync($"/api/people/{id}/profile", WithLinks())).EnsureSuccessStatusCode();
+        Assert.Equal(0, (await Get(Anon(), "/api/people/mohammed-ali")).GetProperty("links").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Utvecklare_listar_alla_personer_utan_det_som_är_dolt()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Johan Ek");
+        (await admin.PutAsJsonAsync($"/api/people/{id}/profile",
+            Profile("Föräldraledig i december", skills: ["Vue", "React"], hidden: ["kompetenser", "belaggning"]))).EnsureSuccessStatusCode();
+
+        var list = await Get(Anon(), "/api/people");
+        Assert.Equal(3, list.GetProperty("months").GetArrayLength());
+        var people = list.GetProperty("people").EnumerateArray().ToList();
+        var names = people.Select(p => p.GetProperty("name").GetString()!).ToList();
+        Assert.Equal(names.Order(StringComparer.Create(new System.Globalization.CultureInfo("sv-SE"), true)), names);
+
+        var kalle = people.Single(p => p.GetProperty("name").GetString() == "Kalle Anka");
+        Assert.Equal("kalle-anka", kalle.GetProperty("slug").GetString());
+        Assert.Equal("Team 1", kalle.GetProperty("team").GetProperty("name").GetString());
+        Assert.Contains(".NET", kalle.GetProperty("skills").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal(3, kalle.GetProperty("capacity").GetArrayLength());
+        Assert.True(people.Single(p => p.GetProperty("name").GetString() == "Anna Svensson").GetProperty("isTeamLead").GetBoolean());
+
+        var johan = people.Single(p => p.GetProperty("id").GetInt32() == id);
+        Assert.Equal("Föräldraledig i december", johan.GetProperty("status").GetString());
+        Assert.Equal(0, johan.GetProperty("skills").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, johan.GetProperty("allocated").ValueKind);
+    }
+
+    [Fact]
     public async Task Ogiltig_profil_avvisas()
     {
         var admin = await Admin();
@@ -373,7 +434,8 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var doc = """
         { "teams": [ { "name": "Team Ny", "page": { "slug": "nya-teamet", "about": "Hej", "links": [ { "label": "Wiki", "url": "https://w.se" } ] } } ],
-          "resources": [ { "name": "Nina Ny", "team": "Team Ny", "profile": { "about": "<p>Hej<script>x</script></p>", "skills": ["Go"] } } ] }
+          "resources": [ { "name": "Nina Ny", "team": "Team Ny", "profile": { "about": "<p>Hej<script>x</script></p>", "skills": ["Go"],
+            "links": [ { "label": "Blogg", "url": "https://nina.se" } ] } } ] }
         """;
         var res = await (await admin.PostAsync("/api/import/json?dryRun=false",
             new StringContent(doc, System.Text.Encoding.UTF8, "application/json"))).Content.ReadFromJsonAsync<JsonElement>();
@@ -382,5 +444,13 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(1, team.GetProperty("links").GetArrayLength());
         var nina = await Get(Anon(), "/api/people/nina-ny");
         Assert.Equal("<p>Hej</p>", nina.GetProperty("aboutHtml").GetString());
+        Assert.Equal("Blogg", Assert.Single(nina.GetProperty("links").EnumerateArray()).GetProperty("label").GetString());
+        Assert.Contains("\"url\": \"https://nina.se\"", await admin.GetStringAsync("/api/export/dataset.json"));
+
+        // Ogiltiga länkar rapporteras som fel.
+        var bad = """{ "resources": [ { "name": "Nina Ny", "profile": { "links": [ { "label": "Fel", "url": "ftp://nina.se" } ] } } ] }""";
+        var dry = await (await admin.PostAsync("/api/import/json?dryRun=true",
+            new StringContent(bad, System.Text.Encoding.UTF8, "application/json"))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("ftp://nina.se", dry.GetProperty("errors")[0].GetString());
     }
 }

@@ -29,6 +29,7 @@ public static partial class PersonPages
     public const int StatusMaxLength = 80;
     public const int MaxSkills = 30;
     public const int SkillMaxLength = 40;
+    public const int MaxLinks = 10;
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     public static partial Regex HexColor();

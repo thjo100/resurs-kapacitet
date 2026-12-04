@@ -12,6 +12,7 @@ import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
+import LinkList from '../components/LinkList.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -72,12 +73,8 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
 <template>
   <div class="page">
     <nav class="crumbs" aria-label="Brödsmulor">
-      <template v-if="person?.team">
-        <RouterLink to="/team">Team</RouterLink>
-        <Icon name="chevron-right" :size="14" />
-        <RouterLink :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
-        <Icon name="chevron-right" :size="14" />
-      </template>
+      <RouterLink to="/utvecklare">Utvecklare</RouterLink>
+      <Icon name="chevron-right" :size="14" />
       <span>{{ person?.name ?? '…' }}</span>
     </nav>
 
@@ -85,7 +82,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
       <Icon name="user" :size="28" />
       <h3>{{ error.status === 404 ? 'Personen finns inte' : 'Kunde inte visa sidan' }}</h3>
       <p>{{ error.status === 404 ? 'Adressen kan vara fel, eller så har personen slutat.' : error.message }}</p>
-      <RouterLink class="btn" to="/team">Visa alla team</RouterLink>
+      <RouterLink class="btn" to="/utvecklare">Visa alla utvecklare</RouterLink>
     </div>
     <div v-else-if="!person" class="skeleton" style="height: 420px; border-radius: 10px" />
 
@@ -194,6 +191,15 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
             <header class="card-head"><h2>Kompetenser</h2></header>
             <div class="card-body tags">
               <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/sok', query: { q: s } }" :title="`Sök fler med ${s}`">{{ s }}</RouterLink>
+            </div>
+          </section>
+
+          <section v-if="person.links?.length || person.canEdit" class="card">
+            <header class="card-head"><h2>Länkar</h2></header>
+            <LinkList v-if="person.links?.length" :links="person.links" />
+            <div v-else class="card-body muted small">
+              Lägg till länkar till till exempel GitHub, din kalender eller en blogg.
+              <RouterLink :to="`/person/${person.slug}/redigera`">Lägg till länk</RouterLink>
             </div>
           </section>
 

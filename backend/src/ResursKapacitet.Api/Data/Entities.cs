@@ -51,6 +51,17 @@ public class TeamLink
     public int SortOrder { get; set; }
 }
 
+/// <summary>Egen länk på en personsida (portfolio, kalender, GitHub …).</summary>
+public class PersonLink
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public string Label { get; set; } = "";
+    public string Url { get; set; } = "";
+    public int SortOrder { get; set; }
+}
+
 /// <summary>Gammal adress till en team- eller personsida. Gör att länkar fortsätter fungera när adressen byts.</summary>
 public class SlugAlias
 {
@@ -94,6 +105,7 @@ public class Resource
     /// <summary>Delar av personsidan som inte visas, kommaseparerade nycklar (se PersonPages.Sections).</summary>
     public string? HiddenSections { get; set; }
     public ProfilePhoto? Photo { get; set; }
+    public List<PersonLink> Links { get; set; } = [];
     public List<CapacityOverride> CapacityOverrides { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
 }

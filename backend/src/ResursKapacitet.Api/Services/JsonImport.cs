@@ -13,9 +13,12 @@ public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, Li
 public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null,
     DatasetTeamPage? Page = null);
 public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
-/// <summary>Personsidan (v1.7). Valfri – saknas den lämnas sidan orörd. Profilbilden följer inte med (finns i backupen).</summary>
+/// <summary>
+/// Personsidan (v1.7). Valfri – saknas den lämnas sidan orörd. Profilbilden följer inte med (finns i backupen).
+/// Egna länkar (v1.10) ersätter personens länkar när de finns med.
+/// </summary>
 public record DatasetProfile(string? Slug, string? Status, string? StatusUntil, string? About, List<string>? Skills,
-    string? CoverColor, string? CoverPattern, List<string>? HiddenSections);
+    string? CoverColor, string? CoverPattern, List<string>? HiddenSections, List<DatasetLink>? Links = null);
 public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
     string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
@@ -509,19 +512,31 @@ public static class JsonImport
         }
         if (page.Links is not null)
         {
-            var links = new List<TeamLink>();
-            foreach (var l in page.Links)
-            {
-                if (!Endpoints.PageEndpoints.IsLinkUrl((l.Url ?? "").Trim()))
-                {
-                    errors.Add($"{label}.links: '{l.Url}' är ingen giltig adress (https://, http:// eller mailto:).");
-                    continue;
-                }
-                links.Add(new TeamLink { Label = string.IsNullOrWhiteSpace(l.Label) ? l.Url.Trim() : l.Label.Trim(), Url = l.Url.Trim(), SortOrder = links.Count + 1 });
-            }
+            var links = DatasetLinks(page.Links, TeamPages.MaxLinks, label, errors)
+                .Select((l, i) => new TeamLink { Label = l.Label, Url = l.Url, SortOrder = i + 1 }).ToList();
             if (team.Id != 0) db.TeamLinks.RemoveRange(await db.TeamLinks.Where(x => x.TeamId == team.Id).ToListAsync());
             team.Links = links;
         }
+    }
+
+    /// <summary>Giltiga länkar ur filen. Ogiltiga adresser och länkar över gränsen blir fel i importrapporten.</summary>
+    private static List<(string Label, string Url)> DatasetLinks(List<DatasetLink> links, int max, string label, List<string> errors)
+    {
+        var result = new List<(string Label, string Url)>();
+        foreach (var l in links)
+        {
+            var url = (l.Url ?? "").Trim();
+            if (!Endpoints.PageEndpoints.IsLinkUrl(url))
+            {
+                errors.Add($"{label}.links: '{l.Url}' är ingen giltig adress (https://, http:// eller mailto:).");
+                continue;
+            }
+            var text = string.IsNullOrWhiteSpace(l.Label) ? url : l.Label.Trim();
+            result.Add((text.Length > 80 ? text[..80] : text, url));
+        }
+        if (result.Count <= max) return result;
+        errors.Add($"{label}.links: högst {max} länkar, resten hoppades över.");
+        return result[..max];
     }
 
     private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources, List<string> errors)
@@ -584,6 +599,13 @@ public static class JsonImport
             if (Sections.Unknown(p.HiddenSections, PersonPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
             res.HiddenSections = Sections.Join(p.HiddenSections, PersonPages.Sections);
         }
+        if (p.Links is not null)
+        {
+            var links = DatasetLinks(p.Links, PersonPages.MaxLinks, label, errors)
+                .Select((l, i) => new PersonLink { Label = l.Label, Url = l.Url, SortOrder = i + 1 }).ToList();
+            if (res.Id != 0) db.PersonLinks.RemoveRange(await db.PersonLinks.Where(x => x.ResourceId == res.Id).ToListAsync());
+            res.Links = links;
+        }
     }
 
     /// <summary>Exporterar hela databasen i samma format som importen läser (rundresa: exportera, redigera, importera).</summary>
@@ -592,6 +614,7 @@ public static class JsonImport
         var st = await db.Settings.AsNoTracking().FirstAsync();
         var teams = await db.Teams.AsNoTracking().Include(t => t.Links).OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
         var resources = await db.Resources.AsNoTracking().Include(r => r.Team).Include(r => r.CapacityOverrides)
+            .Include(r => r.Links).AsSplitQuery()
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
         var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
@@ -632,7 +655,8 @@ public static class JsonImport
                 new DatasetProfile(r.Slug, r.Status,
                     r.StatusUntil?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), r.AboutHtml,
                     r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
-                    r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections)))).ToList(),
+                    r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
+                    r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()))).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,

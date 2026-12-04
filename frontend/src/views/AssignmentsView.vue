@@ -1,7 +1,8 @@
 <script setup>
-// Uppdragssammanställning: per förvaltningsobjekt/projekt med estimat, fördelat, kvar och timmar per månad.
+// Uppdragssammanställning: per förvaltningsobjekt/projekt eller som platt lista,
+// med estimat, fördelat, kvar och timmar per månad.
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, RouterLink } from 'vue-router'
 import { store, index, canEdit, assignmentAllocatedTotal, assignmentYearByMonth } from '../store.js'
 import { MONTHS, sum, sumMonths } from '../utils/calc.js'
 import { fmt, STATUS, STATUS_ORDER } from '../utils/format.js'
@@ -21,6 +22,35 @@ watch(
   () => route.query.q,
   (v) => v !== undefined && (q.value = String(v)),
 )
+// Visningsläge och sortering sparas lokalt så att valet följer med mellan besök.
+function readPref(k, ok, d) {
+  try {
+    const v = localStorage.getItem(k)
+    return ok.includes(v) ? v : d
+  } catch {
+    return d
+  }
+}
+function writePref(k, v) {
+  try {
+    localStorage.setItem(k, v)
+  } catch {
+    /* privat läge m.m. */
+  }
+}
+const SORTS = [
+  { id: 'prio', label: 'Prioritet' },
+  { id: 'namn', label: 'Namn' },
+  { id: 'objekt', label: 'Objekt' },
+  { id: 'kvar', label: 'Mest kvar' },
+  { id: 'estimat', label: 'Störst estimat' },
+]
+const view = ref(readPref('rk-asg-view', ['objekt', 'lista'], 'objekt'))
+const sortBy = ref(readPref('rk-asg-sort', SORTS.map((x) => x.id), 'prio'))
+watch(view, (v) => writePref('rk-asg-view', v))
+watch(sortBy, (v) => writePref('rk-asg-sort', v))
+const flat = computed(() => view.value === 'lista')
+
 const openObjects = ref(new Set(['all']))
 const openAsg = ref(new Set())
 const asgDlg = reactive({ open: false, assignment: null })
@@ -60,8 +90,15 @@ const rows = computed(() => {
         allocation: al,
         resource: index.value.resources.get(al.resourceId),
       }))
-      return { a, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) }
+      const o = index.value.objects.get(a.objectId) ?? null
+      return { a, o, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) }
     })
+})
+
+const totals = (items) => ({
+  estimate: sum(items.map((i) => i.a.estimatedHours)),
+  allocated: sum(items.map((i) => i.allocated)),
+  months: sumMonths(items.map((i) => i.months)),
 })
 
 const groups = computed(() => {
@@ -71,17 +108,33 @@ const groups = computed(() => {
   return list
     .map((o) => {
       const items = rows.value.filter((r) => (r.a.objectId ?? 0) === o.id)
-      return {
-        o,
-        items,
-        estimate: sum(items.map((i) => i.a.estimatedHours)),
-        allocated: sum(items.map((i) => i.allocated)),
-        months: sumMonths(items.map((i) => i.months)),
-      }
+      return { o, items, ...totals(items) }
     })
     .filter((g) => g.items.length)
 })
-const isOpen = (id) => openObjects.value.has('all') || openObjects.value.has(id)
+
+// Platt lista: alla uppdrag i en följd. Raderna kommer i prioritetsordning från servern.
+const byName = (x, y) => x.a.name.localeCompare(y.a.name, 'sv')
+const COMPARE = {
+  prio: () => 0,
+  namn: byName,
+  objekt: (x, y) => (x.o?.name ?? '\uffff').localeCompare(y.o?.name ?? '\uffff', 'sv') || byName(x, y),
+  kvar: (x, y) => y.remaining - x.remaining || byName(x, y),
+  estimat: (x, y) => y.a.estimatedHours - x.a.estimatedHours || byName(x, y),
+}
+const sections = computed(() => {
+  if (!flat.value) return groups.value
+  if (!rows.value.length) return []
+  const items = [...rows.value].sort(COMPARE[sortBy.value])
+  return [{ o: { id: 'lista', name: 'Alla uppdrag' }, items, ...totals(items) }]
+})
+const initials = (name) =>
+  (name ?? '')
+    .split(' ')
+    .map((x) => x[0])
+    .join('')
+    .slice(0, 2)
+const isOpen = (id) => flat.value || openObjects.value.has('all') || openObjects.value.has(id)
 function toggleObject(id) {
   const s = new Set(openObjects.value)
   if (s.has('all')) {
@@ -105,7 +158,7 @@ function toggleStatus(s) {
     <div class="page-head">
       <div>
         <h1>Uppdrag {{ year }}</h1>
-        <p class="sub">Sammanställning per förvaltningsobjekt och projekt – estimat, fördelat och kvar att fördela.</p>
+        <p class="sub">{{ flat ? 'Alla uppdrag i en lista' : 'Sammanställning per förvaltningsobjekt och projekt' }} – estimat, fördelat och kvar att fördela.</p>
       </div>
       <span class="spacer" />
       <a class="btn" :href="`/api/export/assignments.csv?year=${year}`"><Icon name="download" :size="16" /> Excel</a>
@@ -120,6 +173,17 @@ function toggleStatus(s) {
       <div class="row wrap" role="group" aria-label="Filtrera på status">
         <button v-for="s in STATUS_ORDER" :key="s" class="chip" :aria-pressed="statusFilter.has(s)" @click="toggleStatus(s)">{{ STATUS[s] }}</button>
       </div>
+      <span class="spacer" />
+      <label v-if="flat" class="sort">
+        <span class="faint small">Sortera</span>
+        <select v-model="sortBy" class="input">
+          <option v-for="o in SORTS" :key="o.id" :value="o.id">{{ o.label }}</option>
+        </select>
+      </label>
+      <div class="segmented" role="group" aria-label="Visa uppdragen">
+        <button :aria-pressed="!flat" @click="view = 'objekt'"><Icon name="layers" :size="13" /> Per objekt</button>
+        <button :aria-pressed="flat" @click="view = 'lista'"><Icon name="list" :size="13" /> Lista</button>
+      </div>
     </div>
 
     <div class="grid-wrap">
@@ -132,10 +196,14 @@ function toggleStatus(s) {
           <div v-for="(m, i) in MONTHS" :key="m" class="mh" :class="{ current: i === currentMonth }">{{ m }}</div>
         </div>
 
-        <template v-for="g in groups" :key="g.o.id">
-          <div class="g-row team-row">
+        <template v-for="g in sections" :key="g.o.id">
+          <div class="g-row team-row" :class="{ 'sum-row': flat }">
             <div class="c-name">
-              <button class="team-toggle" :aria-expanded="isOpen(g.o.id)" @click="toggleObject(g.o.id)">
+              <span v-if="flat" class="team-toggle static">
+                <span class="ellipsis">Summa</span>
+                <span class="chip">{{ g.items.length }} uppdrag</span>
+              </span>
+              <button v-else class="team-toggle" :aria-expanded="isOpen(g.o.id)" @click="toggleObject(g.o.id)">
                 <Icon name="chevron-right" :size="16" class="chev" />
                 <span class="team-swatch" :style="{ background: g.o.color }" />
                 <span class="ellipsis">{{ g.o.name }}</span>
@@ -156,13 +224,21 @@ function toggleStatus(s) {
                     <Icon name="chevron-right" :size="14" class="chev" />
                   </button>
                   <div class="a-info">
-                    <button class="a-name ellipsis" @click="Object.assign(asgDlg, { open: true, assignment: r.a })">{{ r.a.name }}</button>
+                    <span class="a-line">
+                      <button class="a-name ellipsis" @click="Object.assign(asgDlg, { open: true, assignment: r.a })">{{ r.a.name }}</button>
+                      <span v-if="flat" class="a-obj ellipsis" :title="r.o?.name ?? 'Utan objekt'">
+                        <span class="dot" :style="{ background: r.o?.color ?? 'var(--text-faint)' }" />{{ r.o?.name ?? 'Utan objekt' }}
+                      </span>
+                    </span>
                     <span class="a-meta">
                       <span class="badge" :class="`st-${r.a.status}`">{{ STATUS[r.a.status] }}</span>
                       <TimeCode v-if="r.code" :code="r.code" :more="r.a.timeCodes.length - 1" />
-                      <span class="people" :title="r.people.map((p) => p.resource?.name).join(', ')">
-                        <span v-for="pp in r.people.slice(0, 4)" :key="pp.allocation.id" class="pp">{{ pp.resource?.name.split(' ').map((x) => x[0]).join('').slice(0, 2) }}</span>
-                        <span v-if="r.people.length > 4" class="pp more">+{{ r.people.length - 4 }}</span>
+                      <span v-if="r.people.length" class="people">
+                        <template v-for="pp in r.people.slice(0, 4)" :key="pp.allocation.id">
+                          <RouterLink v-if="pp.resource?.slug" class="pp" :to="`/person/${pp.resource.slug}`" :title="pp.resource.name" :aria-label="pp.resource.name">{{ initials(pp.resource.name) }}</RouterLink>
+                          <span v-else class="pp" :title="pp.resource?.name">{{ initials(pp.resource?.name) }}</span>
+                        </template>
+                        <button v-if="r.people.length > 4" class="pp more" type="button" :title="`Visa alla ${r.people.length}`" :aria-label="`Visa alla ${r.people.length} resurser`" @click="toggleAsg(r.a.id)">+{{ r.people.length - 4 }}</button>
                       </span>
                     </span>
                   </div>
@@ -177,7 +253,11 @@ function toggleStatus(s) {
               </div>
               <Expander :open="openAsg.has(r.a.id)">
                 <div v-for="pp in r.people" :key="pp.allocation.id" class="g-row p-row">
-                  <div class="c-name"><span class="indent" /><span class="ellipsis">{{ pp.resource?.name }}</span></div>
+                  <div class="c-name">
+                    <span class="indent" />
+                    <RouterLink v-if="pp.resource?.slug" class="p-link ellipsis" :to="`/person/${pp.resource.slug}`" :title="`Visa ${pp.resource.name}`">{{ pp.resource.name }}</RouterLink>
+                    <span v-else class="ellipsis">{{ pp.resource?.name }}</span>
+                  </div>
                   <div class="num v faint" />
                   <div class="num v">{{ fmt(sum(pp.allocation.hours)) }}</div>
                   <div class="num v faint" />
@@ -187,7 +267,7 @@ function toggleStatus(s) {
             </template>
           </Expander>
         </template>
-        <div v-if="!groups.length" class="empty">
+        <div v-if="!sections.length" class="empty">
           <Icon name="briefcase" :size="36" class="icon" />
           <h3>Inga uppdrag</h3>
           <p>Justera filtren eller skapa ett nytt uppdrag.</p>
@@ -320,6 +400,52 @@ function toggleStatus(s) {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.a-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.a-line .a-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.a-obj {
+  flex: 0 10 auto;
+  min-width: 40px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.a-obj .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.sort {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.sort .input {
+  height: 30px;
+  width: auto;
+}
+.team-toggle.static {
+  cursor: default;
+}
+.p-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.p-link:hover,
+.p-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .people {
   display: flex;
@@ -327,15 +453,29 @@ function toggleStatus(s) {
 .pp {
   width: 20px;
   height: 20px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
+  font: inherit;
   font-size: 9px;
   font-weight: 700;
   background: var(--accent-soft);
   color: var(--accent);
   border: 2px solid var(--surface);
   margin-left: -5px;
+  text-decoration: none;
+  position: relative;
+}
+a.pp:hover,
+a.pp:focus-visible,
+button.pp:hover {
+  z-index: 1;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+button.pp {
+  cursor: pointer;
 }
 .pp:first-child {
   margin-left: 0;
@@ -357,6 +497,20 @@ function toggleStatus(s) {
   }
   .search {
     width: 100%;
+  }
+  /* Smal kolumn: metaraden radbryts i stället för att flyta ut i nästa kolumn, objektet visas som en prick. */
+  .a-meta {
+    flex-wrap: wrap;
+    row-gap: 3px;
+    padding-bottom: 4px;
+  }
+  .a-obj {
+    flex: none;
+    min-width: 0;
+    font-size: 0;
+  }
+  .a-obj .dot {
+    margin-right: 0;
   }
 }
 </style>

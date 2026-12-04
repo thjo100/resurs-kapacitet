@@ -43,7 +43,7 @@ const thresholds = computed(() => store.planning?.settings)
       </label>
     </div>
 
-    <div v-if="!teams" class="grid">
+    <div v-if="!teams" class="team-grid">
       <div v-for="i in 3" :key="i" class="skeleton" style="height: 240px; border-radius: 10px" />
     </div>
     <div v-else-if="!shown.length" class="card empty">
@@ -51,7 +51,7 @@ const thresholds = computed(() => store.planning?.settings)
       <h3>{{ teams.length ? 'Inga team matchar' : 'Inga team ännu' }}</h3>
       <p v-if="!teams.length">Team läggs upp under Admin → Team.</p>
     </div>
-    <div v-else class="grid">
+    <div v-else class="team-grid">
       <RouterLink
         v-for="t in shown"
         :key="t.id"
@@ -92,7 +92,7 @@ const thresholds = computed(() => store.planning?.settings)
 </template>
 
 <style scoped>
-.grid {
+.team-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: var(--sp-4);

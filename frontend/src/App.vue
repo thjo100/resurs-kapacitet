@@ -45,7 +45,8 @@ const nav = computed(() =>
     { to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
     { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase' },
-    { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit', 'person', 'person-edit'] },
+    { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
+    { to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit'] },
     {
       to: '/applikationer',
       name: 'applications',
