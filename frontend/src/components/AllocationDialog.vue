@@ -101,7 +101,10 @@ watch(resourceId, () => (total.value = suggestedTotal()))
 
 const totalPreview = computed(() => sum(hours.value))
 const remainingAfter = computed(() => remaining.value - totalPreview.value)
-const overMonths = computed(() => hours.value.filter((h, m) => h > 0 && allocated.value[m] + h > capacity.value[m]).length)
+// Utan vald resurs finns ingen kapacitet att jämföra mot – räkna då inga månader som överbelagda.
+const overMonths = computed(() =>
+  resource.value ? hours.value.filter((h, m) => h > 0 && allocated.value[m] + h > capacity.value[m]).length : 0,
+)
 
 function setHour(m, e) {
   const v = parseHours(e.target.value)

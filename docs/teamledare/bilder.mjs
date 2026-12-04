@@ -66,8 +66,6 @@ const BILDER = [
     till: '/backlogg',
     hojd: 720,
     klipp: INNEHALL,
-    // Global .cover (personsidornas omslag) krockar med rutan i Räcker kapaciteten? – visa rutan som den är tänkt.
-    css: '.side .cover { background: none !important; }',
     markeringar: [
       m(1, (p) => p.locator('.card.main').locator('.bcard, .backlog-card, article, li').first(), { box: true }),
       m(2, (p) => p.getByRole('button', { name: 'Tilldela' }).first(), { box: true }),

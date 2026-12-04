@@ -69,7 +69,7 @@ const asgDlg = reactive({ open: false, assignment: null })
           <h3>Räcker kapaciteten?</h3>
         </header>
         <div class="card-body stack">
-          <div class="cover">
+          <div class="cap-cmp">
             <div class="cv">
               <span class="muted small">Ledig kapacitet {{ MONTHS[fromM] }}–DEC {{ year }}</span>
               <strong class="num">{{ fmt(freeTotal) }} h</strong>
@@ -117,7 +117,7 @@ const asgDlg = reactive({ open: false, assignment: null })
   position: sticky;
   top: calc(var(--topbar-h) + 16px);
 }
-.cover {
+.cap-cmp {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-3);
