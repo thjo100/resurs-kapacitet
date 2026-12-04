@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Resurs &amp; Kapacitet – introduktion och underlag för teamledare</title>
+<!-- Mall för PDF:en. Byggs med `node bygg.mjs`, se README.md. Fält (class f, cb, rb) blir ifyllbara fält i PDF:en. -->
+<link rel="stylesheet" href="tokens.css">
+<style>
+  @page { size: A4; margin: 0; }
+  /* Inter som TrueType (typsnitt/), så att texten bäddas in som vanliga typsnitt i PDF:en. */
+  @font-face { font-family: 'Inter PDF'; font-weight: 400; font-style: normal; src: url('../typsnitt/Inter-Regular.ttf'); }
+  @font-face { font-family: 'Inter PDF'; font-weight: 400; font-style: italic; src: url('../typsnitt/Inter-Italic.ttf'); }
+  @font-face { font-family: 'Inter PDF'; font-weight: 500; src: url('../typsnitt/Inter-Medium.ttf'); }
+  @font-face { font-family: 'Inter PDF'; font-weight: 600; src: url('../typsnitt/Inter-SemiBold.ttf'); }
+  @font-face { font-family: 'Inter PDF'; font-weight: 700; src: url('../typsnitt/Inter-Bold.ttf'); }
+  :root {
+    --font: 'Inter PDF', system-ui, sans-serif;
+    /* Markeringarna i bilderna har samma lila som UX-skisserna. */
+    --anno: #7c3aed;
+    --anno-soft: #f1eafe;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--surface-3); }
+  body { font-family: var(--font); color: var(--text); font-size: 9pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-feature-settings: 'cv11', 'ss01'; }
+  .page {
+    width: 210mm; height: 297mm; padding: 15mm 14mm 19mm; position: relative; overflow: hidden;
+    background: var(--surface); break-after: page; margin: 0 auto; display: flex; flex-direction: column;
+  }
+  /* Sista kommentarsfältet på en sida (class vaxer) fyller ut det som blir över. */
+  .page > .stack { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .page > .stack > * { flex-shrink: 0; }
+  .page > .stack > .vaxer { flex-shrink: 1; }
+  .falt.vaxer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .falt.vaxer .f { flex: 1; min-height: 13mm; height: auto !important; }
+  @media screen { .page { margin: 6mm auto; box-shadow: var(--sh-2); } }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1 { font-size: 21pt; line-height: 1.15; letter-spacing: -0.01em; font-weight: 700; }
+  h2 { font-size: 12.5pt; line-height: 1.25; font-weight: 700; }
+  h3 { font-size: 10pt; font-weight: 700; }
+  p + p { margin-top: 2mm; }
+  b, strong { font-weight: 600; }
+  .muted { color: var(--text-muted); }
+  .faint { color: var(--text-faint); }
+  .small { font-size: 7.8pt; }
+  .xs { font-size: 7pt; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: 'DejaVu Sans Mono', var(--mono); font-size: 0.92em; }
+  .lead { font-size: 10.5pt; color: var(--text-muted); line-height: 1.5; max-width: 165mm; }
+  .stack > * + * { margin-top: 4mm; }
+  .stack-s > * + * { margin-top: 2.2mm; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .row { display: flex; gap: 3mm; align-items: center; }
+  .grow { flex: 1; }
+
+  /* Sidhuvud och sidfot */
+  .ph { margin-bottom: 5mm; }
+  .kicker { display: flex; align-items: center; gap: 2mm; font-size: 7.5pt; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 2mm; }
+  .kicker .del { background: var(--accent-soft); border-radius: var(--r-full); padding: 0.6mm 2.4mm; }
+  .del2 .kicker { color: var(--success); }
+  .del2 .kicker .del { background: var(--occ-ok-bg); }
+  .ph-title { display: flex; align-items: baseline; gap: 3mm; }
+  .route { font-size: 7.5pt; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-full); padding: 0.4mm 2.4mm; white-space: nowrap; display: inline-flex; align-items: center; gap: 1.2mm; }
+  .route svg { width: 3mm; height: 3mm; }
+  .ph .lead { margin-top: 2mm; }
+  .pf { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; display: flex; justify-content: space-between; font-size: 7pt; color: var(--text-faint); border-top: 1px solid var(--border); padding-top: 2mm; }
+
+  /* Bilder med markeringar */
+  figure.bild { margin: 0; position: relative; border: 1px solid var(--border); border-radius: var(--r-md); overflow: visible; background: var(--bg); box-shadow: var(--sh-1); }
+  figure.bild img { display: block; width: 100%; border-radius: var(--r-md); }
+  .mk-box { position: absolute; border: 1.4px solid var(--anno); border-radius: 4px; background: rgba(124, 58, 237, 0.035); }
+  .mk-nr, .nr {
+    display: inline-flex; align-items: center; justify-content: center; width: 4.6mm; height: 4.6mm; border-radius: 50%;
+    background: var(--anno); color: #fff; font-size: 7pt; font-weight: 700; line-height: 1; flex: none;
+    box-shadow: 0 0 0 0.5mm #fff;
+  }
+  .mk-nr { position: absolute; transform: translate(-45%, -45%); }
+  .forklaring { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.8mm 6mm; }
+  .forklaring.en { grid-template-columns: 1fr; }
+  .forklaring li { display: flex; gap: 2mm; align-items: flex-start; font-size: 8.4pt; line-height: 1.4; }
+  .forklaring li .nr { margin-top: 0.2mm; }
+  .bildtext { font-size: 7.8pt; color: var(--text-muted); margin-top: 1.5mm; }
+  .sida-vid { display: grid; grid-template-columns: 112mm 1fr; gap: 6mm; align-items: start; }
+  .sida-vid.bred { grid-template-columns: 118mm 1fr; }
+
+  /* Inforutor */
+  .ruta { border-radius: var(--r-lg); padding: 3.4mm 4mm; display: grid; grid-template-columns: 6mm 1fr; gap: 2.4mm; align-items: start; font-size: 8.4pt; }
+  .ruta h3 { font-size: 9pt; margin-bottom: 0.8mm; }
+  .ruta .ri { width: 6mm; height: 6mm; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .ruta .ri svg { width: 3.8mm; height: 3.8mm; }
+  .ruta ul { margin: 1mm 0 0; padding-left: 4mm; }
+  .ruta li + li { margin-top: 0.6mm; }
+  .info { background: var(--accent-soft); }
+  .info .ri { background: var(--accent); color: var(--on-accent); }
+  .tips { background: var(--occ-ok-bg); }
+  .tips .ri { background: var(--success); color: #fff; }
+  .obs { background: var(--occ-near-bg); }
+  .obs .ri { background: var(--occ-near-bar); color: #fff; }
+  .lila { background: var(--anno-soft); }
+  .lila .ri { background: var(--anno); color: #fff; }
+
+  .kort { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 3.6mm 4mm; background: var(--surface); }
+  .kort h3 { display: flex; align-items: center; gap: 2mm; margin-bottom: 1.2mm; }
+  .kort .ik { width: 7mm; height: 7mm; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+  .kort .ik svg { width: 4mm; height: 4mm; }
+  .kort p { font-size: 8.4pt; color: var(--text-muted); }
+
+  .tangent { display: inline-block; font-family: 'DejaVu Sans Mono', var(--mono); font-size: 7pt; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 1.2mm; background: var(--surface); color: var(--text); white-space: nowrap; }
+  .tk { display: inline-flex; font-family: 'DejaVu Sans Mono', var(--mono); font-size: 7.6pt; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+  .tk span { padding: 0.2mm 1.4mm; background: var(--surface-2); }
+  .tk span + span { border-left: 1px solid var(--border); }
+
+  table.tab { width: 100%; border-collapse: collapse; font-size: 8.2pt; }
+  table.tab th { text-align: left; font-size: 7pt; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; padding: 1.4mm 2mm; border-bottom: 1px solid var(--border-strong); background: var(--surface-2); }
+  table.tab td { padding: 1.5mm 2mm; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.tab td.c, table.tab th.c { text-align: center; }
+  .ja { color: var(--success); font-weight: 700; }
+  .nej { color: var(--text-faint); }
+
+  .niva { display: inline-flex; align-items: center; gap: 1.4mm; border-radius: var(--r-full); padding: 0.5mm 2.4mm; font-size: 7.8pt; font-weight: 600; }
+  .niva i { width: 2.2mm; height: 2.2mm; border-radius: 50%; display: inline-block; }
+  .n-low { background: var(--occ-low-bg); color: var(--occ-low-fg); } .n-low i { background: var(--occ-low-bar); }
+  .n-ok { background: var(--occ-ok-bg); color: var(--occ-ok-fg); } .n-ok i { background: var(--occ-ok-bar); }
+  .n-near { background: var(--occ-near-bg); color: var(--occ-near-fg); } .n-near i { background: var(--occ-near-bar); }
+  .n-over { background: var(--occ-over-bg); color: var(--occ-over-fg); } .n-over i { background: var(--occ-over-bar); }
+
+  /* Formulär: rutorna ritas här, fälten läggs ovanpå i PDF:en */
+  .f, .cb, .rb { display: inline-block; background: var(--surface); border: 1px solid var(--border-strong); vertical-align: middle; }
+  .f { display: block; width: 100%; height: 6.6mm; border-radius: 3px; }
+  .f.ml { border-radius: 4px; }
+  .cb { width: 3.8mm; height: 3.8mm; border-radius: 1px; flex: none; }
+  .rb { width: 3.8mm; height: 3.8mm; border-radius: 50%; flex: none; }
+  .falt > label, .flabel { display: block; font-size: 7.6pt; font-weight: 600; color: var(--text-muted); margin-bottom: 0.9mm; }
+  .falt .hint, .hint { font-weight: 400; color: var(--text-faint); }
+  .val { display: inline-flex; align-items: center; gap: 1.6mm; margin-right: 5mm; font-size: 8.4pt; white-space: nowrap; }
+  .val-rad { display: flex; flex-wrap: wrap; align-items: center; row-gap: 1.6mm; }
+  table.form { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.form th { text-align: left; font-size: 6.8pt; font-weight: 600; color: var(--text-muted); padding: 0 0.8mm 1mm; vertical-align: bottom; line-height: 1.25; }
+  table.form th .hint { display: block; font-size: 6.2pt; }
+  table.form td { padding: 0.6mm 0.8mm; }
+  table.form td.nrcell { font-size: 7pt; color: var(--text-faint); text-align: right; padding-right: 1.4mm; width: 5mm; }
+  table.form .f { height: 6.2mm; }
+  table.form tr.app-sep td { padding: 0; height: 1.6mm; border-bottom: 1px dashed var(--border); }
+  table.form tr.app-sep + tr td { padding-top: 1.6mm; }
+  .app-lista { display: flex; flex-direction: column; gap: 1.8mm; }
+  .app-block { display: grid; grid-template-columns: 5mm 1fr; gap: 1mm; border: 1px solid var(--border); border-radius: var(--r-md); padding: 1.8mm 2.4mm 2.2mm 1.4mm; background: var(--surface-2); }
+  .app-nr { font-size: 7.4pt; font-weight: 700; color: var(--text-faint); text-align: center; padding-top: 0.6mm; }
+  .app-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1.2mm 1.8mm; }
+  .app-grid label { font-size: 6.6pt; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+  .app-grid label .hint { font-weight: 400; }
+  .app-grid .f { height: 5.8mm; margin-top: 0.5mm; }
+  .s1 { grid-column: span 1; } .s2 { grid-column: span 2; } .s3 { grid-column: span 3; } .s4 { grid-column: span 4; }
+  .sektion { display: flex; align-items: center; gap: 2.4mm; margin-bottom: 2.2mm; }
+  .sektion .bok { width: 7mm; height: 7mm; border-radius: var(--r-md); background: var(--success); color: #fff; font-weight: 700; font-size: 10pt; display: flex; align-items: center; justify-content: center; flex: none; }
+  .fraga { border: 1px solid var(--border); border-radius: var(--r-md); padding: 2.6mm 3.2mm; }
+  .fraga .q { display: flex; gap: 2mm; font-weight: 600; font-size: 8.8pt; margin-bottom: 1.8mm; }
+  .fraga .q .qn { color: var(--text-faint); font-weight: 700; min-width: 4mm; }
+  .fraga .svar { display: flex; align-items: center; gap: 3mm; padding-left: 6mm; }
+  .fraga .svar .f { height: 6mm; }
+  .matris th { font-size: 7.4pt !important; text-align: center !important; text-transform: none; }
+  .matris td { border-bottom: 1px solid var(--border); padding: 1.3mm 1mm !important; font-size: 8.6pt; }
+  .matris td.c { text-align: center; }
+
+  /* Omslag */
+  .omslag { padding: 0; }
+  .omslag .topp { background: var(--accent); color: var(--on-accent); padding: 16mm 16mm 0; height: 152mm; position: relative; overflow: hidden; }
+  .omslag .topp::after { content: ''; position: absolute; inset: 0; background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0 2px, transparent 2px 16px); pointer-events: none; }
+  .omslag .brand { display: flex; align-items: center; gap: 3mm; font-weight: 700; font-size: 11pt; position: relative; z-index: 1; }
+  .omslag .brand svg { width: 9mm; height: 9mm; }
+  .omslag .titel { margin-top: 13mm; position: relative; z-index: 1; }
+  .omslag .titel .k { font-size: 9pt; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+  .omslag h1 { font-size: 34pt; margin-top: 2mm; letter-spacing: -0.02em; }
+  .omslag .titel p { font-size: 12.5pt; line-height: 1.45; margin-top: 3mm; max-width: 150mm; opacity: 0.95; }
+  .omslag .skarm { position: absolute; left: 16mm; right: 16mm; top: 96mm; height: 104mm; z-index: 2; border-radius: 3mm; overflow: hidden; box-shadow: 0 6mm 14mm rgba(16, 24, 40, 0.35); border: 1px solid rgba(255,255,255,0.4); background: #fff; }
+  .omslag .skarm .krom { height: 6mm; background: var(--surface-2); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 1.4mm; padding: 0 3mm; }
+  .omslag .skarm .krom i { width: 2.2mm; height: 2.2mm; border-radius: 50%; background: var(--border-strong); display: inline-block; }
+  .omslag .skarm img { display: block; width: 100%; }
+  .omslag .botten { position: absolute; left: 16mm; right: 16mm; bottom: 14mm; }
+  .steg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .steg .s { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 3.4mm; background: var(--surface); }
+  .steg .s .sn { width: 6.4mm; height: 6.4mm; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 2mm; }
+  .steg .s h3 { margin-bottom: 1mm; }
+  .steg .s p { font-size: 8.2pt; color: var(--text-muted); }
+
+  /* Sambandsbild */
+  .samband { position: relative; height: 47mm; }
+  .samband .nod { position: absolute; width: 32mm; border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface); padding: 2mm 2.4mm; font-size: 7.6pt; color: var(--text-muted); line-height: 1.3; }
+  .samband .nod b { display: flex; align-items: center; gap: 1.4mm; color: var(--text); font-size: 8.4pt; margin-bottom: 0.6mm; }
+  .samband .nod b svg { width: 3.4mm; height: 3.4mm; color: var(--accent); flex: none; }
+  .samband .nod.mitt { border-color: var(--accent); background: var(--accent-soft); }
+  .samband svg.pilar { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+  .manadsstaplar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1mm; align-items: end; height: 15mm; margin-top: 2mm; }
+  .manadsstaplar div { background: var(--accent); border-radius: 1px 1px 0 0; opacity: 0.45; }
+  .manadsnamn { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1mm; font-size: 6pt; color: var(--text-faint); text-align: center; margin-top: 0.6mm; }
+  .formel { font-size: 8.4pt; white-space: nowrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 2.4mm 3mm; margin: 1.6mm 0; text-align: center; }
+  .formel b { color: var(--accent); }
+  .meny { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 6mm; }
+  .meny div { display: grid; grid-template-columns: 6.4mm 1fr; gap: 2mm; align-items: start; font-size: 8.2pt; color: var(--text-muted); line-height: 1.35; }
+  .meny div b { color: var(--text); display: block; font-size: 8.6pt; }
+  .meny .ik { width: 6.4mm; height: 6.4mm; border-radius: var(--r-md); background: var(--surface-2); color: var(--text); display: flex; align-items: center; justify-content: center; }
+  .meny .ik svg { width: 3.8mm; height: 3.8mm; }
+  .mer-kort { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--surface); }
+  .mer-kort .bildyta { background: var(--bg); border-bottom: 1px solid var(--border); height: 52mm; overflow: hidden; }
+  .mer-kort .bildyta img { width: 100%; display: block; }
+  .mer-kort .txt { padding: 2.6mm 3.2mm; font-size: 8.2pt; color: var(--text-muted); }
+  .mer-kort .txt h3 { color: var(--text); margin-bottom: 0.8mm; }
+  .tack { background: var(--accent); color: var(--on-accent); border-radius: var(--r-lg); padding: 4mm 5mm; }
+  .tack h2 { margin-bottom: 1mm; }
+  .tack .f { border-color: transparent; }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. OMSLAG ============ -->
+<section class="page omslag">
+  <div class="topp">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#fff" />
+        <rect x="6" y="18" width="4" height="8" rx="1" fill="var(--accent)" />
+        <rect x="12" y="12" width="4" height="14" rx="1" fill="var(--accent)" />
+        <rect x="18" y="8" width="4" height="18" rx="1" fill="var(--accent)" opacity=".85" />
+        <rect x="24" y="14" width="3" height="12" rx="1" fill="var(--accent)" opacity=".7" />
+      </svg>
+      Resurs &amp; Kapacitet
+    </div>
+    <div class="titel">
+      <div class="k">Till dig som är teamledare</div>
+      <h1>Vem gör vad – och räcker tiden?</h1>
+      <p>En introduktion till Resurs &amp; Kapacitet, vårt verktyg för resurs- och kapacitetsplanering, och ett underlag att fylla i för ditt team.</p>
+    </div>
+  </div>
+  <div class="skarm"><div class="krom"><i></i><i></i><i></i></div><img data-src="oversikt.jpg" alt="Översikten i Resurs &amp; Kapacitet"></div>
+  <div class="botten stack">
+    <div class="steg">
+      <div class="s"><div class="sn">1</div><h3>Läs del 1</h3><p>Sidorna <span data-ref="sidor:del1"></span> visar appen och vad den kan. Det tar en kvart.</p></div>
+      <div class="s"><div class="sn">2</div><h3>Fyll i del 2</h3><p>Sidorna <span data-ref="sidor:del2"></span> är underlaget för ditt team. Ungefär räcker.</p></div>
+      <div class="s"><div class="sn">3</div><h3>Skicka tillbaka</h3><p>Spara PDF:en och skicka den, gärna med era Excel-filer, till adressen nedan.</p></div>
+    </div>
+    <div class="grid2">
+      <div class="falt"><label>Svara senast</label><span class="f" data-f="utskick.senast"></span></div>
+      <div class="falt"><label>Skicka till</label><span class="f" data-f="utskick.till"></span></div>
+    </div>
+    <p class="xs faint">Skriv direkt i PDF:en i Adobe Acrobat Reader, Edge, Chrome eller Förhandsvisning på Mac, och spara. Det går också att skriva ut och fylla i för hand. Bilderna är från appens demoläge med påhittade personer och siffror. Appversion <span data-version></span>.</p>
+  </div>
+</section>
+
+<!-- ============ 2. VAD ÄR ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Så fungerar appen</div>
+    <h1>Vad är Resurs &amp; Kapacitet?</h1>
+    <p class="lead">Ett gemensamt verktyg för att planera vem som arbetar med vad och hur mycket tid som finns kvar. Det ersätter Excel-arket med kolumnerna <i>Resurs, Tillhörighet, Uppdrag, Förvaltningsobjekt/Projekt</i> och <i>JAN–DEC</i>, men behåller den snabba Excel-känslan.</p>
+  </header>
+  <div class="stack">
+    <div class="grid3">
+      <div class="kort"><h3><span class="ik" data-ikon="dashboard"></span>Se kapaciteten</h3><p>Beläggning per person, team och månad, med färger som visar var det är för mycket eller för lite. Varningar när något sticker iväg.</p></div>
+      <div class="kort"><h3><span class="ik" data-ikon="table"></span>Planera tillsammans</h3><p>Fördela timmar som i Excel och prioritera backloggen med drag-n-drop. Allt sparas direkt, och ändringsloggen visar vem som gjorde vad.</p></div>
+      <div class="kort"><h3><span class="ik" data-ikon="search"></span>Hitta rätt</h3><p>Teamsidor, personsidor och ett applikationsregister med tidkoder. Sökrutan överst söker i allt.</p></div>
+    </div>
+
+    <div>
+      <h2>Så hänger det ihop</h2>
+      <p class="muted small" style="margin-top:1mm">Planeringen är timmar per månad för en person på ett uppdrag. Allt annat räknas fram ur det.</p>
+      <div class="samband" style="margin-top:3mm">
+        <svg class="pilar" viewBox="0 0 182 47" preserveAspectRatio="none" aria-hidden="true">
+          <defs><marker id="pil" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 6 3 0 6z" fill="var(--border-strong)" /></marker></defs>
+          <g stroke="var(--border-strong)" stroke-width="0.35" fill="none" marker-end="url(#pil)">
+            <path d="M32.6 33 H36.6" /><path d="M69.2 33 H73.2" />
+            <path d="M149.8 33 H145.4" />
+            <path d="M112.6 33 H109.2" />
+            <path d="M128.9 15.2 V22" />
+          </g>
+        </svg>
+        <div class="nod" style="left:0;top:22mm"><b><span data-ikon="users"></span>Team</b>Har en teamledare och en egen sida.</div>
+        <div class="nod" style="left:36.6mm;top:22mm"><b><span data-ikon="user"></span>Resurs</b>En person. Har roll, typ och sysselsättningsgrad.</div>
+        <div class="nod mitt" style="left:73.2mm;top:22mm;width:35.6mm"><b><span data-ikon="table"></span>Planering</b>Timmar per månad för en resurs på ett uppdrag.</div>
+        <div class="nod" style="left:112.8mm;top:22mm"><b><span data-ikon="briefcase"></span>Uppdrag</b>Estimat, status och tidkod.</div>
+        <div class="nod" style="left:150mm;top:22mm"><b><span data-ikon="grid"></span>Objekt</b>Förvaltningsobjekt eller projekt.</div>
+        <div class="nod" style="left:112.8mm;top:0"><b><span data-ikon="layers"></span>Applikation</b>Kopplas till ett eller flera uppdrag.</div>
+      </div>
+    </div>
+
+    <div>
+      <h2 style="margin-bottom:2.6mm">Menyn i korthet</h2>
+      <div class="meny">
+        <div><span class="ik" data-ikon="dashboard"></span><span><b>Översikt</b>Nyckeltal, varningar och beläggning per team.</span></div>
+        <div><span class="ik" data-ikon="users"></span><span><b>Team</b>En sida per team: medlemmar, uppdrag, länkar och kontakt.</span></div>
+        <div><span class="ik" data-ikon="table"></span><span><b>Planering</b>Timmar per person, uppdrag och månad – som i Excel.</span></div>
+        <div><span class="ik" data-ikon="user"></span><span><b>Utvecklare</b>Alla personer, vad de kan och hur mycket de har att göra.</span></div>
+        <div><span class="ik" data-ikon="inbox"></span><span><b>Backlogg</b>Uppdrag som väntar. Prioritera och tilldela.</span></div>
+        <div><span class="ik" data-ikon="layers"></span><span><b>Applikationer</b>Registret: teknik, uppdrag, tidkoder och kontaktpersoner.</span></div>
+        <div><span class="ik" data-ikon="briefcase"></span><span><b>Uppdrag</b>Estimat, fördelat och kvar per uppdrag, med tidkoder.</span></div>
+        <div><span class="ik" data-ikon="clock"></span><span><b>Ändringslogg</b>Vem ändrade vad och när.</span></div>
+        <div><span class="ik" data-ikon="sparkles"></span><span><b>Nyheter</b>Vad som är nytt i varje version.</span></div>
+        <div><span class="ik" data-ikon="settings"></span><span><b>Admin</b>Resurser, team, objekt, användare, inställningar, import och export.</span></div>
+      </div>
+    </div>
+
+    <div class="ruta info"><span class="ri" data-ikon="info"></span><div><h3>Var finns appen?</h3>Appen ligger på intranätet och öppnas i webbläsaren, även i mobilen. Alla kan se planeringen utan att logga in. Den som ska ändra något loggar in.</div></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 3. BEGREPP ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Så fungerar appen</div>
+    <h1>Begrepp och hur appen räknar</h1>
+  </header>
+  <div class="stack">
+    <table class="tab">
+      <colgroup><col style="width:38mm"><col></colgroup>
+      <tr><th>Begrepp</th><th>Betyder</th></tr>
+      <tr><td><b>Resurs</b></td><td>En person som planeras: intern, konsult eller praktikant. Har roll, team, sysselsättningsgrad och ibland ett slutdatum.</td></tr>
+      <tr><td><b>Team</b></td><td>En grupp resurser med en teamledare. Varje team har en egen sida.</td></tr>
+      <tr><td><b>Förvaltningsobjekt / projekt</b></td><td>Det som tiden räknas mot. Har en ägare och kan ha en budget i timmar per år.</td></tr>
+      <tr><td><b>Uppdrag</b></td><td>Ett arbete under ett objekt, med estimat i timmar, prioritet, beställare och status: <i>Backlogg, Planerad, Pågående, Pausad</i> eller <i>Klar</i>.</td></tr>
+      <tr><td><b>Tidkod</b></td><td>ProjKod · VHTKod · SpecKod, till exempel <span class="tk"><span>71420</span><span>3120</span><span>0418</span></span>. Sitter på uppdraget. SpecKod är valfri.</td></tr>
+      <tr><td><b>Applikation</b></td><td>Ett system som ett team förvaltar, med teknik och kontaktpersoner. Kopplas till ett eller flera uppdrag.</td></tr>
+      <tr><td><b>Frånvaro</b></td><td>Föräldraledighet, utbildning och liknande. Anges i timmar för en månad och ersätter den beräknade kapaciteten.</td></tr>
+    </table>
+
+    <div class="grid2" style="align-items:start;grid-template-columns:1.1fr 0.9fr">
+      <div class="ruta info"><span class="ri" data-ikon="table"></span><div>
+        <h3>Så räknas kapaciteten</h3>
+        <div class="formel">160 h × <b>sysselsättning</b> × <b>månadsfaktor</b> × 90 %</div>
+        En heltidsresurs har <b>144 h</b> en vanlig månad. Planeringstaket på 90 % lämnar tid till möten, administration och oförutsett. Semestern finns redan med i månadsfaktorerna:
+        <div class="manadsstaplar" data-manader="1,1,1,1,1,0.9,0.25,0.9,1,1,1,0.85"></div>
+        <div class="manadsnamn"><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span></div>
+        <p class="small" style="margin-top:1.6mm">Juli 25 %, juni och augusti 90 %, december 85 %.</p>
+      </div></div>
+      <div class="ruta info"><span class="ri" data-ikon="target"></span><div>
+        <h3>Beläggning och färger</h3>
+        <div class="formel">Beläggning = planerat ÷ kapacitet</div>
+        <div class="stack-s" style="margin-top:2mm">
+          <div class="row"><span class="niva n-low"><i></i>Ledigt</span><span class="grow small">under 80 %</span></div>
+          <div class="row"><span class="niva n-ok"><i></i>Bra</span><span class="grow small">80–100 %</span></div>
+          <div class="row"><span class="niva n-near"><i></i>Överbelagd</span><span class="grow small">100–110 %</span></div>
+          <div class="row"><span class="niva n-over"><i></i>Kraftigt överbelagd</span><span class="grow small">över 110 %</span></div>
+        </div>
+        <p class="small" style="margin-top:2.4mm"><b>Exempel:</b> Kalle har 150 h planerat i december. Kapaciteten är 160 × 0,85 × 0,9 = 122 h. Beläggningen blir 123 %, alltså kraftigt överbelagd.</p>
+      </div></div>
+    </div>
+
+    <div>
+      <h2 style="margin-bottom:2mm">Roller – vem får göra vad?</h2>
+      <table class="tab">
+        <colgroup><col><col style="width:21mm"><col style="width:23mm"><col style="width:21mm"><col style="width:17mm"></colgroup>
+        <tr><th></th><th class="c">Läsare</th><th class="c">Teammedlem</th><th class="c">Planerare</th><th class="c">Admin</th></tr>
+        <tr><td>Se planering, team, personer och applikationer</td><td class="c ja">✓</td><td class="c ja">✓</td><td class="c ja">✓</td><td class="c ja">✓</td></tr>
+        <tr><td>Redigera sin egen personsida</td><td class="c nej">–</td><td class="c ja">✓</td><td class="c ja">✓</td><td class="c ja">✓ alla</td></tr>
+        <tr><td>Fördela tid, hantera backlogg och uppdrag, ange frånvaro</td><td class="c nej">–</td><td class="c nej">–</td><td class="c ja">✓</td><td class="c ja">✓</td></tr>
+        <tr><td>Redigera teamsidor, applikationer och tidkoder</td><td class="c nej">–</td><td class="c nej">–</td><td class="c ja">✓</td><td class="c ja">✓</td></tr>
+        <tr><td>Resurser, team, objekt, användare, inställningar och import</td><td class="c nej">–</td><td class="c nej">–</td><td class="c nej">–</td><td class="c ja">✓</td></tr>
+      </table>
+      <p class="xs muted" style="margin-top:1.6mm">Läsare behövs bara om admin har slagit på <i>Kräv inloggning</i>. Annars kan alla på intranätet läsa. Planerare redigerar sin egen sida när kontot är kopplat till en resurs.</p>
+    </div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 4. ÖVERSIKT ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Översikt</h1><span class="route" data-ikon-före="dashboard">Startsidan</span></div>
+    <p class="lead">En lägesbild för året: hur belagda vi är, vad som väntar och vad som behöver uppmärksamhet.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="oversikt"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Nyckeltal:</b> beläggning för året, ledig kapacitet resten av året, timmar att fördela och antal överbelagda resursmånader.</span></li>
+      <li><b class="nr">2</b><span><b>Teknik som behöver uppgraderas:</b> applikationer där supporten snart upphör eller har upphört. Här skapas uppgraderingsuppdrag.</span></li>
+      <li><b class="nr">3</b><span><b>Kapacitet och planerat</b> per månad för alla aktiva resurser.</span></li>
+      <li><b class="nr">4</b><span><b>Att hålla koll på:</b> överbelagda personer, överfördelade uppdrag och teknik som inte längre supporteras.</span></li>
+      <li><b class="nr">5</b><span><b>Välj år.</b> Gäller alla vyer.</span></li>
+      <li><b class="nr">6</b><span><b>Sök i allt</b> med <span class="tangent">Ctrl K</span> eller <span class="tangent">/</span>.</span></li>
+      <li><b class="nr">7</b><span><b>Menyn.</b> Kan fällas ihop till en ikonrad.</span></li>
+      <li><span class="nr" style="background:var(--text-faint)">+</span><span>Längre ner: beläggning per team och månad, backloggens högsta prioriteringar och de senaste ändringarna.</span></li>
+    </ol>
+    <div class="falt vaxer"><label>Din kommentar om översikten <span class="hint">– saknas något, eller är något svårt att förstå?</span></label><span class="f ml" data-f="kommentar.oversikt" style="height:17mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 5. PLANERING ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Planering</h1><span class="route" data-ikon-före="table">Meny: Planering</span></div>
+    <p class="lead">Här fördelas timmarna. Varje person kan fällas ut till sina uppdrag med timmar per månad, och det fungerar som i Excel.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="planering"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Teamet:</b> summan per månad. Färgen visar beläggningen.</span></li>
+      <li><b class="nr">2</b><span><b>Personen:</b> planerat mot kapacitet. En liten triangel betyder överbelagd, randig cell att kapacitet saknas.</span></li>
+      <li><b class="nr">3</b><span><b>Uppdragsrad:</b> skriv timmarna direkt i cellen. Under uppdragen visas personens kapacitet per månad.</span></li>
+      <li><b class="nr">4</b><span><b>Vald rad:</b> estimat, fördelat och kvar att fördela, och personens lediga tid. <i>Fyll höger</i>, <i>Fördela</i> och <i>Nollställ</i>.</span></li>
+      <li><b class="nr">5</b><span>Visa <b>timmar, procent</b> eller <b>ledig tid</b>.</span></li>
+      <li><b class="nr">6</b><span><b>Filter:</b> team, bara överbelagda, inaktiva.</span></li>
+      <li><b class="nr">7</b><span><b>Ångra och gör om</b>, upp till 100 steg.</span></li>
+    </ol>
+    <div class="grid2">
+      <div class="ruta tips"><span class="ri" data-ikon="check"></span><div><h3>Som i Excel</h3>
+        <span class="tangent">Tab</span> <span class="tangent">Enter</span> <span class="tangent">← ↑ → ↓</span> flyttar. <span class="tangent">Ctrl Enter</span> fyller till höger. <span class="tangent">Ctrl Z</span> ångrar och <span class="tangent">Ctrl Y</span> gör om. Klistra in block direkt från Excel.</div></div>
+      <div class="ruta info"><span class="ri" data-ikon="info"></span><div><h3>Bra att veta</h3>Allt sparas automatiskt. Har någon annan ändrat samma cell samtidigt ser du deras värde och väljer själv. Frånvaro sätts per månad direkt i raden.</div></div>
+    </div>
+    <div class="falt vaxer"><label>Din kommentar om planeringen</label><span class="f ml" data-f="kommentar.planering" style="height:15mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 6. BACKLOGG ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Backlogg</h1><span class="route" data-ikon-före="inbox">Meny: Backlogg</span></div>
+    <p class="lead">Uppdrag som väntar på timmar. Ordningen är prioriteringen – dra korten för att ändra den.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="backlogg"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Ett uppdrag</b> med objekt, applikation och timmar kvar att fördela. Dra i handtaget för att prioritera.</span></li>
+      <li><b class="nr">2</b><span><b>Tilldela</b> en person (bilden nedan). Kortet kan också dras till en person i planeringen.</span></li>
+      <li><b class="nr">3</b><span><b>Filtrera</b> på applikation, t.ex. allt som rör Ärendehantering.</span></li>
+      <li><b class="nr">4</b><span><b>Räcker kapaciteten?</b> Ledig tid resten av året mot timmar som inte är fördelade, totalt och per team.</span></li>
+    </ol>
+    <div class="sida-vid" style="grid-template-columns:100mm 1fr">
+      <figure class="bild" data-bild="tilldela"></figure>
+      <div class="stack-s">
+        <h3>Tilldela uppdrag</h3>
+        <p class="small muted">Välj person och hur timmarna ska fördelas: <b>efter ledig tid</b>, <b>jämnt</b> eller <b>efter kapacitet</b>. Du ser fördelningen per månad och varningar innan något sparas. Uppdraget byter då status från Backlogg till Planerad.</p>
+      </div>
+    </div>
+    <div class="falt vaxer"><label>Din kommentar om backloggen</label><span class="f ml" data-f="kommentar.backlogg" style="height:14mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 7. UPPDRAG ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Uppdrag och tidkoder</h1><span class="route" data-ikon-före="briefcase">Meny: Uppdrag</span></div>
+    <p class="lead">Alla uppdrag per förvaltningsobjekt eller projekt: estimat, fördelat, kvar och timmar per månad.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="uppdrag"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Objekt eller projekt</b> med summor för alla dess uppdrag.</span></li>
+      <li><b class="nr">2</b><span><b>Uppdraget</b> med status och vilka som arbetar med det. Fäll ut raden för att se personerna.</span></li>
+      <li><b class="nr">3</b><span><b>Tidkoden.</b> Klicka på en del för att kopiera den, till exempel när du rapporterar tid.</span></li>
+      <li><b class="nr">4</b><span><b>Kvar att fördela</b> = estimat − fördelat. Rött betyder överfördelat.</span></li>
+      <li><b class="nr">5</b><span><b>Filtrera</b> på status.</span></li>
+      <li><b class="nr">6</b><span>Visa <b>per objekt</b> eller som en <b>lista</b> med sortering.</span></li>
+    </ol>
+    <div class="ruta lila"><span class="ri" data-ikon="copy"></span><div><h3>Om tidkoder</h3>
+      <ul>
+        <li>Tidkoden sitter på <b>uppdraget</b>, inte på applikationen. Den visas som <span class="tk"><span>71420</span><span>3120</span><span>0418</span></span> (ProjKod · VHTKod · SpecKod).</li>
+        <li>Ett uppdrag har oftast en tidkod. Det kan ha flera, till exempel <i>Utveckling</i> och <i>Förvaltning</i>. En av dem är standard.</li>
+        <li>Bara siffror. SpecKod är valfri. Samma tidkod kan inte finnas på två uppdrag.</li>
+        <li>Tidkoden syns överallt där uppdraget visas – på team-, person- och applikationssidor – och går att söka på.</li>
+      </ul></div></div>
+    <div class="falt vaxer"><label>Din kommentar om uppdrag och tidkoder</label><span class="f ml" data-f="kommentar.uppdrag" style="height:15mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 8. TEAMSIDA ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Teamsidan</h1><span class="route" data-ikon-före="users">Meny: Team</span></div>
+    <p class="lead">Varje team har en egen sida med en egen adress, till exempel <span class="mono">/team/plattform</span>. Den berättar vad ni gör, vilka ni är och hur man beställer arbete av er.</p>
+  </header>
+  <div class="stack">
+    <div class="sida-vid" style="grid-template-columns:124mm 1fr">
+      <figure class="bild" data-bild="teamsida"></figure>
+      <ol class="forklaring en">
+        <li><b class="nr">1</b><span><b>Namn, adress, beskrivning</b> och teamledare.</span></li>
+        <li><b class="nr">2</b><span><b>Om oss:</b> vad teamet gör och hur ni arbetar.</span></li>
+        <li><b class="nr">3</b><span><b>Medlemmar och beläggning</b> de tre kommande månaderna. Klicka på en person för att se personsidan.</span></li>
+        <li><b class="nr">4</b><span><b>Länkar,</b> t.ex. teamets board, Teams-kanal och wiki.</span></li>
+        <li><b class="nr">5</b><span><b>Så beställer du arbete av oss,</b> steg för steg.</span></li>
+        <li><b class="nr">6</b><span><b>Uppdrag vi arbetar med,</b> med tidkoder och timmar de kommande månaderna.</span></li>
+        <li><b class="nr">7</b><span><b>Redigera sidan</b> (planerare och admin): text, länkar, adress och vad som visas.</span></li>
+        <li><b class="nr">8</b><span><b>Applikationer vi förvaltar.</b> Längst ner: teknik att uppgradera.</span></li>
+      </ol>
+    </div>
+    <div class="ruta lila"><span class="ri" data-ikon="edit"></span><div><h3>Det här fyller du i</h3>Om oss, Så beställer du, länkar och önskad adress för ert team finns i del 2, <a data-ref="sida:form-team"></a>. Beläggningen och uppdragen kan döljas per team – säg till i frågorna om ni vill det.</div></div>
+    <div class="falt vaxer"><label>Din kommentar om teamsidan <span class="hint">– vad vill ni att andra ska hitta här?</span></label><span class="f ml" data-f="kommentar.teamsida" style="height:16mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 9. UTVECKLARE OCH PERSONSIDOR ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Utvecklare och personsidor</h1><span class="route" data-ikon-före="user">Meny: Utvecklare</span></div>
+    <p class="lead">Alla personer som kort. Sök på namn, roll eller kompetens, filtrera på team och sortera på mest ledig tid. Klicka på en person för att se personsidan.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="utvecklare"></figure>
+    <ol class="forklaring" style="grid-template-columns:1fr 1fr 1fr">
+      <li><b class="nr">1</b><span><b>Sök och filtrera.</b> Filtren hamnar i adressen så att listan kan delas.</span></li>
+      <li><b class="nr">2</b><span><b>Namn, roll, team</b> och kompetenser.</span></li>
+      <li><b class="nr">3</b><span><b>Beläggning</b> de tre kommande månaderna och ledig tid.</span></li>
+    </ol>
+    <div class="sida-vid bred">
+      <figure class="bild" data-bild="person"></figure>
+      <ol class="forklaring en">
+        <li><b class="nr">4</b><span><b>Omslag, bild och Just nu</b> – en status som försvinner av sig själv vid ett datum.</span></li>
+        <li><b class="nr">5</b><span><b>Om mig,</b> med rubriker, listor och fetstil.</span></li>
+        <li><b class="nr">6</b><span><b>Uppdrag</b> med tidkoder och timmar de kommande månaderna.</span></li>
+        <li><b class="nr">7</b><span><b>Kompetenser.</b> Används också av sökningen.</span></li>
+        <li><b class="nr">8</b><span><b>Egna länkar,</b> t.ex. boka tid med mig.</span></li>
+      </ol>
+    </div>
+    <div class="ruta info"><span class="ri" data-ikon="user"></span><div><h3>Min sida</h3>Med rollen <b>Teammedlem</b> redigerar var och en sin egen sida och väljer om andra ska se uppdrag, beläggning, kompetenser och senaste ändringar. Profilbilden är frivillig.</div></div>
+    <div class="falt vaxer"><label>Din kommentar om personsidorna</label><span class="f ml" data-f="kommentar.personsida" style="height:13mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 10. APPLIKATIONSREGISTRET ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>Applikationsregistret</h1><span class="route" data-ikon-före="layers">Meny: Applikationer</span></div>
+    <p class="lead">Teamens uppdragsmatriser samlade på ett ställe: en rad per applikation med team, objekt, uppdrag, tidkod och teknik.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="applikationer"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Sök</b> på namn, teknik, tidkod, kontaktperson eller uppdrag. Filtrera på team, gruppera och välj kolumner.</span></li>
+      <li><b class="nr">2</b><span><b>Bara teknik som behöver uppgraderas.</b></span></li>
+      <li><b class="nr">3</b><span><b>Uppdrag och tidkod.</b> Kopiera tidkoden direkt från registret.</span></li>
+      <li><b class="nr">4</b><span><b>Teknik med livscykel.</b> Gult är utgående, rött är inte längre supporterat.</span></li>
+      <li><b class="nr">5</b><span><b>Livscykeln</b> sätts av admin per tekniskt val, med datum när supporten upphör.</span></li>
+    </ol>
+    <div class="grid2">
+      <div class="ruta lila"><span class="ri" data-ikon="layers"></span><div><h3>Uppdragsmatrisen blir registret</h3>Kolumnerna från matriserna finns med: Applikation, Ramverk, JS-ramverk, Node-version, Container, länk till DevOps, kontaktpersoner IT och verksamheten, ProjKod, VHTKod och SpecKod.</div></div>
+      <div class="ruta tips"><span class="ri" data-ikon="check"></span><div><h3>Importera från Excel</h3>En matris i Excel eller Word kan klistras in. Kolumnerna kopplas, varje rad granskas och inget sparas förrän man har provkört. Inget tas bort.</div></div>
+    </div>
+    <div class="falt vaxer"><label>Din kommentar om applikationsregistret</label><span class="f ml" data-f="kommentar.applikationer" style="height:15mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 11. APPLIKATIONSSIDAN ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <div class="ph-title"><h1>En applikation och uppgraderingar</h1><span class="route" data-ikon-före="layers">Applikationer › Ärendehantering</span></div>
+    <p class="lead">Varje applikation har en egen sida med uppdrag, tidkoder, personer, kontaktpersoner och teknik.</p>
+  </header>
+  <div class="stack">
+    <figure class="bild" data-bild="applikation"></figure>
+    <ol class="forklaring">
+      <li><b class="nr">1</b><span><b>Varning</b> när applikationen kör teknik som snart inte supporteras, med knappen <i>Skapa uppdrag</i>.</span></li>
+      <li><b class="nr">2</b><span><b>Uppdrag och tidkoder</b> med personer, estimat och planerade timmar.</span></li>
+      <li><b class="nr">3</b><span><b>Kontaktpersoner</b> i IT och i verksamheten.</span></li>
+      <li><b class="nr">4</b><span><b>Teknik</b> och livscykel. Vilka fält som finns bestämmer admin.</span></li>
+      <li><b class="nr">5</b><span><b>Öppna i DevOps, redigera</b> eller kopiera länken.</span></li>
+    </ol>
+    <div class="ruta obs"><span class="ri" data-ikon="alert"></span><div><h3>Från varning till uppdrag</h3>När supporten för en teknik upphör inom ett år blir den <b>utgående</b>, och när datumet har passerat <b>ej supporterad</b>. Planerare skapar ett uppgraderingsuppdrag per applikation, per team eller ett samlat. Uppdraget hamnar i backloggen, kopplat till applikationerna, med förslag på vad man uppgraderar till.</div></div>
+    <div class="falt vaxer"><label>Din kommentar om applikationssidan och uppgraderingar</label><span class="f ml" data-f="kommentar.applikation" style="height:15mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 12. MER I APPEN ============ -->
+<section class="page del1">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 1</span> Prototyp</div>
+    <h1>Mer i appen</h1>
+  </header>
+  <div class="stack">
+  <div class="grid2" style="grid-template-rows:auto auto;">
+    <div class="mer-kort"><div class="bildyta"><img data-src="sok.jpg" alt="Sök"></div><div class="txt"><h3>Sök i allt</h3>Sökrutan överst hittar personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder och objekt. Träffar i namnet visas först. Tidkoder hittas med eller utan punkter.</div></div>
+    <div class="mer-kort"><div class="bildyta"><img data-src="andringar.jpg" alt="Ändringslogg"></div><div class="txt"><h3>Ändringslogg</h3>Vem ändrade vad och när, till exempel <i>Johan Ek · UppdragY (2026): OKT 60→80</i>. Sökbar, och andras ändringar syns direkt utan att sidan laddas om.</div></div>
+    <div class="mer-kort" style="display:grid;grid-template-columns:30mm 1fr;"><div class="bildyta" style="height:62mm;border-bottom:0;border-right:1px solid var(--border)"><img data-src="mobil.jpg" alt="Mobil"></div><div class="txt"><h3>Mobil och surfplatta</h3>Appen fungerar i mobilen med en meny längst ner. Bra för att snabbt titta på en teamsida, en person eller beläggningen.</div></div>
+    <div class="mer-kort"><div class="bildyta" style="height:40mm"><img data-src="morkt.jpg" alt="Mörkt tema"></div><div class="txt"><h3>Ljust och mörkt tema</h3>Följer datorns inställning, eller välj själv med knappen i toppmenyn.</div></div>
+  </div>
+    <div class="grid3">
+      <div class="kort"><h3><span class="ik" data-ikon="sparkles"></span>Nyheter</h3><p>Efter en uppgradering visas vad som är nytt. Menyn Nyheter har alla versioner.</p></div>
+      <div class="kort"><h3><span class="ik" data-ikon="settings"></span>Admin</h3><p>Resurser, team, objekt, användare, inställningar och applikationsfält. Kopiera ett års plan till nästa år.</p></div>
+      <div class="kort"><h3><span class="ik" data-ikon="table"></span>Excel in och ut</h3><p>Import och export till Excel och JSON, och säkerhetskopia av databasen.</p></div>
+    </div>
+    <div class="falt vaxer"><label>Övriga kommentarer om del 1</label><span class="f ml" data-f="kommentar.ovrigt" style="height:14mm"></span></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 13. DEL 2: TEAMET ============ -->
+<section class="page del2" id="form-team">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <h1>Underlag för ditt team</h1>
+    <p class="lead">Med uppgifterna läggs ert team in i appen. Ungefär räcker – allt går att ändra efteråt. Lämna tomt det som inte passar.</p>
+  </header>
+  <div class="stack">
+    <div class="ruta tips"><span class="ri" data-ikon="check"></span><div><h3>Har ni redan uppgifterna i Excel?</h3>Bifoga hellre filerna än att skriva av dem. En uppdragsmatris kan klistras in direkt i appen.
+      <div class="val-rad" style="margin-top:2mm">
+        <span class="val"><span class="cb" data-cb="bifogar.resursplan"></span>Vi bifogar en resursplan</span>
+        <span class="val"><span class="cb" data-cb="bifogar.uppdragsmatris"></span>Vi bifogar en uppdragsmatris</span>
+        <span class="val"><span class="cb" data-cb="bifogar.annat"></span>Annat:</span>
+        <span class="f" data-f="bifogar.annatText" style="width:50mm;display:inline-block;height:5.6mm"></span>
+      </div></div></div>
+
+    <div>
+      <div class="sektion"><span class="bok">A</span><h2>Teamet och teamsidan</h2></div>
+      <div class="stack-s">
+        <div class="grid2">
+          <div class="falt"><label>Teamets namn</label><span class="f" data-f="team.namn"></span></div>
+          <div class="falt"><label>Teamledare</label><span class="f" data-f="team.teamledare"></span></div>
+        </div>
+        <div class="grid2" style="grid-template-columns:1.25fr 1fr">
+          <div class="falt"><label>Kort beskrivning <span class="hint">– en rad, t.ex. ”Plattform och kärnsystem”</span></label><span class="f" data-f="team.beskrivning"></span></div>
+          <div class="falt"><label>Önskad adress <span class="hint">– /team/…, bara a–z, 0–9 och bindestreck</span></label><span class="f" data-f="team.adress"></span></div>
+        </div>
+        <div class="falt"><label>Om oss <span class="hint">– vad gör ni, hur arbetar ni och vad kan andra fråga er om?</span></label><span class="f ml" data-f="team.omOss" style="height:33mm"></span></div>
+        <div class="falt"><label>Så beställer du arbete av oss <span class="hint">– en rad per steg</span></label><span class="f ml" data-f="team.bestalla" style="height:25mm"></span></div>
+        <div>
+          <span class="flabel">Länkar på teamsidan <span class="hint">– t.ex. board, Teams-kanal, wiki eller beställningsformulär</span></span>
+          <table class="form">
+            <colgroup><col style="width:5mm"><col style="width:58mm"><col></colgroup>
+            <tr><th></th><th>Benämning</th><th>Adress (https://…)</th></tr>
+            <tbody data-rader="5">
+              <tr><td class="nrcell">#</td><td><span class="f" data-f="lank#.text"></span></td><td><span class="f" data-f="lank#.adress"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="falt"><label>Annat vi bör veta om teamet <span class="hint">– t.ex. personer som delas med andra team</span></label><span class="f ml" data-f="team.ovrigt" style="height:14mm"></span></div>
+        <div class="grid2">
+          <div class="falt"><label>Ifyllt av</label><span class="f" data-f="ifyllt.av"></span></div>
+          <div class="falt"><label>Datum</label><span class="f" data-f="ifyllt.datum"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 14. DEL 2: MEDLEMMAR ============ -->
+<section class="page del2">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <div class="sektion" style="margin:0"><span class="bok">B</span><h1>Teammedlemmar</h1></div>
+    <p class="lead">En rad per person som ska planeras. Ta med konsulter och praktikanter.</p>
+  </header>
+  <div class="stack">
+    <table class="form">
+      <colgroup><col style="width:5mm"><col style="width:36mm"><col style="width:27mm"><col style="width:17mm"><col style="width:12mm"><col style="width:18mm"><col><col style="width:21mm"></colgroup>
+      <tr><th></th><th>Namn</th><th>Roll<span class="hint">t.ex. systemutvecklare</span></th><th>Typ<span class="hint">I / K / P</span></th><th>Syss. %</th><th>Slutar<span class="hint">om tidsbegränsad</span></th><th>Kompetenser<span class="hint">några ord, t.ex. .NET, Vue, test</span></th><th>Konto<span class="hint">T / P</span></th></tr>
+      <tbody data-rader="15">
+        <tr><td class="nrcell">#</td><td><span class="f" data-f="medlem#.namn"></span></td><td><span class="f" data-f="medlem#.roll"></span></td><td><span class="f" data-f="medlem#.typ"></span></td><td><span class="f" data-f="medlem#.syss"></span></td><td><span class="f" data-f="medlem#.slutar"></span></td><td><span class="f" data-f="medlem#.kompetenser"></span></td><td><span class="f" data-f="medlem#.konto"></span></td></tr>
+      </tbody>
+    </table>
+    <div class="ruta info"><span class="ri" data-ikon="info"></span><div>
+      <b>Typ:</b> I = intern, K = konsult, P = praktikant. <b>Syss. %:</b> sysselsättningsgrad, 100 för heltid. <b>Konto:</b> T = Teammedlem (redigerar sin egen sida), P = Planerare (fördelar tid). Lämna tomt om personen inte behöver logga in – alla kan ändå läsa.</div></div>
+
+    <div>
+      <h2 style="margin-bottom:1mm">Frånvaro som påverkar planeringen</h2>
+      <p class="small muted" style="margin-bottom:2.4mm">Vanlig semester är redan inräknad (juli 25 %, juni och augusti 90 %, december 85 %). Skriv bara det som avviker, t.ex. föräldraledighet, längre utbildning eller tjänstledighet.</p>
+      <table class="form">
+        <colgroup><col style="width:5mm"><col style="width:40mm"><col style="width:40mm"><col style="width:44mm"><col></colgroup>
+        <tr><th></th><th>Namn</th><th>Period<span class="hint">t.ex. mar–jun 2027</span></th><th>Orsak</th><th>Ungefär hur mycket<span class="hint">t.ex. 50 % eller 0 h/mån</span></th></tr>
+        <tbody data-rader="6">
+          <tr><td class="nrcell">#</td><td><span class="f" data-f="franvaro#.namn"></span></td><td><span class="f" data-f="franvaro#.period"></span></td><td><span class="f" data-f="franvaro#.orsak"></span></td><td><span class="f" data-f="franvaro#.omfattning"></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 15. DEL 2: UPPDRAG ============ -->
+<section class="page del2">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <div class="sektion" style="margin:0"><span class="bok">C</span><h1>Uppdrag och tidkoder</h1></div>
+    <p class="lead">Uppdrag som teamet arbetar med nu eller ska börja med det kommande året. Det är på uppdragen tiden planeras.</p>
+  </header>
+  <div class="stack">
+    <table class="form">
+      <colgroup><col style="width:5mm"><col style="width:32mm"><col style="width:24mm"><col style="width:19mm"><col style="width:15mm"><col style="width:13mm"><col style="width:12mm"><col style="width:11mm"><col style="width:11mm"><col></colgroup>
+      <tr><th></th><th>Uppdrag</th><th>Objekt / projekt</th><th>Beställare</th><th>Status</th><th>Estimat<span class="hint">timmar</span></th><th>ProjKod</th><th>VHT-<br>Kod</th><th>Spec-<br>Kod</th><th>Vilka arbetar med det<span class="hint">och ungefär hur mycket</span></th></tr>
+      <tbody data-rader="16">
+        <tr><td class="nrcell">#</td><td><span class="f" data-f="uppdrag#.namn"></span></td><td><span class="f" data-f="uppdrag#.objekt"></span></td><td><span class="f" data-f="uppdrag#.bestallare"></span></td><td><span class="f" data-f="uppdrag#.status"></span></td><td><span class="f" data-f="uppdrag#.estimat"></span></td><td><span class="f" data-f="uppdrag#.projKod"></span></td><td><span class="f" data-f="uppdrag#.vhtKod"></span></td><td><span class="f" data-f="uppdrag#.specKod"></span></td><td><span class="f" data-f="uppdrag#.vilka"></span></td></tr>
+      </tbody>
+    </table>
+    <div class="ruta info"><span class="ri" data-ikon="info"></span><div>
+      <b>Status:</b> Backlogg (inte påbörjat), Planerad, Pågående, Pausad eller Klar. <b>Estimat:</b> hur många timmar uppdraget behöver totalt, ungefär. <b>Tidkod:</b> bara siffror, SpecKod är valfri. Har uppdraget flera tidkoder, skriv den viktigaste här och resten nedan. <b>Vilka:</b> t.ex. ”Kalle 50 %, Anna 20 h/mån”.</div></div>
+    <div class="grid2" style="grid-template-columns:1fr 1.1fr;align-items:start">
+      <div>
+        <span class="flabel">Prioritering i backloggen <span class="hint">– de viktigaste uppdragen som inte har börjat, i ordning</span></span>
+        <table class="form">
+          <colgroup><col style="width:5mm"><col></colgroup>
+          <tbody data-rader="5"><tr><td class="nrcell">#</td><td><span class="f" data-f="prio#"></span></td></tr></tbody>
+        </table>
+      </div>
+      <div class="falt"><label>Fler tidkoder och annat om uppdragen</label><span class="f ml" data-f="uppdrag.ovrigt" style="height:35.4mm"></span></div>
+    </div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 16. DEL 2: APPLIKATIONER ============ -->
+<section class="page del2">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <div class="sektion" style="margin:0"><span class="bok">D</span><h1>Applikationer</h1></div>
+    <p class="lead">En applikation per block. Har ni en uppdragsmatris i Excel eller Word – bifoga den i stället, så importeras den.</p>
+  </header>
+  <div class="app-lista" data-rader="8">
+    <div class="app-block">
+      <span class="app-nr">#</span>
+      <div class="app-grid">
+        <label class="s3">Applikation<span class="f" data-f="app#.namn"></span></label>
+        <label class="s3">Uppdrag <span class="hint">som tiden planeras på</span><span class="f" data-f="app#.uppdrag"></span></label>
+        <label class="s2">Ramverk <span class="hint">t.ex. .NET 10</span><span class="f" data-f="app#.ramverk"></span></label>
+        <label class="s2">JS-ramverk <span class="hint">t.ex. Vue 3</span><span class="f" data-f="app#.jsRamverk"></span></label>
+        <label class="s1">Node<span class="f" data-f="app#.node"></span></label>
+        <label class="s1">Container<span class="f" data-f="app#.container"></span></label>
+        <label class="s4">Länk till DevOps<span class="f" data-f="app#.devops"></span></label>
+        <label class="s4">Kontaktpersoner IT<span class="f" data-f="app#.kontaktIt"></span></label>
+        <label class="s4">Kontaktpersoner verksamheten<span class="f" data-f="app#.kontaktVerksamhet"></span></label>
+      </div>
+    </div>
+  </div>
+  <div class="falt" style="margin-top:3.6mm"><label>Andra tekniska uppgifter som registret borde ha <span class="hint">– t.ex. databas, driftmiljö, inloggning</span></label><span class="f" data-f="app.fler.falt"></span></div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 17. DEL 2: FRÅGOR ============ -->
+<section class="page del2">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <div class="sektion" style="margin:0"><span class="bok">E</span><h1>Frågor till dig</h1></div>
+    <p class="lead">Några saker är inte bestämda än. Kryssa i det som passar ert team och skriv gärna en kommentar.</p>
+  </header>
+  <div class="stack-s" style="--gap:2.4mm">
+    <div class="fraga"><div class="q"><span class="qn">1</span>Beläggningen syns på teamsidan för alla som får läsa. Är det okej för ert team?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga1.svar" data-v="Ja"></span>Ja</span><span class="val"><span class="rb" data-rb="fraga1.svar" data-v="Dölj"></span>Nej, dölj den för vårt team</span><span class="val"><span class="rb" data-rb="fraga1.svar" data-v="Diskutera"></span>Vill diskutera</span><span class="f grow" data-f="fraga1.kommentar"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">2</span>Ska alla på intranätet kunna läsa i appen utan att logga in?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga2.svar" data-v="Ja"></span>Ja, som i dag</span><span class="val"><span class="rb" data-rb="fraga2.svar" data-v="Nej"></span>Nej, kräv inloggning</span><span class="val"><span class="rb" data-rb="fraga2.svar" data-v="Vet inte"></span>Vet inte</span><span class="f grow" data-f="fraga2.kommentar"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">3</span>Hur vill ni logga in?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga3.svar" data-v="Konto i appen"></span>Konto och lösenord i appen</span><span class="val"><span class="rb" data-rb="fraga3.svar" data-v="Organisationens inloggning"></span>Organisationens inloggning</span><span class="val"><span class="rb" data-rb="fraga3.svar" data-v="Spelar ingen roll"></span>Spelar ingen roll</span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">4</span>Stämmer det att tidkoden hör till uppdraget – oftast en, ibland flera?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga4.svar" data-v="Ja"></span>Ja</span><span class="val"><span class="rb" data-rb="fraga4.svar" data-v="Nej"></span>Nej</span><span class="val"><span class="rb" data-rb="fraga4.svar" data-v="Vet inte"></span>Vet inte</span><span class="f grow" data-f="fraga4.kommentar"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">5</span>Kan samma tidkod höra till flera uppdrag hos er?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga5.svar" data-v="Nej"></span>Nej</span><span class="val"><span class="rb" data-rb="fraga5.svar" data-v="Ja, ibland"></span>Ja, ibland</span><span class="val"><span class="rb" data-rb="fraga5.svar" data-v="Vet inte"></span>Vet inte</span><span class="f grow" data-f="fraga5.kommentar"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">6</span>Hur vill du kopiera tidkoden när du rapporterar tid?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga6.svar" data-v="En del i taget"></span>En del i taget (som nu)</span><span class="val"><span class="rb" data-rb="fraga6.svar" data-v="Hela koden"></span>Hela koden, t.ex. <span class="mono">71420 3120 0418</span></span><span class="val"><span class="rb" data-rb="fraga6.svar" data-v="Båda"></span>Båda</span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">7</span>Finns uppgifterna om era applikationer redan någon annanstans?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga7.svar" data-v="Nej"></span>Nej</span><span class="val"><span class="rb" data-rb="fraga7.svar" data-v="Ja"></span>Ja, i:</span><span class="f grow" data-f="fraga7.var"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">8</span>Vem i teamet håller planeringen och applikationsregistret aktuella?</div>
+      <div class="svar"><span class="f grow" data-f="fraga8.vem"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">9</span>Hur planerar ni i dag?</div>
+      <div class="svar"><span class="val"><span class="cb" data-cb="fraga9.excel"></span>Excel</span><span class="val"><span class="cb" data-cb="fraga9.devops"></span>Azure DevOps eller Jira</span><span class="val"><span class="cb" data-cb="fraga9.inget"></span>Inget särskilt</span><span class="val"><span class="cb" data-cb="fraga9.annat"></span>Annat:</span><span class="f grow" data-f="fraga9.annatText"></span></div></div>
+    <div class="fraga"><div class="q"><span class="qn">10</span>Vill ni ha en genomgång av appen när ert team läggs in?</div>
+      <div class="svar"><span class="val"><span class="rb" data-rb="fraga10.svar" data-v="Hela teamet"></span>Ja, för hela teamet</span><span class="val"><span class="rb" data-rb="fraga10.svar" data-v="Bara jag"></span>Ja, för mig</span><span class="val"><span class="rb" data-rb="fraga10.svar" data-v="Nej"></span>Nej, det här räcker</span></div></div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<!-- ============ 18. DEL 2: VAD TYCKER DU ============ -->
+<section class="page del2">
+  <header class="ph">
+    <div class="kicker"><span class="del">Del 2</span> Underlag att fylla i</div>
+    <div class="sektion" style="margin:0"><span class="bok">F</span><h1>Vad tycker du?</h1></div>
+    <p class="lead">Hur viktiga är funktionerna för ditt team? Svaren hjälper oss att prioritera vad som införs först och vad som utvecklas vidare.</p>
+  </header>
+  <div class="stack">
+    <table class="tab matris">
+      <colgroup><col><col style="width:27mm"><col style="width:27mm"><col style="width:27mm"></colgroup>
+      <tr><th style="text-align:left !important">Funktion</th><th>Mycket viktig</th><th>Bra att ha</th><th>Behövs inte</th></tr>
+      <tbody data-matris="Planera timmar per person och månad|Backlogg och prioritering|Översikt, beläggning och varningar|Teamsidan|Personsidor och Utvecklare|Applikationsregistret|Tidkoder på uppdragen|Livscykel och uppgraderingsuppdrag|Sök i allt|Ändringslogg"></tbody>
+    </table>
+    <div class="falt"><label>Saknas något? Vad skulle göra appen mer användbar för ert team?</label><span class="f ml" data-f="tycker.saknas" style="height:30mm"></span></div>
+    <div class="falt vaxer"><label>Övriga synpunkter</label><span class="f ml" data-f="tycker.ovrigt" style="height:22mm"></span></div>
+    <div class="tack row" style="align-items:center;gap:5mm">
+      <div class="grow"><h2>Tack!</h2><p class="small" style="opacity:.95">Spara PDF:en och skicka den, med eventuella Excel-filer, till</p></div>
+      <div style="width:78mm"><span class="f" data-f="utskick.till"></span></div>
+    </div>
+  </div>
+  <footer class="pf"><span>Resurs &amp; Kapacitet · Introduktion och underlag för teamledare</span><span class="pn"></span></footer>
+</section>
+
+<script>
+  // Fylls i av bygg.mjs: BILDER (skärmbilder och markeringar), IKONER (från Icon.vue) och VERSION.
+  /*DATA*/
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)]
+  const svg = (namn) => {
+    const d = (window.IKONER || {})[namn]
+    return d ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>` : ''
+  }
+  // Rader i formulären: en mall-rad blir n rader, # byts mot radnumret.
+  $$('[data-rader]').forEach((tb) => {
+    const n = +tb.dataset.rader
+    const mall = tb.innerHTML
+    tb.innerHTML = Array.from({ length: n }, (_, i) => mall.replaceAll('#', String(i + 1))).join('')
+  })
+  // Matrisen: en rad per funktion med tre val.
+  $$('tbody[data-matris]').forEach((tb) => {
+    tb.innerHTML = tb.dataset.matris.split('|').map((t, i) => `<tr><td>${t}</td>` +
+      ['Mycket viktig', 'Bra att ha', 'Behövs inte'].map((v) => `<td class="c"><span class="rb" data-rb="viktigt.${i + 1}" data-v="${v}" data-text="${t}"></span></td>`).join('') + '</tr>').join('')
+  })
+  $$('[data-ikon]').forEach((e) => (e.innerHTML = svg(e.dataset.ikon) + e.innerHTML))
+  $$('[data-ikon-före]').forEach((e) => (e.innerHTML = svg(e.dataset.ikonFöre) + e.innerHTML))
+  $$('[data-version]').forEach((e) => (e.textContent = window.VERSION || ''))
+  $$('img[data-src]').forEach((e) => (e.src = 'bilder/' + e.dataset.src))
+  $$('[data-manader]').forEach((e) => {
+    e.innerHTML = e.dataset.manader.split(',').map((f) => `<div style="height:${+f * 100}%"></div>`).join('')
+  })
+  // Skärmbilder med markeringar.
+  $$('figure.bild[data-bild]').forEach((fig) => {
+    const b = (window.BILDER || {})[fig.dataset.bild]
+    if (!b) return
+    // Ramar som går utanför bilden (t.ex. ett kort som fortsätter nedanför) klipps vid bildens kant.
+    const klampa = (m) => {
+      const x = Math.max(m.x, 0.2), y = Math.max(m.y, 0.2)
+      return { ...m, x, y, w: Math.min(m.x + m.w, 99.8) - x, h: Math.min(m.y + m.h, 99.8) - y }
+    }
+    fig.innerHTML = `<img src="bilder/${b.fil}" alt="">` + b.markeringar.map(klampa).map((m) =>
+      (m.box ? `<span class="mk-box" style="left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%"></span>` : '') +
+      `<span class="mk-nr" style="left:${Math.max(m.x, 0.8)}%;top:${Math.max(m.y, 1.2)}%">${m.n}</span>`).join('')
+  })
+  // Sidnummer och hänvisningar.
+  const sidor = $$('.page')
+  sidor.forEach((s, i) => $$('.pn', s).forEach((e) => (e.textContent = `Sida ${i + 1} av ${sidor.length}`)))
+  const sidaFor = (el) => sidor.indexOf(el.closest('.page')) + 1
+  $$('[data-ref]').forEach((e) => {
+    const [typ, namn] = e.dataset.ref.split(':')
+    if (typ === 'sida') e.textContent = `sida ${sidaFor(document.getElementById(namn))}`
+    if (typ === 'sidor') {
+      const nr = $$('.page.' + namn).map((s) => sidor.indexOf(s) + 1)
+      e.textContent = `${nr[0]}–${nr[nr.length - 1]}`
+    }
+  })
+  window.KLAR = true
+</script>
+</body>
+</html>

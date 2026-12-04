@@ -1,0 +1,12 @@
+{
+  "name": "underlag-teamledare",
+  "private": true,
+  "type": "module",
+  "description": "Bygger PDF:en för teamledare: skärmbilder från demoläget, layout i HTML och ifyllbara fält.",
+  "scripts": {
+    "bygg": "node bygg.mjs"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1"
+  }
+}

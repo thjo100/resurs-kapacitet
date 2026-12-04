@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.10.1",
+    "date": "2026-12-04",
+    "title": "Rättningar i Backlogg och Tilldela uppdrag",
+    "items": [
+      { "type": "fix", "text": "Rutan Räcker kapaciteten? i Backloggen visas igen som vanliga siffror, utan blå randig bakgrund." },
+      { "type": "fix", "text": "Tilldela uppdrag varnar inte längre för överbeläggning innan någon resurs är vald." }
+    ]
+  },
+  {
     "version": "1.10.0",
     "date": "2026-12-04",
     "title": "Utvecklare, egna länkar och uppdrag i en lista",
