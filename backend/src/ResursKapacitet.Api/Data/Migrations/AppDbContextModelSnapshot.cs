@@ -259,8 +259,16 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("FieldId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Lifecycle")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("SupportEndsOn")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Value")
                         .IsRequired()
@@ -345,9 +353,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("UpgradeOptionId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectId");
+
+                    b.HasIndex("UpgradeOptionId");
 
                     b.HasIndex("Status", "Priority");
 
@@ -900,7 +913,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasForeignKey("ObjectId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("ResursKapacitet.Api.Data.ApplicationFieldOption", "UpgradeOption")
+                        .WithMany()
+                        .HasForeignKey("UpgradeOptionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Object");
+
+                    b.Navigation("UpgradeOption");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.AssignmentTimeCode", b =>

@@ -1,16 +1,31 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { checkTimeCodes, codeShow, codeText, defaultCode } = await import('./timecode.js')
+const { checkTimeCodes, codeParts, codeShow, codeText, defaultCode, parseCodeText } = await import('./timecode.js')
 
 describe('tidkoder', () => {
-  it('visas med punkter och kopieras med mellanslag', () => {
+  it('visas med punkter, som text med mellanslag och delas i fält', () => {
     const c = { projKod: '71420', vhtKod: '3120', specKod: '0418' }
     expect(codeShow(c)).toBe('71420 · 3120 · 0418')
     expect(codeText(c)).toBe('71420 3120 0418')
+    expect(codeParts(c).map((p) => p.name)).toEqual(['ProjKod', 'VHTKod', 'SpecKod'])
   })
 
-  it('kräver siffror och alla tre koderna', () => {
+  it('klarar sig utan SpecKod', () => {
+    const c = { projKod: '123456', vhtKod: '12300', specKod: '' }
+    expect(codeShow(c)).toBe('123456 · 12300')
+    expect(codeText(c)).toBe('123456 12300')
+    expect(codeParts(c)).toEqual([
+      { key: 'projKod', name: 'ProjKod', value: '123456' },
+      { key: 'vhtKod', name: 'VHTKod', value: '12300' },
+    ])
+    expect(parseCodeText('123456 12300')).toMatchObject({ projKod: '123456', vhtKod: '12300', specKod: '' })
+    expect(parseCodeText('71420 3120 0418')).toMatchObject({ specKod: '0418' })
+    expect(parseCodeText('71420')).toBeNull()
+    expect(checkTimeCodes([{ projKod: '123456', vhtKod: '12300', specKod: ' ' }]).ok).toBe(true)
+  })
+
+  it('kräver siffror, ProjKod och VHTKod', () => {
     const r = checkTimeCodes([
       { projKod: '71420', vhtKod: '3120', specKod: '0418' },
       { projKod: '7142A', vhtKod: '3120', specKod: '0418' },
@@ -19,7 +34,7 @@ describe('tidkoder', () => {
     ])
     expect(r.errors[0]).toBeNull()
     expect(r.errors[1]).toMatch(/siffror/)
-    expect(r.errors[2]).toMatch(/Alla tre/)
+    expect(r.errors[2]).toMatch(/VHTKod behövs/)
     expect(r.errors[3]).toBeNull()
     expect(r.ok).toBe(false)
     expect(r.codes).toHaveLength(1)

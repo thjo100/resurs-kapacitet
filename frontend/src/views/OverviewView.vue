@@ -4,6 +4,7 @@ import { api } from '../api.js'
 import {
   store,
   index,
+  canEdit,
   thresholds,
   resourceAllocated,
   assignmentAllocatedTotal,
@@ -15,6 +16,9 @@ import OccCell from '../components/OccCell.vue'
 import Expander from '../components/Expander.vue'
 import CapacityChart from '../components/CapacityChart.vue'
 import Icon from '../components/Icon.vue'
+import LifecycleChip from '../components/LifecycleChip.vue'
+import UpgradeDialog from '../components/UpgradeDialog.vue'
+import { unsupportedText } from '../utils/lifecycle.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -102,9 +106,50 @@ const warnings = computed(() => {
       if (future > 0) out.push({ level: 'near', icon: 'briefcase', text: `${asg.name} är markerat Klar men har ${fmt(future)} h planerat framåt.` })
     }
   }
+  // Applikationer som kör teknik som inte längre supporteras (v1.9).
+  const bad = new Map()
+  for (const r of lifecycle.value?.rows ?? []) {
+    if (r.lifecycle !== 'EjSupporterad') continue
+    for (const a of r.applications) bad.set(a.id, { name: a.name, labels: [...(bad.get(a.id)?.labels ?? []), r.label] })
+  }
+  for (const { name, labels } of [...bad.values()].sort((a, b) => b.labels.length - a.labels.length || a.name.localeCompare(b.name, 'sv')))
+    out.push({ level: 'near', icon: 'layers', text: unsupportedText(name, labels) })
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'over' ? -1 : 1))
 })
 const showAllWarnings = ref(false)
+
+// ---------- Teknik som behöver uppgraderas (v1.9) ----------
+const lifecycle = ref(null)
+const techTeam = ref(0) // 0 = alla team
+const upgrade = ref(null)
+async function loadLifecycle() {
+  try {
+    lifecycle.value = await api.get('/api/applications/lifecycle')
+  } catch {
+    lifecycle.value = null
+  }
+}
+onMounted(loadLifecycle)
+watch(() => store.planning?.lastChangeId, loadLifecycle)
+const techTeams = computed(() => {
+  const ids = new Set((lifecycle.value?.rows ?? []).flatMap((r) => r.applications.map((a) => a.teamId ?? 0)))
+  return (p.value?.teams ?? []).filter((t) => ids.has(t.id))
+})
+const inTeam = (a) => !techTeam.value || a.teamId === techTeam.value
+const techRows = computed(() =>
+  (lifecycle.value?.rows ?? [])
+    .map((r) => {
+      const apps = r.applications.filter(inTeam)
+      return { ...r, apps, teams: [...new Set(apps.map((a) => index.value?.teams.get(a.teamId)?.name ?? 'Utan team'))], open: apps.filter((a) => !a.assignmentIds.length) }
+    })
+    .filter((r) => r.apps.length),
+)
+const techAffected = computed(() => {
+  const affected = new Set(techRows.value.flatMap((r) => r.apps.map((a) => a.id))).size
+  const total = (p.value?.applications ?? []).filter((a) => a.isActive && inTeam(a)).length
+  return `${affected} av ${total} applikationer berörs`
+})
+const statusText = (s) => (s === 'Backlogg' ? 'backlogg' : (STATUS[s] ?? s).toLowerCase())
 
 // ---------- Backlogg & senaste ändringar ----------
 const topBacklog = computed(() =>
@@ -164,6 +209,64 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           </span>
           <span class="k-sub">över {{ thresholds?.thresholdHigh ?? 100 }} % av kapaciteten</span>
         </div>
+      </section>
+
+      <section v-if="lifecycle?.rows.length" class="card tech" aria-labelledby="tech-title">
+        <header class="card-head">
+          <Icon name="layers" :size="16" />
+          <h3 id="tech-title">Teknik som behöver uppgraderas</h3>
+          <span class="chip">{{ techAffected }}</span>
+          <span class="spacer" />
+          <div v-if="techTeams.length > 1" class="segmented" role="group" aria-label="Visa team">
+            <button type="button" :aria-pressed="techTeam === 0" @click="techTeam = 0">Alla team</button>
+            <button v-for="t in techTeams" :key="t.id" type="button" :aria-pressed="techTeam === t.id" @click="techTeam = t.id">{{ t.name }}</button>
+          </div>
+        </header>
+        <div class="table-wrap flat">
+          <table class="table tech-tbl">
+            <thead>
+              <tr>
+                <th>Teknik</th>
+                <th>Applikationer</th>
+                <th class="hide-sm">Team</th>
+                <th>Uppdrag</th>
+                <th v-if="canEdit"><span class="sr-only">Åtgärd</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in techRows" :key="r.optionId">
+                <td>
+                  <div class="tech-cell">
+                    <LifecycleChip :value="r.label" :lifecycle="r.lifecycle" :text="r.text" />
+                    <span class="muted xs">{{ r.text }}</span>
+                  </div>
+                </td>
+                <td>
+                  <span v-for="(a, i) in r.apps" :key="a.id">
+                    <RouterLink :to="`/applikationer/${a.slug}`" class="app-link">{{ a.name }}</RouterLink><span v-if="i < r.apps.length - 1">, </span>
+                  </span>
+                </td>
+                <td class="hide-sm muted small">{{ r.teams.join(', ') }}</td>
+                <td>
+                  <span v-if="r.assignments.length" class="small">
+                    <span v-for="(asg, i) in r.assignments" :key="asg.id">
+                      {{ asg.name }} <span class="muted">({{ statusText(asg.status) }})</span><span v-if="i < r.assignments.length - 1">, </span>
+                    </span>
+                  </span>
+                  <span v-else class="faint small">Inget uppdrag</span>
+                </td>
+                <td v-if="canEdit" class="actions">
+                  <button v-if="r.open.length" type="button" class="btn sm" @click="upgrade = { optionId: r.optionId, applicationIds: r.open.map((a) => a.id) }">
+                    <Icon name="plus" :size="14" /> Skapa uppdrag
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="card-body faint xs tech-hint">
+          Livscykeln sätts under Admin › Applikationsfält. Utgående visas ett år innan supporten upphör.
+        </p>
       </section>
 
       <div class="cols">
@@ -301,6 +404,13 @@ watch(() => store.planning?.lastChangeId, loadChanges)
         </section>
       </div>
     </template>
+    <UpgradeDialog
+      v-if="upgrade"
+      :option-id="upgrade.optionId"
+      :application-ids="upgrade.applicationIds"
+      @close="upgrade = null"
+      @done="loadLifecycle"
+    />
   </div>
 </template>
 
@@ -387,6 +497,41 @@ watch(() => store.planning?.lastChangeId, loadChanges)
 .heat {
   margin-bottom: var(--sp-4);
   overflow: hidden;
+}
+.tech {
+  margin-bottom: var(--sp-4);
+  overflow: hidden;
+}
+.tech .card-head {
+  flex-wrap: wrap;
+}
+.table-wrap.flat {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tech-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.tech-tbl td {
+  vertical-align: top;
+}
+.app-link {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.tech-hint {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-2);
+  padding-bottom: var(--sp-2);
 }
 .grid-wrap.flat {
   border: 0;
@@ -526,6 +671,32 @@ watch(() => store.planning?.lastChangeId, loadChanges)
   }
   .k-sub {
     font-size: var(--fs-xs);
+  }
+  /* Teknik: en rad per värde staplas, utan teamkolumn. */
+  .tech-tbl thead,
+  .tech-tbl .hide-sm {
+    display: none;
+  }
+  .tech-tbl,
+  .tech-tbl tbody,
+  .tech-tbl tr,
+  .tech-tbl td {
+    display: block;
+  }
+  .tech-tbl tr {
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .tech-tbl td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .tech-tbl td.actions {
+    padding-top: var(--sp-2);
+    text-align: left;
+  }
+  .tech-tbl td.actions:empty {
+    display: none;
   }
 }
 </style>

@@ -204,6 +204,20 @@ button.tag.suggest:hover {
 .notice.warn > .icon {
   color: var(--occ-near-fg);
 }
+.notice.bad {
+  background: var(--occ-over-bg);
+  color: var(--occ-over-fg);
+}
+.notice.bad > .icon {
+  color: var(--occ-over-fg);
+}
+.notice.ok {
+  background: var(--occ-ok-bg);
+  color: var(--occ-ok-fg);
+}
+.notice.ok > .icon {
+  color: var(--occ-ok-fg);
+}
 
 /* Färgval */
 .swatches {

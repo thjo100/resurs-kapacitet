@@ -9,6 +9,8 @@ import { defaultCode } from '../utils/timecode.js'
 import { highlight } from '../utils/search.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
+import LifecycleChip from '../components/LifecycleChip.vue'
+import { LC_CLASS, LC_ICON, LC_NAMES, lifecycleIndex, lifecycleOf } from '../utils/lifecycle.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,8 +35,17 @@ const q = ref(String(route.query.q ?? ''))
 const teamFilter = ref(route.query.team ? Number(route.query.team) : null)
 const groupBy = ref(String(route.query.grupp ?? ''))
 const showInactive = ref(false)
-watch([q, teamFilter, groupBy], () => {
-  router.replace({ query: { q: q.value.trim() || undefined, team: teamFilter.value ?? undefined, grupp: groupBy.value || undefined } })
+// Bara applikationer med teknik som är utgående eller inte längre supporteras (v1.9).
+const outdatedOnly = ref(route.query.uppgradera === '1')
+watch([q, teamFilter, groupBy, outdatedOnly], () => {
+  router.replace({
+    query: {
+      q: q.value.trim() || undefined,
+      team: teamFilter.value ?? undefined,
+      grupp: groupBy.value || undefined,
+      uppgradera: outdatedOnly.value ? '1' : undefined,
+    },
+  })
 })
 
 // Kolumner: fälten som admin markerat visas från början. Valet sparas i webbläsaren.
@@ -70,7 +81,15 @@ function toggleCol(c) {
   localStorage.setItem(COLS_KEY, JSON.stringify({ hidden: [...hiddenCols.value], shown: [...shownCols.value] }))
 }
 const visible = computed(() => new Set(allCols.value.filter(colVisible).map((c) => c.key)))
-const visibleFields = computed(() => fields.value.filter((f) => visible.value.has(`f${f.id}`)))
+// Livscykel per listvärde. Värden som är utgående eller inte supporteras färgas i tabellen.
+const lcIndex = computed(() => lifecycleIndex(fields.value))
+const lcOf = (a, f) => (f.type === 'Lista' ? lifecycleOf(lcIndex.value, f.id, a.fields[f.id]) : null)
+const outdatedFieldsOf = (a) => fields.value.filter((f) => lcOf(a, f))
+// Med filtret på visas alltid fälten som har teknik att uppgradera, även om kolumnen är dold.
+const extraFields = computed(() =>
+  outdatedOnly.value ? fields.value.filter((f) => !visible.value.has(`f${f.id}`) && (apps.value ?? []).some((a) => a.isActive && lcOf(a, f))) : [],
+)
+const visibleFields = computed(() => fields.value.filter((f) => visible.value.has(`f${f.id}`) || extraFields.value.includes(f)))
 const hiddenCount = computed(() => allCols.value.length - visible.value.size)
 
 const teams = computed(() => store.planning?.teams ?? [])
@@ -99,6 +118,7 @@ const rows = computed(() => {
   return (apps.value ?? [])
     .filter((a) => a.isActive || showInactive.value)
     .filter((a) => teamFilter.value === null || a.teamId === teamFilter.value)
+    .filter((a) => !outdatedOnly.value || outdatedFieldsOf(a).length)
     .filter((a) => !term || searchText(a).includes(term) || (!!codeTerm && searchText(a).includes(codeTerm)))
     .map((a) => {
       const first = a.assignments[0]
@@ -150,7 +170,8 @@ function toggleGroup(key) {
 
 const total = computed(() => (apps.value ?? []).filter((a) => a.isActive || showInactive.value).length)
 const inactiveCount = computed(() => (apps.value ?? []).filter((a) => !a.isActive).length)
-const colCount = computed(() => 1 + visible.value.size)
+const outdatedCount = computed(() => (apps.value ?? []).filter((a) => (a.isActive || showInactive.value) && outdatedFieldsOf(a).length).length)
+const colCount = computed(() => 1 + visible.value.size + extraFields.value.length)
 const fieldValue = (a, f) => a.fields[f.id]
 const mark = (text) => highlight(text, q.value.trim())
 </script>
@@ -197,6 +218,9 @@ const mark = (text) => highlight(text, q.value.trim())
           <button class="btn sm ghost" type="button" @click="colsOpen = false">Klar</button>
         </div>
       </div>
+      <label v-if="outdatedCount || outdatedOnly" class="checkbox small">
+        <input v-model="outdatedOnly" type="checkbox" /> Bara teknik som behöver uppgraderas ({{ outdatedCount }})
+      </label>
       <label v-if="canEdit && inactiveCount" class="checkbox small">
         <input v-model="showInactive" type="checkbox" /> Visa inaktiva ({{ inactiveCount }})
       </label>
@@ -264,6 +288,11 @@ const mark = (text) => highlight(text, q.value.trim())
                 <td v-for="f in visibleFields" :key="f.id">
                   <template v-if="fieldValue(r.a, f)">
                     <a v-if="f.type === 'Lank'" :href="fieldValue(r.a, f)" target="_blank" rel="noopener noreferrer" class="ellipsis">{{ fieldValue(r.a, f) }}</a>
+                    <span v-else-if="lcOf(r.a, f)" class="val lc" :class="LC_CLASS[lcOf(r.a, f).effective]" :title="lcOf(r.a, f).text">
+                      <span><template v-for="(p, i) in mark(fieldValue(r.a, f))" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+                      <Icon :name="LC_ICON[lcOf(r.a, f).effective]" :size="12" />
+                      <span class="sr-only">({{ LC_NAMES[lcOf(r.a, f).effective] }})</span>
+                    </span>
                     <span v-else class="val">
                       <template v-for="(p, i) in mark(fieldValue(r.a, f))" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
                     </span>
@@ -293,6 +322,13 @@ const mark = (text) => highlight(text, q.value.trim())
           </tbody>
         </table>
       </div>
+    </div>
+    <div v-if="apps && outdatedCount" class="lc-legend faint xs" aria-label="Livscykel">
+      <span>Livscykel:</span>
+      <LifecycleChip value="Aktuell" />
+      <LifecycleChip value="Utgående" lifecycle="Utgaende" text="Support upphör inom ett år, eller utgående enligt beslut" />
+      <LifecycleChip value="Ej supporterad" lifecycle="EjSupporterad" text="Supporten har upphört" />
+      <span>Styrs under Admin › Applikationsfält.</span>
     </div>
     <p class="faint xs foot">
       Tidkoden kommer från applikationens uppdrag och kopieras med knappen. Har applikationen flera uppdrag visas det första och antalet övriga.
@@ -431,6 +467,13 @@ tr.inactive td {
   padding: var(--sp-6) var(--sp-4);
   text-align: center;
   color: var(--text-muted);
+}
+.lc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-3);
 }
 .foot {
   margin-top: var(--sp-3);

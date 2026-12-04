@@ -12,6 +12,7 @@ import PersonPhoto from '../components/PersonPhoto.vue'
 import LinkText from '../components/LinkText.vue'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
+import LifecycleChip from '../components/LifecycleChip.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -55,6 +56,8 @@ const linkHost = (url) => {
     return url
   }
 }
+// Applikationerna i "Teknik att uppgradera" länkas via teamets lista.
+const appSlug = (name) => team.value?.applications?.find((a) => a.name === name)?.slug
 const linkIcon = (url) => (url.startsWith('mailto:') ? 'mail' : /teams\.microsoft/.test(url) ? 'message' : 'external')
 const memberPct = (m) => {
   const p = pct(sumArr(m.allocated), sumArr(m.capacity))
@@ -229,6 +232,40 @@ const memberPct = (m) => {
               </table>
             </div>
           </section>
+
+          <section v-if="team.tech?.length" class="card">
+            <header class="card-head">
+              <h2>Teknik att uppgradera</h2>
+              <span class="chip">{{ team.tech.length }}</span>
+              <span class="spacer" />
+              <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id, uppgradera: '1' } }">Visa i registret</RouterLink>
+            </header>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Teknik</th>
+                    <th>Livscykel</th>
+                    <th>Applikationer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in team.tech" :key="t.optionId">
+                    <td><LifecycleChip :value="t.label" :lifecycle="t.lifecycle" :text="t.text" /></td>
+                    <td class="muted small">{{ t.text }}</td>
+                    <td>
+                      <span class="tech-apps">
+                        <template v-for="name in t.applications" :key="name">
+                          <RouterLink v-if="appSlug(name)" :to="`/applikationer/${appSlug(name)}`">{{ name }}</RouterLink>
+                          <span v-else>{{ name }}</span>
+                        </template>
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
 
         <aside class="col">
@@ -273,6 +310,11 @@ const memberPct = (m) => {
 </template>
 
 <style scoped>
+.tech-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
 .hero {
   display: flex;
   flex-direction: column;

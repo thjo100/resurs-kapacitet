@@ -14,7 +14,13 @@ public class TimeCodeRuleTests
     {
         Assert.Null(TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "0418")]).Error);
         Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("7142A", "3120", "0418")]).Error);
-        Assert.Contains("Alla tre", TimeCodes.Clean([new TimeCodeRequest("71420", "", "0418")]).Error);
+        Assert.Contains("VHTKod behövs", TimeCodes.Clean([new TimeCodeRequest("71420", "", "0418")]).Error);
+        // SpecKod är valfri.
+        var (two, twoError) = TimeCodes.Clean([new TimeCodeRequest("123456", "12300", " ")]);
+        Assert.Null(twoError);
+        Assert.Equal("", two[0].SpecKod);
+        Assert.Equal("123456 12300", TimeCodes.Text(two[0]));
+        Assert.Contains("två gånger", TimeCodes.Clean([new("1", "2", ""), new("1", "2", null)]).Error);
         Assert.Contains("två gånger", TimeCodes.Clean([new("1", "2", "3"), new("1", "2", "3")]).Error);
         // Tomma rader i formuläret hoppas över.
         Assert.Empty(TimeCodes.Clean([new TimeCodeRequest(" ", "", null)]).Codes);
@@ -330,7 +336,13 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         async Task<string> Error(object body) => Detail(await Send(c, HttpMethod.Post, "/api/import/applications", body, HttpStatusCode.BadRequest));
         List<string>[] rows = [["A", "1"]];
         Assert.Contains("exakt en kolumn till Namn", await Error(new { columns = new[] { "skip", "skip" }, rows }));
-        Assert.Contains("alla tre", await Error(new { columns = new[] { "name", "projKod" }, rows }));
+        Assert.Contains("ProjKod och VHTKod", await Error(new { columns = new[] { "name", "projKod" }, rows }));
+        // SpecKod är valfri: ProjKod och VHTKod räcker.
+        var twoCols = await Send(c, HttpMethod.Post, "/api/import/applications", new
+        {
+            columns = new[] { "name", "projKod", "vhtKod" }, rows = new List<string>[] { ["Nytt system", "55555", "6666"] }, dryRun = true,
+        });
+        Assert.Equal("55555 6666", twoCols.GetProperty("items")[0].GetProperty("timeCode").GetString());
         Assert.Contains("Bara admin", await Error(new { columns = new[] { "name", "newField:Databas" }, rows }));
         Assert.Equal(HttpStatusCode.Forbidden, (await (await Member()).PostAsJsonAsync("/api/import/applications", new { columns = new[] { "name" }, rows })).StatusCode);
 

@@ -1,6 +1,7 @@
 <script setup>
 // Backlogg: prioritera med drag-n-drop och dra uppdrag till resurser i planeringen.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { store, canEdit, reorderBacklog, assignmentRemaining, toastError, toast } from '../store.js'
 import { vSortableList } from '../utils/dnd.js'
 import { fmt, STATUS } from '../utils/format.js'
@@ -16,7 +17,20 @@ const emit = defineEmits(['assign', 'edit', 'create'])
 
 const q = ref('')
 const showOther = ref(true)
-const match = (a) => !q.value || a.name.toLowerCase().includes(q.value.toLowerCase())
+// Filtrera på applikation (v1.9). ?app=<id> i adressen förväljer en applikation.
+const route = useRoute()
+const appId = ref(Number(route.query.app) || 0)
+watch(
+  () => route.query.app,
+  (v) => (appId.value = Number(v) || 0),
+)
+const appOptions = computed(() => {
+  const used = new Set((store.planning?.assignments ?? []).flatMap((a) => a.applicationIds ?? []))
+  return (store.planning?.applications ?? []).filter((a) => used.has(a.id) || a.id === appId.value)
+})
+const appName = computed(() => appOptions.value.find((a) => a.id === appId.value)?.name)
+const match = (a) =>
+  (!q.value || a.name.toLowerCase().includes(q.value.toLowerCase())) && (!appId.value || (a.applicationIds ?? []).includes(appId.value))
 
 const backlog = computed(() =>
   (store.planning?.assignments ?? []).filter((a) => a.status === 'Backlogg').sort((x, y) => x.priority - y.priority),
@@ -70,6 +84,10 @@ async function onReorder(visibleIds) {
       <Icon name="search" :size="14" />
       <input v-model="q" class="input" type="search" placeholder="Filtrera uppdrag…" aria-label="Filtrera backloggen" />
     </div>
+    <select v-if="appOptions.length" v-model="appId" class="input app-filter" aria-label="Filtrera på applikation">
+      <option :value="0">Alla applikationer</option>
+      <option v-for="a in appOptions" :key="a.id" :value="a.id">{{ a.name }}</option>
+    </select>
 
     <p v-if="canEdit && backlog.length" class="hint faint xs">
       Dra i <Icon name="grip" :size="12" /> för att prioritera, eller släpp på en resurs för att tilldela.
@@ -77,8 +95,14 @@ async function onReorder(visibleIds) {
 
     <div v-if="!visibleBacklog.length" class="empty small">
       <Icon name="inbox" :size="32" class="icon" />
-      <strong>{{ q ? 'Inga träffar' : 'Backloggen är tom' }}</strong>
-      <span>{{ q ? 'Prova ett annat sökord.' : 'Alla uppdrag är tilldelade. Skapa ett nytt med “Nytt”.' }}</span>
+      <strong>{{ appId && !q ? 'Inga uppdrag i backloggen' : q || appId ? 'Inga träffar' : 'Backloggen är tom' }}</strong>
+      <span>{{
+        appId && !q
+          ? `Inga uppdrag i backloggen är kopplade till ${appName ?? 'applikationen'}.`
+          : q || appId
+            ? 'Prova ett annat sökord eller en annan applikation.'
+            : 'Alla uppdrag är tilldelade. Skapa ett nytt med “Nytt”.'
+      }}</span>
     </div>
     <div
       v-else
@@ -168,6 +192,9 @@ async function onReorder(visibleIds) {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+.app-filter {
+  margin-top: 6px;
 }
 .search {
   position: relative;

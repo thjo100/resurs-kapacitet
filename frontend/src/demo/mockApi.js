@@ -2,6 +2,7 @@
 // Används bara när appen byggs med `npm run build:demo` (VITE_DEMO=true). Data sparas i webbläsarens localStorage.
 import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
+import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -114,6 +115,8 @@ function asgDto(a, year, t = totals()) {
     remaining: a.estimatedHours - allocatedTotal,
     timeCodes: codeDtos(a.timeCodes),
     applicationIds: appIdsOf(a.id),
+    upgradeOptionId: a.upgradeOptionId ?? null,
+    upgradeFrom: upgradeLabel(a.upgradeOptionId),
   }
 }
 function allocDto(a, year) {
@@ -802,6 +805,8 @@ function migrate(d) {
   }
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
+  // Demodata från före v1.9 saknar livscykel på fältvärdena.
+  else if (!d.appFields.some((f) => f.options.some((o) => 'lifecycle' in o))) seedLifecycle(d)
   return d
 }
 function uniqueFrom(taken, base, fallback) {
@@ -981,6 +986,11 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
         const codes = orderedAsgs(x).flatMap((a) => orderedCodes(a.timeCodes))
         return { id: x.id, name: x.name, slug: x.slug, timeCode: codes[0] ? codeDto(codes[0]) : null, moreTimeCodes: Math.max(0, codes.length - 1), assignments: x.assignmentIds.length }
       }),
+    // Teknik som behöver uppgraderas i teamets applikationer.
+    tech: lifecycleUses(t.id).map((u) => ({
+      optionId: u.o.id, label: lcLabel(u.f, u.o), lifecycle: u.effective, supportEndsOn: u.o.supportEndsOn ?? null,
+      text: describeLifecycle(u.effective, u.o.supportEndsOn ?? null), applications: u.apps.map((a) => a.name),
+    })),
   }
 })
 
@@ -1315,14 +1325,15 @@ const cleanText = (s) => (typeof s === 'string' && s.trim() ? s.trim().split(/\s
 const isHttpUrl = (s) => !!s && s.length <= 500 && /^https?:\/\/\S+$/i.test(s)
 const isEmail = (s) => !!s && s.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)
 
-const codeText = (c) => `${c.projKod} ${c.vhtKod} ${c.specKod}`
-const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && a.specKod === b.specKod
+// Som TimeCodes.Text: SpecKod är valfri och saknas den blir koden "71420 3120".
+const codeText = (c) => (c.specKod ? `${c.projKod} ${c.vhtKod} ${c.specKod}` : `${c.projKod} ${c.vhtKod}`)
+const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id)
 const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, text: codeText(c) })
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
 function codePartError(name, v) {
-  if (!v) return 'Alla tre koderna behövs: ProjKod, VHTKod och SpecKod.'
+  if (!v) return name === 'SpecKod' ? null : 'ProjKod och VHTKod behövs. SpecKod är valfri.'
   if (!/^[0-9]+$/.test(v)) return `${name} får bara innehålla siffror (${v}).`
   if (v.length > 12) return `${name} får vara högst 12 siffror.`
   return null
@@ -1339,7 +1350,7 @@ function cleanCodes(list) {
     const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
     if (err) fail(err)
     if (label && label.length > 40) fail('Benämningen får vara högst 40 tecken.')
-    if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${p} ${v} ${s} finns två gånger.`)
+    if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} finns två gånger.`)
     out.push({ projKod: p, vhtKod: v, specKod: s, label, isDefault: !!r.isDefault, sortOrder: out.length + 1 })
   }
   if (out.length > 10) fail('Högst 10 tidkoder per uppdrag.')
@@ -1536,6 +1547,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
       id: a.id, name: a.name, status: a.status, objectName: o?.name ?? null, objectColor: o?.color ?? null, timeCodes: codeDtos(a.timeCodes), people,
       estimatedHours: a.estimatedHours, plannedYear: total(months.filter((m) => m.year === y).map((m) => m.hours)), plannedTotal: total(months.map((m) => m.hours)),
       otherApplications: db.applications.filter((x) => x.id !== app.id && x.assignmentIds.includes(a.id)).length,
+      upgradeOptionId: a.upgradeOptionId ?? null,
     }
   })
   return {
@@ -1543,7 +1555,15 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
     team: team ? { id: team.id, name: team.name, slug: team.slug, color: team.color } : null,
     object: obj ? { id: obj.id, name: obj.name, owner: obj.owner ?? null, color: obj.color } : null,
     devOpsUrl: app.devOpsUrl ?? null, description: app.description ?? null,
-    fields: orderedFields().map((f) => ({ fieldId: f.id, name: f.name, type: f.type, value: app.values[f.id] ?? null })),
+    fields: orderedFields().map((f) => {
+      const value = app.values[f.id] ?? null
+      const o = f.type === 'Lista' && value != null ? f.options.find((x) => same(x.value, value)) : null
+      const lifecycle = o ? lcEffective(o) : null
+      return {
+        fieldId: f.id, name: f.name, type: f.type, value, optionId: o?.id ?? null, lifecycle, supportEndsOn: o?.supportEndsOn ?? null,
+        lifecycleText: o ? describeLifecycle(lifecycle, o.supportEndsOn ?? null) : null,
+      }
+    }),
     contacts: [...app.contacts]
       .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'It' ? -1 : 1) || a.sortOrder - b.sortOrder)
       .map((c) => ({ id: c.id, kind: c.kind, name: c.name, role: c.role ?? null, email: c.email ?? null })),
@@ -1586,7 +1606,13 @@ function fieldDtos() {
       id: f.id, name: f.name, type: f.type, showInTable: f.showInTable, sortOrder: f.sortOrder, used: own.length,
       options: [...f.options]
         .sort((a, b) => a.sortOrder - b.sortOrder || svSort(a.value, b.value))
-        .map((o) => ({ id: o.id, value: o.value, used: own.filter((v) => same(v, o.value)).length })),
+        .map((o) => {
+          const effective = lcEffective(o)
+          return {
+            id: o.id, value: o.value, used: own.filter((v) => same(v, o.value)).length, lifecycle: o.lifecycle ?? 'Aktuell',
+            supportEndsOn: o.supportEndsOn ?? null, effective, text: describeLifecycle(effective, o.supportEndsOn ?? null),
+          }
+        }),
     }
   })
 }
@@ -1599,7 +1625,10 @@ function applyOptions(field, options, changes) {
     if (!v) continue
     if (v.length > 100) fail(`Värdet ${v} är för långt (högst 100 tecken).`)
     if (wanted.some((w) => same(w.value, v))) fail(`Värdet ${v} finns två gånger.`)
-    wanted.push({ existing: o.id ? (field.options.find((x) => x.id === o.id) ?? null) : null, value: v })
+    const year = o.supportEndsOn ? Number(String(o.supportEndsOn).slice(0, 4)) : null
+    if (o.supportEndsOn && !(/^\d{4}-\d{2}-\d{2}$/.test(o.supportEndsOn) && year >= 2000 && year <= 2100)) fail(`${v}: datumet när supporten upphör ser inte rätt ut.`)
+    if (o.lifecycle && !LC_LOG[o.lifecycle]) fail(`${v}: okänd livscykel.`)
+    wanted.push({ existing: o.id ? (field.options.find((x) => x.id === o.id) ?? null) : null, value: v, request: o })
   }
   let removed = field.options.filter((x) => !wanted.some((w) => w.existing === x))
   for (const r of removed) {
@@ -1607,11 +1636,14 @@ function applyOptions(field, options, changes) {
     const n = db.applications.filter((a) => same(a.values[field.id], r.value)).length
     if (n) fail(`Värdet ${r.value} används av ${n} ${n === 1 ? 'applikation' : 'applikationer'} och kan inte tas bort. Byt värde på dem först.`, 409)
   }
-  wanted.forEach(({ existing, value }, i) => {
+  wanted.forEach(({ existing, value, request }, i) => {
     existing ??= removed.find((r) => same(r.value, value)) ?? null
     if (!existing) {
-      field.options.push({ id: nextId('fieldOptions'), value, sortOrder: i + 1 })
-      changes?.push(`nytt värde ${value}`)
+      const added = { id: nextId('fieldOptions'), value, sortOrder: i + 1, lifecycle: 'Aktuell', supportEndsOn: null }
+      setLifecycle(added, request)
+      field.options.push(added)
+      const lc = added.lifecycle !== 'Aktuell' || added.supportEndsOn ? ` (${lcLogText(added.lifecycle, added.supportEndsOn)})` : ''
+      changes?.push(`nytt värde ${value}${lc}`)
       return
     }
     removed = removed.filter((r) => r !== existing)
@@ -1620,13 +1652,25 @@ function applyOptions(field, options, changes) {
       db.applications.forEach((a) => a.values[field.id] === existing.value && (a.values[field.id] = value))
       existing.value = value
     }
+    const before = lcLogText(existing.lifecycle, existing.supportEndsOn)
+    setLifecycle(existing, request)
+    const after = lcLogText(existing.lifecycle, existing.supportEndsOn)
+    if (before !== after) changes?.push(`${value}: ${before} → ${after}`)
     existing.sortOrder = i + 1
   })
   for (const r of removed) {
     field.options = field.options.filter((x) => x !== r)
+    clearUpgrades([r.id])
     changes?.push(`tog bort ${r.value}`)
   }
 }
+// Utan livscykel i anropet (äldre klient) behålls den som finns.
+function setLifecycle(option, req) {
+  if (req?.lifecycle) Object.assign(option, { lifecycle: req.lifecycle, supportEndsOn: req.supportEndsOn || null })
+  else if (req?.supportEndsOn) option.supportEndsOn = req.supportEndsOn
+}
+// Uppgraderingsuppdrag för ett värde som tas bort blir vanliga uppdrag.
+const clearUpgrades = (optionIds) => db.assignments.forEach((a) => optionIds.includes(a.upgradeOptionId) && (a.upgradeOptionId = null))
 on('GET', '/api/applications/fields', () => fieldDtos())
 on('POST', '/api/applications/fields', (_, b) => {
   admin()
@@ -1673,9 +1717,157 @@ on('DELETE', '/api/applications/fields/:id', (_, __, id) => {
   const f = db.appFields.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
   const used = db.applications.filter((a) => a.values[id] != null).length
   db.appFields = db.appFields.filter((x) => x.id !== id)
+  clearUpgrades(f.options.map((o) => o.id))
   db.applications.forEach((a) => delete a.values[id])
   log('Applikationsfält', id, 'Borttagen', `Fältet ${f.name} togs bort${used ? ` (${used} applikationer hade ett värde)` : ''}`)
   return null
+})
+
+// ---------- Livscykel och uppgraderingsuppdrag (v1.9), samma regler som Endpoints/LifecycleEndpoints.cs ----------
+const LC_LOG = { Aktuell: 'Aktuell', Utgaende: 'Utgående', EjSupporterad: 'Ej supporterad' }
+const LC_RANK = { Aktuell: 0, Utgaende: 1, EjSupporterad: 2 }
+const lcLogText = (lc, endsOn) => LC_LOG[lc ?? 'Aktuell'] + (endsOn ? `, support upphör ${endsOn}` : '')
+const lcEffective = (o) => effectiveLifecycle(o.lifecycle ?? 'Aktuell', o.supportEndsOn ?? null)
+const lcLabel = (f, o) => optionLabel(f.name, o.value)
+function optionById(id) {
+  for (const f of db.appFields) {
+    const o = f.options.find((x) => x.id === id)
+    if (o) return { f, o }
+  }
+  return null
+}
+const upgradeLabel = (id) => {
+  const x = id ? optionById(id) : null
+  return x ? lcLabel(x.f, x.o) : null
+}
+// Listvärden som i dag är utgående eller inte supporteras och som används av minst en aktiv applikation.
+function lifecycleUses(teamId = null, applicationId = null) {
+  const apps = db.applications.filter((a) => a.isActive && (teamId == null || a.teamId === teamId) && (applicationId == null || a.id === applicationId))
+  return db.appFields
+    .filter((f) => f.type === 'Lista')
+    .flatMap((f) => f.options.map((o) => ({ f, o, effective: lcEffective(o) })))
+    .filter((u) => u.effective !== 'Aktuell')
+    .map((u) => ({ ...u, apps: apps.filter((a) => same(a.values[u.f.id], u.o.value)).sort((a, b) => svSort(a.name, b.name)) }))
+    .filter((u) => u.apps.length)
+    .sort((a, b) => LC_RANK[b.effective] - LC_RANK[a.effective] || b.apps.length - a.apps.length || svSort(lcLabel(a.f, a.o), lcLabel(b.f, b.o)))
+}
+// "Vue" för "Vue 2", ".NET" för ".NET Framework 4.8": värden i samma familj föreslås först.
+const lcFamily = (value) => {
+  const first = value.split(' ')[0]
+  let end = 0
+  while (end < first.length && !/[0-9]/.test(first[end])) end++
+  return first.slice(0, end).toLowerCase()
+}
+function lcTargets(o, f) {
+  const family = lcFamily(o.value)
+  const list = f.options
+    .filter((x) => x.id !== o.id && lcEffective(x) === 'Aktuell')
+    .sort((a, b) => (lcFamily(b.value) === family) - (lcFamily(a.value) === family) || (b.supportEndsOn ?? '').localeCompare(a.supportEndsOn ?? '') || b.sortOrder - a.sortOrder)
+  return { targets: list.map((x) => x.value), suggested: list.find((x) => lcFamily(x.value) === family)?.value ?? null }
+}
+on('GET', '/api/applications/lifecycle', (q) => {
+  const teamId = Number(q.get('teamId')) || null
+  const applicationId = Number(q.get('applicationId')) || null
+  const upgrades = db.assignments.filter((a) => a.upgradeOptionId && a.status !== 'Klar').sort((a, b) => a.priority - b.priority)
+  return {
+    rows: lifecycleUses(teamId, applicationId).map((u) => {
+      const own = upgrades.filter((a) => a.upgradeOptionId === u.o.id)
+      const { targets, suggested } = lcTargets(u.o, u.f)
+      return {
+        optionId: u.o.id, fieldId: u.f.id, fieldName: u.f.name, value: u.o.value, label: lcLabel(u.f, u.o), lifecycle: u.effective,
+        supportEndsOn: u.o.supportEndsOn ?? null, text: describeLifecycle(u.effective, u.o.supportEndsOn ?? null),
+        applications: u.apps.map((a) => ({
+          id: a.id, name: a.name, slug: a.slug, teamId: a.teamId, objectId: a.objectId, assignmentIds: own.filter((x) => a.assignmentIds.includes(x.id)).map((x) => x.id),
+        })),
+        assignments: own.map((a) => ({ id: a.id, name: a.name, status: a.status, objectId: a.objectId ?? null, estimatedHours: a.estimatedHours, applicationIds: appIdsOf(a.id) })),
+        targets, suggestedTarget: suggested,
+      }
+    }),
+    activeApplications: db.applications.filter((a) => a.isActive && (teamId == null || a.teamId === teamId)).length,
+  }
+})
+on('POST', '/api/applications/upgrades', (_, b) => {
+  planner()
+  const found = optionById(b.optionId) ?? fail('Värdet finns inte längre. Ladda om sidan.', 404)
+  const label = lcLabel(found.f, found.o)
+  const target = cleanText(b.target)
+  if (target && target.length > 100) fail('Värdet att uppgradera till är för långt.')
+  const targetLabel = target ? optionLabel(found.f.name, target) : null
+  const requester = cleanText(b.requester)
+  if (requester && requester.length > 120) fail('Beställaren får vara högst 120 tecken.')
+  const items = b.items ?? []
+  let linkIds = [...new Set(b.linkApplicationIds ?? [])]
+  if (!items.length && !linkIds.length) fail('Välj minst ett uppdrag att skapa.')
+  if (items.length > 50) fail('Högst 50 uppdrag åt gången.')
+  const appName = (id) => db.applications.find((a) => a.id === id)?.name
+  const created = items.map((item) => {
+    const name = cleanText(item.name) ?? fail('Varje uppdrag behöver ett namn.')
+    if (name.length > 160) fail(`Namnet ${name.slice(0, 40)}… är för långt (högst 160 tecken).`)
+    const hours = item.estimatedHours ?? 0
+    if (!Number.isInteger(hours) || hours < 0 || hours > 1_000_000) fail(`${name}: ogiltigt estimat.`)
+    const ids = [...new Set(item.applicationIds ?? [])]
+    if (ids.some((id) => !appName(id))) fail('En av applikationerna finns inte längre. Ladda om sidan.')
+    const objectId = item.objectId || null
+    if (objectId && !db.objects.some((o) => o.id === objectId)) fail('Objektet finns inte.')
+    return {
+      a: {
+        id: 0, name, objectId, estimatedHours: hours, status: 'Backlogg', priority: 0, startDate: null, endDate: null, requester, responsible: null,
+        description: targetLabel ? `Uppgradering från ${label} till ${targetLabel}.` : `Uppgradering från ${label}.`, createdAt: nowIso(), timeCodes: [],
+        upgradeOptionId: found.o.id,
+      },
+      ids,
+    }
+  })
+  let linkTo = null
+  if (linkIds.length) {
+    linkTo = db.assignments.find((a) => a.id === b.linkAssignmentId) ?? fail('Uppdraget finns inte längre. Ladda om sidan.', 404)
+    if (linkTo.status === 'Klar') fail(`${linkTo.name} är klart och kan inte få fler applikationer.`)
+    if (linkIds.some((id) => !appName(id))) fail('En av applikationerna finns inte längre. Ladda om sidan.')
+    linkIds = linkIds.filter((id) => !db.applications.find((a) => a.id === id).assignmentIds.includes(linkTo.id))
+    for (const id of linkIds) db.applications.find((a) => a.id === id).assignmentIds.push(linkTo.id)
+  }
+  // Överst: de nya får prioritet 1, 2 … och resten flyttas ner. Sist: efter det som finns.
+  if (b.place === 'top') {
+    db.assignments.forEach((a) => (a.priority += created.length))
+    created.forEach((c, i) => (c.a.priority = i + 1))
+  } else {
+    const max = Math.max(0, ...db.assignments.map((a) => a.priority))
+    created.forEach((c, i) => (c.a.priority = max + i + 1))
+  }
+  const to = targetLabel ? ` till ${targetLabel}` : ''
+  for (const c of created) {
+    c.a.id = nextId('assignments')
+    db.assignments.push(c.a)
+    for (const id of c.ids) db.applications.find((a) => a.id === id).assignmentIds.push(c.a.id)
+    const apps = c.ids.length ? ', ' + c.ids.map(appName).sort(svSort).join(', ') : ''
+    log('Uppdrag', c.a.id, 'Skapad', `Uppgraderingsuppdrag ${c.a.name} skapades (${c.a.estimatedHours} h, Backlogg${apps}): ${label}${to}`, { assignmentId: c.a.id })
+  }
+  if (linkTo && linkIds.length)
+    log('Uppdrag', linkTo.id, 'Ändrad', `${linkIds.map(appName).sort(svSort).join(', ')} kopplades till uppdrag ${linkTo.name} (uppgradering av ${label})`, { assignmentId: linkTo.id })
+  return { created: created.map((c) => asgDto(c.a, 0)), linkedAssignmentId: linkTo?.id ?? null, linkedApplicationIds: linkIds }
+})
+// Ångra direkt efter att uppdragen skapades: tar bort dem och kopplingarna som lades till.
+on('POST', '/api/applications/upgrades/undo', (_, b) => {
+  planner()
+  const ids = b.assignmentIds ?? []
+  const remove = db.assignments.filter((a) => ids.includes(a.id) && a.upgradeOptionId)
+  for (const a of remove) {
+    const allocs = db.allocations.filter((x) => x.assignmentId === a.id).map((x) => x.id)
+    db.months = db.months.filter((m) => !allocs.includes(m.allocationId))
+    db.allocations = db.allocations.filter((x) => x.assignmentId !== a.id)
+    db.assignments = db.assignments.filter((x) => x !== a)
+    db.applications.forEach((x) => (x.assignmentIds = x.assignmentIds.filter((id) => id !== a.id)))
+    log('Uppdrag', a.id, 'Borttagen', `Uppgraderingsuppdrag ${a.name} togs bort (ångrat)`, { assignmentId: a.id })
+  }
+  let unlinked = 0
+  const linkTo = b.linkAssignmentId ? db.assignments.find((a) => a.id === b.linkAssignmentId) : null
+  if (linkTo && b.linkApplicationIds?.length) {
+    const apps = db.applications.filter((x) => b.linkApplicationIds.includes(x.id) && x.assignmentIds.includes(linkTo.id))
+    apps.forEach((x) => (x.assignmentIds = x.assignmentIds.filter((id) => id !== linkTo.id)))
+    unlinked = apps.length
+    if (unlinked) log('Uppdrag', linkTo.id, 'Ändrad', `${apps.map((x) => x.name).sort(svSort).join(', ')} kopplades bort från uppdrag ${linkTo.name} (ångrat)`, { assignmentId: linkTo.id })
+  }
+  return { removed: remove.length, unlinked }
 })
 
 // Import av uppdragsmatrisen. Applikationer matchas på namn, tidkoden kopplar till uppdraget som har den.
@@ -1691,8 +1883,9 @@ on('POST', '/api/import/applications', (_, b) => {
   const fieldCols = columns.filter((c) => c.startsWith('field:'))
   if (new Set(fieldCols).size !== fieldCols.length) fail('Samma fält är kopplat till två kolumner.')
   if (!isAdmin && columns.some((c) => c.startsWith('newField:'))) fail('Bara admin kan lägga till nya fält. Koppla kolumnen till ett befintligt fält eller hoppa över den.')
-  const codeCols = ['projKod', 'vhtKod', 'specKod'].filter((k) => columns.includes(k)).length
-  if (codeCols === 1 || codeCols === 2) fail('Koppla alla tre kolumnerna för tidkoden: ProjKod, VHTKod och SpecKod.')
+  // Tidkoden: ProjKod och VHTKod behövs, SpecKod är valfri.
+  const hasCode = columns.includes('projKod') && columns.includes('vhtKod')
+  if (!hasCode && ['projKod', 'vhtKod', 'specKod'].some((k) => columns.includes(k))) fail('Koppla kolumnerna för tidkoden: ProjKod och VHTKod, och SpecKod om den finns.')
   if (b.teamId && !db.teams.some((t) => t.id === b.teamId)) fail('Teamet finns inte.')
   if (b.objectId && !db.objects.some((o) => o.id === b.objectId)) fail('Objektet finns inte.')
 
@@ -1831,7 +2024,7 @@ on('POST', '/api/import/applications', (_, b) => {
     let asgId = null
     let asgName = null
     let kept = []
-    if (codeCols === 3) {
+    if (hasCode) {
       const code = { projKod: cell(row, 'projKod'), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
       if (code.projKod || code.vhtKod || code.specKod) {
         const err = codePartError('ProjKod', code.projKod) ?? codePartError('VHTKod', code.vhtKod) ?? codePartError('SpecKod', code.specKod)
@@ -2142,4 +2335,31 @@ function seedRegister(d) {
   app('Mina sidor', t3, 'Projekt Nova', 'Kundportalen där invånare ser sina ärenden.', ['.NET 10', 'Vue 3', '22', 'Ja'], ['Johan Ek', 'Lisa Berg'], ['Ola Dahl'], ['Kundportal 2.0'])
   app('Intranät', t3, 'Område C', 'Intern webbplats med nyheter och rutiner.', ['', 'React 18', '20', 'Nej'], ['Johan Ek'], ['Karin Holm'])
   app('Bokning', t3, 'Projekt Nova', 'Bokning av tider och lokaler.', ['.NET 8', 'Vue 2', '18', 'Ja'], ['Lisa Berg'], ['Ola Dahl'], ['Kundportal 2.0'], false)
+  seedLifecycle(d)
+}
+
+// Livscykel på de tekniska valen (v1.9), samma som backend (Data/Seed.cs). Körs när modulen laddas, därför en
+// funktionsdeklaration.
+function seedLifecycle(d) {
+  const set = (fieldName, value, lifecycle, supportEndsOn = null) => {
+    const f = d.appFields.find((x) => x.name === fieldName && x.type === 'Lista')
+    if (!f) return null
+    let o = f.options.find((x) => x.value === value)
+    if (!o) f.options.push((o = { id: (d.seq.fieldOptions = (d.seq.fieldOptions ?? 0) + 1), value, sortOrder: f.options.length + 1 }))
+    Object.assign(o, { lifecycle, supportEndsOn })
+    return o
+  }
+  for (const f of d.appFields) for (const o of f.options) o.lifecycle ??= 'Aktuell'
+  set('Ramverk', '.NET 10', 'Aktuell', '2028-11-14')
+  const net8 = set('Ramverk', '.NET 8', 'Aktuell', '2026-11-10')
+  set('Ramverk', '.NET Framework 4.8', 'Utgaende')
+  set('JS-ramverk (Frontend)', 'AngularJS', 'EjSupporterad', '2021-12-31')
+  set('JS-ramverk (Frontend)', 'Vue 2', 'EjSupporterad', '2023-12-31')
+  set('Node-version', '18', 'Aktuell', '2025-04-30')
+  set('Node-version', '20', 'Aktuell', '2026-04-30')
+  set('Node-version', '22', 'Aktuell', '2027-04-30')
+  set('Node-version', '24', 'Aktuell', '2028-04-30')
+  // Migreringen i backloggen gäller .NET 8 men är inte kopplad till någon applikation än.
+  const migration = d.assignments.find((a) => a.name === 'Migrering till .NET 10')
+  if (migration && net8 && !migration.upgradeOptionId) migration.upgradeOptionId = net8.id
 }

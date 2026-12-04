@@ -180,6 +180,7 @@ app.MapAdminEndpoints();
 app.MapImportExportEndpoints();
 app.MapPageEndpoints();
 app.MapApplicationEndpoints();
+app.MapLifecycleEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

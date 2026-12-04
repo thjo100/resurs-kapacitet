@@ -8,6 +8,7 @@ import { store, isAdmin, loadPlanning, toast, toastError } from '../store.js'
 import { parseTable, guessColumns, FIXED_TARGETS } from '../utils/matrix.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
+import { parseCodeText } from '../utils/timecode.js'
 
 const router = useRouter()
 const text = ref('')
@@ -38,8 +39,9 @@ const columnProblem = computed(() => {
   if (n !== 1) return 'Koppla en kolumn till Namn.'
   const dup = columns.value.filter((c) => c !== 'skip').find((c, i, arr) => arr.indexOf(c) !== i)
   if (dup) return `${targets.value.find((t) => t.key === dup)?.label ?? dup} är kopplat till två kolumner.`
-  const codes = ['projKod', 'vhtKod', 'specKod'].filter(has).length
-  if (codes === 1 || codes === 2) return 'Koppla alla tre kolumnerna för tidkoden: ProjKod, VHTKod och SpecKod.'
+  // Tidkoden: ProjKod och VHTKod behövs, SpecKod är valfri.
+  if (['projKod', 'vhtKod', 'specKod'].some(has) && !(has('projKod') && has('vhtKod')))
+    return 'Koppla kolumnerna för tidkoden: ProjKod och VHTKod, och SpecKod om den finns.'
   return null
 })
 const targetUsed = (key, i) => key !== 'skip' && columns.value.some((c, j) => c === key && j !== i)
@@ -203,7 +205,7 @@ const step = computed(() => (!headers.value.length ? 1 : review.value ? 3 : 2))
             <p>Finns en applikation med samma namn uppdateras den, annars skapas en ny. Tomma celler ändrar inget och inget tas bort.</p>
             <p>Nya värden i listfälten, t.ex. en ny Node-version, läggs till i listan. Kontaktpersoner kan skiljas med semikolon eller radbrytning.</p>
             <p>
-              ProjKod, VHTKod och SpecKod bildar en tidkod, och tidkoden hör till uppdraget. Finns ett uppdrag med samma tidkod kopplas applikationen
+              ProjKod och VHTKod (och SpecKod om den finns) bildar en tidkod, och tidkoden hör till uppdraget. Finns ett uppdrag med samma tidkod kopplas applikationen
               till det. Har uppdraget flera tidkoder räcker det att en stämmer. Andra uppdrag som applikationen redan har behålls.
             </p>
           </div>
@@ -260,7 +262,7 @@ const step = computed(() => (!headers.value.length ? 1 : review.value ? 3 : 2))
               <td>
                 <div class="via">
                 <template v-if="it.timeCode">
-                  <TimeCode :code="{ ...Object.fromEntries(['projKod', 'vhtKod', 'specKod'].map((k, i) => [k, it.timeCode.split(' ')[i]])), text: it.timeCode }" />
+                  <TimeCode v-if="parseCodeText(it.timeCode)" :code="parseCodeText(it.timeCode)" />
                   <span v-if="STATE_TEXT[it.assignmentState]" class="small">
                     <strong>{{ it.assignmentName }}</strong> · {{ STATE_TEXT[it.assignmentState] }}
                     <template v-if="it.keptAssignments.length"> · {{ it.keptAssignments.join(', ') }} behålls</template>

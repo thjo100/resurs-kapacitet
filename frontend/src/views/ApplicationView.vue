@@ -10,6 +10,9 @@ import { copyLink } from '../utils/pages.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import LifecycleChip from '../components/LifecycleChip.vue'
+import UpgradeDialog from '../components/UpgradeDialog.vue'
+import { lcRank, listText, numberWord, optionLabel } from '../utils/lifecycle.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,6 +57,44 @@ const devOpsHost = (url) => {
 }
 const filledFields = computed(() => (app.value?.fields ?? []).filter((f) => f.value))
 const emptyFields = computed(() => (app.value?.fields ?? []).filter((f) => !f.value))
+
+// Tekniska val som är utgående eller inte längre supporteras, de allvarligaste först.
+const outdated = computed(() =>
+  filledFields.value
+    .filter((f) => f.optionId && f.lifecycle && f.lifecycle !== 'Aktuell')
+    .map((f) => ({ ...f, label: optionLabel(f.name, f.value) }))
+    .sort((a, b) => lcRank(b.lifecycle) - lcRank(a.lifecycle)),
+)
+// Uppgraderingsuppdrag som inte är klara, per tekniskt val.
+const upgradeOf = (optionId) => (app.value?.assignments ?? []).filter((a) => a.upgradeOptionId === optionId && a.status !== 'Klar')
+const uncovered = computed(() => outdated.value.filter((f) => !upgradeOf(f.optionId).length))
+const covering = computed(() => [...new Set(outdated.value.flatMap((f) => upgradeOf(f.optionId).map((a) => a.name)))])
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+function groupText(list, one, many) {
+  if (!list.length) return ''
+  if (list.length === 1) return `${list[0].label} ${one}.`
+  return `${capital(numberWord(list.length))} tekniska val ${many}: ${listText(list.map((f) => f.label))}.`
+}
+// "Två tekniska val är ej supporterade: .NET 8 och Node-version 20. Node-version 22 är utgående."
+const outdatedText = computed(() => {
+  const bad = outdated.value.filter((f) => f.lifecycle === 'EjSupporterad')
+  const warn = outdated.value.filter((f) => f.lifecycle === 'Utgaende')
+  return [groupText(bad, 'är ej supporterad', 'är ej supporterade'), groupText(warn, 'är utgående', 'är utgående')].filter(Boolean).join(' ')
+})
+const coverText = computed(() => {
+  const open = uncovered.value
+  if (!open.length) return `Uppgraderingen finns i backloggen: ${listText(covering.value)}.`
+  if (open.length === outdated.value.length)
+    return open.length === 1 ? 'Det finns inget uppdrag för att uppgradera än.' : 'Det finns inget uppdrag för att uppgradera dem än.'
+  return `${listText(open.map((f) => f.label))} saknar uppdrag för uppgradering.`
+})
+
+const upgDlg = reactive({ open: false, optionId: 0, optionIds: [] })
+function openUpgrade() {
+  const ids = uncovered.value.map((f) => f.optionId)
+  if (ids.length) Object.assign(upgDlg, { open: true, optionId: ids[0], optionIds: ids })
+}
 
 const asgDlg = reactive({ open: false, assignment: null })
 function editAssignment(id) {
@@ -102,6 +143,17 @@ function editAssignment(id) {
         </div>
       </section>
 
+      <div v-if="app.isActive && outdated.length" class="notice" :class="outdated[0].lifecycle === 'EjSupporterad' ? 'bad' : 'warn'" role="status">
+        <Icon :name="outdated[0].lifecycle === 'EjSupporterad' ? 'alert' : 'clock'" :size="16" />
+        <div class="notice-text">
+          <strong>{{ outdatedText }}</strong>
+          <span>{{ coverText }}</span>
+        </div>
+        <button v-if="app.canEdit && uncovered.length" class="btn sm" type="button" @click="openUpgrade">
+          <Icon name="plus" :size="14" /> Skapa uppdrag
+        </button>
+      </div>
+
       <div class="cols-21">
         <div class="col">
           <section class="card">
@@ -132,6 +184,7 @@ function editAssignment(id) {
                       <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }" class="asg-name">{{ a.name }}</RouterLink>
                       <span class="asg-meta">
                         <span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span>
+                        <span v-if="a.upgradeOptionId" class="chip upg" title="Uppgraderingsuppdrag"><Icon name="refresh" :size="12" /> Uppgradering</span>
                         <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
                         <span v-if="a.otherApplications" class="faint xs">gäller {{ a.otherApplications }} {{ a.otherApplications === 1 ? 'applikation' : 'applikationer' }} till</span>
                       </span>
@@ -200,12 +253,16 @@ function editAssignment(id) {
                   <th scope="row" class="f-name">{{ f.name }}</th>
                   <td>
                     <a v-if="f.type === 'Lank'" :href="f.value" target="_blank" rel="noopener noreferrer">{{ f.value }}</a>
+                    <LifecycleChip v-else-if="f.optionId" :value="f.value" :lifecycle="f.lifecycle" :text="f.lifecycleText" plain />
                     <template v-else>{{ f.value }}</template>
+                  </td>
+                  <td class="f-lc small" :class="f.lifecycle && f.lifecycle !== 'Aktuell' ? 'muted' : 'faint'">
+                    <template v-if="f.optionId && f.lifecycleText && (f.lifecycle !== 'Aktuell' || f.supportEndsOn)">{{ f.lifecycleText }}</template>
                   </td>
                 </tr>
                 <tr v-if="emptyFields.length">
                   <th scope="row" class="f-name">Saknar värde</th>
-                  <td class="faint">{{ emptyFields.map((f) => f.name).join(', ') }}</td>
+                  <td class="faint" colspan="2">{{ emptyFields.map((f) => f.name).join(', ') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -250,6 +307,14 @@ function editAssignment(id) {
       </div>
     </template>
 
+    <UpgradeDialog
+      v-if="upgDlg.open"
+      :option-id="upgDlg.optionId"
+      :option-ids="upgDlg.optionIds"
+      :application-ids="[app.id]"
+      @close="upgDlg.open = false"
+      @done="load(app.slug)"
+    />
     <AssignmentDialog v-if="asgDlg.open" :assignment="asgDlg.assignment" @close="asgDlg.open = false" @saved="load(app.slug)" />
   </div>
 </template>
@@ -339,11 +404,33 @@ function editAssignment(id) {
   white-space: pre-line;
 }
 .f-name {
-  width: 40%;
+  width: 34%;
   text-transform: none;
   letter-spacing: 0;
   font-size: var(--fs-table);
   position: static;
+}
+.f-lc {
+  text-align: right;
+}
+.table tbody tr:last-child > th {
+  border-bottom: 0;
+}
+.upg {
+  gap: 3px;
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+}
+.notice {
+  align-items: center;
+  margin-bottom: var(--sp-4);
+}
+.notice-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .sub-head {
   margin: 0;

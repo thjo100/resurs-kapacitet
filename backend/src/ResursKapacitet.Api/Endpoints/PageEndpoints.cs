@@ -28,11 +28,16 @@ public record TeamAssignmentDto(
 /// <summary>Applikation som teamet förvaltar, med tidkoden från applikationens första uppdrag.</summary>
 public record TeamAppDto(int Id, string Name, string Slug, TimeCodeDto? TimeCode, int MoreTimeCodes, int Assignments);
 
+/// <summary>Teknik i teamets applikationer som behöver uppgraderas (v1.9).</summary>
+public record TeamTechDto(int OptionId, string Label, OptionLifecycle Lifecycle, DateOnly? SupportEndsOn, string Text,
+    List<string> Applications);
+
 public record TeamPageDto(
     int Id, string Name, string Slug, string? Lead, PersonRefDto? LeadPerson, string? Description, string Color,
     bool IsActive, string? About, string? OrderInfo, List<TeamLinkDto> Links, List<string> HiddenSections,
     List<MonthRef> Months, List<TeamMemberDto> Members, int[]? TotalAllocated, int[]? TotalCapacity,
-    List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit, List<TeamAppDto>? Applications = null);
+    List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit, List<TeamAppDto>? Applications = null,
+    List<TeamTechDto>? Tech = null);
 
 public record TeamLinkRequest(string? Label, string? Url);
 
@@ -188,6 +193,12 @@ public static class PageEndpoints
                         Math.Max(0, codes.Count - 1), a.Assignments.Count);
                 }).ToList();
 
+            var today = Lifecycles.Today;
+            var tech = (await LifecycleUses.FindAsync(db, team.Id))
+                .Select(u => new TeamTechDto(u.Option.Id, Lifecycles.Label(u.Option), u.Effective, u.Option.SupportEndsOn,
+                    Lifecycles.Describe(u.Effective, u.Option.SupportEndsOn, today), u.Apps.Select(a => a.Name).ToList()))
+                .ToList();
+
             return Results.Ok(new TeamPageDto(team.Id, team.Name, team.Slug ?? "", team.Lead,
                 lead is null ? null : new PersonRefDto(lead.Id, lead.Name, lead.Slug ?? "", PhotoOf(photos, lead.Id)),
                 team.Description, team.Color, team.IsActive, team.About, team.OrderInfo,
@@ -198,7 +209,7 @@ public static class PageEndpoints
                     showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
-                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps));
+                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech));
         });
 
         // Teamsidan: grunduppgifter, adress, texter, länkar och vad som visas. Planerare och admin.

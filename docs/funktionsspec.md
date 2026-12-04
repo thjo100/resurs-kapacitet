@@ -12,10 +12,10 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 | **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
 | **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, färg, aktiv |
-| **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8) |
-| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror), benämning, standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
+| **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8). Värdet som uppdraget uppgraderar från (v1.9) |
+| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror; SpecKod valfri från v1.9), benämning, standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
 | **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
-| **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden |
+| **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden. Livscykel per listvärde: Aktuell / Utgående / Ej supporterad och datum när supporten upphör (v1.9) |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
 | **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Teammedlem / Planerare / Admin), kopplad resurs (valfri), aktiv, måste byta lösenord |
@@ -138,8 +138,8 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Uppdrag och tidkoder med resurser och planerade timmar, grunduppgifter, teknik, kontaktpersoner IT och verksamheten, senaste ändringar.
     - Planerare och admin skapar, ändrar och tar bort applikationer och kopplar uppdrag.
 28. ✅ **Tidkoder på uppdrag** (v1.8)
-    - Visas `71420 · 3120 · 0418` med kopieringsknapp som kopierar `71420 3120 0418`.
-    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror, alla tre koderna, samma tidkod inte på två uppdrag.
+    - Visas `71420 · 3120 · 0418` (eller `71420 · 3120` utan SpecKod). Varje fält kopieras för sig med ett klick (v1.9).
+    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror, ProjKod och VHTKod krävs och SpecKod är valfri (v1.9), samma tidkod inte på två uppdrag.
     - Syns i uppdragslistan, på team- och personsidor och i sökningen.
 29. ✅ **Import av uppdragsmatrisen** (v1.8) på `/applikationer/importera`
     - Klistra in från Excel eller Word, koppla kolumner (gissas från rubrikerna), granska varje rad och provkör innan något sparas.
@@ -147,3 +147,16 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Saknas uppdraget: skapa i backloggen, koppla till befintligt uppdrag eller spara utan uppdrag. Inget tas bort.
 30. ✅ **Applikationsfält** (v1.8) under Admin
     - Lista, text eller länk. Nya listvärden läggs till automatiskt; namnbyte på ett värde följer med till applikationerna. Ett värde som används kan inte tas bort.
+
+### Livscykel och uppgraderingar (v1.9)
+
+31. ✅ **Livscykel per tekniskt val** under Admin › Applikationsfält
+    - Admin sätter Aktuell, Utgående eller Ej supporterad och ett valfritt datum när supporten upphör.
+    - Livscykeln som gäller i dag: ej supporterad när datumet passerats, utgående ett år innan (12 månader). Samma regel i backend och frontend.
+32. ✅ **Varningar**
+    - Översikten: kortet Teknik som behöver uppgraderas (aktiva applikationer, filter per team, uppdrag som finns) och en rad per applikation under Att hålla koll på.
+    - Applikationssidan: varning överst och livscykeln i Teknik. Registret färgar värdena och filtrerar på Bara teknik som behöver uppgraderas. Teamsidan: Teknik att uppgradera.
+33. ✅ **Uppgraderingsuppdrag** från översikten eller applikationssidan (Planerare och Admin)
+    - Ett per applikation, per team eller ett samlat, med förslag på mål (senaste aktuella värdet i samma familj), objekt och estimat per uppdrag.
+    - Läggs i backloggen (Backlogg, överst eller sist) och kopplas till applikationerna. Finns ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Ångra direkt i toasten.
+34. ✅ **Backloggen filtreras på applikation**, och korten visar applikationerna och vilken teknik som uppgraderas.

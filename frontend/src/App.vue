@@ -219,6 +219,17 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
     </header>
 
     <nav class="sidebar" aria-label="Huvudmeny">
+      <div v-if="!isTablet" class="side-head">
+        <button
+          class="btn ghost icon sm side-pin"
+          :title="store.ui.sidebarPinned ? 'Minimera menyn' : 'Fäst menyn öppen'"
+          :aria-label="store.ui.sidebarPinned ? 'Minimera menyn' : 'Fäst menyn öppen'"
+          :aria-pressed="store.ui.sidebarPinned"
+          @click="toggleSidebarPinned"
+        >
+          <Icon :name="store.ui.sidebarPinned ? 'panel-left' : 'pin'" :size="16" />
+        </button>
+      </div>
       <RouterLink
         v-for="item in nav"
         :key="item.to"
@@ -232,16 +243,6 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         <span v-if="item.dot" class="dot" aria-label="Nyheter finns" />
       </RouterLink>
       <div class="spacer" />
-      <button
-        v-if="!isTablet"
-        class="nav-item pin-btn"
-        :title="store.ui.sidebarPinned ? 'Minimera menyn' : 'Fäst menyn öppen'"
-        :aria-pressed="store.ui.sidebarPinned"
-        @click="toggleSidebarPinned"
-      >
-        <Icon :name="store.ui.sidebarPinned ? 'panel-left' : 'pin'" />
-        <span class="label">{{ store.ui.sidebarPinned ? 'Minimera menyn' : 'Fäst menyn' }}</span>
-      </button>
       <div class="side-foot">
         <span class="faint xs" :title="store.version?.commit ? `Commit ${store.version.commit}` : ''">
           v{{ store.version?.version ?? '–' }}
@@ -607,13 +608,22 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
 .shell.rail .sidebar:not(:hover):not(:has(:focus-visible)) .side-foot {
   visibility: hidden;
 }
-.pin-btn {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  width: 100%;
-  text-align: left;
+/* Liten knapp högst upp till höger i menyn: minimera eller fäst menyn. */
+.side-head {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px -2px 2px;
+}
+.side-pin {
+  width: 28px;
+  height: 28px;
+  color: var(--text-faint);
+}
+.side-pin:hover {
+  color: var(--text);
+}
+.shell.rail .sidebar:not(:hover):not(:has(:focus-visible)) .side-pin {
+  opacity: 0;
 }
 .nav-item :deep(svg) {
   flex: none;

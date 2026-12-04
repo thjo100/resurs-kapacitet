@@ -136,14 +136,14 @@ async function remove() {
       <fieldset class="full sect">
         <legend>
           Tidkoder <span v-if="shownCodes.length" class="chip">{{ shownCodes.length }}</span>
-          <span class="muted small">ProjKod, VHTKod och SpecKod bildar en tidkod</span>
+          <span class="muted small">ProjKod och VHTKod bildar en tidkod, ibland med SpecKod</span>
         </legend>
         <div class="tc-grid" role="table" aria-label="Tidkoder">
           <div class="tc-row tc-head" role="row">
             <span role="columnheader">Std</span>
             <span role="columnheader">ProjKod</span>
             <span role="columnheader">VHTKod</span>
-            <span role="columnheader">SpecKod</span>
+            <span role="columnheader">SpecKod, valfri</span>
             <span role="columnheader">Benämning, valfri</span>
             <span />
           </div>
@@ -152,7 +152,7 @@ async function remove() {
               <input type="radio" name="tc-default" :checked="c.isDefault" :aria-label="`Standardkod rad ${i + 1}`" @change="setDefault(i)" />
               <input v-model="c.projKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
               <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
-              <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="0418" />
+              <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
               <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
               <button type="button" class="btn icon sm ghost" :aria-label="`Ta bort tidkod rad ${i + 1}`" @click="removeCode(i)"><Icon name="x" :size="14" /></button>
             </div>

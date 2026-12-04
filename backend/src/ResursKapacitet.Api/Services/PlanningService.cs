@@ -49,7 +49,7 @@ public record AssignmentDto(
     int Id, string Name, int? ObjectId, int EstimatedHours, int Priority, AssignmentStatus Status,
     DateOnly? StartDate, DateOnly? EndDate, string? Requester, string? Responsible, string? Description,
     DateTime CreatedAt, int AllocatedTotal, int AllocatedYear, List<TimeCodeDto>? TimeCodes = null,
-    List<int>? ApplicationIds = null)
+    List<int>? ApplicationIds = null, int? UpgradeOptionId = null, string? UpgradeFrom = null)
 {
     public int Remaining => EstimatedHours - AllocatedTotal;
 }
@@ -119,6 +119,7 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 
         var codes = await TimeCodes.ByAssignmentAsync(db, ct);
         var appIds = await ApplicationViews.AppIdsByAssignmentAsync(db, ct);
+        var upgrades = await Lifecycles.UpgradeNamesAsync(db, ct);
         var apps = (await db.Applications.AsNoTracking().ToListAsync(ct))
             .OrderBy(a => a.Name, ApplicationViews.Swedish)
             .Select(a => new ApplicationRefDto(a.Id, a.Name, a.Slug ?? "", a.TeamId, a.ObjectId, a.IsActive)).ToList();
@@ -137,7 +138,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
                     .Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList())).ToList(),
             objects.Select(ObjectDto.From).ToList(),
             assignments.Select(a => ToDto(a, totalByAssignment.GetValueOrDefault(a.Id),
-                yearByAssignment.GetValueOrDefault(a.Id), codes.GetValueOrDefault(a.Id) ?? [], appIds.GetValueOrDefault(a.Id) ?? [])).ToList(),
+                yearByAssignment.GetValueOrDefault(a.Id), codes.GetValueOrDefault(a.Id) ?? [], appIds.GetValueOrDefault(a.Id) ?? [],
+                a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null)).ToList(),
             allocationDtos,
             lastChangeId,
             apps);
@@ -155,7 +157,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
     }
 
     public static AssignmentDto ToDto(Assignment a, int allocatedTotal, int allocatedYear,
-        List<TimeCodeDto>? timeCodes = null, List<int>? applicationIds = null) => new(a.Id, a.Name,
+        List<TimeCodeDto>? timeCodes = null, List<int>? applicationIds = null, string? upgradeFrom = null) => new(a.Id, a.Name,
         a.ObjectId, a.EstimatedHours, a.Priority, a.Status, a.StartDate, a.EndDate, a.Requester, a.Responsible,
-        a.Description, a.CreatedAt, allocatedTotal, allocatedYear, timeCodes ?? [], applicationIds ?? []);
+        a.Description, a.CreatedAt, allocatedTotal, allocatedYear, timeCodes ?? [], applicationIds ?? [],
+        a.UpgradeOptionId, upgradeFrom);
 }

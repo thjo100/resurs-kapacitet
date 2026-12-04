@@ -25,10 +25,11 @@ const openObjects = ref(new Set(['all']))
 const openAsg = ref(new Set())
 const asgDlg = reactive({ open: false, assignment: null })
 
-function toggle(setRef, id) {
-  const s = new Set(setRef.value)
+// Refs packas upp i mallen, så funktionen tar id:t och byter ut mängden här.
+function toggleAsg(id) {
+  const s = new Set(openAsg.value)
   s.has(id) ? s.delete(id) : s.add(id)
-  setRef.value = s
+  openAsg.value = s
 }
 
 const rows = computed(() => {
@@ -151,7 +152,7 @@ function toggleStatus(s) {
             <template v-for="r in g.items" :key="r.a.id">
               <div class="g-row a-row">
                 <div class="c-name">
-                  <button class="exp" :aria-expanded="openAsg.has(r.a.id)" :aria-label="`Visa resurser för ${r.a.name}`" :disabled="!r.people.length" @click="toggle(openAsg, r.a.id)">
+                  <button class="exp" :aria-expanded="openAsg.has(r.a.id)" :aria-label="`Visa resurser för ${r.a.name}`" :disabled="!r.people.length" @click="toggleAsg(r.a.id)">
                     <Icon name="chevron-right" :size="14" class="chev" />
                   </button>
                   <div class="a-info">

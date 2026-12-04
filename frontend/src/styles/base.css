@@ -306,6 +306,50 @@ button.chip[aria-pressed='true'] {
   color: var(--accent);
   border-color: var(--accent);
 }
+/* Livscykel för tekniska val (v1.9): Aktuell, Utgående och Ej supporterad. */
+.lc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: var(--r-full);
+  border: 1px solid transparent;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lc > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc svg {
+  flex: none;
+}
+.lc-ok {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.lc-warn {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+  border-color: var(--occ-near-bar);
+}
+.lc-bad {
+  background: var(--occ-over-bg);
+  color: var(--occ-over-fg);
+  border-color: var(--occ-over-bar);
+  font-weight: 700;
+}
+.lc-plain {
+  height: auto;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--text);
+}
 .badge {
   display: inline-flex;
   align-items: center;

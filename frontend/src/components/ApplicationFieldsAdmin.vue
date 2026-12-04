@@ -1,10 +1,13 @@
 <script setup>
-// Admin › Applikationsfält: fälten i applikationsregistret (t.ex. Ramverk, Node-version) och värdena i listfälten.
+// Admin › Applikationsfält: fälten i applikationsregistret (t.ex. Ramverk, Node-version), värdena i listfälten
+// och livscykeln för varje värde (v1.9): Aktuell, Utgående eller Ej supporterad och när supporten upphör.
 import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { toast, toastError, loadPlanning, store } from '../store.js'
 import { confirmDialog } from './dialogs.js'
+import { LIFECYCLES, describeLifecycle, effectiveLifecycle } from '../utils/lifecycle.js'
 import Icon from './Icon.vue'
+import LifecycleChip from './LifecycleChip.vue'
 
 const TYPES = [
   { value: 'Lista', label: 'Lista', hint: 'Välj bland värden, nya värden läggs till' },
@@ -38,14 +41,30 @@ function select(f) {
     name: f.name,
     type: f.type,
     showInTable: f.showInTable,
-    options: f.options.map((o) => ({ key: ++keySeq, id: o.id, value: o.value, used: o.used })),
+    options: f.options.map((o) => ({
+      key: ++keySeq,
+      id: o.id,
+      value: o.value,
+      used: o.used,
+      lifecycle: o.lifecycle ?? 'Aktuell',
+      supportEndsOn: o.supportEndsOn ?? '',
+    })),
   })
 }
 function startNew() {
   selectedId.value = 'new'
-  Object.assign(form, { name: '', type: 'Lista', showInTable: true, options: [{ key: ++keySeq, id: null, value: '', used: 0 }] })
+  Object.assign(form, { name: '', type: 'Lista', showInTable: true, options: [newOption()] })
 }
-const addOption = () => form.options.push({ key: ++keySeq, id: null, value: '', used: 0 })
+const newOption = () => ({ key: ++keySeq, id: null, value: '', used: 0, lifecycle: 'Aktuell', supportEndsOn: '' })
+const addOption = () => form.options.push(newOption())
+
+// Livscykeln som gäller i dag, när den skiljer sig från den som är vald (supportslutet gör den strängare).
+function effectiveNote(o) {
+  const eff = effectiveLifecycle(o.lifecycle, o.supportEndsOn || null)
+  return eff !== o.lifecycle ? { lifecycle: eff, text: describeLifecycle(eff, o.supportEndsOn || null) } : null
+}
+// Antal värden som inte längre supporteras, för listan med fält.
+const badCount = (f) => (f.options ?? []).filter((o) => o.effective === 'EjSupporterad').length
 
 async function save() {
   if (!form.name.trim()) return toast('Fältet behöver en etikett.', { type: 'error' })
@@ -58,7 +77,9 @@ async function save() {
       // Byter ett textfält till lista skickas inga värden: servern gör de värden som redan finns till listans värden.
       options:
         form.type === 'Lista' && (selectedId.value === 'new' || selected.value?.type === 'Lista')
-          ? form.options.filter((o) => o.value.trim()).map((o) => ({ id: o.id, value: o.value }))
+          ? form.options
+              .filter((o) => o.value.trim())
+              .map((o) => ({ id: o.id, value: o.value, lifecycle: o.lifecycle, supportEndsOn: o.supportEndsOn || null }))
           : null,
     }
     const saved = selectedId.value === 'new' ? await api.post('/api/applications/fields', body) : await api.put(`/api/applications/fields/${selectedId.value}`, body)
@@ -120,7 +141,12 @@ async function move(f, d) {
       <ul v-else class="f-list" role="listbox" aria-label="Fält">
         <li v-for="(f, i) in fields" :key="f.id" role="option" :aria-selected="selectedId === f.id" class="f-item" :class="{ sel: selectedId === f.id }">
           <button type="button" class="f-main" @click="select(f)">
-            <strong>{{ f.name }}</strong>
+            <span class="f-title">
+              <strong>{{ f.name }}</strong>
+              <span v-if="badCount(f)" class="lc lc-bad" :title="`${badCount(f)} ${badCount(f) === 1 ? 'värde' : 'värden'} som inte längre supporteras`">
+                {{ badCount(f) }} ej supp.
+              </span>
+            </span>
             <span class="muted small">{{ typeLabel(f.type) }} · {{ f.used }} {{ f.used === 1 ? 'applikation' : 'applikationer' }}{{ f.showInTable ? '' : ' · dold kolumn' }}</span>
           </button>
           <span class="f-move">
@@ -158,11 +184,18 @@ async function move(f, d) {
         <div v-if="form.type === 'Lista' && (selectedId === 'new' || selected?.type === 'Lista')" class="stack tight">
           <div class="opt-row opt-head">
             <span>Värde</span>
+            <span>Livscykel</span>
+            <span>Support upphör</span>
             <span class="num">Används av</span>
             <span />
           </div>
-          <div v-for="(o, i) in form.options" :key="o.key" class="opt-row">
+          <template v-for="(o, i) in form.options" :key="o.key">
+          <div class="opt-row">
             <input v-model="o.value" class="input" maxlength="100" :aria-label="`Värde ${i + 1}`" />
+            <select v-model="o.lifecycle" class="input" :class="`sel-${o.lifecycle}`" :aria-label="`Livscykel för ${o.value || `värde ${i + 1}`}`">
+              <option v-for="l in LIFECYCLES" :key="l.value" :value="l.value">{{ l.label }}</option>
+            </select>
+            <input v-model="o.supportEndsOn" type="date" class="input" min="2000-01-01" max="2100-12-31" :aria-label="`Support upphör för ${o.value || `värde ${i + 1}`}`" />
             <span class="num muted small">{{ o.used }}</span>
             <button
               type="button"
@@ -175,8 +208,16 @@ async function move(f, d) {
               <Icon name="x" :size="14" />
             </button>
           </div>
+          <p v-if="effectiveNote(o)" class="opt-note xs">
+            Gäller i dag: <LifecycleChip :value="effectiveNote(o).text" :lifecycle="effectiveNote(o).lifecycle" />
+          </p>
+          </template>
           <div><button type="button" class="btn sm" @click="addOption"><Icon name="plus" :size="14" /> Lägg till värde</button></div>
           <p class="faint xs">Byter du namn på ett värde ändras det på alla applikationer som har det.</p>
+          <p class="faint xs">
+            Utgående och Ej supporterad visas som varningar i registret, på teamsidorna och på översikten. Med ett datum blir värdet utgående ett
+            år innan supporten upphör och ej supporterat när datumet passerats.
+          </p>
         </div>
 
         <div class="row">
@@ -231,18 +272,49 @@ async function move(f, d) {
 }
 .opt-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 32px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(120px, 0.9fr) minmax(130px, 0.9fr) 70px 32px;
   gap: var(--sp-2);
   align-items: center;
+}
+.opt-note {
+  margin: -2px 0 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+.sel-Utgaende {
+  border-color: var(--occ-near-bar);
+}
+.sel-EjSupporterad {
+  border-color: var(--occ-over-bar);
+}
+.f-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .opt-head {
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .fields-admin {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .opt-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
+  .opt-row > :nth-child(3) {
+    grid-column: 1 / 3;
+  }
+  .opt-row > :nth-child(4),
+  .opt-head > :nth-child(3),
+  .opt-head > :nth-child(4) {
+    display: none;
   }
 }
 </style>

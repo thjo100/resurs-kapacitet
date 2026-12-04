@@ -243,6 +243,33 @@ public static class Seed
         App("Bokning", team3, nova, "Bokning av tider och lokaler.",
             [".NET 8", "Vue 2", "18", "Ja"], ["Lisa Berg"], ["Ola Dahl"], portal).IsActive = false;
 
+        // Livscykel (v1.9) med de verkliga supportdatumen. Datumen gör värdena utgående ett år innan och ej supporterade efteråt.
+        ApplicationFieldOption? Lifecycle(string fieldName, string value, OptionLifecycle lifecycle, string? endsOn = null)
+        {
+            var field = fields.FirstOrDefault(f => f.Name == fieldName);
+            if (field is null) return null;
+            var option = field.Options.FirstOrDefault(o => o.Value == value);
+            if (option is null)
+            {
+                option = new ApplicationFieldOption { Value = value, SortOrder = field.Options.Count + 1 };
+                field.Options.Add(option);
+            }
+            option.Lifecycle = lifecycle;
+            option.SupportEndsOn = endsOn is null ? null : DateOnly.Parse(endsOn, System.Globalization.CultureInfo.InvariantCulture);
+            return option;
+        }
+        Lifecycle("Ramverk", ".NET 10", OptionLifecycle.Aktuell, "2028-11-14");
+        var net8 = Lifecycle("Ramverk", ".NET 8", OptionLifecycle.Aktuell, "2026-11-10");
+        Lifecycle("Ramverk", ".NET Framework 4.8", OptionLifecycle.Utgaende);
+        Lifecycle("JS-ramverk (Frontend)", "AngularJS", OptionLifecycle.EjSupporterad, "2021-12-31");
+        Lifecycle("JS-ramverk (Frontend)", "Vue 2", OptionLifecycle.EjSupporterad, "2023-12-31");
+        Lifecycle("Node-version", "18", OptionLifecycle.Aktuell, "2025-04-30");
+        Lifecycle("Node-version", "20", OptionLifecycle.Aktuell, "2026-04-30");
+        Lifecycle("Node-version", "22", OptionLifecycle.Aktuell, "2027-04-30");
+        Lifecycle("Node-version", "24", OptionLifecycle.Aktuell, "2028-04-30");
+        // Migreringen i backloggen gäller .NET 8 men är inte kopplad till någon applikation än.
+        backlog[1].UpgradeOption = net8;
+
         db.CapacityOverrides.Add(new CapacityOverride { Resource = kalle, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = sara, Year = year, Month = 10, Hours = 60, Reason = "Utbildning" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = lisa, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
