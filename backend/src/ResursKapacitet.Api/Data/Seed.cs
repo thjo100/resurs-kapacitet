@@ -136,6 +136,11 @@ public static class Seed
         johan.Skills = "Vue\nReact\nNode";
         lisa.CoverColor = "#be185d";
         lisa.CoverPattern = "dots";
+        kalle.Links =
+        [
+            new PersonLink { Label = "Boka tid med mig", Url = "https://outlook.office.com/bookwithme", SortOrder = 1 },
+            new PersonLink { Label = "Mina anteckningar i wikin", Url = "https://wiki.example.se/kalle", SortOrder = 2 },
+        ];
 
         // Teammedlem som får redigera sin egen sida.
         if (!await db.Users.AnyAsync(u => u.UserName == "kalle"))

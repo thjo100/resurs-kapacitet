@@ -4,9 +4,11 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { loadPlanning, store, toast, toastError } from '../store.js'
-import { isValidSlug, safeHref, slugify } from '../utils/richtext.js'
+import { isValidSlug, slugify } from '../utils/richtext.js'
 import { PAGE_COLORS } from '../utils/pages.js'
+import { cleanLinks, editableLinks, linkError } from '../utils/links.js'
 import Icon from '../components/Icon.vue'
+import LinksEditor from '../components/LinksEditor.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,7 +16,6 @@ const team = ref(null)
 const error = ref(null)
 const busy = ref(false)
 const form = reactive({ name: '', lead: '', description: '', color: '', slug: '', about: '', orderInfo: '', links: [], hidden: [] })
-let keySeq = 0
 
 async function load(slug) {
   try {
@@ -29,7 +30,7 @@ async function load(slug) {
       slug: t.slug,
       about: t.about ?? '',
       orderInfo: t.orderInfo ?? '',
-      links: t.links.map((l) => ({ key: ++keySeq, label: l.label, url: l.url })),
+      links: editableLinks(t.links),
       hidden: [...t.hiddenSections],
     })
     document.title = `Redigera ${t.name} · Resurs & Kapacitet`
@@ -51,7 +52,6 @@ const slugError = computed(() => {
   if (!isValidSlug(form.slug)) return 'Små bokstäver a–z, siffror och bindestreck.'
   return ''
 })
-const linkError = (l) => (l.url.trim() && !safeHref(l.url.trim()) ? 'Adressen ska börja med https://, http:// eller mailto:' : '')
 const colors = computed(() => (PAGE_COLORS.includes(form.color) ? PAGE_COLORS : [...PAGE_COLORS, form.color]))
 const sections = [
   { key: 'belaggning', label: 'Beläggning de kommande månaderna' },
@@ -59,14 +59,6 @@ const sections = [
 ]
 function toggleSection(key, show) {
   form.hidden = show ? form.hidden.filter((h) => h !== key) : [...new Set([...form.hidden, key])]
-}
-
-const addLink = () => form.links.push({ key: ++keySeq, label: '', url: 'https://' })
-function moveLink(i, d) {
-  const j = i + d
-  if (j < 0 || j >= form.links.length) return
-  const [l] = form.links.splice(i, 1)
-  form.links.splice(j, 0, l)
 }
 
 async function save() {
@@ -81,7 +73,7 @@ async function save() {
       slug: form.slug,
       about: form.about,
       orderInfo: form.orderInfo,
-      links: form.links.filter((l) => l.label.trim() || (l.url.trim() && l.url.trim() !== 'https://')).map((l) => ({ label: l.label, url: l.url })),
+      links: cleanLinks(form.links),
       hiddenSections: form.hidden,
     })
     toast('Teamsidan är sparad.', { type: 'success' })
@@ -173,29 +165,7 @@ async function save() {
         </div>
       </section>
 
-      <section class="card">
-        <header class="card-head">
-          <h2>Länkar</h2>
-          <span class="spacer" />
-          <button type="button" class="btn sm" :disabled="form.links.length >= 20" @click="addLink"><Icon name="plus" :size="14" /> Lägg till länk</button>
-        </header>
-        <div class="card-body stack">
-          <p v-if="!form.links.length" class="muted small">Till exempel teamets board, Teams-kanal, wiki eller beställningsformulär.</p>
-          <div v-for="(l, i) in form.links" :key="l.key" class="link-row">
-            <div class="link-move">
-              <button type="button" class="btn ghost icon sm" :disabled="i === 0" :aria-label="`Flytta ${l.label || 'länken'} upp`" @click="moveLink(i, -1)"><Icon name="arrow-up" :size="14" /></button>
-              <button type="button" class="btn ghost icon sm" :disabled="i === form.links.length - 1" :aria-label="`Flytta ${l.label || 'länken'} ner`" @click="moveLink(i, 1)"><Icon name="arrow-down" :size="14" /></button>
-            </div>
-            <label class="field"><span>Text</span><input v-model="l.label" class="input" maxlength="80" placeholder="Teamets board" /></label>
-            <label class="field url-field">
-              <span>Adress</span>
-              <input v-model.trim="l.url" class="input" maxlength="500" :aria-invalid="!!linkError(l)" />
-              <small v-if="linkError(l)" class="danger-text">{{ linkError(l) }}</small>
-            </label>
-            <button type="button" class="btn ghost icon sm danger" :aria-label="`Ta bort ${l.label || 'länken'}`" @click="form.links.splice(i, 1)"><Icon name="trash" :size="15" /></button>
-          </div>
-        </div>
-      </section>
+      <LinksEditor v-model="form.links" :max="20" placeholder="Teamets board" hint="Till exempel teamets board, Teams-kanal, wiki eller beställningsformulär." />
 
       <section class="card">
         <header class="card-head"><h2>Vad visas på sidan?</h2></header>
@@ -241,19 +211,6 @@ async function save() {
   font-family: var(--mono);
   font-size: var(--fs-table);
 }
-.link-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr) auto;
-  gap: var(--sp-2);
-  align-items: end;
-}
-.link-move {
-  display: flex;
-  flex-direction: column;
-}
-.link-row > .btn {
-  margin-bottom: 3px;
-}
 .actions {
   position: sticky;
   bottom: calc(var(--bottomnav-h) + var(--sp-3));
@@ -262,13 +219,5 @@ async function save() {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--sh-2);
-}
-@media (max-width: 767px) {
-  .link-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .link-row .url-field {
-    grid-column: 2 / 3;
-  }
 }
 </style>

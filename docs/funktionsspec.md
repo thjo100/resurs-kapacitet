@@ -7,7 +7,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 | Entitet | Fält |
 |---|---|
-| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell) |
+| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
 | **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
@@ -65,7 +65,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
      - Celler som någon annan har ändrat efter dig lämnas orörda, och användaren får veta det.
    - Esc avbryter pågående inmatning i en cell.
 2. ✅ **Översikt och heatmap** per resurs, team och månad, med väljare för år.
-3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser.
+3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser, som länkar till personsidan. Kan också visas som en platt lista med summa och sortering (prioritet, namn, objekt, mest kvar, störst estimat); valet sparas i webbläsaren (v1.10).
 4. ✅ **Backlogg med drag-n-drop**
    - Ändra prioritet genom att dra korten.
    - Dra ett kort till en resurs, eller använd "Tilldela". Det öppnar en dialog med fördelning efter ledig tid, jämnt eller efter kapacitet, och förhandsvisning.
@@ -119,6 +119,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 23. ✅ **Personsidor** (v1.7) på `/person/:slug`
     - Bild, omslag, Just nu-status, Om mig med formatering, kompetenser, uppdrag, beläggning över året, fakta och senaste ändringar.
     - Personen själv (konto kopplat till resursen) eller admin redigerar sidan och väljer vilka delar som visas för andra.
+    - Egna länkar (v1.10): högst 10, https, http eller mailto, i valfri ordning. Visas alltid.
     - Gamla adresser fungerar efter namnbyte.
 24. ✅ **Sök i allt** (v1.7): sökrutan i toppmenyn (Ctrl K eller /) och sidan `/sok`.
     - Personer, kontaktpersoner (objektägare, teamledare, beställare och ansvariga som inte är resurser), team, uppdrag och objekt.
@@ -160,3 +161,13 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Ett per applikation, per team eller ett samlat, med förslag på mål (senaste aktuella värdet i samma familj), objekt och estimat per uppdrag.
     - Läggs i backloggen (Backlogg, överst eller sist) och kopplas till applikationerna. Finns ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Ångra direkt i toasten.
 34. ✅ **Backloggen filtreras på applikation**, och korten visar applikationerna och vilken teknik som uppgraderas.
+
+### Utvecklare, egna länkar och uppdrag i en lista (v1.10)
+
+35. ✅ **Utvecklare** på `/utvecklare`
+    - Alla personer med roll, team, teamledare, Just nu, kompetenser och beläggning de tre kommande månaderna (`GET /api/people`).
+    - Sök (alla ord måste finnas i namn, roll, team, status eller kompetenser), filter på team och typ, sortering på namn, team eller mest ledig tid. Filtren ligger i adressen så att listan kan delas.
+    - Ledig tid räknas månad för månad: en överbelagd månad gör inte nästa mer ledig.
+    - Det personen döljer på sin sida (kompetenser, beläggning) visas inte. Inaktiva visas bara för planerare och admin.
+36. ✅ **Egna länkar på personsidan**: personen själv eller admin, högst 10. Se punkt 23.
+37. ✅ **Uppdrag i en lista**: Per objekt eller Lista i vyn Uppdrag. Se punkt 3.

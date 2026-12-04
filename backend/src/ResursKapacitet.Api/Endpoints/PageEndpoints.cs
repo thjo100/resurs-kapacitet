@@ -58,11 +58,20 @@ public record PersonPageDto(
     List<string> HiddenSections, long? PhotoVersion, bool CanEdit, bool IsSelf, UserRole? AccountRole,
     List<MonthRef> Months, List<PersonAssignmentDto>? Assignments, int[]? WindowAllocated, int[]? WindowCapacity,
     int Year, int[]? YearAllocated, int[]? YearCapacity, List<PersonAbsenceDto> Absences,
-    List<ChangeDto>? RecentChanges, List<string>? SuggestedSkills, LastEditDto? LastEdit);
+    List<ChangeDto>? RecentChanges, List<string>? SuggestedSkills, LastEditDto? LastEdit,
+    List<TeamLinkDto>? Links = null);
 
+/// <summary>Links = null lämnar länkarna orörda (äldre klienter skickar inte med dem).</summary>
 public record ProfileRequest(
     string? Status, DateTime? StatusUntil, string? AboutHtml, List<string>? Skills, string? CoverColor,
-    string? CoverPattern, List<string>? HiddenSections);
+    string? CoverPattern, List<string>? HiddenSections, List<TeamLinkRequest>? Links = null);
+
+/// <summary>En person i listan Utvecklare (/utvecklare).</summary>
+public record PersonCardDto(
+    int Id, string Name, string Slug, string? Role, ResourceType Type, bool IsActive, TeamRefDto? Team, bool IsTeamLead,
+    string? Status, List<string> Skills, long? PhotoVersion, int[]? Allocated, int[]? Capacity);
+
+public record PeopleListDto(List<MonthRef> Months, List<PersonCardDto> People);
 
 /// <summary>Teamsidor (/team, /team/:slug) och personsidor (/person/:slug).</summary>
 public static class PageEndpoints
@@ -236,24 +245,13 @@ public static class PageEndpoints
             if (Sections.Unknown(req.HiddenSections, TeamPages.Sections) is { } unknown)
                 return Results.Problem($"Okänd del av sidan: {unknown}.", statusCode: 400);
 
-            var links = new List<TeamLink>();
-            foreach (var l in req.Links ?? [])
-            {
-                var label = (l.Label ?? "").Trim();
-                var url = (l.Url ?? "").Trim();
-                if (label.Length == 0 && url.Length == 0) continue;
-                if (label.Length == 0) label = url;
-                if (label.Length > 80) return Results.Problem("Länktexten får vara högst 80 tecken.", statusCode: 400);
-                if (!IsLinkUrl(url))
-                    return Results.Problem($"Länken \"{label}\" behöver en adress som börjar med https://, http:// eller mailto:.", statusCode: 400);
-                links.Add(new TeamLink { Label = label, Url = url, SortOrder = links.Count + 1 });
-            }
-            if (links.Count > TeamPages.MaxLinks)
-                return Results.Problem($"Högst {TeamPages.MaxLinks} länkar.", statusCode: 400);
+            if (ParseLinks(req.Links, TeamPages.MaxLinks, out var parsed) is { } linkError)
+                return Results.Problem(linkError, statusCode: 400);
+            var links = parsed.Select((l, i) => new TeamLink { Label = l.Label, Url = l.Url, SortOrder = i + 1 }).ToList();
 
             var hidden = Sections.Join(req.HiddenSections, TeamPages.Sections);
-            var oldLinks = string.Join("|", team.Links.OrderBy(l => l.SortOrder).Select(l => l.Label + "=" + l.Url));
-            var newLinks = string.Join("|", links.Select(l => l.Label + "=" + l.Url));
+            var oldLinks = LinkKey(team.Links.OrderBy(l => l.SortOrder).Select(l => (l.Label, l.Url)));
+            var newLinks = LinkKey(parsed);
             var diff = ChangeLog.Diff(("Namn", team.Name, name), ("Teamledare", team.Lead, Clean(req.Lead)),
                 ("Beskrivning", team.Description, Clean(req.Description)), ("Färg", team.Color, req.Color ?? team.Color),
                 ("Adress", team.Slug, slug), ("Dolda delar", team.HiddenSections, hidden));
@@ -284,6 +282,30 @@ public static class PageEndpoints
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Replace("\r\n", "\n");
 
+    /// <summary>
+    /// Läser länkar från ett formulär (team- och personsidor). Tomma rader hoppas över och saknas texten visas adressen.
+    /// Returnerar ett felmeddelande, eller null om länkarna är giltiga.
+    /// </summary>
+    internal static string? ParseLinks(List<TeamLinkRequest>? req, int max, out List<(string Label, string Url)> links)
+    {
+        links = [];
+        foreach (var l in req ?? [])
+        {
+            var label = (l.Label ?? "").Trim();
+            var url = (l.Url ?? "").Trim();
+            if (label.Length == 0 && url.Length == 0) continue;
+            if (label.Length == 0) label = url;
+            if (label.Length > 80) return "Länktexten får vara högst 80 tecken.";
+            if (!IsLinkUrl(url))
+                return $"Länken \"{label}\" behöver en adress som börjar med https://, http:// eller mailto:.";
+            links.Add((label, url));
+        }
+        return links.Count > max ? $"Högst {max} länkar." : null;
+    }
+
+    private static string LinkKey(IEnumerable<(string Label, string Url)> links) =>
+        string.Join("|", links.Select(l => l.Label + "=" + l.Url));
+
     public static bool IsLinkUrl(string url) =>
         url.Length is > 0 and <= 500 && Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         u.Scheme is "http" or "https" or "mailto";
@@ -301,10 +323,38 @@ public static class PageEndpoints
     {
         var g = app.MapGroup("/api/people");
 
+        // Alla personer (/utvecklare): roll, team, status, kompetenser och beläggning de kommande månaderna.
+        // Det personen valt att dölja på sin sida visas inte här heller. Inaktiva visas bara för planerare.
+        g.MapGet("", async (AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
+        {
+            var settings = await store.GetAsync();
+            var planner = IsPlanner(user);
+            var all = await db.Resources.AsNoTracking().Include(r => r.Team).ToListAsync();
+            var people = all.Where(r => planner || r.IsActive)
+                .OrderBy(r => r.Name, StringComparer.Create(new System.Globalization.CultureInfo("sv-SE"), true)).ToList();
+            var window = await LoadWindow.BuildAsync(db, settings, people, LoadWindow.Upcoming(DateTime.Now));
+            var photos = PhotoVersions(db);
+            var leads = (await db.Teams.AsNoTracking().ToListAsync())
+                .Select(t => LeadResource(t, all)?.Id).OfType<int>().ToHashSet();
+            var now = DateTime.UtcNow;
+
+            return new PeopleListDto(window.Months, people.Select(r =>
+            {
+                var hidden = Sections.Parse(r.HiddenSections, PersonPages.Sections);
+                var occupancy = !hidden.Contains(PersonPages.Occupancy);
+                return new PersonCardDto(r.Id, r.Name, r.Slug ?? "", r.Role, r.Type, r.IsActive,
+                    r.Team is null ? null : new TeamRefDto(r.Team.Id, r.Team.Name, r.Team.Slug ?? "", r.Team.Color),
+                    leads.Contains(r.Id), PersonPages.CurrentStatus(r, now),
+                    hidden.Contains(PersonPages.Skills) ? [] : PersonPages.SplitSkills(r.Skills), PhotoOf(photos, r.Id),
+                    occupancy ? window.AllocatedOf(r.Id) : null, occupancy ? window.CapacityOf(r.Id) : null);
+            }).ToList());
+        });
+
         g.MapGet("/{slug}", async (string slug, int? year, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
         {
             var resourceId = await ResolveSlugAsync(db, Slugs.PersonKind, slug);
-            var r = await db.Resources.AsNoTracking().Include(x => x.Team).FirstOrDefaultAsync(x => x.Id == resourceId);
+            var r = await db.Resources.AsNoTracking().Include(x => x.Team).Include(x => x.Links)
+                .FirstOrDefaultAsync(x => x.Id == resourceId);
             var planner = IsPlanner(user);
             if (r is null || (!r.IsActive && !planner)) return Results.NotFound();
 
@@ -382,13 +432,14 @@ public static class PageEndpoints
                 Show(PersonPages.Occupancy) ? yearLoad.AllocatedOf(r.Id) : null,
                 Show(PersonPages.Occupancy) ? yearLoad.CapacityOf(r.Id) : null,
                 Show(PersonPages.Occupancy) ? absences : [],
-                changes, suggested, await LastEditAsync(db, "Personsida", r.Id)));
+                changes, suggested, await LastEditAsync(db, "Personsida", r.Id),
+                r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList()));
         });
 
         // Redigera personsidan: personen själv (Teammedlem/Planerare med kopplat konto) eller admin.
         g.MapPut("/{id:int}/profile", async (int id, ProfileRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
-            var r = await db.Resources.FindAsync(id);
+            var r = await db.Resources.Include(x => x.Links).FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return Results.NotFound();
             if (!await PersonPages.CanEditAsync(db, user, id)) return Results.Forbid();
 
@@ -419,6 +470,9 @@ public static class PageEndpoints
                 return Results.Problem($"Okänd del av sidan: {unknown}.", statusCode: 400);
             var hidden = Sections.Join(req.HiddenSections, PersonPages.Sections);
             var until = status is null ? null : req.StatusUntil?.ToUniversalTime();
+            List<(string Label, string Url)>? links = null;
+            if (req.Links is not null && ParseLinks(req.Links, PersonPages.MaxLinks, out links) is { } linkError)
+                return Results.Problem(linkError, statusCode: 400);
 
             var parts = new List<string>();
             if (r.Status != status || (status is not null && r.StatusUntil != until)) parts.Add("Just nu");
@@ -427,6 +481,9 @@ public static class PageEndpoints
             if (r.Skills != newSkills) parts.Add("kompetenser");
             if (r.CoverColor != cover || (r.CoverPattern ?? PersonPages.DefaultPattern) != (pattern ?? PersonPages.DefaultPattern)) parts.Add("omslag");
             if (r.HiddenSections != hidden) parts.Add("vad som visas");
+            var oldLinks = r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => (l.Label, l.Url)).ToList();
+            var linksChanged = links is not null && LinkKey(oldLinks) != LinkKey(links);
+            if (linksChanged) parts.Add($"länkar ({links!.Count})");
 
             r.Status = status;
             r.StatusUntil = until;
@@ -435,6 +492,11 @@ public static class PageEndpoints
             r.CoverColor = cover;
             r.CoverPattern = pattern;
             r.HiddenSections = hidden;
+            if (linksChanged)
+            {
+                db.PersonLinks.RemoveRange(r.Links);
+                r.Links = links!.Select((l, i) => new PersonLink { Label = l.Label, Url = l.Url, SortOrder = i + 1 }).ToList();
+            }
 
             if (parts.Count > 0)
             {

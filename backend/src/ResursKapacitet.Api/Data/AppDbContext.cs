@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User> Users => Set<User>();
     public DbSet<AppSettings> Settings => Set<AppSettings>();
     public DbSet<TeamLink> TeamLinks => Set<TeamLink>();
+    public DbSet<PersonLink> PersonLinks => Set<PersonLink>();
     public DbSet<SlugAlias> SlugAliases => Set<SlugAlias>();
     public DbSet<ProfilePhoto> ProfilePhotos => Set<ProfilePhoto>();
     public DbSet<AssignmentTimeCode> TimeCodes => Set<AssignmentTimeCode>();
@@ -71,6 +72,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Label).HasMaxLength(80).IsRequired();
             e.Property(x => x.Url).HasMaxLength(500).IsRequired();
             e.HasOne(x => x.Team).WithMany(t => t.Links).HasForeignKey(x => x.TeamId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PersonLink>(e =>
+        {
+            e.Property(x => x.Label).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(500).IsRequired();
+            e.HasOne(x => x.Resource).WithMany(r => r.Links).HasForeignKey(x => x.ResourceId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -45,7 +45,8 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "skills": [".NET", "C#", "Vue"],
       "coverColor": "#4f6bed",
       "coverPattern": "lines",                  // none, lines eller dots
-      "hiddenSections": ["andringar"]           // uppdrag, belaggning, kompetenser, andringar
+      "hiddenSections": ["andringar"],          // uppdrag, belaggning, kompetenser, andringar
+      "links": [{ "label": "Boka tid med mig", "url": "https://outlook.office.com/bookwithme" }] // v1.10, ersätter alla länkar, högst 10
     }
   }
 ]

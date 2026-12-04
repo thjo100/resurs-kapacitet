@@ -156,6 +156,16 @@ Så blev det i v1.9:
 - I samma release: SpecKod är valfri, och tidkoden kopieras fält för fält.
 - Rollback till v1.8 går bra: de nya kolumnerna är valfria och används inte av den äldre versionen.
 
+### v1.10 · Önskemål efter fas 3 (storlek: liten)
+
+Så blev det i v1.10:
+
+- Menyvalet Utvecklare (`/utvecklare`) visar alla personer som kort med roll, team, Just nu, kompetenser och beläggning de tre kommande månaderna (`GET /api/people`). Sök, filter på team och typ och sortering på namn, team eller mest ledig tid; filtren ligger i adressen. Personsidorna hör till Utvecklare i menyn och brödsmulan.
+- Beslut: ledig tid räknas månad för månad, så att en överbelagd månad inte gör nästa mer ledig. Det personen döljer på sin sida döljs också i listan.
+- Egna länkar på personsidan (tabellen `PersonLinks`, högst 10). Samma kontroll av adresser som teamlänkarna, och samma redigering (`components/LinksEditor.vue`). `links` i profilen i JSON. Skickar en äldre klient inte med länkarna lämnas de orörda.
+- Vyn Uppdrag kan visa en platt lista (Per objekt eller Lista, sparas i webbläsaren) med summa och sortering. Personerna i ett utfällt uppdrag och initialerna länkar till personsidan.
+- Rollback till v1.9 går bra: `PersonLinks` är en ny tabell som den äldre versionen inte läser.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.
@@ -163,7 +173,7 @@ Så blev det i v1.9:
 - **JSON:** gamla filer importeras som förut, och delar som saknas lämnas orörda. Äldre versioner hoppar över okända delar (`JsonImport.Options` använder standardinställningen som ignorerar okända fält). Import tar aldrig bort något.
 - **Excel:** planeringen har samma kolumner. Nya kolumner i uppdragsexporten läggs sist.
 - **Roller:** alla behåller sin roll. Teammedlem är ny.
-- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…` och `/sok`.
+- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…`, `/sok` och `/utvecklare` (v1.10).
 
 ## Öppna frågor till teamledarna
 

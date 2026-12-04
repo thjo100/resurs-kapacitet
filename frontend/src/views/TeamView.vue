@@ -13,6 +13,7 @@ import LinkText from '../components/LinkText.vue'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
+import LinkList from '../components/LinkList.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -48,17 +49,8 @@ const orderSteps = computed(() =>
     .map((s) => s.trim())
     .filter(Boolean),
 )
-const linkHost = (url) => {
-  if (url.startsWith('mailto:')) return url.slice(7)
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
 // Applikationerna i "Teknik att uppgradera" länkas via teamets lista.
 const appSlug = (name) => team.value?.applications?.find((a) => a.name === name)?.slug
-const linkIcon = (url) => (url.startsWith('mailto:') ? 'mail' : /teams\.microsoft/.test(url) ? 'message' : 'external')
 const memberPct = (m) => {
   const p = pct(sumArr(m.allocated), sumArr(m.capacity))
   return Number.isFinite(p) ? `${Math.round(p)} %` : '–'
@@ -271,12 +263,7 @@ const memberPct = (m) => {
         <aside class="col">
           <section v-if="team.links.length" class="card">
             <header class="card-head"><h2>Länkar</h2></header>
-            <div class="card-body stack tight">
-              <a v-for="l in team.links" :key="l.id" class="link-tile" :href="l.url" target="_blank" rel="noopener noreferrer">
-                <span class="ico-box"><Icon :name="linkIcon(l.url)" :size="16" /></span>
-                <span class="lt-text"><strong>{{ l.label }}</strong><span class="muted small">{{ linkHost(l.url) }}</span></span>
-              </a>
-            </div>
+            <LinkList :links="team.links" />
           </section>
 
           <section v-if="orderSteps.length" class="card">
