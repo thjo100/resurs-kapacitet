@@ -1,33 +1,52 @@
-// Tidkoder: ProjKod + VHTKod + SpecKod. Samma regler som backend (Services/TimeCodes.cs).
+// Tidkoder: ProjKod + VHTKod och ibland SpecKod (valfri). Samma regler som backend (Services/TimeCodes.cs).
 import { toast } from '../store.js'
 
 export const PART_MAX = 12
 export const LABEL_MAX = 40
 export const MAX_PER_ASSIGNMENT = 10
 
-/** Visningsformatet: "71420 · 3120 · 0418". */
-export const codeShow = (c) => (c ? [c.projKod, c.vhtKod, c.specKod].join(' · ') : '')
+const PARTS = [
+  ['projKod', 'ProjKod'],
+  ['vhtKod', 'VHTKod'],
+  ['specKod', 'SpecKod'],
+]
 
-/** Formatet som kopieras och som sökningen hittar: "71420 3120 0418". */
-export const codeText = (c) => (c ? c.text ?? [c.projKod, c.vhtKod, c.specKod].join(' ') : '')
+/** Kodens delar som finns, i ordning: [{ key, name, value }]. SpecKod saknas ofta. */
+export const codeParts = (c) => (c ? PARTS.filter(([k]) => c[k]).map(([key, name]) => ({ key, name, value: c[key] })) : [])
 
-export const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && a.specKod === b.specKod
+/** Visningsformatet: "71420 · 3120 · 0418" eller "71420 · 3120". */
+export const codeShow = (c) => codeParts(c).map((p) => p.value).join(' · ')
+
+/** Koden som text, som sökningen hittar: "71420 3120 0418" eller "71420 3120". */
+export const codeText = (c) => (c ? c.text ?? codeParts(c).map((p) => p.value).join(' ') : '')
+
+/** Delar en kod i textformat ("71420 3120 0418") i ProjKod, VHTKod och SpecKod. */
+export const parseCodeText = (text) => {
+  const [projKod = '', vhtKod = '', specKod = ''] = String(text ?? '').trim().split(/\s+/)
+  return projKod && vhtKod ? { projKod, vhtKod, specKod, text: String(text).trim() } : null
+}
+
+export const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 
 /** Standardkoden först, sedan i ordning. */
 export const defaultCode = (codes) => (codes ?? []).find((c) => c.isDefault) ?? (codes ?? [])[0] ?? null
 
-export async function copyTimeCode(c) {
-  const text = codeText(c)
+/** Kopierar en del av tidkoden. Varje fält kopieras för sig, eftersom de klistras in i olika fält. */
+export async function copyCodePart(part) {
   try {
-    await navigator.clipboard.writeText(text)
-    toast(`Tidkoden ${text} är kopierad.`, { type: 'success' })
+    await navigator.clipboard.writeText(part.value)
+    toast(`${part.name} ${part.value} är kopierad.`, { type: 'success' })
+    return true
   } catch {
-    toast(text, { timeout: 8000 })
+    toast(`${part.name}: ${part.value}`, { timeout: 8000 })
+    return false
   }
 }
 
-function partError(name, value) {
-  if (!value) return 'Alla tre koderna behövs: ProjKod, VHTKod och SpecKod.'
+export const MISSING_PARTS = 'ProjKod och VHTKod behövs. SpecKod är valfri.'
+
+function partError(name, value, required = true) {
+  if (!value) return required ? MISSING_PARTS : null
   if (!/^[0-9]+$/.test(value)) return `${name} får bara innehålla siffror.`
   if (value.length > PART_MAX) return `${name} får vara högst ${PART_MAX} siffror.`
   return null
@@ -52,7 +71,7 @@ export function checkTimeCodes(rows, others = []) {
     const err =
       partError('ProjKod', c.projKod) ??
       partError('VHTKod', c.vhtKod) ??
-      partError('SpecKod', c.specKod) ??
+      partError('SpecKod', c.specKod, false) ??
       (c.label && c.label.length > LABEL_MAX ? `Benämningen får vara högst ${LABEL_MAX} tecken.` : null) ??
       (codes.some((x) => sameCode(x, c)) ? 'Tidkoden finns två gånger.' : null) ??
       ((o) => (o ? `Används redan av ${o.assignmentName}. En tidkod kan bara höra till ett uppdrag.` : null))(others.find((o) => sameCode(o, c)))

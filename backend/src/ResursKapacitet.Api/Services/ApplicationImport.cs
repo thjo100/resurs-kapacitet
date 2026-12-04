@@ -32,7 +32,7 @@ public record MatrixImportResult(
 /// <summary>
 /// Import av teamens uppdragsmatriser (Excel eller Word, inklistrade). Applikationer matchas på namn och uppdatereras
 /// med de kolumner som är kopplade. Tomma celler lämnar värdet orört och inget tas bort.
-/// ProjKod + VHTKod + SpecKod bildar en tidkod: finns ett uppdrag med tidkoden kopplas applikationen till det.
+/// ProjKod + VHTKod (+ SpecKod om den finns) bildar en tidkod: finns ett uppdrag med tidkoden kopplas applikationen till det.
 /// </summary>
 public static class ApplicationImport
 {
@@ -51,8 +51,10 @@ public static class ApplicationImport
             return (null, "Samma fält är kopplat till två kolumner.");
         if (!isAdmin && columns.Any(c => c.StartsWith("newField:")))
             return (null, "Bara admin kan lägga till nya fält. Koppla kolumnen till ett befintligt fält eller hoppa över den.");
-        var codeCols = new[] { "projKod", "vhtKod", "specKod" }.Count(columns.Contains);
-        if (codeCols is 1 or 2) return (null, "Koppla alla tre kolumnerna för tidkoden: ProjKod, VHTKod och SpecKod.");
+        // Tidkoden: ProjKod och VHTKod behövs, SpecKod är valfri.
+        var hasCode = columns.Contains("projKod") && columns.Contains("vhtKod");
+        if (!hasCode && new[] { "projKod", "vhtKod", "specKod" }.Any(columns.Contains))
+            return (null, "Koppla kolumnerna för tidkoden: ProjKod och VHTKod, och SpecKod om den finns.");
 
         var teams = await db.Teams.ToListAsync();
         var objects = await db.Objects.ToListAsync();
@@ -223,7 +225,7 @@ public static class ApplicationImport
             string? timeCode = null, state = null, asgName = null;
             int? asgId = null;
             var kept = new List<string>();
-            if (codeCols == 3)
+            if (hasCode)
             {
                 var p = Cell(row, "projKod");
                 var v = Cell(row, "vhtKod");

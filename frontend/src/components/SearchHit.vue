@@ -5,6 +5,7 @@ import { highlight, TYPE_LABELS } from '../utils/search.js'
 import { initials } from '../utils/calc.js'
 import PersonPhoto from './PersonPhoto.vue'
 import TimeCode from './TimeCode.vue'
+import { parseCodeText } from '../utils/timecode.js'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -19,11 +20,8 @@ const props = defineProps({
 const title = computed(() => highlight(props.hit.title, props.q))
 const snippet = computed(() => (props.hit.snippet ? highlight(props.hit.snippet, props.q) : null))
 const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers' }
-// Tidkoden i träffen ("71420 3120 0418") kan kopieras direkt.
-const code = computed(() => {
-  const [projKod, vhtKod, specKod] = (props.hit.timeCode ?? '').split(' ')
-  return specKod ? { projKod, vhtKod, specKod, text: props.hit.timeCode } : null
-})
+// Tidkoden i träffen ("71420 3120 0418" eller "71420 3120") kan kopieras direkt, fält för fält.
+const code = computed(() => parseCodeText(props.hit.timeCode))
 </script>
 
 <template>

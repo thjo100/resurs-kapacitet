@@ -4,7 +4,7 @@ using ResursKapacitet.Api.Data;
 
 namespace ResursKapacitet.Api.Services;
 
-/// <summary>Tidkod som den visas i API:t. <see cref="Text"/> är formatet som kopieras: "71420 3120 0418".</summary>
+/// <summary>Tidkod som den visas i API:t. <see cref="Text"/> är koden som text: "71420 3120 0418" eller "71420 3120".</summary>
 public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod, string? Label, bool IsDefault)
 {
     public string Text => TimeCodes.Text(ProjKod, VhtKod, SpecKod);
@@ -15,8 +15,9 @@ public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod,
 public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false);
 
 /// <summary>
-/// Tidkoder på uppdrag: ProjKod + VHTKod + SpecKod. Bara siffror, alla tre behövs, och samma tidkod kan
-/// inte finnas på två uppdrag. Koderna sparas som text så att nollor först (0418) behålls.
+/// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. Bara siffror, ProjKod och VHTKod behövs (SpecKod
+/// är valfri), och samma tidkod kan inte finnas på två uppdrag. Koderna sparas som text så att nollor först
+/// (0418) behålls. Saknas SpecKod sparas den som tom text.
 /// </summary>
 public static partial class TimeCodes
 {
@@ -27,8 +28,8 @@ public static partial class TimeCodes
     [GeneratedRegex("^[0-9]+$")]
     private static partial Regex DigitsPattern();
 
-    /// <summary>Formatet som kopieras och som sökningen matchar: "71420 3120 0418".</summary>
-    public static string Text(string p, string v, string s) => $"{p} {v} {s}";
+    /// <summary>Koden som text, som sökningen matchar: "71420 3120 0418", utan SpecKod "71420 3120".</summary>
+    public static string Text(string p, string v, string s) => s.Length == 0 ? $"{p} {v}" : $"{p} {v} {s}";
 
     public static string Text(AssignmentTimeCode c) => Text(c.ProjKod, c.VhtKod, c.SpecKod);
 
@@ -42,10 +43,12 @@ public static partial class TimeCodes
 
     public static List<TimeCodeDto> Dtos(IEnumerable<AssignmentTimeCode> codes) => Ordered(codes).Select(TimeCodeDto.From).ToList();
 
-    /// <summary>Kontrollerar en del av tidkoden. Null om den är giltig.</summary>
+    public const string MissingParts = "ProjKod och VHTKod behövs. SpecKod är valfri.";
+
+    /// <summary>Kontrollerar en del av tidkoden. Null om den är giltig. SpecKod får vara tom.</summary>
     public static string? PartError(string name, string value)
     {
-        if (value.Length == 0) return "Alla tre koderna behövs: ProjKod, VHTKod och SpecKod.";
+        if (value.Length == 0) return name == "SpecKod" ? null : MissingParts;
         if (!DigitsPattern().IsMatch(value)) return $"{name} får bara innehålla siffror ({value}).";
         if (value.Length > PartMaxLength) return $"{name} får vara högst {PartMaxLength} siffror.";
         return null;

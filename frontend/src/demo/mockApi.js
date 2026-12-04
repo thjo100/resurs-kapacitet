@@ -1315,14 +1315,15 @@ const cleanText = (s) => (typeof s === 'string' && s.trim() ? s.trim().split(/\s
 const isHttpUrl = (s) => !!s && s.length <= 500 && /^https?:\/\/\S+$/i.test(s)
 const isEmail = (s) => !!s && s.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)
 
-const codeText = (c) => `${c.projKod} ${c.vhtKod} ${c.specKod}`
-const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && a.specKod === b.specKod
+// Som TimeCodes.Text: SpecKod är valfri och saknas den blir koden "71420 3120".
+const codeText = (c) => (c.specKod ? `${c.projKod} ${c.vhtKod} ${c.specKod}` : `${c.projKod} ${c.vhtKod}`)
+const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id)
 const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, text: codeText(c) })
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
 function codePartError(name, v) {
-  if (!v) return 'Alla tre koderna behövs: ProjKod, VHTKod och SpecKod.'
+  if (!v) return name === 'SpecKod' ? null : 'ProjKod och VHTKod behövs. SpecKod är valfri.'
   if (!/^[0-9]+$/.test(v)) return `${name} får bara innehålla siffror (${v}).`
   if (v.length > 12) return `${name} får vara högst 12 siffror.`
   return null
@@ -1339,7 +1340,7 @@ function cleanCodes(list) {
     const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
     if (err) fail(err)
     if (label && label.length > 40) fail('Benämningen får vara högst 40 tecken.')
-    if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${p} ${v} ${s} finns två gånger.`)
+    if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} finns två gånger.`)
     out.push({ projKod: p, vhtKod: v, specKod: s, label, isDefault: !!r.isDefault, sortOrder: out.length + 1 })
   }
   if (out.length > 10) fail('Högst 10 tidkoder per uppdrag.')
@@ -1691,8 +1692,9 @@ on('POST', '/api/import/applications', (_, b) => {
   const fieldCols = columns.filter((c) => c.startsWith('field:'))
   if (new Set(fieldCols).size !== fieldCols.length) fail('Samma fält är kopplat till två kolumner.')
   if (!isAdmin && columns.some((c) => c.startsWith('newField:'))) fail('Bara admin kan lägga till nya fält. Koppla kolumnen till ett befintligt fält eller hoppa över den.')
-  const codeCols = ['projKod', 'vhtKod', 'specKod'].filter((k) => columns.includes(k)).length
-  if (codeCols === 1 || codeCols === 2) fail('Koppla alla tre kolumnerna för tidkoden: ProjKod, VHTKod och SpecKod.')
+  // Tidkoden: ProjKod och VHTKod behövs, SpecKod är valfri.
+  const hasCode = columns.includes('projKod') && columns.includes('vhtKod')
+  if (!hasCode && ['projKod', 'vhtKod', 'specKod'].some((k) => columns.includes(k))) fail('Koppla kolumnerna för tidkoden: ProjKod och VHTKod, och SpecKod om den finns.')
   if (b.teamId && !db.teams.some((t) => t.id === b.teamId)) fail('Teamet finns inte.')
   if (b.objectId && !db.objects.some((o) => o.id === b.objectId)) fail('Objektet finns inte.')
 
@@ -1831,7 +1833,7 @@ on('POST', '/api/import/applications', (_, b) => {
     let asgId = null
     let asgName = null
     let kept = []
-    if (codeCols === 3) {
+    if (hasCode) {
       const code = { projKod: cell(row, 'projKod'), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
       if (code.projKod || code.vhtKod || code.specKod) {
         const err = codePartError('ProjKod', code.projKod) ?? codePartError('VHTKod', code.vhtKod) ?? codePartError('SpecKod', code.specKod)
