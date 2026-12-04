@@ -61,6 +61,7 @@ Teamen har uppdragsmatriser med kolumnerna Applikation(Namn), Ramverk, JS-ramver
 - Gå igenom skisserna med teamledarna och samla två eller tre riktiga uppdragsmatriser.
 - Ingen kod ändras.
 - Att besluta: konton med lösenord eller organisationens inloggning, format när tidkoden kopieras, om samma tidkod kan höra till flera uppdrag (i skisserna går det inte).
+- Underlag till teamledarna: [`docs/teamledare/Resurs-och-Kapacitet-underlag-teamledare.pdf`](teamledare/Resurs-och-Kapacitet-underlag-teamledare.pdf). Del 1 visar appen (v1.10) med skärmbilder och förklaringar, del 2 är ett ifyllbart underlag: teamsidan, medlemmar, frånvaro, uppdrag med tidkoder, applikationer och frågorna ovan. Se [`docs/teamledare/README.md`](teamledare/README.md).
 
 ### v1.7 · Fas 1 · Team, personer och sök (storlek: medel)
 
