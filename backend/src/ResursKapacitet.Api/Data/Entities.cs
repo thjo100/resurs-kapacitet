@@ -16,6 +16,9 @@ public enum ApplicationFieldType { Lista, Text, Lank }
 // Kontaktpersoner för en applikation: IT (personer utanför teamet) eller verksamheten.
 public enum ContactKind { It, Verksamhet }
 
+// Livscykel för ett tekniskt val (ett värde i ett listfält), v1.9.
+public enum OptionLifecycle { Aktuell, Utgaende, EjSupporterad }
+
 public class Team
 {
     public int Id { get; set; }
@@ -152,6 +155,9 @@ public class Assignment
     /// <summary>Tidkoder (ProjKod + VHTKod + SpecKod). Oftast en, ibland flera.</summary>
     public List<AssignmentTimeCode> TimeCodes { get; set; } = [];
     public List<ApplicationAssignment> Applications { get; set; } = [];
+    /// <summary>Uppgraderingsuppdrag (v1.9): värdet som uppdraget uppgraderar bort från, t.ex. .NET 8.</summary>
+    public int? UpgradeOptionId { get; set; }
+    public ApplicationFieldOption? UpgradeOption { get; set; }
 }
 
 /// <summary>
@@ -213,6 +219,10 @@ public class ApplicationFieldOption
     public ApplicationField? Field { get; set; }
     public string Value { get; set; } = "";
     public int SortOrder { get; set; }
+    /// <summary>Livscykel som admin satt (v1.9). Supportslutet kan göra den strängare, se Services/Lifecycles.cs.</summary>
+    public OptionLifecycle Lifecycle { get; set; } = OptionLifecycle.Aktuell;
+    /// <summary>När supporten upphör, om det är känt (v1.9).</summary>
+    public DateOnly? SupportEndsOn { get; set; }
 }
 
 /// <summary>En applikations värde i ett fält. För listfält är värdet texten på ett av fältets värden.</summary>

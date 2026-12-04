@@ -16,12 +16,19 @@ public record ApplicationListDto(
 /// <summary>Kort referens till en applikation (planeringen, uppdragsdialogen).</summary>
 public record ApplicationRefDto(int Id, string Name, string Slug, int? TeamId, int? ObjectId, bool IsActive);
 
-public record FieldOptionDto(int Id, string Value, int Used);
+/// <summary>
+/// Ett värde i ett listfält. Lifecycle och SupportEndsOn är vad admin satt, Effective livscykeln som gäller i dag
+/// (supportslutet kan göra den strängare) och Text en kort beskrivning av den (v1.9).
+/// </summary>
+public record FieldOptionDto(int Id, string Value, int Used, OptionLifecycle Lifecycle = OptionLifecycle.Aktuell,
+    DateOnly? SupportEndsOn = null, OptionLifecycle Effective = OptionLifecycle.Aktuell, string? Text = null);
 
 public record ApplicationFieldDto(
     int Id, string Name, ApplicationFieldType Type, bool ShowInTable, int SortOrder, int Used, List<FieldOptionDto> Options);
 
-public record AppFieldViewDto(int FieldId, string Name, ApplicationFieldType Type, string? Value);
+/// <summary>Ett fält på applikationssidan. För listfält även värdets livscykel som den gäller i dag (v1.9).</summary>
+public record AppFieldViewDto(int FieldId, string Name, ApplicationFieldType Type, string? Value, int? OptionId = null,
+    OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null, string? LifecycleText = null);
 
 public record AppContactDto(int Id, ContactKind Kind, string Name, string? Role, string? Email);
 
@@ -29,7 +36,8 @@ public record AppObjectRefDto(int Id, string Name, string? Owner, string Color);
 
 public record AppPageAssignmentDto(
     int Id, string Name, AssignmentStatus Status, string? ObjectName, string? ObjectColor, List<TimeCodeDto> TimeCodes,
-    List<PersonRefDto> People, int EstimatedHours, int PlannedYear, int PlannedTotal, int OtherApplications);
+    List<PersonRefDto> People, int EstimatedHours, int PlannedYear, int PlannedTotal, int OtherApplications,
+    int? UpgradeOptionId = null);
 
 public record ApplicationPageDto(
     int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, AppObjectRefDto? Object, string? DevOpsUrl,
@@ -43,7 +51,11 @@ public record ApplicationRequest(
     string? Description = null, bool? IsActive = null, Dictionary<int, string?>? Fields = null,
     List<AppContactRequest>? Contacts = null, List<int>? AssignmentIds = null);
 
-public record FieldOptionRequest(int? Id, string? Value);
+/// <summary>
+/// Ett värde i listan. Lifecycle (v1.9): skickas den sätts livscykel och supportslut som de skickas. Saknas den
+/// lämnas livscykeln orörd (nya värden blir Aktuell), så äldre klienter kan fortsätta skicka bara värdena.
+/// </summary>
+public record FieldOptionRequest(int? Id, string? Value, OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null);
 
 public record ApplicationFieldRequest(
     string? Name, ApplicationFieldType? Type = null, bool? ShowInTable = null, List<FieldOptionRequest>? Options = null);
@@ -89,7 +101,9 @@ public static class ApplicationEndpoints
             if (a is null || (!a.IsActive && !PageEndpoints.IsPlanner(user))) return Results.NotFound();
             var y = year is >= 2000 and <= 2100 ? year.Value : DateTime.Now.Year;
 
-            var fields = await db.ApplicationFields.AsNoTracking().OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+            var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options)
+                .OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
+            var today = Lifecycles.Today;
             var asgIds = a.Assignments.Select(x => x.AssignmentId).ToList();
             var rows = await db.Allocations.AsNoTracking().Where(x => asgIds.Contains(x.AssignmentId))
                 .Select(x => new { x.Id, x.AssignmentId, x.ResourceId }).ToListAsync();
@@ -116,7 +130,7 @@ public static class ApplicationEndpoints
                         .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
                         .Select(p => new PersonRefDto(p.Id, p.Name, p.Slug ?? "")).ToList(),
                     asg.EstimatedHours, hours.Where(m => m.Year == y).Sum(m => m.Hours), hours.Sum(m => m.Hours),
-                    otherApps.GetValueOrDefault(asg.Id));
+                    otherApps.GetValueOrDefault(asg.Id), asg.UpgradeOptionId);
             }).ToList();
 
             var changes = await db.ChangeLog.AsNoTracking()
@@ -129,7 +143,7 @@ public static class ApplicationEndpoints
                 a.Team is null ? null : new TeamRefDto(a.Team.Id, a.Team.Name, a.Team.Slug ?? "", a.Team.Color),
                 a.Object is null ? null : new AppObjectRefDto(a.Object.Id, a.Object.Name, a.Object.Owner, a.Object.Color),
                 a.DevOpsUrl, a.Description,
-                fields.Select(f => new AppFieldViewDto(f.Id, f.Name, f.Type, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value)).ToList(),
+                fields.Select(f => FieldView(f, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value, today)).ToList(),
                 a.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder)
                     .Select(c => new AppContactDto(c.Id, c.Kind, c.Name, c.Role, c.Email)).ToList(),
                 assignments, y, changes, PageEndpoints.IsPlanner(user), await PageEndpoints.LastEditAsync(db, "Applikation", a.Id)));
@@ -170,6 +184,17 @@ public static class ApplicationEndpoints
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAuthorization("Planner");
+    }
+
+    private static AppFieldViewDto FieldView(ApplicationField f, string? value, DateOnly today)
+    {
+        var option = f.Type == ApplicationFieldType.Lista && value is not null
+            ? f.Options.FirstOrDefault(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (option is null) return new AppFieldViewDto(f.Id, f.Name, f.Type, value);
+        var effective = Lifecycles.Effective(option, today);
+        return new AppFieldViewDto(f.Id, f.Name, f.Type, value, option.Id, effective, option.SupportEndsOn,
+            Lifecycles.Describe(effective, option.SupportEndsOn, today));
     }
 
     /// <summary>Läsbar bild av en applikation, fält för fält, för ändringsloggen.</summary>
@@ -405,15 +430,16 @@ public static class ApplicationEndpoints
     private static string? OptionError(ApplicationField field, List<FieldOptionRequest>? options,
         List<ApplicationFieldValue> values, List<string>? log = null)
     {
-        var wanted = new List<(ApplicationFieldOption? Existing, string Value)>();
+        var wanted = new List<(ApplicationFieldOption? Existing, string Value, FieldOptionRequest Request)>();
         foreach (var o in options ?? [])
         {
             var v = ApplicationViews.Clean(o.Value);
             if (v is null) continue;
             if (v.Length > ApplicationViews.OptionMaxLength) return $"Värdet {v} är för långt (högst {ApplicationViews.OptionMaxLength} tecken).";
             if (wanted.Any(w => string.Equals(w.Value, v, StringComparison.OrdinalIgnoreCase))) return $"Värdet {v} finns två gånger.";
+            if (o.SupportEndsOn is { Year: < 2000 or > 2100 }) return $"{v}: datumet när supporten upphör ser inte rätt ut.";
             var existing = o.Id is { } oid ? field.Options.FirstOrDefault(x => x.Id == oid) : null;
-            wanted.Add((existing, v));
+            wanted.Add((existing, v, o));
         }
 
         var removed = field.Options.Where(x => wanted.All(w => w.Existing != x)).ToList();
@@ -428,12 +454,16 @@ public static class ApplicationEndpoints
 
         for (var i = 0; i < wanted.Count; i++)
         {
-            var (existing, v) = wanted[i];
+            var (existing, v, req) = wanted[i];
             existing ??= removed.FirstOrDefault(r => string.Equals(r.Value, v, StringComparison.OrdinalIgnoreCase));
             if (existing is null)
             {
-                field.Options.Add(new ApplicationFieldOption { Value = v, SortOrder = i + 1 });
-                log?.Add($"nytt värde {v}");
+                var added = new ApplicationFieldOption { Value = v, SortOrder = i + 1 };
+                SetLifecycle(added, req);
+                field.Options.Add(added);
+                var lc = added.Lifecycle != OptionLifecycle.Aktuell || added.SupportEndsOn is not null
+                    ? $" ({Lifecycles.LogText(added.Lifecycle, added.SupportEndsOn)})" : "";
+                log?.Add($"nytt värde {v}{lc}");
                 continue;
             }
             removed.Remove(existing);
@@ -443,6 +473,10 @@ public static class ApplicationEndpoints
                 foreach (var val in values.Where(x => x.Value == existing.Value)) val.Value = v;
                 existing.Value = v;
             }
+            var before = Lifecycles.LogText(existing.Lifecycle, existing.SupportEndsOn);
+            SetLifecycle(existing, req);
+            var after = Lifecycles.LogText(existing.Lifecycle, existing.SupportEndsOn);
+            if (before != after) log?.Add($"{v}: {before} → {after}");
             existing.SortOrder = i + 1;
         }
         foreach (var r in removed)
@@ -453,17 +487,34 @@ public static class ApplicationEndpoints
         return null;
     }
 
+    private static void SetLifecycle(ApplicationFieldOption option, FieldOptionRequest req)
+    {
+        if (req.Lifecycle is { } lc)
+        {
+            option.Lifecycle = lc;
+            option.SupportEndsOn = req.SupportEndsOn;
+        }
+        else if (req.SupportEndsOn is { } d) option.SupportEndsOn = d;
+    }
+
     public static async Task<List<ApplicationFieldDto>> FieldDtosAsync(AppDbContext db)
     {
         var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options)
             .OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
         var values = await db.ApplicationFieldValues.AsNoTracking().Select(v => new { v.FieldId, v.Value }).ToListAsync();
+        var today = Lifecycles.Today;
         return fields.Select(f =>
         {
             var own = values.Where(v => v.FieldId == f.Id).ToList();
             return new ApplicationFieldDto(f.Id, f.Name, f.Type, f.ShowInTable, f.SortOrder, own.Count,
                 f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value)
-                    .Select(o => new FieldOptionDto(o.Id, o.Value, own.Count(v => string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase))))
+                    .Select(o =>
+                    {
+                        var effective = Lifecycles.Effective(o, today);
+                        return new FieldOptionDto(o.Id, o.Value,
+                            own.Count(v => string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase)),
+                            o.Lifecycle, o.SupportEndsOn, effective, Lifecycles.Describe(effective, o.SupportEndsOn, today));
+                    })
                     .ToList());
         }).ToList();
     }

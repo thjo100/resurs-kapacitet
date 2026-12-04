@@ -125,6 +125,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Object).WithMany(o => o.Assignments).HasForeignKey(x => x.ObjectId)
                 .OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.Status, x.Priority });
+            e.HasOne(x => x.UpgradeOption).WithMany().HasForeignKey(x => x.UpgradeOptionId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<Allocation>(e =>

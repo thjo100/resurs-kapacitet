@@ -34,8 +34,10 @@ public static class AssignmentEndpoints
             var totals = await Totals(db);
             var codes = await TimeCodes.ByAssignmentAsync(db);
             var apps = await ApplicationViews.AppIdsByAssignmentAsync(db);
+            var upgrades = await Lifecycles.UpgradeNamesAsync(db);
             return assignments.Select(a => PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0,
-                codes.GetValueOrDefault(a.Id), apps.GetValueOrDefault(a.Id)));
+                codes.GetValueOrDefault(a.Id), apps.GetValueOrDefault(a.Id),
+                a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null));
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>
@@ -89,7 +91,7 @@ public static class AssignmentEndpoints
             await db.SaveChangesAsync();
             var totals = await Totals(db, a.Id);
             return Results.Ok(PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0, TimeCodes.Dtos(a.TimeCodes),
-                a.Applications.Select(x => x.ApplicationId).ToList()));
+                a.Applications.Select(x => x.ApplicationId).ToList(), await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId)));
         }).RequireAuthorization("Planner");
 
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>
@@ -141,7 +143,7 @@ public static class AssignmentEndpoints
     }
 
     /// <summary>
-    /// Tidkoder och applikationer från formuläret. Bara siffror, alla tre koderna, och samma tidkod får inte
+    /// Tidkoder och applikationer från formuläret. Bara siffror, ProjKod och VHTKod (SpecKod valfri), och samma tidkod får inte
     /// finnas på ett annat uppdrag. Null i requesten = lämna orört.
     /// </summary>
     private static async Task<IResult?> LinksAsync(AppDbContext db, Assignment a, AssignmentRequest req)

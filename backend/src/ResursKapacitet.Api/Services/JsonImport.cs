@@ -30,9 +30,20 @@ public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, 
 public record DatasetAssignment(
     string Name, string? Object, int? EstimatedHours, int? Priority, string? Status, string? StartDate,
     string? EndDate, string? Requester, string? Responsible, string? Description,
-    List<DatasetTimeCode>? TimeCodes = null, List<string>? Applications = null);
-/// <summary>Fält i applikationsregistret (v1.8). Type: Lista, Text eller Lank. Options gäller listfält.</summary>
-public record DatasetApplicationField(string Name, string? Type = null, bool? ShowInTable = null, List<string>? Options = null);
+    List<DatasetTimeCode>? TimeCodes = null, List<string>? Applications = null, DatasetUpgrade? Upgrade = null);
+/// <summary>Uppgraderingsuppdrag (v1.9): värdet i ett listfält som uppdraget uppgraderar bort från.</summary>
+public record DatasetUpgrade(string Field, string Value);
+/// <summary>
+/// Livscykel för ett värde i ett listfält (v1.9). Status: Aktuell, Utgaende eller EjSupporterad.
+/// SupportEndsOn: ÅÅÅÅ-MM-DD, tom sträng tar bort datumet. Det som saknas lämnas orört.
+/// </summary>
+public record DatasetOptionLifecycle(string Value, string? Status = null, string? SupportEndsOn = null);
+/// <summary>
+/// Fält i applikationsregistret (v1.8). Type: Lista, Text eller Lank. Options gäller listfält.
+/// Lifecycle (v1.9): livscykel för de värden som inte är Aktuell utan slutdatum.
+/// </summary>
+public record DatasetApplicationField(string Name, string? Type = null, bool? ShowInTable = null, List<string>? Options = null,
+    List<DatasetOptionLifecycle>? Lifecycle = null);
 public record DatasetContact(string Name, string? Role = null, string? Email = null);
 /// <summary>
 /// Applikation (v1.8). Fields: fältnamn → värde (tomt värde tar bort). Kontaktlistorna ersätter dem som finns när de är med.
@@ -237,6 +248,17 @@ public static class JsonImport
             if (a.Responsible is not null) asg.Responsible = a.Responsible;
             if (a.Description is not null) asg.Description = a.Description;
             if (a.TimeCodes is not null) ApplyTimeCodes(db, asg, a.TimeCodes, assignments, errors);
+            if (a.Upgrade is { } up)
+            {
+                var field = fields.FirstOrDefault(f => Same(f.Name, up.Field));
+                var option = field?.Options.FirstOrDefault(o => Same(o.Value, up.Value));
+                if (option is null) errors.Add($"uppdrag '{a.Name}' upgrade: värdet '{up.Value}' finns inte i fältet '{up.Field}'.");
+                else
+                {
+                    asg.UpgradeOption = option;
+                    asg.UpgradeOptionId = option.Id == 0 ? null : option.Id;
+                }
+            }
             if (a.Applications is not null)
             {
                 var wanted = new List<Application>();
@@ -344,6 +366,25 @@ public static class JsonImport
             if (value.Length > ApplicationViews.OptionMaxLength) { errors.Add($"{label}: värdet '{value[..20]}…' är för långt."); continue; }
             if (field.Options.Any(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))) continue;
             field.Options.Add(new ApplicationFieldOption { Value = value, SortOrder = field.Options.Count + 1 });
+        }
+        foreach (var lc in f.Lifecycle ?? [])
+        {
+            var value = ApplicationViews.Clean(lc.Value);
+            if (value is null) continue;
+            if (field.Type != ApplicationFieldType.Lista) { errors.Add($"{label} lifecycle: bara listfält har livscykel."); break; }
+            if (value.Length > ApplicationViews.OptionMaxLength) { errors.Add($"{label}: värdet '{value[..20]}…' är för långt."); continue; }
+            var option = field.Options.FirstOrDefault(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+            if (option is null)
+            {
+                option = new ApplicationFieldOption { Value = value, SortOrder = field.Options.Count + 1 };
+                field.Options.Add(option);
+            }
+            if (lc.Status is not null)
+                option.Lifecycle = ParseEnum(lc.Status.Replace(" ", ""), option.Lifecycle, errors, $"{label} '{value}' status");
+            if (lc.SupportEndsOn is not null)
+                option.SupportEndsOn = lc.SupportEndsOn.Trim().Length == 0
+                    ? null
+                    : ParseDate(lc.SupportEndsOn, errors, $"{label} '{value}' supportEndsOn") ?? option.SupportEndsOn;
         }
     }
 
@@ -554,7 +595,9 @@ public static class JsonImport
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
         var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
-            .Include(a => a.Applications).ThenInclude(l => l.Application).AsSplitQuery().OrderBy(a => a.Priority).ToListAsync();
+            .Include(a => a.Applications).ThenInclude(l => l.Application)
+            .Include(a => a.UpgradeOption).ThenInclude(o => o!.Field)
+            .AsSplitQuery().OrderBy(a => a.Priority).ToListAsync();
         var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
         var apps = await db.Applications.AsNoTracking().Include(a => a.Team).Include(a => a.Object).Include(a => a.FieldValues)
             .ThenInclude(v => v.Field).Include(a => a.Contacts).AsSplitQuery().ToListAsync();
@@ -595,14 +638,25 @@ public static class JsonImport
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,
                 a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)
                     .Select(c => new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ? true : null)).ToList(),
-                a.Applications.Count == 0 ? null : a.Applications.Select(l => l.Application!.Name).Order(ApplicationViews.Swedish).ToList())).ToList(),
+                a.Applications.Count == 0 ? null : a.Applications.Select(l => l.Application!.Name).Order(ApplicationViews.Swedish).ToList(),
+                a.UpgradeOption is { } uo ? new DatasetUpgrade(uo.Field!.Name, uo.Value) : null)).ToList(),
             allocs,
             fields.Select(f => new DatasetApplicationField(f.Name, f.Type.ToString(), f.ShowInTable,
-                f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList())).ToList(),
+                f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList(),
+                LifecycleOf(f))).ToList(),
             apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
                 a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
                 Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet))).ToList());
+    }
+
+    private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)
+    {
+        var list = f.Options.Where(o => o.Lifecycle != OptionLifecycle.Aktuell || o.SupportEndsOn is not null)
+            .OrderBy(o => o.SortOrder).ThenBy(o => o.Value)
+            .Select(o => new DatasetOptionLifecycle(o.Value, o.Lifecycle.ToString(),
+                o.SupportEndsOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).ToList();
+        return list.Count == 0 ? null : list;
     }
 
     private static List<DatasetContact>? Contacts(Application a, ContactKind kind)
