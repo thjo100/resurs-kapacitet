@@ -30,7 +30,7 @@ const props = defineProps({
   flashAllocId: { type: Number, default: null },
   activeAllocId: { type: Number, default: null },
 })
-const emit = defineEmits(['toggle', 'drop', 'add', 'absence', 'row-menu', 'focus-cell', 'edit-assignment', 'undo', 'redo'])
+const emit = defineEmits(['toggle', 'drop', 'add', 'absence', 'row-menu', 'focus-cell', 'undo', 'redo'])
 
 const rows = computed(() => {
   const list = index.value?.allocByResource.get(props.resource.id) ?? []
@@ -246,9 +246,9 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
         <div class="c-name">
           <span class="indent" />
           <div class="asg">
-            <button class="asg-name ellipsis" :title="asg(a)?.name" @click="emit('edit-assignment', asg(a))">
+            <RouterLink class="asg-name ellipsis" :to="`/uppdrag/${a.assignmentId}`" :title="`Visa ${asg(a)?.name}`">
               {{ asg(a)?.name }}
-            </button>
+            </RouterLink>
             <span class="asg-meta">
               <span v-if="obj(a)" class="chip dot ellipsis" :style="{ '--chip-color': obj(a).color }">{{ obj(a).name }}</span>
               <span
@@ -439,15 +439,10 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
   padding: 4px 0;
 }
 .asg-name {
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
   font-size: var(--fs-table);
   font-weight: 550;
   color: var(--text);
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 }
 .asg-name:hover {
   color: var(--accent);

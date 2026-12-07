@@ -166,6 +166,17 @@ Så blev det i v1.10:
 - Vyn Uppdrag kan visa en platt lista (Per objekt eller Lista, sparas i webbläsaren) med summa och sortering. Personerna i ett utfällt uppdrag och initialerna länkar till personsidan.
 - Rollback till v1.9 går bra: `PersonLinks` är en ny tabell som den äldre versionen inte läser.
 
+### v1.11 · Förslag och uppdragssidan (storlek: liten)
+
+Så blev det i v1.11:
+
+- Knappen Ge förslag i toppen (och i Mer-menyn på mobilen). Alla kan lämna ett förslag, även utan inloggning; typ (Ny funktion, Förbättring, Fel), rubrik, beskrivning, sidan och versionen sparas. Inloggade ser sina förslag med status och svar under Mina förslag. Tabellen `Feedback`, API:t `/api/feedback` (`POST` för alla med en egen gräns på 20 per kvart, `GET /mine` för inloggade, resten bara Admin).
+- Admin › Förslag: status Ny → Planerad → Pågår → Klar/Avvisad, svar, Klar i version, ta bort. Kopiera som uppgift ger Markdown som kan klistras in i Claude Code (eller ett ärende) och implementeras direkt; alla öppna kan kopieras eller laddas ned som Markdown. Varje ändring loggas i ändringsloggen (typ Förslag).
+- Uppdragssidan `/uppdrag/{id}` (`GET /api/assignments/{id}/page?year=`): nyckeltal, bemanning per månad, fakta, kopplingar (applikationer, team, förvaltningsobjekt), tidkoder och de senaste ändringarna. Visa är standard när man klickar på ett uppdrag; pennan eller Redigera öppnar formuläret.
+- Tolkning: "alla tidrapporter som ska kunna kopieras" är uppdragets tidkoder, eftersom tidrapportering inte ingår (se Beslut). Hela koden kopieras som `71420 3120 0418`, Kopiera alla som tabb-separerad text med rubrikrad, så att den kan klistras in i Excel.
+- Förslagen ingår inte i JSON-exporten; de följer med i databasbackupen.
+- Rollback till v1.10 går bra: `Feedback` är en ny tabell som den äldre versionen inte läser.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.
@@ -173,7 +184,7 @@ Så blev det i v1.10:
 - **JSON:** gamla filer importeras som förut, och delar som saknas lämnas orörda. Äldre versioner hoppar över okända delar (`JsonImport.Options` använder standardinställningen som ignorerar okända fält). Import tar aldrig bort något.
 - **Excel:** planeringen har samma kolumner. Nya kolumner i uppdragsexporten läggs sist.
 - **Roller:** alla behåller sin roll. Teammedlem är ny.
-- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…`, `/sok` och `/utvecklare` (v1.10).
+- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…`, `/sok`, `/utvecklare` (v1.10) och `/uppdrag/{id}` (v1.11).
 
 ## Öppna frågor till teamledarna
 

@@ -167,7 +167,7 @@ public static class Search
                 .Where(r => planner || r.IsActive).Select(r => r.Name).Distinct().ToList();
             candidates.Add(new Candidate("uppdrag", a.Id, a.Name,
                 string.Join(" · ", new[] { obj?.Name, a.Requester is null ? null : $"beställare {a.Requester}" }.Where(s => s is not null)),
-                $"/uppdrag?q={Uri.EscapeDataString(a.Name)}",
+                $"/uppdrag/{a.Id}",
             [
                 ("tidkod", string.Join(", ", TimeCodes.Ordered(a.TimeCodes).Select(c => TimeCodes.Text(c) + (c.Label is null ? "" : $" ({c.Label})"))), 14),
                 ("objekt", obj?.Name, 10),

@@ -11,12 +11,17 @@ public static class ChangeLog
 
     /// <summary>Lägger till en rad i ändringsloggen (sparas vid nästa SaveChanges).</summary>
     public static void Log(this AppDbContext db, ClaimsPrincipal user, string entityType, int? entityId,
+        string action, string summary, object? details = null, int? resourceId = null, int? assignmentId = null) =>
+        db.Log(user.DisplayName(), entityType, entityId, action, summary, details, resourceId, assignmentId);
+
+    /// <summary>Som ovan, med ett namn i stället för den inloggade (t.ex. ett förslag som lämnas utan inloggning).</summary>
+    public static void Log(this AppDbContext db, string userName, string entityType, int? entityId,
         string action, string summary, object? details = null, int? resourceId = null, int? assignmentId = null)
     {
         db.ChangeLog.Add(new ChangeLogEntry
         {
             Timestamp = DateTime.UtcNow,
-            User = user.DisplayName(),
+            User = userName.Length > 120 ? userName[..120] : userName,
             EntityType = entityType,
             EntityId = entityId,
             Action = action,

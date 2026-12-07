@@ -16,6 +16,7 @@ import {
   markReleasesSeen,
   toastError,
   toast,
+  loadFeedbackSummary,
 } from './store.js'
 import { api } from './api.js'
 import { ROLES, fmtTime } from './utils/format.js'
@@ -25,6 +26,7 @@ import Toasts from './components/Toasts.vue'
 import Modal from './components/Modal.vue'
 import GlobalSearch from './components/GlobalSearch.vue'
 import PersonPhoto from './components/PersonPhoto.vue'
+import FeedbackDialog from './components/FeedbackDialog.vue'
 
 // Surfplatta är alltid ikonrad; mobil har bottennavigering (inga dolda menyer).
 const mqTablet = window.matchMedia('(min-width: 768px) and (max-width: 1199px)')
@@ -44,7 +46,7 @@ const nav = computed(() =>
     { to: '/', name: 'overview', label: 'Översikt', icon: 'dashboard' },
     { to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
-    { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase' },
+    { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase', match: ['assignments', 'assignment'] },
     { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
     { to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit'] },
     {
@@ -56,7 +58,7 @@ const nav = computed(() =>
     },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
-    canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings' },
+    canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
   ].filter(Boolean),
 )
 const bottomNav = computed(() => nav.value.slice(0, 4))
@@ -65,6 +67,14 @@ const userMenu = ref(false)
 const pwOpen = ref(false)
 const pw = ref({ current: '', next: '', repeat: '' })
 const whatsNew = ref(false)
+const feedbackOpen = ref(false)
+function openFeedback() {
+  moreOpen.value = false
+  userMenu.value = false
+  feedbackOpen.value = true
+}
+// Admin ser när det finns nya förslag att hantera.
+watch(() => store.me?.role, () => loadFeedbackSummary(), { immediate: true })
 
 const saveText = computed(() => {
   const s = store.save
@@ -182,6 +192,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         {{ saveText }}
       </span>
 
+      <button class="btn ghost fb-btn" type="button" title="Föreslå en ny funktion, en förbättring eller rapportera ett fel" @click="openFeedback">
+        <Icon name="lightbulb" /><span class="hide-sm">Ge förslag</span>
+      </button>
       <button
         class="btn ghost icon hide-sm"
         :aria-label="store.ui.topbarPinned ? 'Dölj översta menyn' : 'Fäst översta menyn'"
@@ -241,7 +254,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
       >
         <Icon :name="item.icon" />
         <span class="label">{{ item.label }}</span>
-        <span v-if="item.dot" class="dot" aria-label="Nyheter finns" />
+        <span v-if="item.dot" class="dot" :aria-label="item.dotLabel ?? 'Nyheter finns'" />
       </RouterLink>
       <div class="spacer" />
       <div class="side-foot">
@@ -272,7 +285,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         <span>{{ item.label }}</span>
       </RouterLink>
       <button class="bn-item" :class="{ active: moreOpen }" @click="moreOpen = true">
-        <span class="rel"><Icon name="menu" :size="20" /><span v-if="unseenReleases.length" class="dot" /></span>
+        <span class="rel"><Icon name="menu" :size="20" /><span v-if="unseenReleases.length || store.feedbackNew" class="dot" /></span>
         <span>Mer</span>
       </button>
     </nav>
@@ -283,6 +296,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
           <Icon :name="item.icon" :size="18" /> {{ item.label }}
           <span v-if="item.dot" class="dot" />
         </RouterLink>
+        <button class="menu-item" @click="openFeedback"><Icon name="lightbulb" :size="18" /> Ge förslag</button>
         <button class="menu-item" @click="toggleTheme">
           <Icon :name="store.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
           {{ store.theme === 'dark' ? 'Ljust tema' : 'Mörkt tema' }}
@@ -332,6 +346,8 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         </button>
       </template>
     </Modal>
+
+    <FeedbackDialog v-if="feedbackOpen" @close="feedbackOpen = false" />
 
     <Toasts />
   </div>
@@ -426,6 +442,13 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
 }
 .user {
   position: relative;
+}
+.fb-btn {
+  gap: 6px;
+  color: var(--text-muted);
+}
+.fb-btn:hover {
+  color: var(--accent);
 }
 .user-btn {
   gap: 8px;

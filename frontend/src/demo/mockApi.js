@@ -675,7 +675,7 @@ on('GET', '/api/changes', (q) => {
 })
 on('GET', '/api/changes/latest', () => {
   const c = db.changes.at(-1)
-  return c ? { id: c.id, timestamp: c.timestamp, user: c.user, summary: c.summary } : null
+  return c ? { id: c.id, timestamp: c.timestamp, user: c.user, summary: c.summary, entityType: c.entityType } : null
 })
 
 // Användare
@@ -819,6 +819,8 @@ function migrate(d) {
     d.seq.users = Math.max(d.seq.users ?? 0, ...d.users.map((u) => u.id)) + 1
     d.users.push({ id: d.seq.users, userName: 'kalle', displayName: 'Kalle Anka', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'kalle', createdAt: new Date().toISOString(), lastLoginAt: null, resourceId: kalle.id })
   }
+  // Demodata från före v1.11 saknar förslag.
+  d.feedback ??= seedFeedback(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1289,7 +1291,7 @@ on('GET', '/api/search', (q) => {
     const o = db.objects.find((x) => x.id === a.objectId)
     const people = [...new Set(db.allocations.filter((x) => x.assignmentId === a.id).map((x) => db.resources.find((r) => r.id === x.resourceId)).filter((r) => r && (planner || r.isActive)).map((r) => r.name))]
     cands.push({
-      type: 'uppdrag', id: a.id, title: a.name, sub: [o?.name, a.requester ? `beställare ${a.requester}` : null].filter(Boolean).join(' · '), href: `/uppdrag?q=${encodeURIComponent(a.name)}`,
+      type: 'uppdrag', id: a.id, title: a.name, sub: [o?.name, a.requester ? `beställare ${a.requester}` : null].filter(Boolean).join(' · '), href: `/uppdrag/${a.id}`,
       fields: [
         ['tidkod', orderedCodes(a.timeCodes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', '), 14],
         ['objekt', o?.name, 10], ['beställare', a.requester, 8], ['ansvarig', a.responsible, 8],
@@ -2133,6 +2135,137 @@ on('POST', '/api/import/applications', (_, b) => {
   return result
 })
 
+// ---------- Uppdragssidan (v1.11, samma som AssignmentEndpoints.cs) ----------
+on('GET', '/api/assignments/:id/page', (q, _, id) => {
+  const a = db.assignments.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const planner = isPlanner()
+  const y = Number(q.get('year')) >= 2000 && Number(q.get('year')) <= 2100 ? Number(q.get('year')) : new Date().getFullYear()
+  const teamRef = (teamId) => {
+    const t = db.teams.find((x) => x.id === teamId)
+    return t && (t.isActive || planner) ? { id: t.id, name: t.name, slug: t.slug, color: t.color } : null
+  }
+  const applications = db.applications
+    .filter((x) => x.assignmentIds.includes(id) && (planner || x.isActive))
+    .sort((p, r) => svSort(p.name, r.name))
+    .map((x) => ({ id: x.id, name: x.name, slug: x.slug, isActive: x.isActive, team: teamRef(x.teamId) }))
+  const rows = db.allocations.filter((x) => x.assignmentId === id)
+  const rowIds = new Set(rows.map((r) => r.id))
+  const months = db.months.filter((m) => rowIds.has(m.allocationId))
+  const people = rows
+    .map((r) => ({ r, res: db.resources.find((x) => x.id === r.resourceId) }))
+    .filter((x) => x.res && (x.res.isActive || planner))
+    .map(({ r, res }) => {
+      const own = months.filter((m) => m.allocationId === r.id)
+      const hours = new Array(12).fill(0)
+      own.filter((m) => m.year === y).forEach((m) => (hours[m.month - 1] += m.hours))
+      return {
+        id: res.id, name: res.name, slug: res.slug, role: res.role ?? null, isActive: res.isActive, team: teamRef(res.teamId),
+        photoVersion: photoVersion(res.id), note: r.note ?? null, hours, yearHours: total(hours), totalHours: total(own.map((m) => m.hours)),
+      }
+    })
+    .sort((p, r) => r.yearHours - p.yearHours || r.totalHours - p.totalHours || svSort(p.name, r.name))
+  const monthTotals = new Array(12).fill(0)
+  months.filter((m) => m.year === y).forEach((m) => (monthTotals[m.month - 1] += m.hours))
+  // Teamen som arbetar med uppdraget eller förvaltar applikationerna, flest personer först.
+  const byTeam = new Map()
+  for (const t of [...people.map((p) => p.team), ...applications.map((x) => x.team)].filter(Boolean)) {
+    const e = byTeam.get(t.id) ?? { t, n: 0 }
+    e.n++
+    byTeam.set(t.id, e)
+  }
+  const o = db.objects.find((x) => x.id === a.objectId)
+  const allocatedTotal = total(months.map((m) => m.hours))
+  return {
+    id: a.id, name: a.name, status: a.status, priority: a.priority,
+    backlogRank: a.status === 'Backlogg' ? db.assignments.filter((x) => x.status === 'Backlogg' && (x.priority < a.priority || (x.priority === a.priority && x.id < a.id))).length + 1 : null,
+    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color } : null,
+    estimatedHours: a.estimatedHours, allocatedTotal, allocatedYear: total(monthTotals), remaining: a.estimatedHours - allocatedTotal,
+    startDate: a.startDate ?? null, endDate: a.endDate ?? null, requester: a.requester ?? null, responsible: a.responsible ?? null,
+    description: a.description ?? null, createdAt: a.createdAt, timeCodes: codeDtos(a.timeCodes), applications, people,
+    teams: [...byTeam.values()].sort((p, r) => r.n - p.n || svSort(p.t.name, r.t.name)).map((e) => e.t),
+    year: y, monthTotals, upgradeOptionId: a.upgradeOptionId ?? null, upgradeFrom: upgradeLabel(a.upgradeOptionId),
+    recentChanges: db.changes.filter((c) => c.assignmentId === id || (c.entityType === 'Uppdrag' && c.entityId === id)).reverse().slice(0, 8),
+    canEdit: planner, lastEdit: lastEdit('Uppdrag', id),
+  }
+})
+
+// ---------- Förslag (v1.11, samma som FeedbackEndpoints.cs) ----------
+const FB_KINDS = { Funktion: 'Ny funktion', Forbattring: 'Förbättring', Fel: 'Fel' }
+const FB_STATUS = { Ny: 'Ny', Planerad: 'Planerad', Pagaende: 'Pågår', Klar: 'Klar', Avvisad: 'Avvisad' }
+const FB_ORDER = Object.keys(FB_STATUS)
+const fbOpen = (s) => ['Ny', 'Planerad', 'Pagaende'].includes(s)
+const fbLine = (s) => (typeof s === 'string' && s.trim() ? s.trim().split(/\s+/).join(' ') : null)
+const fbText = (s) => (typeof s === 'string' && s.trim() ? s.replace(/\r\n/g, '\n').trim() : null)
+const fbPage = (s) => {
+  const p = fbLine(s)
+  return p && p.startsWith('/') && !p.startsWith('//') ? p.slice(0, 200) : null
+}
+// eslint-disable-next-line no-unused-vars
+const fbDto = ({ userId, ...f }) => f
+const fbSort = (a, b) => FB_ORDER.indexOf(a.status) - FB_ORDER.indexOf(b.status) || b.createdAt.localeCompare(a.createdAt) || b.id - a.id
+function fbCheck(title, description, reply) {
+  if (!title) fail('Skriv en kort rubrik för förslaget.')
+  if (title.length > 120) fail('Rubriken får vara högst 120 tecken.')
+  if (description && description.length > 4000) fail('Beskrivningen får vara högst 4000 tecken.')
+  if (reply && reply.length > 2000) fail('Svaret får vara högst 2000 tecken.')
+}
+on('POST', '/api/feedback', (_, b) => {
+  const title = fbLine(b.title)
+  const description = fbText(b.description)
+  fbCheck(title, description)
+  const u = me()
+  const name = u ? u.displayName : fbLine(b.name)?.slice(0, 120) ?? null
+  const f = {
+    id: nextId('feedback'), kind: FB_KINDS[b.kind] ? b.kind : 'Funktion', title, description, page: fbPage(b.page),
+    appVersion: releaseNotes[0]?.version ?? null, userId: u?.id ?? null, submittedBy: name, createdAt: nowIso(),
+    status: 'Ny', reply: null, doneInVersion: null, updatedAt: null,
+  }
+  db.feedback.push(f)
+  log('Förslag', f.id, 'Skapad', `Nytt förslag (${FB_KINDS[f.kind]}): ${f.title}`)
+  db.changes.at(-1).user = name ?? 'Anonym'
+  return fbDto(f)
+})
+on('GET', '/api/feedback/mine', () => {
+  const u = me() ?? fail('Du behöver logga in.', 401)
+  return db.feedback.filter((f) => f.userId === u.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map(fbDto)
+})
+on('GET', '/api/feedback/summary', () => {
+  admin()
+  return { new: db.feedback.filter((f) => f.status === 'Ny').length, open: db.feedback.filter((f) => fbOpen(f.status)).length }
+})
+on('GET', '/api/feedback', () => {
+  admin()
+  return [...db.feedback].sort(fbSort).map(fbDto)
+})
+on('PUT', '/api/feedback/:id', (_, b, id) => {
+  admin()
+  const f = db.feedback.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const title = b.title == null ? f.title : fbLine(b.title)
+  const description = b.description == null ? f.description : fbText(b.description)
+  const reply = b.reply == null ? f.reply : fbText(b.reply)
+  const version = b.doneInVersion == null ? f.doneInVersion : fbLine(b.doneInVersion)
+  fbCheck(title, description, reply)
+  if (version && version.length > 40) fail('Versionen får vara högst 40 tecken.')
+  const status = FB_STATUS[b.status] ? b.status : f.status
+  const kind = FB_KINDS[b.kind] ? b.kind : f.kind
+  const parts = [
+    diff(['Status', FB_STATUS[f.status], FB_STATUS[status]], ['Typ', FB_KINDS[f.kind], FB_KINDS[kind]], ['Rubrik', f.title, title], ['Klar i version', f.doneInVersion, version]),
+    (f.description ?? null) !== (description ?? null) ? 'beskrivningen ändrades' : '',
+    (f.reply ?? null) !== (reply ?? null) ? (reply ? `svar: ${reply.split('\n')[0].slice(0, 80)}` : 'svaret togs bort') : '',
+  ].filter(Boolean)
+  if (!parts.length) return fbDto(f)
+  Object.assign(f, { status, kind, title, description, reply, doneInVersion: version, updatedAt: nowIso() })
+  log('Förslag', f.id, 'Ändrad', `Förslaget ${f.title} ändrades: ${parts.join(', ')}`)
+  return fbDto(f)
+})
+on('DELETE', '/api/feedback/:id', (_, __, id) => {
+  admin()
+  const f = db.feedback.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  db.feedback = db.feedback.filter((x) => x.id !== id)
+  log('Förslag', id, 'Borttagen', `Förslaget ${f.title} togs bort`)
+  return null
+})
+
 export async function mockRequest(method, url, body) {
   await new Promise((r) => setTimeout(r, 60))
   const u = new URL(url, 'http://demo.local')
@@ -2154,6 +2287,31 @@ export async function mockRequest(method, url, body) {
     }
   }
   fail('Hittades inte.', 404)
+}
+
+// Förslag i demodatan (samma som Seed.cs).
+function seedFeedback(d) {
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString()
+  const userId = (name) => d.users.find((u) => u.userName === name)?.id ?? null
+  d.seq.feedback = 3
+  return [
+    {
+      id: 1, kind: 'Funktion', title: 'Se min beläggning per vecka',
+      description: 'Månaderna är bra för planeringen, men jag vill också se ungefär hur mycket jag är bokad vecka för vecka den närmaste månaden.',
+      page: '/person/kalle-anka', appVersion: '1.10.0', userId: userId('kalle'), submittedBy: 'Kalle Anka', createdAt: day(1),
+      status: 'Ny', reply: null, doneInVersion: null, updatedAt: null,
+    },
+    {
+      id: 2, kind: 'Forbattring', title: 'Kopiera ett uppdrag',
+      description: 'Vi skapar liknande uppdrag varje år. Det vore smidigt att kunna kopiera ett uppdrag med tidkoder och applikationer.',
+      page: '/backlogg', appVersion: '1.10.0', userId: userId('planerare'), submittedBy: 'Pia Planerare', createdAt: day(3),
+      status: 'Planerad', reply: 'Bra idé! Vi tittar på det till nästa version.', doneInVersion: null, updatedAt: day(2),
+    },
+    {
+      id: 3, kind: 'Fel', title: 'Långa uppdragsnamn klipps på mobilen', description: null, page: '/uppdrag', appVersion: '1.9.0',
+      userId: null, submittedBy: 'Besökare', createdAt: day(9), status: 'Klar', reply: 'Rättat. Tack för tipset!', doneInVersion: '1.10.0', updatedAt: day(6),
+    },
+  ]
 }
 
 // ---------- Demodata (samma som Seed.cs) ----------
@@ -2312,6 +2470,7 @@ function seed(year) {
     { resourceId: lisa.id, year, month: 7, hours: 0, reason: 'Semester' },
   )
   d.changes.push({ id: id('changes'), timestamp: t, user: 'System', entityType: 'System', entityId: null, action: 'Skapad', summary: `Demodata skapades för ${year} (3 team, 8 resurser, 10 uppdrag, 10 applikationer)`, resourceId: null, assignmentId: null })
+  d.feedback = seedFeedback(d)
   return d
 }
 

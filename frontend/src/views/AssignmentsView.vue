@@ -10,13 +10,13 @@ import Expander from '../components/Expander.vue'
 import Icon from '../components/Icon.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import TimeCode from '../components/TimeCode.vue'
-import { defaultCode } from '../utils/timecode.js'
+import { codesTable, copyText, defaultCode } from '../utils/timecode.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
 const statusFilter = ref(new Set(['Backlogg', 'Planerad', 'Pagaende', 'Pausad']))
 const route = useRoute()
-// Länkar från sök, teamsidor och personsidor: /uppdrag?q=UppdragX
+// Länk med sökning, t.ex. alla uppdrag i ett objekt från uppdragssidan: /uppdrag?q=Område A
 const q = ref(String(route.query.q ?? ''))
 watch(
   () => route.query.q,
@@ -146,6 +146,9 @@ function toggleObject(id) {
 const progress = (r) => (r.a.estimatedHours ? Math.min(100, (r.allocated / r.a.estimatedHours) * 100) : r.allocated ? 100 : 0)
 const state = (rem) => (rem < 0 ? 'over' : rem === 0 ? 'done' : '')
 const kvarClass = (rem) => (rem < 0 ? 'neg' : rem === 0 ? 'zero' : 'pos')
+// Alla tidkoder i listan som en tabell (Uppdrag, Benämning, ProjKod, VHTKod, SpecKod), i den ordning de visas.
+const withCodes = computed(() => sections.value.flatMap((g) => g.items.map((r) => r.a)).filter((a) => a.timeCodes?.length))
+const copyCodes = () => copyText(codesTable(withCodes.value), `Tidkoderna för ${withCodes.value.length} uppdrag`)
 function toggleStatus(s) {
   const n = new Set(statusFilter.value)
   n.has(s) ? n.delete(s) : n.add(s)
@@ -161,6 +164,7 @@ function toggleStatus(s) {
         <p class="sub">{{ flat ? 'Alla uppdrag i en lista' : 'Sammanställning per förvaltningsobjekt och projekt' }} – estimat, fördelat och kvar att fördela.</p>
       </div>
       <span class="spacer" />
+      <button class="btn" type="button" :disabled="!withCodes.length" title="Kopiera tidkoderna för uppdragen i listan, för Excel eller tidrapporten" @click="copyCodes"><Icon name="copy" :size="16" /> Kopiera tidkoder</button>
       <a class="btn" :href="`/api/export/assignments.csv?year=${year}`"><Icon name="download" :size="16" /> Excel</a>
       <button v-if="canEdit" class="btn primary" @click="Object.assign(asgDlg, { open: true, assignment: null })"><Icon name="plus" :size="16" /> Nytt uppdrag</button>
     </div>
@@ -225,7 +229,8 @@ function toggleStatus(s) {
                   </button>
                   <div class="a-info">
                     <span class="a-line">
-                      <button class="a-name ellipsis" @click="Object.assign(asgDlg, { open: true, assignment: r.a })">{{ r.a.name }}</button>
+                      <RouterLink class="a-name ellipsis" :to="`/uppdrag/${r.a.id}`" :title="`Visa ${r.a.name}`">{{ r.a.name }}</RouterLink>
+                      <button v-if="canEdit" class="a-edit" type="button" :aria-label="`Redigera ${r.a.name}`" title="Redigera" @click="Object.assign(asgDlg, { open: true, assignment: r.a })"><Icon name="edit" :size="13" /></button>
                       <span v-if="flat" class="a-obj ellipsis" :title="r.o?.name ?? 'Utan objekt'">
                         <span class="dot" :style="{ background: r.o?.color ?? 'var(--text-faint)' }" />{{ r.o?.name ?? 'Utan objekt' }}
                       </span>
@@ -382,19 +387,44 @@ function toggleStatus(s) {
   min-width: 0;
 }
 .a-name {
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
   font-weight: 600;
   color: var(--text);
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
   font-size: var(--fs-table);
 }
-.a-name:hover {
+.a-name:hover,
+.a-name:focus-visible {
   color: var(--accent);
   text-decoration: underline;
+}
+/* Pennan syns när man pekar på raden (alltid på pekskärm). */
+.a-edit {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.a-row:hover .a-edit,
+.a-edit:focus-visible {
+  opacity: 1;
+}
+.a-edit:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+@media (hover: none) {
+  .a-edit {
+    opacity: 1;
+  }
 }
 .a-meta {
   display: flex;

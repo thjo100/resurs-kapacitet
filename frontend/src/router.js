@@ -6,6 +6,7 @@ const routes = [
   { path: '/planering', name: 'planning', component: () => import('./views/PlanningView.vue'), meta: { title: 'Planering' } },
   { path: '/backlogg', name: 'backlog', component: () => import('./views/BacklogView.vue'), meta: { title: 'Backlogg' } },
   { path: '/uppdrag', name: 'assignments', component: () => import('./views/AssignmentsView.vue'), meta: { title: 'Uppdrag' } },
+  { path: '/uppdrag/:id(\\d+)', name: 'assignment', component: () => import('./views/AssignmentView.vue'), meta: { title: 'Uppdrag' } },
   { path: '/team', name: 'teams', component: () => import('./views/TeamsView.vue'), meta: { title: 'Team' } },
   { path: '/team/:slug', name: 'team', component: () => import('./views/TeamView.vue'), meta: { title: 'Team' } },
   {

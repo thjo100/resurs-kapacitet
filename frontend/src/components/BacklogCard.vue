@@ -43,8 +43,11 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
     <div class="body">
       <div class="top">
         <span v-if="rank" class="rank num">{{ rank }}</span>
-        <button class="name" type="button" :title="assignment.description || assignment.name" @click="emit('edit', assignment)">
+        <RouterLink class="name" :to="`/uppdrag/${assignment.id}`" :title="assignment.description || `Visa ${assignment.name}`">
           {{ assignment.name }}
+        </RouterLink>
+        <button v-if="canEdit" class="btn ghost icon sm edit no-drag" type="button" :aria-label="`Redigera ${assignment.name}`" title="Redigera" @click="emit('edit', assignment)">
+          <Icon name="edit" :size="14" />
         </button>
       </div>
       <div class="meta">
@@ -141,22 +144,36 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
   place-items: center;
 }
 .name {
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
   font-weight: 600;
   color: var(--text);
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
-.name:hover {
+.name:hover,
+.name:focus-visible {
   color: var(--accent);
   text-decoration: underline;
+}
+/* Pennan syns när man pekar på kortet (alltid på pekskärm). */
+.edit {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  color: var(--text-muted);
+  opacity: 0;
+}
+.bl-card:hover .edit,
+.edit:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .edit {
+    opacity: 1;
+  }
 }
 .meta {
   display: flex;

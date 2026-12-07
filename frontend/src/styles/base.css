@@ -381,6 +381,38 @@ button.chip[aria-pressed='true'] {
   background: var(--surface-2);
   color: var(--text-faint);
 }
+/* Status på förslag (v1.11). */
+.fb-st {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.fb-st.fb-Ny {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fb-st.fb-Planerad {
+  background: var(--occ-low-bg);
+  color: var(--occ-low-fg);
+}
+.fb-st.fb-Pagaende {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+}
+.fb-st.fb-Klar {
+  background: var(--occ-ok-bg);
+  color: var(--occ-ok-fg);
+}
+.fb-st.fb-Avvisad {
+  background: var(--surface-2);
+  color: var(--text-faint);
+}
 .kvar {
   font-variant-numeric: tabular-nums;
 }

@@ -89,6 +89,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "okänd",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Förslag kan lämnas utan inloggning: högst 20 per kvart från samma adress.
+    o.AddPolicy("feedback", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "okänd",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(15) }));
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -181,6 +185,7 @@ app.MapImportExportEndpoints();
 app.MapPageEndpoints();
 app.MapApplicationEndpoints();
 app.MapLifecycleEndpoints();
+app.MapFeedbackEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

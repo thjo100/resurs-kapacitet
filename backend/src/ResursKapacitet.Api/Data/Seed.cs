@@ -286,5 +286,34 @@ public static class Seed
         });
 
         await db.SaveChangesAsync();
+
+        // Förslag (v1.11), så att Admin › Förslag och Mina förslag har något att visa.
+        var users = await db.Users.Where(u => u.UserName == "kalle" || u.UserName == "planerare")
+            .ToDictionaryAsync(u => u.UserName, u => u.Id);
+        int? UserId(string userName) => users.TryGetValue(userName, out var id) ? id : null;
+        var now = DateTime.UtcNow;
+        db.Feedback.AddRange(
+            new Feedback
+            {
+                Kind = FeedbackKind.Funktion, Title = "Se min beläggning per vecka",
+                Description = "Månaderna är bra för planeringen, men jag vill också se ungefär hur mycket jag är bokad vecka för vecka den närmaste månaden.",
+                Page = "/person/kalle-anka", AppVersion = "1.10.0", UserId = UserId("kalle"),
+                SubmittedBy = "Kalle Anka", CreatedAt = now.AddDays(-1),
+            },
+            new Feedback
+            {
+                Kind = FeedbackKind.Forbattring, Title = "Kopiera ett uppdrag",
+                Description = "Vi skapar liknande uppdrag varje år. Det vore smidigt att kunna kopiera ett uppdrag med tidkoder och applikationer.",
+                Page = "/backlogg", AppVersion = "1.10.0", UserId = UserId("planerare"),
+                SubmittedBy = "Pia Planerare", CreatedAt = now.AddDays(-3), Status = FeedbackStatus.Planerad,
+                Reply = "Bra idé! Vi tittar på det till nästa version.", UpdatedAt = now.AddDays(-2),
+            },
+            new Feedback
+            {
+                Kind = FeedbackKind.Fel, Title = "Långa uppdragsnamn klipps på mobilen", Page = "/uppdrag",
+                AppVersion = "1.9.0", SubmittedBy = "Besökare", CreatedAt = now.AddDays(-9), Status = FeedbackStatus.Klar,
+                Reply = "Rättat. Tack för tipset!", DoneInVersion = "1.10.0", UpdatedAt = now.AddDays(-6),
+            });
+        await db.SaveChangesAsync();
     }
 }

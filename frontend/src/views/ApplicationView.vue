@@ -181,7 +181,7 @@ function editAssignment(id) {
                 <tbody>
                   <tr v-for="a in app.assignments" :key="a.id">
                     <td>
-                      <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }" class="asg-name">{{ a.name }}</RouterLink>
+                      <RouterLink :to="`/uppdrag/${a.id}`" class="asg-name">{{ a.name }}</RouterLink>
                       <span class="asg-meta">
                         <span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span>
                         <span v-if="a.upgradeOptionId" class="chip upg" title="Uppgraderingsuppdrag"><Icon name="refresh" :size="12" /> Uppgradering</span>

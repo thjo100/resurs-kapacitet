@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { checkTimeCodes, codeParts, codeShow, codeText, defaultCode, parseCodeText } = await import('./timecode.js')
+const { checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, parseCodeText } = await import('./timecode.js')
 
 describe('tidkoder', () => {
   it('visas med punkter, som text med mellanslag och delas i fält', () => {
@@ -62,5 +62,32 @@ describe('tidkoder', () => {
     ])
     expect(r.codes.map((c) => c.isDefault)).toEqual([false, true, false])
     expect(defaultCode(r.codes).projKod).toBe('4')
+  })
+})
+
+describe('kopiera alla tidkoder', () => {
+  it('ger en tabell med tabbar, standardkoden först och tomma fält där det saknas', () => {
+    const table = codesTable([
+      {
+        name: 'UppdragX',
+        timeCodes: [
+          { projKod: '80115', vhtKod: '3300', specKod: '', label: null, isDefault: false },
+          { projKod: '71420', vhtKod: '3120', specKod: '0418', label: 'Utveckling', isDefault: true },
+        ],
+      },
+      { name: 'Utan kod', timeCodes: [] },
+      { name: 'Med\ttabb', timeCodes: [{ projKod: '1', vhtKod: '2', specKod: '3', label: 'A\nB', isDefault: true }] },
+    ])
+    expect(table.split('\n')).toEqual([
+      'Uppdrag\tBenämning\tProjKod\tVHTKod\tSpecKod',
+      'UppdragX\tUtveckling\t71420\t3120\t0418',
+      'UppdragX\t\t80115\t3300\t',
+      'Med tabb\tA B\t1\t2\t3',
+    ])
+  })
+
+  it('är tom när inget uppdrag har tidkod', () => {
+    expect(codesTable([{ name: 'X', timeCodes: [] }])).toBe('')
+    expect(codesTable(null)).toBe('')
   })
 })

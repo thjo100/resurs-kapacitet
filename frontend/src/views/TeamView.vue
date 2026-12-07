@@ -174,7 +174,7 @@ const memberPct = (m) => {
                 </thead>
                 <tbody>
                   <tr v-for="a in team.assignments" :key="a.id">
-                    <td><RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink></td>
+                    <td><RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink></td>
                     <td>
                       <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
                       <span v-else class="faint">–</span>

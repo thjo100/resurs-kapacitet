@@ -8,6 +8,7 @@ import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from
 import CrudSection from '../components/CrudSection.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
+import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
 
@@ -21,6 +22,7 @@ const tabs = computed(() =>
     isAdmin.value && { id: 'objekt', label: 'Objekt & projekt', icon: 'folder' },
     canEdit.value && { id: 'uppdrag', label: 'Uppdrag', icon: 'briefcase' },
     isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
+    isAdmin.value && { id: 'forslag', label: 'Förslag', icon: 'lightbulb', count: store.feedbackNew },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
     isAdmin.value && { id: 'installningar', label: 'Inställningar', icon: 'settings' },
     isAdmin.value && { id: 'import', label: 'Import & export', icon: 'upload' },
@@ -224,6 +226,7 @@ async function copyYear() {
     <nav class="tabs" role="tablist" aria-label="Adminsektioner">
       <button v-for="t in tabs" :key="t.id" role="tab" class="tab" :aria-selected="tab === t.id" @click="go(t.id)">
         <Icon :name="t.icon" :size="16" /> {{ t.label }}
+        <span v-if="t.count" class="tab-count" :aria-label="`${t.count} nya`">{{ t.count }}</span>
       </button>
     </nav>
 
@@ -257,6 +260,7 @@ async function copyYear() {
       />
       <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
+      <FeedbackAdmin v-else-if="tab === 'forslag'" />
 
       <section v-else-if="tab === 'installningar'" class="card">
         <header class="card-head"><h3>Inställningar</h3></header>
@@ -465,5 +469,17 @@ async function copyYear() {
   .io {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.tab-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--danger);
+  color: var(--on-color);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 </style>

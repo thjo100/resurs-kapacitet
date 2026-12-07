@@ -274,7 +274,7 @@ public static class AdminEndpoints
         app.MapGet("/api/changes/latest", async (AppDbContext db) =>
         {
             var latest = await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id)
-                .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary }).FirstOrDefaultAsync();
+                .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();
             return Results.Ok(latest);
         });
     }

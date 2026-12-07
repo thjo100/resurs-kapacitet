@@ -15,6 +15,11 @@ const q = ref(String(route.query.q ?? ''))
 const type = ref(String(route.query.typ ?? ''))
 // Från en personsida: /andringar?resurs=12
 const resourceId = ref(String(route.query.resurs ?? ''))
+// Från en uppdragssida: /andringar?uppdrag=12
+const assignmentId = ref(String(route.query.uppdrag ?? ''))
+const assignmentName = computed(
+  () => store.planning?.assignments.find((a) => String(a.id) === assignmentId.value)?.name ?? `uppdrag ${assignmentId.value}`,
+)
 const types = [
   'Allokering',
   'Uppdrag',
@@ -28,6 +33,7 @@ const types = [
   'Applikation',
   'Applikationsfält',
   'Användare',
+  'Förslag',
   'Inställningar',
   'Import',
   'Planering',
@@ -46,6 +52,7 @@ const icons = {
   Applikation: 'layers',
   Applikationsfält: 'list',
   Användare: 'key',
+  Förslag: 'lightbulb',
   Inställningar: 'settings',
   Import: 'upload',
   Planering: 'copy',
@@ -59,6 +66,7 @@ async function load(reset = true) {
     if (q.value) params.set('q', q.value)
     if (type.value) params.set('entityType', type.value)
     if (resourceId.value) params.set('resourceId', resourceId.value)
+    if (assignmentId.value) params.set('assignmentId', assignmentId.value)
     if (!reset && items.value.length) params.set('before', String(items.value[items.value.length - 1].id))
     const res = await api.get(`/api/changes?${params}`)
     items.value = reset ? res : [...items.value, ...res]
@@ -68,7 +76,7 @@ async function load(reset = true) {
   }
 }
 onMounted(load)
-watch([type, resourceId], () => load())
+watch([type, resourceId, assignmentId], () => load())
 watch(q, () => {
   clearTimeout(timer)
   timer = setTimeout(load, 300)
@@ -111,6 +119,11 @@ const grouped = computed(() => {
         <option value="">Alla resurser</option>
         <option v-for="r in store.planning?.resources ?? []" :key="r.id" :value="r.id">{{ r.name }}</option>
       </select>
+      <span v-if="assignmentId" class="chip asg-filter">
+        <Icon name="briefcase" :size="12" />
+        <RouterLink :to="`/uppdrag/${assignmentId}`">{{ assignmentName }}</RouterLink>
+        <button type="button" class="chip-x" aria-label="Visa ändringar för alla uppdrag" @click="assignmentId = ''"><Icon name="x" :size="12" /></button>
+      </span>
     </div>
 
     <div class="card">
@@ -231,5 +244,28 @@ const grouped = computed(() => {
   justify-content: center;
   padding: var(--sp-3);
   border-top: 1px solid var(--border);
+}
+.asg-filter {
+  height: 30px;
+  padding-right: 3px;
+  color: var(--text);
+}
+.asg-filter a {
+  color: inherit;
+}
+.chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chip-x:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 </style>

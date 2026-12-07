@@ -139,7 +139,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
                 <tbody>
                   <tr v-for="a in person.assignments" :key="a.id">
                     <td>
-                      <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink>
+                      <RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink>
                       <span v-if="a.objectName" class="chip dot obj" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
                     </td>
                     <td>
