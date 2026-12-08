@@ -65,7 +65,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
      - Celler som någon annan har ändrat efter dig lämnas orörda, och användaren får veta det.
    - Esc avbryter pågående inmatning i en cell.
 2. ✅ **Översikt och heatmap** per resurs, team och månad, med väljare för år.
-3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser, som länkar till personsidan. Kan också visas som en platt lista med summa och sortering (prioritet, namn, objekt, mest kvar, störst estimat); valet sparas i webbläsaren (v1.10).
+3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser, som länkar till personsidan. Kan också visas som en platt lista med summa och sortering (prioritet, namn, objekt, mest kvar, störst estimat); valet sparas (v1.10, se punkt 38).
 4. ✅ **Backlogg med drag-n-drop**
    - Ändra prioritet genom att dra korten.
    - Dra ett kort till en resurs, eller använd "Tilldela". Det öppnar en dialog med fördelning efter ledig tid, jämnt eller efter kapacitet, och förhandsvisning.
@@ -174,3 +174,13 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Det personen döljer på sin sida (kompetenser, beläggning) visas inte. Inaktiva visas bara för planerare och admin.
 36. ✅ **Egna länkar på personsidan**: personen själv eller admin, högst 10. Se punkt 23.
 37. ✅ **Uppdrag i en lista**: Per objekt eller Lista i vyn Uppdrag. Se punkt 3.
+
+### Sparade visningsval (v1.13)
+
+38. ✅ **Sortering och gruppering sparas**
+    - Gäller Gruppera på och Kolumner (Applikationer), Sortera (Utvecklare), Per objekt eller Lista och Sortera (Uppdrag) och Visa som (Planering).
+    - Valen sparas alltid i webbläsaren. Den som är inloggad har dem också i sin profil (`User.Preferences`, `PUT /api/auth/preferences`, skickas med i `GET /api/auth/me`), så att de följer med till andra datorer.
+    - Vid inloggning gäller profilens val. Val som bara finns i webbläsaren sparas i profilen. Bara ändrade val skickas, så två flikar skriver inte över varandra.
+    - En länk med `?grupp=` eller `?sort=` styr bara den visningen och ändrar inte det sparade valet.
+    - Valen loggas inte i ändringsloggen: de är personliga och en ny rad där får andras webbläsare att ladda om planeringen.
+    - Logik i `frontend/src/utils/prefs.js` och `backend/.../Services/UserPreferences.cs`.

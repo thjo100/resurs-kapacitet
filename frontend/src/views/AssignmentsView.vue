@@ -3,7 +3,7 @@
 // med estimat, fördelat, kvar och timmar per månad.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { store, index, canEdit, assignmentAllocatedTotal, assignmentYearByMonth } from '../store.js'
+import { store, index, canEdit, assignmentAllocatedTotal, assignmentYearByMonth, usePref } from '../store.js'
 import { MONTHS, sum, sumMonths } from '../utils/calc.js'
 import { fmt, STATUS, STATUS_ORDER } from '../utils/format.js'
 import Expander from '../components/Expander.vue'
@@ -22,22 +22,6 @@ watch(
   () => route.query.q,
   (v) => v !== undefined && (q.value = String(v)),
 )
-// Visningsläge och sortering sparas lokalt så att valet följer med mellan besök.
-function readPref(k, ok, d) {
-  try {
-    const v = localStorage.getItem(k)
-    return ok.includes(v) ? v : d
-  } catch {
-    return d
-  }
-}
-function writePref(k, v) {
-  try {
-    localStorage.setItem(k, v)
-  } catch {
-    /* privat läge m.m. */
-  }
-}
 const SORTS = [
   { id: 'prio', label: 'Prioritet' },
   { id: 'namn', label: 'Namn' },
@@ -45,10 +29,9 @@ const SORTS = [
   { id: 'kvar', label: 'Mest kvar' },
   { id: 'estimat', label: 'Störst estimat' },
 ]
-const view = ref(readPref('rk-asg-view', ['objekt', 'lista'], 'objekt'))
-const sortBy = ref(readPref('rk-asg-sort', SORTS.map((x) => x.id), 'prio'))
-watch(view, (v) => writePref('rk-asg-view', v))
-watch(sortBy, (v) => writePref('rk-asg-sort', v))
+// Visningsläge (per objekt eller lista) och sortering sparas, så att valet gäller nästa gång.
+const view = usePref('uppdrag.visning', 'objekt', (v) => ['objekt', 'lista'].includes(v))
+const sortBy = usePref('uppdrag.sortering', 'prio', (v) => SORTS.some((x) => x.id === v))
 const flat = computed(() => view.value === 'lista')
 
 const openObjects = ref(new Set(['all']))

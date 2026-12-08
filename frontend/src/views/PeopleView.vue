@@ -4,7 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, toastError } from '../store.js'
+import { store, toastError, usePref } from '../store.js'
 import { monthLabel } from '../utils/pages.js'
 import { highlight } from '../utils/search.js'
 import { filterPeople, freeHours, sortPeople, PEOPLE_SORTS } from '../utils/people.js'
@@ -22,7 +22,11 @@ const MAX_SKILLS = 6
 const q = ref(String(route.query.q ?? ''))
 const team = ref(String(route.query.team ?? ''))
 const type = ref(String(route.query.typ ?? ''))
-const sortBy = ref(PEOPLE_SORTS.some((s) => s.id === route.query.sort) ? String(route.query.sort) : 'namn')
+// Sorteringen man valt sparas och gäller nästa gång. En länk med ?sort= går före.
+const validSort = (v) => PEOPLE_SORTS.some((s) => s.id === v)
+const sortPref = usePref('utvecklare.sortering', 'namn', validSort)
+const sortBy = ref(validSort(route.query.sort) ? String(route.query.sort) : sortPref.value)
+watch(sortBy, (v) => (sortPref.value = v))
 const inactive = ref(route.query.inaktiva === '1')
 watch([q, team, type, sortBy, inactive], () => {
   const query = { q: q.value.trim() || undefined, team: team.value || undefined, typ: type.value || undefined }

@@ -375,6 +375,8 @@ public class User
     /// <summary>Resursen som kontot hör till. Kontot får då redigera resursens personsida (Teammedlem, Planerare, Admin).</summary>
     public int? ResourceId { get; set; }
     public Resource? Resource { get; set; }
+    /// <summary>Visningsval som sortering och gruppering, som JSON-objekt (v1.13). Se Services/UserPreferences.cs.</summary>
+    public string? Preferences { get; set; }
 }
 
 public class AppSettings
