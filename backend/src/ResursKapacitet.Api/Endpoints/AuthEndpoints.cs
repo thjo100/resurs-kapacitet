@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +13,11 @@ public record LoginRequest(string UserName, string Password);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public record MeDto(int Id, string UserName, string DisplayName, UserRole Role, bool MustChangePassword,
-    int? ResourceId = null, string? ResourceSlug = null, long? PhotoVersion = null)
+    int? ResourceId = null, string? ResourceSlug = null, long? PhotoVersion = null,
+    Dictionary<string, JsonElement>? Preferences = null)
 {
     public static MeDto From(User u, long? photoVersion = null) => new(u.Id, u.UserName, u.DisplayName, u.Role,
-        u.MustChangePassword, u.ResourceId, u.Resource?.Slug, photoVersion);
+        u.MustChangePassword, u.ResourceId, u.Resource?.Slug, photoVersion, UserPreferences.Parse(u.Preferences));
 
     /// <summary>Med profilbildens version, så att toppmenyn kan visa bilden för den som har en kopplad resurs.</summary>
     public static async Task<MeDto> FromAsync(AppDbContext db, User u)
@@ -83,6 +85,21 @@ public static class AuthEndpoints
             db.Log(principal, "Användare", user.Id, "Ändrad", $"{user.DisplayName} bytte lösenord");
             await db.SaveChangesAsync();
             return Results.NoContent();
+        }).RequireAuthorization();
+
+        // Visningsval (sortering, gruppering m.m.) sparas på kontot. Bara valen som skickas ändras; null tar bort ett val.
+        // Loggas inte i ändringsloggen: det är personliga val och inga ändringar i planeringen, och en ny rad
+        // i loggen får andras webbläsare att ladda om planeringen.
+        g.MapPut("/preferences", async (Dictionary<string, JsonElement>? changes, ClaimsPrincipal principal, AppDbContext db) =>
+        {
+            if (principal.UserId() is not { } id) return Results.Unauthorized();
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.IsActive);
+            if (user is null) return Results.Unauthorized();
+            var (prefs, error) = UserPreferences.Merge(user.Preferences, changes);
+            if (prefs is null) return Results.Problem(error, statusCode: 400);
+            user.Preferences = UserPreferences.Serialize(prefs);
+            await db.SaveChangesAsync();
+            return Results.Ok(prefs);
         }).RequireAuthorization();
     }
 }

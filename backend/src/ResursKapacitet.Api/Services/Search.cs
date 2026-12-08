@@ -43,7 +43,7 @@ public static class Search
             .Include(a => a.Contacts).Include(a => a.Assignments).AsSplitQuery().ToListAsync(ct);
         var allocations = await db.Allocations.AsNoTracking().Select(a => new { a.ResourceId, a.AssignmentId }).ToListAsync(ct);
         var photos = await db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt }).ToListAsync(ct);
-        // Kontaktregistret (v1.13): roll, organisation och ersättare för namnen.
+        // Kontaktregistret (v1.14): roll, organisation och ersättare för namnen.
         var registry = await db.Contacts.AsNoTracking().ToListAsync(ct);
         var registryById = registry.ToDictionary(c => c.Id);
         var registryBy = registry.GroupBy(c => Contacts.Key(c.Name)).ToDictionary(g => g.Key, g => g.First());

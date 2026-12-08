@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.13.0",
+    "version": "1.14.0",
     "date": "2026-12-08",
     "title": "Kontaktpersoner med ersättare",
     "items": [
@@ -9,6 +9,16 @@
       { "type": "new", "text": "Fälten för teamledare, objektägare, beställare, ansvarig och applikationernas kontaktpersoner föreslår kontaktpersonerna medan du skriver. Under fältet syns roll, organisation och ersättaren. Du kan fortfarande skriva ett namn som inte finns i registret." },
       { "type": "improved", "text": "Namn som används men saknas bland kontaktpersonerna listas under registret och kan läggas till ett och ett eller alla på en gång. Byter du namn på en kontaktperson ändras namnet också överallt där det används." },
       { "type": "improved", "text": "Applikationssidan hämtar e-post, telefon och roll från kontaktregistret när de inte är ifyllda på applikationen. Sökningen hittar kontaktpersonerna på roll, organisation, e-post, telefon och ersättare, och JSON-exporten och -importen tar med registret." }
+    ]
+  },
+  {
+    "version": "1.13.0",
+    "date": "2026-12-08",
+    "title": "Sortering och gruppering sparas",
+    "items": [
+      { "type": "new", "text": "Sortering och gruppering som du väljer gäller nästa gång du öppnar sidan: Gruppera på och Kolumner under Applikationer, Sortera under Utvecklare, Per objekt eller Lista och Sortera under Uppdrag och Visa som (Timmar, % eller Ledigt) i Planeringen." },
+      { "type": "new", "text": "Är du inloggad sparas valen i din profil och följer med till andra datorer och webbläsare. Utan inloggning sparas de i webbläsaren. Det du valt i webbläsaren innan du loggade in sparas också i profilen, och val du gjort tidigare finns kvar." },
+      { "type": "improved", "text": "En länk med en gruppering eller sortering, till exempel /applikationer?grupp=team, visar listan så utan att ändra det du själv har valt." }
     ]
   },
   {

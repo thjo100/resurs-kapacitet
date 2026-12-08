@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace ResursKapacitet.Tests;
 
-/// <summary>Kontaktregistret med ersättare (Admin › Kontaktpersoner), v1.13.</summary>
+/// <summary>Kontaktregistret med ersättare (Admin › Kontaktpersoner), v1.14.</summary>
 public class ContactTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

@@ -163,7 +163,7 @@ async function remove(item) {
               <option v-if="f.nullable" :value="null">{{ f.nullLabel ?? '– Inget –' }}</option>
               <option v-for="o in typeof f.options === 'function' ? f.options(form.item, form.data) : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
-            <!-- Namn som kan vara en kontaktperson (v1.13): förslag ur kontaktregistret och ersättaren under fältet. -->
+            <!-- Namn som kan vara en kontaktperson (v1.14): förslag ur kontaktregistret och ersättaren under fältet. -->
             <ContactInput v-else-if="f.type === 'contact'" v-model="form.data[f.key]" :maxlength="f.maxlength ?? 120" :extra="f.extra ? f.extra() : []" />
             <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" :maxlength="f.maxlength" />
             <span v-else-if="f.type === 'color'" class="color-row">

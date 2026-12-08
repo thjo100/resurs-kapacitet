@@ -54,7 +54,7 @@ const objectCode = computed(() => {
   return o?.timeCode ? o : null
 })
 const apps = computed(() => store.planning?.applications ?? [])
-// Förslag utöver kontaktpersonerna (v1.13): tidigare beställare och personerna (resurserna) som ansvariga.
+// Förslag utöver kontaktpersonerna (v1.14): tidigare beställare och personerna (resurserna) som ansvariga.
 const requesters = computed(() => (store.planning?.assignments ?? []).map((x) => x.requester).filter(Boolean))
 const people = computed(() => (store.planning?.resources ?? []).filter((r) => r.isActive).map((r) => r.name))
 const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'

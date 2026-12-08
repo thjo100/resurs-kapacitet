@@ -295,7 +295,7 @@ function onAssignmentSaved(saved) {
             <p v-if="!form.contacts[kind].length" class="faint small">Ingen angiven.</p>
             <div v-for="(c, i) in form.contacts[kind]" :key="c.key" class="contact-row">
               <label class="field"><span>Namn</span><ContactInput v-model="c.name" :extra="people" :hint="false" /></label>
-              <!-- Tomma fält visar uppgifterna ur kontaktregistret (v1.13). -->
+              <!-- Tomma fält visar uppgifterna ur kontaktregistret (v1.14). -->
               <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" :placeholder="contactFor(c.name)?.role ?? 't.ex. Objektägare'" /></label>
               <label class="field">
                 <span>E-post</span>

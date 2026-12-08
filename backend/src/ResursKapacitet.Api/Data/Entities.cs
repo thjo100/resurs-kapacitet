@@ -287,7 +287,7 @@ public class ApplicationContact
 }
 
 /// <summary>
-/// Kontaktperson i kontaktregistret (v1.13, Admin › Kontaktpersoner). Kopplas på namn till teamledare,
+/// Kontaktperson i kontaktregistret (v1.14, Admin › Kontaktpersoner). Kopplas på namn till teamledare,
 /// objektägare, beställare, ansvariga och applikationernas kontaktpersoner, som fortfarande sparas som text.
 /// Har personen en ersättare visas ersättaren överallt där personen står.
 /// </summary>
@@ -397,6 +397,8 @@ public class User
     /// <summary>Resursen som kontot hör till. Kontot får då redigera resursens personsida (Teammedlem, Planerare, Admin).</summary>
     public int? ResourceId { get; set; }
     public Resource? Resource { get; set; }
+    /// <summary>Visningsval som sortering och gruppering, som JSON-objekt (v1.13). Se Services/UserPreferences.cs.</summary>
+    public string? Preferences { get; set; }
 }
 
 public class AppSettings

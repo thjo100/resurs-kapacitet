@@ -175,6 +175,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<User>(e =>
         {
             e.Property(x => x.UserName).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Preferences).HasMaxLength(Services.UserPreferences.MaxLength);
             e.HasIndex(x => x.UserName).IsUnique();
             // Ett konto per resurs. Tas resursen bort finns kontot kvar utan koppling.
             e.HasIndex(x => x.ResourceId).IsUnique();
@@ -268,7 +269,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        // Kontaktregistret (v1.13). Namnet är unikt; att stora och små bokstäver räknas lika kontrolleras i koden.
+        // Kontaktregistret (v1.14). Namnet är unikt; att stora och små bokstäver räknas lika kontrolleras i koden.
         b.Entity<Contact>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(Services.Contacts.NameMaxLength).IsRequired();

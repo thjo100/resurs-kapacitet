@@ -11,7 +11,7 @@ using ResursKapacitet.Api.Data;
 namespace ResursKapacitet.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261208144551_Kontaktpersoner")]
+    [Migration("20261208150359_Kontaktpersoner")]
     partial class Kontaktpersoner
     {
         /// <inheritdoc />
@@ -882,6 +882,10 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Preferences")
+                        .HasMaxLength(8000)
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("ResourceId")

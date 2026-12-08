@@ -1,5 +1,5 @@
 <script setup>
-// Ersättarmärket (v1.13): visas bredvid en kontaktperson som har en ersättare i kontaktregistret,
+// Ersättarmärket (v1.14): visas bredvid en kontaktperson som har en ersättare i kontaktregistret,
 // med ersättningsikonen och ersättarens namn. compact visar bara ikonen (namnet finns i tooltip och för skärmläsare).
 import { computed } from 'vue'
 import { contactSubstitute } from '../store.js'

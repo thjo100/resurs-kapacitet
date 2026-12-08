@@ -1,6 +1,6 @@
 <script setup>
 // Ett namn som kan vara en kontaktperson (teamledare, objektägare, beställare …), med ersättarmärket när
-// personen har en ersättare i kontaktregistret (v1.13). Tomt namn visas som "–".
+// personen har en ersättare i kontaktregistret (v1.14). Tomt namn visas som "–".
 import SubstituteBadge from './SubstituteBadge.vue'
 
 defineProps({

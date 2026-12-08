@@ -42,7 +42,7 @@ watch(
 )
 watch(year, () => app.value && load(app.value.slug))
 
-// Uppgifter ur kontaktregistret (v1.13) fyller i det som saknas på applikationen: roll, e-post och telefon.
+// Uppgifter ur kontaktregistret (v1.14) fyller i det som saknas på applikationen: roll, e-post och telefon.
 function withRegistry(c) {
   const r = contactFor(c.name)
   const details = [c.role ?? r?.role, r?.organization].filter(Boolean).join(' · ')

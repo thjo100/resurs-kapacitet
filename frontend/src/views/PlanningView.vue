@@ -22,6 +22,7 @@ import {
   moveAllocation,
   toast,
   toastError,
+  usePref,
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, sumMonths, distribute, fillRight, occLevel, pct } from '../utils/calc.js'
 import { fmt, fmtPct } from '../utils/format.js'
@@ -58,7 +59,8 @@ const ls = {
 }
 const expanded = ref(new Set(ls.get('rk-expanded', [])))
 const collapsedTeams = ref(new Set(ls.get('rk-collapsed-teams', [])))
-const mode = ref(ls.get('rk-mode', 'hours'))
+// Visa som timmar, procent eller ledigt: sparas i profilen som de andra visningsvalen.
+const mode = usePref('planering.visa', 'hours', (v) => ['hours', 'percent', 'free'].includes(v))
 const showPanel = ref(ls.get('rk-panel', window.innerWidth >= 1200))
 const onlyOver = ref(false)
 const showInactive = ref(false)
@@ -67,7 +69,6 @@ const teamFilter = ref(new Set(String(route.query.team ?? '').split(',').filter(
 
 watch(expanded, (v) => ls.set('rk-expanded', [...v]), { deep: true })
 watch(collapsedTeams, (v) => ls.set('rk-collapsed-teams', [...v]), { deep: true })
-watch(mode, (v) => ls.set('rk-mode', v))
 watch(showPanel, (v) => ls.set('rk-panel', v))
 watch([q, teamFilter], () => {
   const query = { ...route.query, q: q.value || undefined, team: [...teamFilter.value].join(',') || undefined }

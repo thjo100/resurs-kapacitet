@@ -1,5 +1,5 @@
 <script setup>
-// Admin › Kontaktpersoner (v1.13): kontaktregistret med ersättare. Kryssrutan "Har ersättare" visar en lista där
+// Admin › Kontaktpersoner (v1.14): kontaktregistret med ersättare. Kryssrutan "Har ersättare" visar en lista där
 // ersättaren väljs bland de andra kontaktpersonerna. Under listan: namn som används i systemet men saknas i registret.
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, canEdit } from '../store.js'
+import { store, canEdit, usePref } from '../store.js'
 import { STATUS } from '../utils/format.js'
 import { defaultCode } from '../utils/timecode.js'
 import { highlight } from '../utils/search.js'
@@ -23,6 +23,8 @@ async function load() {
     const [a, f] = await Promise.all([api.get('/api/applications'), api.get('/api/applications/fields')])
     apps.value = a
     fields.value = f
+    // En gruppering på ett fält som inte finns längre gäller inte.
+    if (!groupOptions.value.some((o) => o.key === groupBy.value)) groupBy.value = ''
   } catch (e) {
     error.value = e
   }
@@ -33,7 +35,10 @@ watch(() => store.me?.role, load)
 
 const q = ref(String(route.query.q ?? ''))
 const teamFilter = ref(route.query.team ? Number(route.query.team) : null)
-const groupBy = ref(String(route.query.grupp ?? ''))
+// Grupperingen man valt sparas och gäller nästa gång. En länk med ?grupp= går före.
+const groupPref = usePref('applikationer.gruppering', '', (v) => typeof v === 'string')
+const groupBy = ref(route.query.grupp !== undefined ? String(route.query.grupp) : groupPref.value)
+watch(groupBy, (v) => (groupPref.value = v))
 const showInactive = ref(false)
 // Bara applikationer med teknik som är utgående eller inte längre supporteras (v1.9).
 const outdatedOnly = ref(route.query.uppgradera === '1')
@@ -48,17 +53,10 @@ watch([q, teamFilter, groupBy, outdatedOnly], () => {
   })
 })
 
-// Kolumner: fälten som admin markerat visas från början. Valet sparas i webbläsaren.
-const COLS_KEY = 'rk.appColumns'
-const savedCols = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(COLS_KEY) ?? 'null')
-  } catch {
-    return null
-  }
-})()
-const hiddenCols = ref(new Set(savedCols?.hidden ?? []))
-const shownCols = ref(new Set(savedCols?.shown ?? []))
+// Kolumner: fälten som admin markerat visas från början. Valet sparas som de andra visningsvalen.
+const colsPref = usePref('applikationer.kolumner', { hidden: [], shown: [] }, (v) => Array.isArray(v?.hidden) && Array.isArray(v?.shown))
+const hiddenCols = computed(() => new Set(colsPref.value.hidden))
+const shownCols = computed(() => new Set(colsPref.value.shown))
 const colsOpen = ref(false)
 const fixedCols = [
   { key: 'team', label: 'Team' },
@@ -74,11 +72,10 @@ const allCols = computed(() => [
 const optIn = (c) => !!c.field && !c.byDefault
 const colVisible = (c) => (optIn(c) ? shownCols.value.has(c.key) : !hiddenCols.value.has(c.key))
 function toggleCol(c) {
-  const set = optIn(c) ? shownCols : hiddenCols
-  const next = new Set(set.value)
+  const list = optIn(c) ? 'shown' : 'hidden'
+  const next = new Set(colsPref.value[list])
   next.has(c.key) ? next.delete(c.key) : next.add(c.key)
-  set.value = next
-  localStorage.setItem(COLS_KEY, JSON.stringify({ hidden: [...hiddenCols.value], shown: [...shownCols.value] }))
+  colsPref.value = { ...colsPref.value, [list]: [...next] }
 }
 const visible = computed(() => new Set(allCols.value.filter(colVisible).map((c) => c.key)))
 // Livscykel per listvärde. Värden som är utgående eller inte supporteras färgas i tabellen.

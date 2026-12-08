@@ -287,7 +287,7 @@ public static class Seed
         db.CapacityOverrides.Add(new CapacityOverride { Resource = sara, Year = year, Month = 10, Hours = 60, Reason = "Utbildning" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = lisa, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
 
-        // Kontaktregistret (v1.13). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
+        // Kontaktregistret (v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
         var maria = new Contact
         {
             Name = "Maria Lund", Role = "Förvaltningsledare", Organization = "Verksamhetsstöd",

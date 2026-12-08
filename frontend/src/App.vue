@@ -11,6 +11,7 @@ import {
   toggleTopbarPinned,
   setYear,
   logout,
+  loadMe,
   startPolling,
   unseenReleases,
   markReleasesSeen,
@@ -138,7 +139,7 @@ async function resetDemo() {
   userMenu.value = false
   moreOpen.value = false
   await api.post('/api/demo/reset')
-  store.me = null
+  await loadMe()
   await loadPlanning(store.year)
   router.push('/')
   toast('Demodatan är återställd.', { type: 'success' })

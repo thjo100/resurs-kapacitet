@@ -1,5 +1,5 @@
 <script setup>
-// Namnfält med kontaktpersonerna som förslag (v1.13): teamledare, objektägare, beställare, ansvarig och
+// Namnfält med kontaktpersonerna som förslag (v1.14): teamledare, objektägare, beställare, ansvarig och
 // applikationernas kontaktpersoner. Man väljer i listan eller skriver fritt. Under fältet syns roll och
 // organisation, och ersättaren när kontaktpersonen har en.
 import { computed, ref, useId } from 'vue'

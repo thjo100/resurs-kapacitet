@@ -64,7 +64,7 @@ public record DatasetApplication(
     List<DatasetContact>? ContactsIt = null, List<DatasetContact>? ContactsBusiness = null, string? ProjKod = null,
     string? ProjKodDescription = null);
 /// <summary>
-/// Kontaktperson i kontaktregistret (v1.13). Substitute: ersättarens namn, som också ska finnas i registret eller i filen.
+/// Kontaktperson i kontaktregistret (v1.14). Substitute: ersättarens namn, som också ska finnas i registret eller i filen.
 /// Det som saknas lämnas orört och tom text tar bort värdet (även ersättaren).
 /// </summary>
 public record DatasetContactPerson(string Name, string? Role = null, string? Organization = null, string? Email = null,
@@ -118,7 +118,7 @@ public static class JsonImport
             else if (st.MonthFactors is not null) errors.Add("settings.monthFactors måste ha exakt 12 värden.");
         }
 
-        // ---- Kontaktpersoner (v1.13) ----
+        // ---- Kontaktpersoner (v1.14) ----
         if (ds.Contacts is { Count: > 0 }) nContacts = await ApplyContactsAsync(db, ds.Contacts, errors);
 
         var teams = await db.Teams.ToListAsync();
@@ -368,7 +368,7 @@ public static class JsonImport
     }
 
     /// <summary>
-    /// Kontaktregistret (v1.13): matchar på namn, skapar de som saknas och sätter ersättarna när alla finns.
+    /// Kontaktregistret (v1.14): matchar på namn, skapar de som saknas och sätter ersättarna när alla finns.
     /// Returnerar antalet nya kontaktpersoner.
     /// </summary>
     private static async Task<int> ApplyContactsAsync(AppDbContext db, List<DatasetContactPerson> list, List<string> errors)

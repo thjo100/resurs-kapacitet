@@ -4,6 +4,7 @@ import { MONTHS, sum } from './utils/calc.js'
 import { compareVersions } from './utils/format.js'
 import { applyCellChanges, createHistory, mergeCellChanges } from './utils/history.js'
 import { buildContactIndex, findContact, substituteFor } from './utils/contacts.js'
+import { createPrefs } from './utils/prefs.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -44,6 +45,30 @@ export const store = reactive({
   history: { undo: null, redo: null, undoCount: 0, redoCount: 0 }, // ångra/gör om för aktuellt år
   feedbackNew: 0, // nya förslag (visas för admin vid Admin i menyn)
 })
+
+// ---------- Visningsval ----------
+// Sortering, gruppering, kolumner och visningsläge: sparas i webbläsaren och, för den som är inloggad, i profilen.
+const safeStorage = (() => {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+})()
+export const prefs = createPrefs({
+  storage: safeStorage,
+  // Val som tidigare versioner sparade i webbläsaren följer med.
+  legacy: {
+    'uppdrag.visning': { key: 'rk-asg-view' },
+    'uppdrag.sortering': { key: 'rk-asg-sort' },
+    'applikationer.kolumner': { key: 'rk.appColumns', json: true },
+    'planering.visa': { key: 'rk-mode', json: true },
+  },
+  send: (changes) => api.put('/api/auth/preferences', changes),
+})
+/** Ett visningsval som ref (fungerar med v-model). valid avgör om ett sparat värde fortfarande går att använda. */
+export const usePref = (key, fallback, valid) => prefs.pref(key, fallback, valid)
+const syncPrefs = () => prefs.sync(store.me ? (store.me.preferences ?? {}) : null)
 
 export const canEdit = computed(() => store.me?.role === 'Planerare' || store.me?.role === 'Admin')
 export const isAdmin = computed(() => store.me?.role === 'Admin')
@@ -97,16 +122,20 @@ export async function loadMe() {
     store.me = null
   } finally {
     store.meLoaded = true
+    syncPrefs()
   }
 }
 export async function login(userName, password) {
   store.me = await api.post('/api/auth/login', { userName, password })
+  syncPrefs()
   return store.me
 }
 export async function logout() {
   await flushSaves()
+  await prefs.flush()
   await api.post('/api/auth/logout')
   store.me = null
+  syncPrefs()
   history.clear()
   toast('Du är utloggad.')
 }
@@ -191,7 +220,7 @@ export const index = computed(() => {
 
 export const thresholds = computed(() => store.planning?.settings ?? undefined)
 
-// ---------- Kontaktpersoner (v1.13) ----------
+// ---------- Kontaktpersoner (v1.14) ----------
 /** Kontaktregistret, uppslag på namn och id. Följer med planeringen. */
 export const contactIndex = computed(() => buildContactIndex(store.planning?.contacts ?? []))
 /** Kontaktpersonen med namnet, eller null. */

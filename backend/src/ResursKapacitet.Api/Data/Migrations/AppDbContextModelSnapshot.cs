@@ -881,6 +881,10 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Preferences")
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("ResourceId")
                         .HasColumnType("INTEGER");
 

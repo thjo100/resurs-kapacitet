@@ -176,6 +176,7 @@ const meDto = (u) =>
         resourceId: u.resourceId ?? null,
         resourceSlug: db.resources.find((r) => r.id === u.resourceId)?.slug ?? null,
         photoVersion: u.resourceId ? photoVersion(u.resourceId) : null,
+        preferences: u.preferences ?? {},
       }
     : null
 const userDto = (u) => ({ id: u.id, userName: u.userName, displayName: u.displayName, role: u.role, isActive: u.isActive, mustChangePassword: u.mustChangePassword, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, resourceId: u.resourceId ?? null })
@@ -299,6 +300,21 @@ on('POST', '/api/auth/password', (_, b) => {
   u.mustChangePassword = false
   log('Användare', u.id, 'Ändrad', `${u.displayName} bytte lösenord`)
   return null
+})
+// Visningsval (sortering, gruppering m.m.) på kontot, som Services/UserPreferences.cs. Loggas inte.
+on('PUT', '/api/auth/preferences', (_, b) => {
+  const u = requireRole('Lasare', 'Teammedlem', 'Planerare', 'Admin')
+  if (!b || typeof b !== 'object' || Array.isArray(b)) fail('Skicka valen som ett objekt.')
+  const next = { ...(u.preferences ?? {}) }
+  for (const [k, v] of Object.entries(b)) {
+    if (!/^[a-z0-9][a-z0-9._-]{0,59}$/.test(k)) fail(`Ogiltigt namn på visningsval: ${k.slice(0, 40)}`)
+    if (v === null) delete next[k]
+    else next[k] = v
+  }
+  if (Object.keys(next).length > 50) fail('Högst 50 visningsval kan sparas.')
+  if (JSON.stringify(next).length > 8000) fail('Visningsvalen är för stora för att sparas.')
+  u.preferences = next
+  return next
 })
 on('POST', '/api/demo/reset', () => {
   db = seed(new Date().getFullYear())
@@ -829,7 +845,7 @@ function migrate(d) {
   }
   // Demodata från före v1.11 saknar förslag.
   d.feedback ??= seedFeedback(d)
-  // Demodata från före v1.13 saknar kontaktregistret.
+  // Demodata från före v1.14 saknar kontaktregistret.
   d.contacts ??= seedContacts(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
@@ -1240,7 +1256,7 @@ on('GET', '/api/search', (q) => {
   // Applikationer där en person är kontaktperson (matchas på namn).
   const visibleApps = db.applications.filter((x) => planner || x.isActive)
   const contactOf = (name) => [...new Set(visibleApps.filter((x) => x.contacts.some((c) => contactKey(c.name) === contactKey(name))).map((x) => x.name))].join(', ')
-  // Kontaktregistret (v1.13): roll, organisation och ersättare för namnen.
+  // Kontaktregistret (v1.14): roll, organisation och ersättare för namnen.
   const inRegistry = (name) => db.contacts.find((c) => contactKey(c.name) === contactKey(name)) ?? null
   const substituteOf = (c) => (c?.substituteId != null ? nameOf(db.contacts, c.substituteId) : null)
   for (const r of db.resources.filter((r) => planner || r.isActive)) {
@@ -2345,7 +2361,7 @@ on('DELETE', '/api/feedback/:id', (_, __, id) => {
   return null
 })
 
-// ---------- Kontaktregistret (samma regler som ContactEndpoints.cs och Contacts.cs, v1.13) ----------
+// ---------- Kontaktregistret (samma regler som ContactEndpoints.cs och Contacts.cs, v1.14) ----------
 const CONTACT = 'Kontaktperson'
 const isPhone = (s) => !!s && s.length <= 40 && /^\+?[0-9][0-9 ()\-]{1,38}$/.test(s)
 const places = (n) => (n === 1 ? 'ett ställe' : `${n} ställen`)
@@ -2511,8 +2527,8 @@ export async function mockRequest(method, url, body) {
   fail('Hittades inte.', 404)
 }
 
-// Kontaktregistret i demodatan (samma som Seed.cs, v1.13). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
-// Körs också för demodata från före v1.13, innan resten av modulen har lästs in.
+// Kontaktregistret i demodatan (samma som Seed.cs, v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
+// Körs också för demodata från före v1.14, innan resten av modulen har lästs in.
 function seedContacts(d) {
   const t = new Date().toISOString()
   const c = (id, name, role, organization, email, phone = null, substituteId = null) => ({ id, name, role, organization, email, phone, substituteId, createdAt: t })

@@ -45,7 +45,7 @@
   --cover-dot: rgba(255, 255, 255, 0.28);
   --on-color: #fff;
   --team-default: #4f6bed;
-  /* Ersättare (v1.13): märket bredvid en kontaktperson som har en ersättare. Följer temat via beläggningsfärgerna. */
+  /* Ersättare (v1.14): märket bredvid en kontaktperson som har en ersättare. Följer temat via beläggningsfärgerna. */
   --subst-bg: var(--occ-near-bg);
   --subst-fg: var(--occ-near-fg);
   color-scheme: light;

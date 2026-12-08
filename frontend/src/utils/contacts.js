@@ -1,4 +1,4 @@
-// Kontaktregistret (v1.13). Teamledare, objektägare, beställare, ansvariga och applikationernas kontaktpersoner
+// Kontaktregistret (v1.14). Teamledare, objektägare, beställare, ansvariga och applikationernas kontaktpersoner
 // sparas som text och kopplas till registret på namnet: stora och små bokstäver och extra mellanslag räknas lika.
 // Samma regel finns i backend/src/ResursKapacitet.Api/Services/Contacts.cs.
 

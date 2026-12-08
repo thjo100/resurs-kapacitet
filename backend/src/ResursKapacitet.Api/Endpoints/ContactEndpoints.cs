@@ -20,7 +20,7 @@ public record ContactSavedDto(ContactDto Contact, int Renamed = 0, string? Messa
 
 public record ContactBulkResultDto(int Added, List<string> Names);
 
-/// <summary>Kontaktregistret: /api/contacts (v1.13). Läsning som övriga läs-API:er, ändringar för planerare och admin.</summary>
+/// <summary>Kontaktregistret: /api/contacts (v1.14). Läsning som övriga läs-API:er, ändringar för planerare och admin.</summary>
 public static class ContactEndpoints
 {
     public static void MapContactEndpoints(this IEndpointRouteBuilder app)

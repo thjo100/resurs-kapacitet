@@ -141,7 +141,7 @@ I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera v�
 laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under
 Applikationer → Importera från Excel.
 
-## Kontaktpersoner (från v1.13)
+## Kontaktpersoner (från v1.14)
 
 Delen `contacts` är kontaktregistret under Admin › Kontaktpersoner. Kontaktpersonerna kopplas på **namnet** till
 teamledare (`lead`), objektägare (`owner`), beställare (`requester`), ansvariga (`responsible`) och applikationernas

@@ -19,7 +19,7 @@ public record ContactUseDto(string Kind, string Label, string Href);
 public record ContactUsageDto(string Name, int? ContactId, List<ContactUseDto> Uses);
 
 /// <summary>
-/// Kontaktregistret (v1.13). Teamledare, objektägare, beställare, ansvariga och applikationernas kontaktpersoner
+/// Kontaktregistret (v1.14). Teamledare, objektägare, beställare, ansvariga och applikationernas kontaktpersoner
 /// sparas som text och kopplas till registret på namnet: stora och små bokstäver och extra mellanslag räknas lika.
 /// Samma regel finns i frontend/src/utils/contacts.js.
 /// </summary>

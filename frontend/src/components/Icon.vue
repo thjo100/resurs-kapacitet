@@ -70,7 +70,7 @@ const P = {
   eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   'message': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   collapse: 'M7 20l5-5 5 5M7 4l5 5 5-5',
-  // Ersättare (v1.13): två pilar åt var sitt håll.
+  // Ersättare (v1.14): två pilar åt var sitt håll.
   swap: 'M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16',
   // Kontaktkort (Admin › Kontaktpersoner).
   contact: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.5 16c.5-1.3 1.9-2 3.5-2s3 .7 3.5 2M15 9h4M15 13h3',
