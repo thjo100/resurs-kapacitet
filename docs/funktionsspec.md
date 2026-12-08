@@ -13,8 +13,8 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
 | **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, färg, aktiv |
 | **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8). Värdet som uppdraget uppgraderar från (v1.9) |
-| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror; SpecKod valfri från v1.9; ProjKod får ha bokstäver A–Z från v1.11.1 och sparas med versaler), benämning, standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
-| **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
+| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror; SpecKod valfri från v1.9; ProjKod får ha bokstäver A–Z från v1.12 och sparas med versaler), benämning, beskrivning (fritext, valfri, v1.12), standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
+| **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, egen projektkod med beskrivning (valfria, v1.12), aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
 | **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden. Livscykel per listvärde: Aktuell / Utgående / Ej supporterad och datum när supporten upphör (v1.9) |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
@@ -138,9 +138,11 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 27. ✅ **Applikationssida** (v1.8) på `/applikationer/:slug`
     - Uppdrag och tidkoder med resurser och planerade timmar, grunduppgifter, teknik, kontaktpersoner IT och verksamheten, senaste ändringar.
     - Planerare och admin skapar, ändrar och tar bort applikationer och kopplar uppdrag.
+    - Egen projektkod (v1.12), t.ex. `994144IT`, med samma regler som ProjKod, och en valfri beskrivning. Visas på applikationssidan och på uppdragssidan för uppdragen som gäller applikationen, bredvid förvaltande team.
 28. ✅ **Tidkoder på uppdrag** (v1.8)
     - Visas `71420 · 3120 · 0418` (eller `71420 · 3120` utan SpecKod). Varje fält kopieras för sig med ett klick (v1.9).
-    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror (ProjKod får även ha bokstäver A–Z, v1.11.1), ProjKod och VHTKod krävs och SpecKod är valfri (v1.9), samma tidkod inte på två uppdrag.
+    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror (ProjKod får även ha bokstäver A–Z, v1.12), ProjKod och VHTKod krävs och SpecKod är valfri (v1.9), samma tidkod inte på två uppdrag.
+    - Valfri beskrivning per tidkod (v1.12), högst 500 tecken. Klickas fram med pennan i formuläret eftersom den behövs sällan.
     - Syns i uppdragslistan, på team- och personsidor och i sökningen.
 29. ✅ **Import av uppdragsmatrisen** (v1.8) på `/applikationer/importera`
     - Klistra in från Excel eller Word, koppla kolumner (gissas från rubrikerna), granska varje rad och provkör innan något sparas.

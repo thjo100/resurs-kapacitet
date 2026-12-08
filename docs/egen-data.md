@@ -72,6 +72,8 @@ applikationer, saknas de lämnas uppdraget orört.
     "object": "Område A",
     "devOpsUrl": "https://dev.azure.com/exempel/arendehantering",
     "description": "Handläggning av ärenden.",
+    "projKod": "994144IT",                    // valfritt (v1.12): applikationens egen projektkod
+    "projKodDescription": "Förvaltningsprojektet.", // valfritt (v1.12): beskrivning av projektkoden
     "fields": { "Ramverk": ".NET 10", "Databas": "SQL Server" }, // fältnamn → värde, tomt värde tar bort
     "contactsIt": [{ "name": "Kalle Anka", "role": "Utvecklare", "email": "kalle@exempel.se" }],
     "contactsBusiness": [{ "name": "Karin Holm" }]  // listorna ersätter kontaktpersonerna när de är med
@@ -82,7 +84,8 @@ applikationer, saknas de lämnas uppdraget orört.
     "name": "UppdragX",
     "timeCodes": [
       { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true },
-      { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning" }
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning",
+        "description": "Fel och driftstöd." }  // description: valfri beskrivning (v1.12)
     ],
     "applications": ["Ärendehantering"]       // applikationerna med namn
   }
@@ -92,6 +95,10 @@ applikationer, saknas de lämnas uppdraget orört.
 Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror (ProjKod får
 även ha bokstäver A–Z, till exempel 994144IT, och sparas med versaler), ProjKod och VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
 uppdrag. Värden i listfält som inte finns läggs till i listan.
+
+Applikationens `projKod` (v1.12) följer samma regler som ProjKod men är inte en tidkod och kopplar inte till något
+uppdrag. Utelämnad lämnas den orörd, tom text tar bort den. `projKodDescription` kräver en `projKod`. Beskrivningarna
+får vara högst 500 tecken.
 
 ## Livscykel och uppgraderingar (från v1.9)
 

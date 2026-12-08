@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { STATUS, STATUS_ORDER, fmt } from '../utils/format.js'
-import { checkTimeCodes } from '../utils/timecode.js'
+import { checkTimeCodes, DESCRIPTION_MAX } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -29,8 +29,13 @@ const form = reactive({
   description: a.description ?? '',
 })
 // Tidkoder: oftast en, ibland flera. En tom rad visas för nya uppdrag.
-const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', isDefault: false })
-const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '' })))
+// Beskrivningen (v1.12) behövs sällan, så fältet visas bara när den finns eller när man klickar fram det.
+const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', description: '', showDescription: false, isDefault: false })
+const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '', description: c.description ?? '', showDescription: !!c.description })))
+function toggleDescription(c) {
+  c.showDescription = !c.showDescription
+  if (!c.showDescription) c.description = ''
+}
 if (!codes.value.length) codes.value.push({ ...emptyCode(), isDefault: true })
 const appIds = ref([...(a.applicationIds ?? props.defaults.applicationIds ?? [])])
 const addApp = ref('')
@@ -147,6 +152,7 @@ async function remove() {
             <span role="columnheader">SpecKod, valfri</span>
             <span role="columnheader">Benämning, valfri</span>
             <span />
+            <span />
           </div>
           <template v-for="(c, i) in codes" :key="i">
             <div class="tc-row" role="row" :class="{ bad: check.errors[i] }">
@@ -155,7 +161,28 @@ async function remove() {
               <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
               <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
               <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
+              <button
+                type="button"
+                class="btn icon sm ghost"
+                :class="{ on: c.showDescription }"
+                :aria-label="c.showDescription ? `Ta bort beskrivningen på rad ${i + 1}` : `Lägg till en beskrivning på rad ${i + 1}`"
+                :aria-expanded="c.showDescription"
+                :title="c.showDescription ? 'Ta bort beskrivningen' : 'Lägg till en beskrivning (behövs sällan)'"
+                @click="toggleDescription(c)"
+              >
+                <Icon name="edit" :size="14" />
+              </button>
               <button type="button" class="btn icon sm ghost" :aria-label="`Ta bort tidkod rad ${i + 1}`" @click="removeCode(i)"><Icon name="x" :size="14" /></button>
+            </div>
+            <div v-if="c.showDescription" class="tc-desc">
+              <textarea
+                v-model="c.description"
+                class="input"
+                rows="2"
+                :maxlength="DESCRIPTION_MAX"
+                :aria-label="`Beskrivning av tidkoden på rad ${i + 1}`"
+                placeholder="Beskrivning av tidkoden, t.ex. vad som ska rapporteras på den."
+              />
             </div>
             <p v-if="check.errors[i]" class="tc-msg" role="alert">{{ check.errors[i] }}</p>
           </template>
@@ -220,7 +247,7 @@ async function remove() {
 }
 .tc-row {
   display: grid;
-  grid-template-columns: 32px 1fr 1fr 1fr 1.4fr 30px;
+  grid-template-columns: 32px 1fr 1fr 1fr 1.4fr 30px 30px;
   gap: var(--sp-2);
   align-items: center;
 }
@@ -245,6 +272,17 @@ async function remove() {
 }
 .tc-row.bad .mono {
   border-color: var(--danger);
+}
+.tc-row .btn.on {
+  color: var(--accent);
+}
+/* Beskrivningen hamnar under koderna, i linje med ProjKod. */
+.tc-desc {
+  margin-left: 40px;
+}
+.tc-desc textarea {
+  width: 100%;
+  resize: vertical;
 }
 .tc-msg {
   margin: 0 0 4px 40px;
@@ -286,7 +324,10 @@ async function remove() {
 }
 @media (max-width: 600px) {
   .tc-row {
-    grid-template-columns: 24px 1fr 1fr 1fr 30px;
+    grid-template-columns: 24px 1fr 1fr 1fr 30px 30px;
+  }
+  .tc-desc {
+    margin-left: 32px;
   }
   .tc-row > :nth-child(5) {
     grid-column: 2 / 5;

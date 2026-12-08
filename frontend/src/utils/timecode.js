@@ -4,6 +4,8 @@ import { toast } from '../store.js'
 
 export const PART_MAX = 12
 export const LABEL_MAX = 40
+// Beskrivningen av en tidkod och av en applikations projektkod (v1.12).
+export const DESCRIPTION_MAX = 500
 export const MAX_PER_ASSIGNMENT = 10
 
 const PARTS = [
@@ -49,6 +51,22 @@ export const MISSING_PARTS = 'ProjKod och VHTKod behövs. SpecKod är valfri.'
 /** ProjKod med versaler, så att 994144it och 994144IT blir samma kod. */
 export const cleanProjKod = (value) => String(value ?? '').trim().toUpperCase()
 
+/** Fritext som beskrivning: trimmad, tom text blir null. */
+export const cleanDescription = (value) => String(value ?? '').trim() || null
+
+/**
+ * Applikationens egen projektkod (v1.12): samma regler som ProjKod, men den är valfri. En beskrivning
+ * kräver en projektkod. Null om det är rätt.
+ */
+export function appProjKodError(projKod, description = '') {
+  const v = cleanProjKod(projKod)
+  if (!v) return cleanDescription(description) ? 'Ange projektkoden som beskrivningen gäller.' : null
+  if (!/^[0-9A-Z]+$/.test(v)) return 'Projektkoden får bara innehålla siffror och bokstäver A–Z.'
+  if (v.length > PART_MAX) return `Projektkoden får vara högst ${PART_MAX} tecken.`
+  if ((cleanDescription(description) ?? '').length > DESCRIPTION_MAX) return `Beskrivningen får vara högst ${DESCRIPTION_MAX} tecken.`
+  return null
+}
+
 function partError(name, value, required = true) {
   if (!value) return required ? MISSING_PARTS : null
   if (name === 'ProjKod') {
@@ -74,14 +92,16 @@ export function checkTimeCodes(rows, others = []) {
       vhtKod: (r.vhtKod ?? '').trim(),
       specKod: (r.specKod ?? '').trim(),
       label: (r.label ?? '').trim() || null,
+      description: cleanDescription(r.description),
       isDefault: !!r.isDefault,
     }
-    if (!c.projKod && !c.vhtKod && !c.specKod && !c.label) return errors.push(null)
+    if (!c.projKod && !c.vhtKod && !c.specKod && !c.label && !c.description) return errors.push(null)
     const err =
       partError('ProjKod', c.projKod) ??
       partError('VHTKod', c.vhtKod) ??
       partError('SpecKod', c.specKod, false) ??
       (c.label && c.label.length > LABEL_MAX ? `Benämningen får vara högst ${LABEL_MAX} tecken.` : null) ??
+      (c.description && c.description.length > DESCRIPTION_MAX ? `Beskrivningen får vara högst ${DESCRIPTION_MAX} tecken.` : null) ??
       (codes.some((x) => sameCode(x, c)) ? 'Tidkoden finns två gånger.' : null) ??
       ((o) => (o ? `Används redan av ${o.assignmentName}. En tidkod kan bara höra till ett uppdrag.` : null))(others.find((o) => sameCode(o, c)))
     errors.push(err)

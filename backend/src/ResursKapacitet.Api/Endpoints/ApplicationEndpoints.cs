@@ -7,11 +7,11 @@ namespace ResursKapacitet.Api.Endpoints;
 
 public record AppAssignmentRefDto(int Id, string Name, AssignmentStatus Status, List<TimeCodeDto> TimeCodes);
 
-/// <summary>En rad i applikationsregistret. Fields: fältets id → värde.</summary>
+/// <summary>En rad i applikationsregistret. Fields: fältets id → värde. ProjKod är applikationens egen projektkod (v1.12).</summary>
 public record ApplicationListDto(
     int Id, string Name, string Slug, int? TeamId, int? ObjectId, string? DevOpsUrl, string? Description, bool IsActive,
     Dictionary<int, string> Fields, List<AppAssignmentRefDto> Assignments, List<string> ContactsIt,
-    List<string> ContactsBusiness);
+    List<string> ContactsBusiness, string? ProjKod = null, string? ProjKodDescription = null);
 
 /// <summary>Kort referens till en applikation (planeringen, uppdragsdialogen).</summary>
 public record ApplicationRefDto(int Id, string Name, string Slug, int? TeamId, int? ObjectId, bool IsActive);
@@ -42,14 +42,17 @@ public record AppPageAssignmentDto(
 public record ApplicationPageDto(
     int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, AppObjectRefDto? Object, string? DevOpsUrl,
     string? Description, List<AppFieldViewDto> Fields, List<AppContactDto> Contacts, List<AppPageAssignmentDto> Assignments,
-    int Year, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit);
+    int Year, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit, string? ProjKod = null,
+    string? ProjKodDescription = null);
 
 public record AppContactRequest(ContactKind Kind, string? Name, string? Role = null, string? Email = null);
 
+/// <summary>ProjKod och ProjKodDescription (v1.12): null lämnar dem orörda, tom text tar bort dem.</summary>
 public record ApplicationRequest(
     string? Name, string? Slug = null, int? TeamId = null, int? ObjectId = null, string? DevOpsUrl = null,
     string? Description = null, bool? IsActive = null, Dictionary<int, string?>? Fields = null,
-    List<AppContactRequest>? Contacts = null, List<int>? AssignmentIds = null);
+    List<AppContactRequest>? Contacts = null, List<int>? AssignmentIds = null, string? ProjKod = null,
+    string? ProjKodDescription = null);
 
 /// <summary>
 /// Ett värde i listan. Lifecycle (v1.9): skickas den sätts livscykel och supportslut som de skickas. Saknas den
@@ -80,7 +83,8 @@ public static class ApplicationEndpoints
         a.FieldValues.ToDictionary(v => v.FieldId, v => v.Value),
         ApplicationViews.OrderedAssignments(a).Select(x => new AppAssignmentRefDto(x.Id, x.Name, x.Status, TimeCodes.Dtos(x.TimeCodes))).ToList(),
         a.Contacts.Where(c => c.Kind == ContactKind.It).OrderBy(c => c.SortOrder).Select(c => c.Name).ToList(),
-        a.Contacts.Where(c => c.Kind == ContactKind.Verksamhet).OrderBy(c => c.SortOrder).Select(c => c.Name).ToList());
+        a.Contacts.Where(c => c.Kind == ContactKind.Verksamhet).OrderBy(c => c.SortOrder).Select(c => c.Name).ToList(),
+        a.ProjKod, a.ProjKodDescription);
 
     private static void MapApplications(RouteGroupBuilder g)
     {
@@ -146,7 +150,8 @@ public static class ApplicationEndpoints
                 fields.Select(f => FieldView(f, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value, today)).ToList(),
                 a.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder)
                     .Select(c => new AppContactDto(c.Id, c.Kind, c.Name, c.Role, c.Email)).ToList(),
-                assignments, y, changes, PageEndpoints.IsPlanner(user), await PageEndpoints.LastEditAsync(db, "Applikation", a.Id)));
+                assignments, y, changes, PageEndpoints.IsPlanner(user), await PageEndpoints.LastEditAsync(db, "Applikation", a.Id),
+                a.ProjKod, a.ProjKodDescription));
         });
 
         g.MapPost("/", async (ApplicationRequest req, AppDbContext db, ClaimsPrincipal user) =>
@@ -206,6 +211,7 @@ public static class ApplicationEndpoints
         ("Team", a.TeamId is { } t ? teams.GetValueOrDefault(t) : null),
         ("Objekt", a.ObjectId is { } o ? objects.GetValueOrDefault(o) : null),
         ("DevOps", a.DevOpsUrl),
+        ("Projektkod", a.ProjKod),
         ("Aktiv", a.IsActive ? "ja" : "nej"),
         .. fields.Select(f => (f.Name, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value)),
         ("Kontaktpersoner IT", ApplicationViews.Names(a.Contacts, ContactKind.It)),
@@ -235,6 +241,7 @@ public static class ApplicationEndpoints
         var fields = await db.ApplicationFields.Include(f => f.Options).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
         var before = Snapshot(app, fields, teams, objects, assignmentNames);
         var oldDescription = app.Description;
+        var oldProjKodDescription = app.ProjKodDescription;
 
         if (req.TeamId is { } teamId && teamId != 0 && !teams.ContainsKey(teamId)) return Bad("Teamet finns inte.");
         if (req.ObjectId is { } objectId && objectId != 0 && !objects.ContainsKey(objectId)) return Bad("Objektet finns inte.");
@@ -244,6 +251,14 @@ public static class ApplicationEndpoints
         var description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim().Replace("\r\n", "\n");
         if (description is { Length: > ApplicationViews.DescriptionMaxLength })
             return Bad($"Beskrivningen får vara högst {ApplicationViews.DescriptionMaxLength} tecken.");
+
+        // Projektkoden (v1.12): null lämnar den orörd, tom text tar bort den.
+        var projKod = req.ProjKod is null ? app.ProjKod : TimeCodes.CleanProjKod(req.ProjKod) is { Length: > 0 } pk ? pk : null;
+        if (projKod is not null && TimeCodes.AppProjKodError(projKod) is { } projKodError) return Bad(projKodError);
+        var projKodDescription = req.ProjKodDescription is null ? app.ProjKodDescription : TimeCodes.CleanDescription(req.ProjKodDescription);
+        if (projKodDescription is { Length: > TimeCodes.DescriptionMaxLength })
+            return Bad($"Beskrivningen av projektkoden får vara högst {TimeCodes.DescriptionMaxLength} tecken.");
+        if (projKod is null && projKodDescription is not null) return Bad("Ange projektkoden som beskrivningen gäller.");
 
         var slug = string.IsNullOrWhiteSpace(req.Slug) ? null : req.Slug.Trim().ToLowerInvariant();
         if (slug is not null && slug != app.Slug && await Slugs.ValidateAsync(db, Slugs.AppKind, app.Id, slug) is { } slugError)
@@ -281,6 +296,8 @@ public static class ApplicationEndpoints
         app.ObjectId = req.ObjectId is 0 ? null : req.ObjectId;
         app.DevOpsUrl = devOps;
         app.Description = description;
+        app.ProjKod = projKod;
+        app.ProjKodDescription = projKodDescription;
         app.IsActive = req.IsActive ?? app.IsActive;
 
         if (req.Fields is not null)
@@ -323,6 +340,7 @@ public static class ApplicationEndpoints
         var parts = before.Zip(after).Where(p => (p.First.Value ?? "") != (p.Second.Value ?? ""))
             .Select(p => $"{p.First.Label}: {Show(p.First.Value)} → {Show(p.Second.Value)}").ToList();
         if (oldDescription != description) parts.Add("beskrivningen ändrades");
+        if (oldProjKodDescription != projKodDescription) parts.Add("beskrivningen av projektkoden ändrades");
         return (null, string.Join(", ", parts));
     }
 

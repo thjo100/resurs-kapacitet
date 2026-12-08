@@ -14,6 +14,8 @@ const props = defineProps({
 })
 const parts = computed(() => codeParts(props.code))
 const text = computed(() => codeText(props.code))
+// Benämning och beskrivning (v1.12) syns när man håller muspekaren över koden.
+const title = computed(() => [props.code.label ? `${props.code.label}: ${text.value}` : text.value, props.code.description].filter(Boolean).join('\n'))
 const copied = ref(null)
 let timer = null
 
@@ -26,7 +28,7 @@ async function copy(part) {
 </script>
 
 <template>
-  <span class="tc" :title="code.label ? `${code.label}: ${text}` : text">
+  <span class="tc" :title="title">
     <span class="tc-code" role="group" :aria-label="`Tidkod ${text}`">
       <button
         v-for="p in parts"

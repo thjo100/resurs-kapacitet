@@ -180,6 +180,7 @@ function removed() {
                 <button class="btn sm ghost" type="button" :aria-label="`Kopiera hela tidkoden ${codeText(c)}`" title="Kopiera hela koden med mellanslag" @click="copyCode(c)">
                   <Icon name="copy" :size="14" /> Hela koden
                 </button>
+                <p v-if="c.description" class="code-desc muted small pre">{{ c.description }}</p>
               </li>
             </ul>
             <p class="card-body faint xs hint-text">
@@ -280,13 +281,21 @@ function removed() {
               <div class="stack tight">
                 <h3 class="sub-head">Applikationer</h3>
                 <p v-if="!page.applications.length" class="faint small">Uppdraget är inte kopplat till någon applikation.</p>
-                <RouterLink v-for="x in page.applications" :key="x.id" :to="`/applikationer/${x.slug}`" class="link-row">
-                  <span class="ico" aria-hidden="true"><Icon name="layers" :size="15" /></span>
-                  <span class="lr-text">
-                    <span class="lr-name">{{ x.name }}<span v-if="!x.isActive" class="faint small"> · inaktiv</span></span>
-                    <span v-if="x.team" class="faint xs">Förvaltas av {{ x.team.name }}</span>
-                  </span>
-                </RouterLink>
+                <div v-for="x in page.applications" :key="x.id" class="app-ref">
+                  <RouterLink :to="`/applikationer/${x.slug}`" class="link-row">
+                    <span class="ico" aria-hidden="true"><Icon name="layers" :size="15" /></span>
+                    <span class="lr-text">
+                      <span class="lr-name">{{ x.name }}<span v-if="!x.isActive" class="faint small"> · inaktiv</span></span>
+                      <span v-if="x.team" class="faint xs">Förvaltas av {{ x.team.name }}</span>
+                    </span>
+                  </RouterLink>
+                  <!-- Applikationens egen projektkod (v1.12), utanför länken så att den kan kopieras. -->
+                  <div v-if="x.projKod" class="app-code">
+                    <span class="faint xs">Projektkod</span>
+                    <TimeCode :code="{ projKod: x.projKod, description: x.projKodDescription }" />
+                    <p v-if="x.projKodDescription" class="faint xs pre app-code-desc">{{ x.projKodDescription }}</p>
+                  </div>
+                </div>
               </div>
               <div class="stack tight">
                 <h3 class="sub-head">Team</h3>
@@ -414,6 +423,10 @@ function removed() {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.code-desc {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 .code-big :deep(.tc-part) {
   font-size: var(--fs-base);
@@ -550,6 +563,18 @@ function removed() {
 }
 .lr-name {
   font-weight: 600;
+}
+/* Under applikationens namn, i linje med texten bredvid ikonen (30 px + 10 px). */
+.app-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 4px 40px;
+}
+.app-code-desc {
+  flex-basis: 100%;
+  margin: 0;
 }
 .team-chip {
   color: var(--text);

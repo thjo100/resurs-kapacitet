@@ -5,14 +5,16 @@ using ResursKapacitet.Api.Data;
 namespace ResursKapacitet.Api.Services;
 
 /// <summary>Tidkod som den visas i API:t. <see cref="Text"/> är koden som text: "71420 3120 0418" eller "71420 3120".</summary>
-public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod, string? Label, bool IsDefault)
+public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod, string? Label, bool IsDefault, string? Description = null)
 {
     public string Text => TimeCodes.Text(ProjKod, VhtKod, SpecKod);
 
-    public static TimeCodeDto From(AssignmentTimeCode c) => new(c.Id, c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault);
+    public static TimeCodeDto From(AssignmentTimeCode c) => new(c.Id, c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault, c.Description);
 }
 
-public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false);
+/// <summary>Description (v1.12) är en valfri beskrivning av koden.</summary>
+public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false,
+    string? Description = null);
 
 /// <summary>
 /// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. ProjKod kan ha bokstäver (994144IT), VHTKod och
@@ -23,6 +25,8 @@ public static partial class TimeCodes
 {
     public const int PartMaxLength = 12;
     public const int LabelMaxLength = 40;
+    /// <summary>Beskrivningen av en tidkod och av en applikations projektkod (v1.12).</summary>
+    public const int DescriptionMaxLength = 500;
     public const int MaxPerAssignment = 10;
 
     [GeneratedRegex("^[0-9]+$")]
@@ -33,6 +37,14 @@ public static partial class TimeCodes
 
     /// <summary>ProjKod sparas med versaler, så att 994144it och 994144IT blir samma kod.</summary>
     public static string CleanProjKod(string? value) => (value ?? "").Trim().ToUpperInvariant();
+
+    /// <summary>Fritext som beskrivning: trimmad, med radbrytningar som \n. Tom text blir null.</summary>
+    public static string? CleanDescription(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Replace("\r\n", "\n");
+
+    /// <summary>Beskrivningarna, för att se om någon ändrats (ändringsloggen skriver bara att de ändrats).</summary>
+    public static string Descriptions(IEnumerable<AssignmentTimeCode> codes) =>
+        string.Join("\n", Ordered(codes).Where(c => c.Description is not null).Select(c => $"{Text(c)}: {c.Description}"));
 
     /// <summary>Koden som text, som sökningen matchar: "71420 3120 0418", utan SpecKod "71420 3120".</summary>
     public static string Text(string p, string v, string s) => s.Length == 0 ? $"{p} {v}" : $"{p} {v} {s}";
@@ -70,6 +82,18 @@ public static partial class TimeCodes
     }
 
     /// <summary>
+    /// Kontrollerar applikationens egen projektkod (v1.12): samma regler som ProjKod i en tidkod. Värdet ska ha gått
+    /// genom <see cref="CleanProjKod"/> först. Tomt värde betyder ingen projektkod.
+    /// </summary>
+    public static string? AppProjKodError(string value)
+    {
+        if (value.Length == 0) return null;
+        if (!ProjKodPattern().IsMatch(value)) return $"Projektkoden får bara innehålla siffror och bokstäver A–Z ({value}).";
+        if (value.Length > PartMaxLength) return $"Projektkoden får vara högst {PartMaxLength} tecken.";
+        return null;
+    }
+
+    /// <summary>
     /// Rensar och kontrollerar tidkoder från ett formulär eller en fil. Helt tomma rader hoppas över.
     /// Exakt en blir standard: den första som är markerad, annars den första.
     /// </summary>
@@ -82,14 +106,18 @@ public static partial class TimeCodes
             var v = (r.VhtKod ?? "").Trim();
             var s = (r.SpecKod ?? "").Trim();
             var label = string.IsNullOrWhiteSpace(r.Label) ? null : r.Label.Trim();
-            if (p.Length == 0 && v.Length == 0 && s.Length == 0 && label is null) continue;
+            var description = CleanDescription(r.Description);
+            if (p.Length == 0 && v.Length == 0 && s.Length == 0 && label is null && description is null) continue;
             if ((PartError("ProjKod", p) ?? PartError("VHTKod", v) ?? PartError("SpecKod", s)) is { } err) return ([], err);
             if (label is { Length: > LabelMaxLength }) return ([], $"Benämningen får vara högst {LabelMaxLength} tecken.");
+            if (description is { Length: > DescriptionMaxLength })
+                return ([], $"Beskrivningen av tidkoden {Text(p, v, s)} får vara högst {DescriptionMaxLength} tecken.");
             if (result.Any(c => c.ProjKod == p && c.VhtKod == v && c.SpecKod == s))
                 return ([], $"Tidkoden {Text(p, v, s)} finns två gånger.");
             result.Add(new AssignmentTimeCode
             {
                 ProjKod = p, VhtKod = v, SpecKod = s, Label = label, IsDefault = r.IsDefault, SortOrder = result.Count + 1,
+                Description = description,
             });
         }
         if (result.Count > MaxPerAssignment) return ([], $"Högst {MaxPerAssignment} tidkoder per uppdrag.");
@@ -128,6 +156,7 @@ public static partial class TimeCodes
                 continue;
             }
             old.Label = keep.Label;
+            old.Description = keep.Description;
             old.IsDefault = keep.IsDefault;
             old.SortOrder = keep.SortOrder;
             wanted.Remove(keep);

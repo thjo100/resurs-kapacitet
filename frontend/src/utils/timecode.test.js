@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, parseCodeText } = await import('./timecode.js')
+const { appProjKodError, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, parseCodeText } = await import('./timecode.js')
 
 describe('tidkoder', () => {
   it('visas med punkter, som text med mellanslag och delas i fält', () => {
@@ -41,6 +41,29 @@ describe('tidkoder', () => {
     expect(checkTimeCodes([{ projKod: '994144IT', vhtKod: '1' }, { projKod: '994144it', vhtKod: '1' }]).errors[1]).toMatch(/två gånger/)
     const others = [{ projKod: '994144IT', vhtKod: '1', specKod: '', assignmentName: 'UppdragX' }]
     expect(checkTimeCodes([{ projKod: '994144it', vhtKod: '1' }], others).errors[0]).toMatch(/UppdragX/)
+  })
+
+  it('tidkoden kan ha en beskrivning', () => {
+    const r = checkTimeCodes([
+      { projKod: '1', vhtKod: '2', description: '  Bara fel och drift  ' },
+      { projKod: '3', vhtKod: '4', description: ' ' },
+      { projKod: '', vhtKod: '', description: 'Text utan kod' },
+      { projKod: '5', vhtKod: '6', description: 'x'.repeat(501) },
+    ])
+    expect(r.codes[0].description).toBe('Bara fel och drift')
+    expect(r.codes[1].description).toBeNull()
+    // En rad med bara en beskrivning är ingen tom rad.
+    expect(r.errors[2]).toMatch(/VHTKod behövs/)
+    expect(r.errors[3]).toMatch(/högst 500 tecken/)
+  })
+
+  it('applikationens projektkod är valfri men följer reglerna för ProjKod', () => {
+    expect(appProjKodError('')).toBeNull()
+    expect(appProjKodError(' 994144it ')).toBeNull()
+    expect(appProjKodError('9941-44')).toMatch(/siffror och bokstäver/)
+    expect(appProjKodError('1234567890ABC')).toMatch(/högst 12 tecken/)
+    expect(appProjKodError('', 'Beskrivning')).toMatch(/Ange projektkoden/)
+    expect(appProjKodError('994144IT', 'Beskrivning')).toBeNull()
   })
 
   it('kräver siffror, ProjKod och VHTKod', () => {

@@ -193,6 +193,8 @@ public class AssignmentTimeCode
     public string? Label { get; set; }
     public bool IsDefault { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Valfri beskrivning av koden, fritext (v1.12). Behövs sällan.</summary>
+    public string? Description { get; set; }
 }
 
 /// <summary>En applikation i applikationsregistret (uppdragsmatrisen).</summary>
@@ -209,6 +211,13 @@ public class Application
     public WorkObject? Object { get; set; }
     public string? DevOpsUrl { get; set; }
     public string? Description { get; set; }
+    /// <summary>
+    /// Applikationens egen projektkod, t.ex. 994144IT (v1.12). Samma regler som ProjKod i en tidkod. Visas också
+    /// på uppdragen som gäller applikationen.
+    /// </summary>
+    public string? ProjKod { get; set; }
+    /// <summary>Valfri beskrivning av projektkoden, fritext (v1.12).</summary>
+    public string? ProjKodDescription { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public List<ApplicationFieldValue> FieldValues { get; set; } = [];

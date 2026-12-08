@@ -235,6 +235,14 @@ function editAssignment(id) {
                 <a v-if="app.devOpsUrl" :href="app.devOpsUrl" target="_blank" rel="noopener noreferrer">{{ devOpsHost(app.devOpsUrl) }}</a>
                 <span v-else class="faint">–</span>
               </dd>
+              <dt>Projektkod</dt>
+              <dd>
+                <template v-if="app.projKod">
+                  <TimeCode :code="{ projKod: app.projKod, description: app.projKodDescription }" />
+                  <p v-if="app.projKodDescription" class="muted small pre pk-desc">{{ app.projKodDescription }}</p>
+                </template>
+                <span v-else class="faint">–</span>
+              </dd>
               <dt>Beskrivning</dt>
               <dd class="pre">{{ app.description ?? '–' }}</dd>
             </dl>
@@ -399,6 +407,9 @@ function editAssignment(id) {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.pk-desc {
+  margin: 4px 0 0;
 }
 .pre {
   white-space: pre-line;

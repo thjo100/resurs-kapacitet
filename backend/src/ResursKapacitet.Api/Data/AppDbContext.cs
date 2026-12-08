@@ -182,6 +182,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
             e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
             e.Property(x => x.Label).HasMaxLength(Services.TimeCodes.LabelMaxLength);
+            e.Property(x => x.Description).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
             // En tidkod kan bara höra till ett uppdrag.
             e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod }).IsUnique();
             e.HasOne(x => x.Assignment).WithMany(a => a.TimeCodes).HasForeignKey(x => x.AssignmentId)
@@ -196,6 +197,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Slug).IsUnique();
             e.Property(x => x.DevOpsUrl).HasMaxLength(500);
             e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.ProjKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.ProjKodDescription).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
             e.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Object).WithMany().HasForeignKey(x => x.ObjectId).OnDelete(DeleteBehavior.SetNull);
         });

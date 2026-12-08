@@ -15,7 +15,9 @@ public record AssignmentRequest(
 
 public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color);
 
-public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team);
+/// <summary>En applikation som uppdraget gäller, med förvaltande team och applikationens projektkod (v1.12).</summary>
+public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, string? ProjKod = null,
+    string? ProjKodDescription = null);
 
 /// <summary>En person på uppdraget: timmar per månad det valda året, summan det året och totalt alla år.</summary>
 public record AsgPersonDto(
@@ -81,7 +83,8 @@ public static class AssignmentEndpoints
                     .Select(x => x.Application!).ToListAsync())
                 .Where(x => planner || x.IsActive)
                 .OrderBy(x => x.Name, ApplicationViews.Swedish)
-                .Select(x => new AsgAppRefDto(x.Id, x.Name, x.Slug ?? "", x.IsActive, TeamRef(x.TeamId))).ToList();
+                .Select(x => new AsgAppRefDto(x.Id, x.Name, x.Slug ?? "", x.IsActive, TeamRef(x.TeamId), x.ProjKod,
+                    x.ProjKodDescription)).ToList();
 
             var rows = await db.Allocations.AsNoTracking().Where(x => x.AssignmentId == id)
                 .Select(x => new { x.Id, x.ResourceId, x.Note }).ToListAsync();
@@ -164,6 +167,7 @@ public static class AssignmentEndpoints
             string AppList() => string.Join(", ", a.Applications.Select(x => appNames.GetValueOrDefault(x.ApplicationId)).OfType<string>()
                 .Order(ApplicationViews.Swedish));
             var oldCodes = TimeCodes.Describe(a.TimeCodes);
+            var oldNotes = TimeCodes.Descriptions(a.TimeCodes);
             var oldApps = AppList();
             if (await LinksAsync(db, a, req) is { } linkError) return linkError;
             var newStatus = req.Status ?? a.Status;
@@ -179,6 +183,9 @@ public static class AssignmentEndpoints
                 ("Ansvarig", a.Responsible, req.Responsible),
                 ("Tidkoder", oldCodes, TimeCodes.Describe(a.TimeCodes)),
                 ("Applikationer", oldApps, AppList()));
+            // Beskrivningarna kan vara långa, så loggen säger bara att de ändrats.
+            if (oldNotes != TimeCodes.Descriptions(a.TimeCodes))
+                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av en tidkod ändrades";
             Apply(a, req);
             a.Status = newStatus;
             a.Priority = req.Priority ?? a.Priority;

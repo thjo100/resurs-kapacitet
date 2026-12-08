@@ -146,6 +146,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProjKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjKodDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Slug")
                         .HasMaxLength(60)
                         .HasColumnType("TEXT");
@@ -375,6 +383,10 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.Property<int>("AssignmentId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("IsDefault")
                         .HasColumnType("INTEGER");

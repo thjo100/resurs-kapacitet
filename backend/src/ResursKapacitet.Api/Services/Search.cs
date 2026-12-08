@@ -149,12 +149,14 @@ public static class Search
                 $"/applikationer/{app.Slug}",
             [
                 ("tidkod", string.Join(", ", codes.Select(TimeCodes.Text)), 14),
+                ("projektkod", app.ProjKod, 14),
                 ("teknik", string.Join(", ", tech), 12),
                 ("kontaktpersoner", string.Join(", ", app.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder).Select(c => c.Name)), 10),
                 ("uppdrag", string.Join(", ", app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)?.Name).OfType<string>()), 8),
                 ("team", team?.Name, 5),
                 ("objekt", obj?.Name, 5),
                 ("beskrivning", app.Description, 0),
+                ("beskrivning av projektkoden", app.ProjKodDescription, 0),
             ], app.IsActive ? null : "Inaktiv", "chip", null, team?.Color, codes.Count > 0 ? TimeCodes.Text(codes[0]) : null));
         }
 
@@ -176,6 +178,7 @@ public static class Search
                 ("applikationer", string.Join(", ", appsByAsg[a.Id].Where(x => planner || x.IsActive).Select(x => x.Name)), 6),
                 ("resurser", string.Join(", ", people), 5),
                 ("beskrivning", a.Description, 0),
+                ("beskrivning av tidkod", string.Join(" ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Description).OfType<string>()), 0),
             ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color,
             TimeCodes.Ordered(a.TimeCodes).FirstOrDefault() is { } code ? TimeCodes.Text(code) : null));
         }
