@@ -58,7 +58,7 @@ const period = computed(() => {
 const peopleTotal = computed(() => (page.value?.people ?? []).reduce((s, p) => s + p.totalHours, 0))
 
 // ---- Kopiera ----
-const copyAll = () => copyText(codesTable([page.value]), page.value.timeCodes.length === 1 ? 'Tidkoden' : `Alla ${page.value.timeCodes.length} tidkoder`)
+const copyAll = () => copyText(codesTable([page.value]), page.value.timeCodes.length > 1 ? `Alla ${page.value.timeCodes.length} tidkoder` : 'Tidkoden')
 const copyCode = (c) => copyText(codeText(c), `Tidkoden ${codeText(c)}`)
 
 // ---- Redigera ----
@@ -162,22 +162,24 @@ function removed() {
               <h2>Tidkoder</h2>
               <span v-if="page.timeCodes.length" class="chip">{{ page.timeCodes.length }}</span>
               <span class="spacer" />
-              <button v-if="page.timeCodes.length" class="btn sm" type="button" title="Kopiera alla tidkoder som en tabell, för Excel eller tidrapporten" @click="copyAll">
-                <Icon name="copy" :size="14" /> Kopiera {{ page.timeCodes.length === 1 ? 'tidkoden' : 'alla' }}
+              <button v-if="page.timeCodes.length || page.inheritedCode" class="btn sm" type="button" title="Kopiera alla tidkoder som en tabell, för Excel eller tidrapporten" @click="copyAll">
+                <Icon name="copy" :size="14" /> Kopiera {{ page.timeCodes.length > 1 ? 'alla' : 'tidkoden' }}
               </button>
             </header>
-            <!-- Utan egen tidkod gäller grund-projektkoden från objektet (v1.12), märkt med var den kommer från. -->
+            <!-- Utan egen tidkod gäller grund-tidkoden från objektet (v1.12), märkt med var den kommer från. -->
             <ul v-if="!page.timeCodes.length && page.inheritedCode" class="codes">
               <li class="code-row">
                 <span class="code-label">
-                  <strong>Projektkod</strong>
+                  <strong>Grund-tidkod</strong>
                   <span class="faint xs">från {{ objectWord(page.inheritedCode.objectType) }} {{ page.inheritedCode.objectName }}</span>
                 </span>
-                <TimeCode :code="{ projKod: page.inheritedCode.projKod, description: page.inheritedCode.description }" class="code-big" />
-                <span />
+                <TimeCode :code="{ ...page.inheritedCode, objectName: null }" class="code-big" />
+                <button class="btn sm ghost" type="button" :aria-label="`Kopiera hela tidkoden ${codeText(page.inheritedCode)}`" title="Kopiera hela koden med mellanslag" @click="copyCode(page.inheritedCode)">
+                  <Icon name="copy" :size="14" /> Hela koden
+                </button>
                 <p v-if="page.inheritedCode.description" class="code-desc muted small pre">{{ page.inheritedCode.description }}</p>
                 <p class="code-desc faint xs row wrap">
-                  <span>Uppdraget har ingen egen tidkod, så grund-projektkoden från {{ objectWord(page.inheritedCode.objectType) }} gäller.</span>
+                  <span>Uppdraget har ingen egen tidkod, så grund-tidkoden från {{ objectWord(page.inheritedCode.objectType) }} gäller.</span>
                   <button v-if="page.canEdit" class="btn sm" type="button" @click="edit"><Icon name="plus" :size="14" /> Lägg till egen tidkod</button>
                 </p>
               </li>
@@ -329,12 +331,12 @@ function removed() {
                     <span class="faint xs">Visa alla uppdrag i objektet</span>
                   </span>
                 </RouterLink>
-                <!-- Objektets grund-projektkod (v1.12), som applikationernas projektkod ovan. -->
-                <div v-if="page.object.projKod" class="app-code">
-                  <span class="faint xs">Grund-projektkod</span>
-                  <TimeCode :code="{ projKod: page.object.projKod, description: page.object.projKodDescription }" />
+                <!-- Objektets grund-tidkod (v1.12), som applikationernas projektkod ovan. -->
+                <div v-if="page.object.timeCode" class="app-code">
+                  <span class="faint xs">Grund-tidkod</span>
+                  <TimeCode :code="page.object.timeCode" />
                   <span v-if="page.inheritedCode" class="chip xs-chip">används för uppdraget</span>
-                  <p v-if="page.object.projKodDescription" class="faint xs pre app-code-desc">{{ page.object.projKodDescription }}</p>
+                  <p v-if="page.object.timeCode.description" class="faint xs pre app-code-desc">{{ page.object.timeCode.description }}</p>
                 </div>
               </div>
             </div>

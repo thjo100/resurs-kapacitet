@@ -13,9 +13,8 @@ public record AssignmentRequest(
     DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
     List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
-/// <summary>Objektet med grund-projektkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod.</summary>
-public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, string? ProjKod = null,
-    string? ProjKodDescription = null);
+/// <summary>Objektet med grund-tidkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod.</summary>
+public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, BaseCodeDto? TimeCode = null);
 
 /// <summary>En applikation som uppdraget gäller, med förvaltande team och applikationens projektkod (v1.12).</summary>
 public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, string? ProjKod = null,
@@ -135,7 +134,7 @@ public static class AssignmentEndpoints
                     c.ResourceId, c.AssignmentId)).ToListAsync();
 
             return Results.Ok(new AssignmentPageDto(a.Id, a.Name, a.Status, a.Priority, rank,
-                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, o.ProjKod, o.ProjKodDescription) : null,
+                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, BaseCodeDto.From(o)) : null,
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,

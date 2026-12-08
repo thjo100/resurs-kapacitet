@@ -3,6 +3,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
+import { baseCodeError, baseCodeForm } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -34,11 +35,18 @@ function openForm(item = null) {
   if (props.customEdit) return props.customEdit(item)
   const data = {}
   for (const f of props.fields) data[f.key] = item ? (item[f.key] ?? f.empty ?? null) : (props.newDefaults[f.key] ?? f.default ?? (f.type === 'checkbox' ? false : f.empty ?? null))
+  // En tidkod (type: 'timecode', v1.12) redigeras som ProjKod, VHTKod, SpecKod och beskrivning.
+  for (const f of props.fields) if (f.type === 'timecode') data[f.key] = baseCodeForm(item?.[f.key])
   Object.assign(form, { open: true, item, data, busy: false })
 }
+const codeErrors = computed(() =>
+  Object.fromEntries(props.fields.filter((f) => f.type === 'timecode').map((f) => [f.key, baseCodeError(form.data[f.key])])),
+)
 const visibleFields = computed(() => props.fields.filter((f) => !f.show || f.show(form.item, form.data)))
 
 async function save() {
+  const codeError = Object.values(codeErrors.value).find(Boolean)
+  if (codeError) return toastError(new Error(codeError))
   form.busy = true
   try {
     const body = { ...form.data }
@@ -122,6 +130,30 @@ async function remove(item) {
       <form id="crud-form" class="stack" @submit.prevent="save">
         <template v-for="f in visibleFields" :key="f.key">
           <label v-if="f.type === 'checkbox'" class="checkbox"><input v-model="form.data[f.key]" type="checkbox" /> {{ f.label }}</label>
+          <!-- Tidkod: ProjKod (siffror och A–Z), VHTKod och SpecKod (siffror) och en valfri beskrivning. -->
+          <fieldset v-else-if="f.type === 'timecode'" class="field tc-field" :class="{ bad: codeErrors[f.key] }">
+            <legend>{{ f.label }}</legend>
+            <div class="tc-parts">
+              <label class="tc-part">
+                <span class="faint xs">ProjKod</span>
+                <input v-model="form.data[f.key].projKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="71420" />
+              </label>
+              <label class="tc-part">
+                <span class="faint xs">VHTKod</span>
+                <input v-model="form.data[f.key].vhtKod" class="input code" inputmode="numeric" maxlength="12" placeholder="3120" />
+              </label>
+              <label class="tc-part">
+                <span class="faint xs">SpecKod, valfri</span>
+                <input v-model="form.data[f.key].specKod" class="input code" inputmode="numeric" maxlength="12" placeholder="–" />
+              </label>
+            </div>
+            <label class="tc-part">
+              <span class="faint xs">Beskrivning av tidkoden, valfri</span>
+              <textarea v-model="form.data[f.key].description" class="input" rows="2" maxlength="500" />
+            </label>
+            <small v-if="codeErrors[f.key]" class="tc-error" role="alert">{{ codeErrors[f.key] }}</small>
+            <small v-else-if="f.hint" class="faint">{{ f.hint }}</small>
+          </fieldset>
           <label v-else class="field">
             <span>{{ f.label }}{{ f.required ? ' *' : '' }}</span>
             <select v-if="f.type === 'select'" v-model="form.data[f.key]" class="input">
@@ -137,15 +169,13 @@ async function remove(item) {
               v-else
               v-model="form.data[f.key]"
               class="input"
-              :class="{ num: f.type === 'number', code: f.code }"
+              :class="{ num: f.type === 'number' }"
               :type="f.type || 'text'"
               :required="f.required"
               :placeholder="f.placeholder"
               :min="f.min"
               :max="f.max"
               :maxlength="f.maxlength"
-              :autocapitalize="f.code ? 'characters' : undefined"
-              :spellcheck="f.code ? 'false' : undefined"
               :autocomplete="f.type === 'password' ? 'new-password' : 'off'"
             />
             <small v-if="f.hint" class="faint">{{ f.hint }}</small>
@@ -184,19 +214,44 @@ async function remove(item) {
   padding-left: 30px;
   height: 30px;
 }
-/* Kolumner med koder (class: 'mono'), t.ex. grund-projektkoden. */
-td.mono {
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
+/* Tidkod i formuläret (v1.12): tre fält på en rad, beskrivningen under. */
+.tc-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
 }
-/* Koder (t.ex. projektkod) visas med versaler och fast bredd. */
+.tc-field legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tc-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tc-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 400;
+}
+.tc-field > .tc-part {
+  margin-top: 8px;
+}
+.tc-field.bad .input.code {
+  border-color: var(--danger);
+}
+.tc-error {
+  color: var(--danger);
+}
+/* Tidkodens delar visas med fast bredd, ProjKod med versaler. */
 .input.code {
   font-family: var(--mono);
   text-transform: uppercase;
-}
-.input.code::placeholder {
-  font-family: var(--font);
-  text-transform: none;
 }
 tr.inactive td {
   color: var(--text-faint);

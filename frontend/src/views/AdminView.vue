@@ -5,7 +5,9 @@ import { api } from '../api.js'
 import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { MONTHS, sum } from '../utils/calc.js'
 import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
+import { codeText } from '../utils/timecode.js'
 import CrudSection from '../components/CrudSection.vue'
+import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
@@ -93,7 +95,7 @@ const objectColumns = [
   { key: 'name', label: 'Namn' },
   { key: 'type', label: 'Typ', format: (o) => OBJECT_TYPES[o.type] },
   { key: 'owner', label: 'Ägare / förvaltningsledare', format: (o) => o.owner ?? '–' },
-  { key: 'projKod', label: 'Grund-projektkod', class: 'mono', format: (o) => o.projKod ?? '–' },
+  { key: 'timeCode', label: 'Grund-tidkod', format: (o) => (o.timeCode ? codeText(o.timeCode) : '–') },
   { key: 'budget', label: 'Budget h/år', class: 'num', format: (o) => (o.budgetHoursPerYear ? fmt(o.budgetHoursPerYear) : '–') },
   {
     key: 'alloc',
@@ -108,17 +110,13 @@ const objectFields = [
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(OBJECT_TYPES), default: 'Forvaltning' },
   { key: 'owner', label: 'Objektägare / förvaltningsledare' },
   { key: 'budgetHoursPerYear', label: 'Budget timmar/år', type: 'number', min: 0 },
-  // Grund-projektkod (v1.12). Tom text skickas så att koden kan tas bort.
+  // Grund-tidkod (v1.12). En helt tom kod skickas så att den kan tas bort.
   {
-    key: 'projKod',
-    label: 'Grund-projektkod, valfri',
-    code: true,
-    maxlength: 12,
-    empty: '',
-    placeholder: 't.ex. 994144IT',
+    key: 'timeCode',
+    label: 'Grund-tidkod, valfri',
+    type: 'timecode',
     hint: 'Gäller för uppdragen i objektet som inte har en egen tidkod. Där visas den märkt med objektet.',
   },
-  { key: 'projKodDescription', label: 'Beskrivning av projektkoden, valfri', type: 'textarea', empty: '', maxlength: 500 },
   { key: 'description', label: 'Beskrivning', type: 'textarea' },
   { key: 'color', label: 'Färg', type: 'color', default: '#0f9d8a' },
   { key: 'isActive', label: 'Aktivt', type: 'checkbox', default: true },
@@ -258,7 +256,12 @@ async function copyYear() {
         @changed="refresh"
       />
       <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh" />
-      <CrudSection v-else-if="tab === 'objekt'" title="Förvaltningsobjekt & projekt" singular="Objekt" endpoint="/api/objects" :items="p.objects" :columns="objectColumns" :fields="objectFields" :delete-message="(o) => `${o.name} tas bort. Uppdragen ligger kvar utan objekt.`" @changed="refresh" />
+      <CrudSection v-else-if="tab === 'objekt'" title="Förvaltningsobjekt & projekt" singular="Objekt" endpoint="/api/objects" :items="p.objects" :columns="objectColumns" :fields="objectFields" :delete-message="(o) => `${o.name} tas bort. Uppdragen ligger kvar utan objekt.`" @changed="refresh">
+        <template #cell-timeCode="{ item }">
+          <TimeCode v-if="item.timeCode" :code="item.timeCode" />
+          <span v-else class="faint">–</span>
+        </template>
+      </CrudSection>
       <CrudSection
         v-else-if="tab === 'uppdrag'"
         title="Uppdrag"

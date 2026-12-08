@@ -21,7 +21,7 @@ public record TeamMemberDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, int EmploymentPercent, bool IsLead,
     long? PhotoVersion, int[]? Allocated, int[]? Capacity);
 
-/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
+/// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record TeamAssignmentDto(
     int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, List<PersonRefDto> People,
     int Hours, List<TimeCodeDto>? TimeCodes = null, InheritedCodeDto? InheritedCode = null);
@@ -46,7 +46,7 @@ public record TeamPageRequest(
     string Name, string? Lead, string? Description, string? Color, string? Slug, string? About, string? OrderInfo,
     List<TeamLinkRequest>? Links, List<string>? HiddenSections);
 
-/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
+/// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record PersonAssignmentDto(
     int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, int[] Hours,
     List<TimeCodeDto>? TimeCodes = null, InheritedCodeDto? InheritedCode = null);

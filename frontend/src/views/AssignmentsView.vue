@@ -147,7 +147,13 @@ const progress = (r) => (r.a.estimatedHours ? Math.min(100, (r.allocated / r.a.e
 const state = (rem) => (rem < 0 ? 'over' : rem === 0 ? 'done' : '')
 const kvarClass = (rem) => (rem < 0 ? 'neg' : rem === 0 ? 'zero' : 'pos')
 // Alla tidkoder i listan som en tabell (Uppdrag, Benämning, ProjKod, VHTKod, SpecKod), i den ordning de visas.
-const withCodes = computed(() => sections.value.flatMap((g) => g.items.map((r) => r.a)).filter((a) => a.timeCodes?.length))
+// Uppdrag utan egen tidkod kommer med grund-tidkoden från objektet (v1.12).
+const withCodes = computed(() =>
+  sections.value
+    .flatMap((g) => g.items)
+    .map((r) => ({ ...r.a, inheritedCode: inheritedCode(r.a, r.o) }))
+    .filter((a) => a.timeCodes?.length || a.inheritedCode),
+)
 const copyCodes = () => copyText(codesTable(withCodes.value), `Tidkoderna för ${withCodes.value.length} uppdrag`)
 function toggleStatus(s) {
   const n = new Set(statusFilter.value)

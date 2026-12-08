@@ -23,9 +23,12 @@ public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
     string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
     DatasetProfile? Profile = null);
-/// <summary>ProjKod och ProjKodDescription (v1.12): grund-projektkoden för objektets uppdrag och en beskrivning av den.</summary>
+/// <summary>
+/// TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod, med beskrivning. Utelämnad lämnas
+/// den orörd, en helt tom kod tar bort den. Label och isDefault används inte.
+/// </summary>
 public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color,
-    bool? IsActive = null, string? ProjKod = null, string? ProjKodDescription = null);
+    bool? IsActive = null, DatasetTimeCode? TimeCode = null);
 /// <summary>Tidkod på ett uppdrag (v1.8). Koderna är text så att nollor först behålls. Description: valfri beskrivning (v1.12).</summary>
 public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool? IsDefault = null,
     string? Description = null);
@@ -153,9 +156,8 @@ public static class JsonImport
             if (o.Description is not null) obj.Description = o.Description;
             if (!string.IsNullOrWhiteSpace(o.Color)) obj.Color = o.Color;
             if (o.IsActive is { } oa) obj.IsActive = oa;
-            var (pk, pkText, pkError) = TimeCodes.CleanProjKodFields(o.ProjKod, o.ProjKodDescription, obj.ProjKod, obj.ProjKodDescription);
-            if (pkError is not null) errors.Add($"objekt '{o.Name}' projKod: {pkError}");
-            else (obj.ProjKod, obj.ProjKodDescription) = (pk, pkText);
+            if (o.TimeCode is { } tc && TimeCodes.ApplyBase(obj, new TimeCodeRequest(tc.ProjKod, tc.VhtKod, tc.SpecKod, Description: tc.Description)) is { } codeError)
+                errors.Add($"objekt '{o.Name}' timeCode: {codeError}");
         }
 
         // ---- Resurser ----
@@ -669,7 +671,7 @@ public static class JsonImport
                     r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
                     r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()))).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive,
-                o.ProjKod, o.ProjKodDescription)).ToList(),
+                BaseCodeDto.From(o) is { } c ? new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, Description: c.Description) : null)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,
                 a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)

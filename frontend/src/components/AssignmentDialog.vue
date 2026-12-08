@@ -47,10 +47,10 @@ const otherCodes = computed(() =>
 const check = computed(() => checkTimeCodes(codes.value, otherCodes.value))
 const shownCodes = computed(() => codes.value.filter((c) => c.projKod || c.vhtKod || c.specKod))
 const preview = computed(() => (check.value.ok ? check.value.codes : []))
-// Utan egen tidkod gäller grund-projektkoden från objektet (v1.12).
+// Utan egen tidkod gäller grund-tidkoden från objektet (v1.12).
 const objectCode = computed(() => {
   const o = (store.planning?.objects ?? []).find((x) => x.id === form.objectId)
-  return o?.projKod ? o : null
+  return o?.timeCode ? o : null
 })
 const apps = computed(() => store.planning?.applications ?? [])
 const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'
@@ -201,8 +201,8 @@ async function remove() {
           <TimeCode :code="preview.find((c) => c.isDefault)" :more="preview.length - 1" />
         </div>
         <div v-else-if="objectCode && !shownCodes.length" class="row wrap tc-preview">
-          <span class="muted small">Utan egen tidkod gäller grund-projektkoden från {{ objectWord(objectCode.type) }} {{ objectCode.name }}:</span>
-          <TimeCode :code="{ projKod: objectCode.projKod, description: objectCode.projKodDescription }" />
+          <span class="muted small">Utan egen tidkod gäller grund-tidkoden från {{ objectWord(objectCode.type) }} {{ objectCode.name }}:</span>
+          <TimeCode :code="objectCode.timeCode" />
         </div>
       </fieldset>
 

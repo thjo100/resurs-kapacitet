@@ -871,6 +871,11 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("BudgetHoursPerYear")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CodeDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ProjKodDescription");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -894,13 +899,17 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ProjKodDescription")
-                        .HasMaxLength(500)
+                    b.Property<string>("SpecKod")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VhtKod")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

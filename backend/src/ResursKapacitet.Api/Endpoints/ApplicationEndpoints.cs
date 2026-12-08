@@ -34,7 +34,7 @@ public record AppContactDto(int Id, ContactKind Kind, string Name, string? Role,
 
 public record AppObjectRefDto(int Id, string Name, string? Owner, string Color);
 
-/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
+/// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record AppPageAssignmentDto(
     int Id, string Name, AssignmentStatus Status, string? ObjectName, string? ObjectColor, List<TimeCodeDto> TimeCodes,
     List<PersonRefDto> People, int EstimatedHours, int PlannedYear, int PlannedTotal, int OtherApplications,

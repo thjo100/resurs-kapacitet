@@ -149,12 +149,15 @@ public class WorkObject
     public string Color { get; set; } = "#0f9d8a";
     public bool IsActive { get; set; } = true;
     /// <summary>
-    /// Grund-projektkod (v1.12), t.ex. 994144IT. Gäller för objektets uppdrag som inte har en egen tidkod, och
-    /// visas då märkt som hämtad från objektet. Samma regler som ProjKod i en tidkod.
+    /// Grund-tidkod (v1.12): ProjKod + VHTKod och ibland SpecKod, med samma regler som en tidkod på ett uppdrag.
+    /// Gäller för objektets uppdrag som inte har en egen tidkod, och visas då märkt som hämtad från objektet.
+    /// Null när objektet inte har någon grund-tidkod. SpecKod är tom text när den saknas.
     /// </summary>
     public string? ProjKod { get; set; }
-    /// <summary>Valfri beskrivning av grund-projektkoden, fritext (v1.12).</summary>
-    public string? ProjKodDescription { get; set; }
+    public string? VhtKod { get; set; }
+    public string? SpecKod { get; set; }
+    /// <summary>Valfri beskrivning av grund-tidkoden, fritext (v1.12). Kolumnen heter ProjKodDescription.</summary>
+    public string? CodeDescription { get; set; }
     public List<Assignment> Assignments { get; set; } = [];
 }
 

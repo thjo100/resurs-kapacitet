@@ -127,8 +127,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(120).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.Color).HasMaxLength(16);
+            // Grund-tidkoden (v1.12). Beskrivningen behåller kolumnnamnet från migreringen GrundProjektkod.
             e.Property(x => x.ProjKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
-            e.Property(x => x.ProjKodDescription).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
+            e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.CodeDescription).HasColumnName("ProjKodDescription").HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
         });
 
         b.Entity<Assignment>(e =>

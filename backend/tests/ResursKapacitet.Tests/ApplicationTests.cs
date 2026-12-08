@@ -340,17 +340,26 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Objektets_grundprojektkod_gäller_för_uppdrag_utan_egen_tidkod()
+    public async Task Objektets_grundtidkod_gäller_för_uppdrag_utan_egen_tidkod()
     {
         var admin = await Admin();
-        Assert.Contains("siffror och bokstäver", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
-            new { name = "Fel objekt", type = "Projekt", projKod = "55-1" }, HttpStatusCode.BadRequest)));
+        // Samma regler som en tidkod: ProjKod och VHTKod behövs, VHTKod bara siffror, beskrivningen kräver en kod.
+        Assert.Contains("ProjKod och VHTKod behövs", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551" } }, HttpStatusCode.BadRequest)));
+        Assert.Contains("VHTKod får bara innehålla siffror", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551", vhtKod = "31O0" } }, HttpStatusCode.BadRequest)));
+        Assert.Contains("Ange grund-tidkoden", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { description = "Bara text" } }, HttpStatusCode.BadRequest)));
         var obj = await Send(admin, HttpMethod.Post, "/api/objects", new
         {
-            name = "AI-studio", type = "Projekt", owner = "Tobias", projKod = "551ab", projKodDescription = "AI-projektet",
+            name = "AI-studio", type = "Projekt", owner = "Tobias",
+            timeCode = new { projKod = " 551ab ", vhtKod = "3120", specKod = "07", description = "AI-projektet" },
         });
         var objId = obj.GetProperty("id").GetInt32();
-        Assert.Equal("551AB", obj.GetProperty("projKod").GetString());
+        var code = obj.GetProperty("timeCode");
+        Assert.Equal("551AB", code.GetProperty("projKod").GetString());
+        Assert.Equal("551AB 3120 07", code.GetProperty("text").GetString());
+        Assert.Contains("(grund-tidkod 551AB 3120 07)", (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString());
 
         var c = await Planner();
         var without = await Send(c, HttpMethod.Post, "/api/assignments", new { name = "AI utan kod", objectId = objId, estimatedHours = 10 });
@@ -359,58 +368,71 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             name = "AI med kod", objectId = objId, estimatedHours = 10, timeCodes = new[] { new { projKod = "77700", vhtKod = "1" } },
         });
 
-        // Uppdraget utan egen tidkod får objektets grund-projektkod, märkt med objektet.
+        // Uppdraget utan egen tidkod får objektets grund-tidkod, märkt med objektet.
         var page = await Get(Anon(), $"/api/assignments/{without.GetProperty("id").GetInt32()}/page");
         var inherited = page.GetProperty("inheritedCode");
         Assert.Equal("551AB", inherited.GetProperty("projKod").GetString());
+        Assert.Equal("3120", inherited.GetProperty("vhtKod").GetString());
+        Assert.Equal("07", inherited.GetProperty("specKod").GetString());
         Assert.Equal("AI-projektet", inherited.GetProperty("description").GetString());
         Assert.Equal("AI-studio", inherited.GetProperty("objectName").GetString());
         Assert.Equal("Projekt", inherited.GetProperty("objectType").GetString());
-        Assert.Equal("551AB", page.GetProperty("object").GetProperty("projKod").GetString());
+        Assert.Equal("551AB 3120 07", page.GetProperty("object").GetProperty("timeCode").GetProperty("text").GetString());
         // Har uppdraget en egen tidkod gäller den. Objektets kod syns ändå under kopplingarna.
         var own = await Get(Anon(), $"/api/assignments/{withOwn.GetProperty("id").GetInt32()}/page");
         Assert.Equal(JsonValueKind.Null, own.GetProperty("inheritedCode").ValueKind);
-        Assert.Equal("551AB", own.GetProperty("object").GetProperty("projKod").GetString());
+        Assert.Equal("551AB", own.GetProperty("object").GetProperty("timeCode").GetProperty("projKod").GetString());
         // Samma sak i applikationens lista över uppdrag.
         await Send(c, HttpMethod.Post, "/api/applications", new
         {
             name = "AI-portalen", assignmentIds = new[] { without.GetProperty("id").GetInt32(), withOwn.GetProperty("id").GetInt32() },
         });
         var appAsgs = (await Get(Anon(), "/api/applications/page/ai-portalen")).GetProperty("assignments");
-        Assert.Equal("551AB", ByName(appAsgs, "AI utan kod").GetProperty("inheritedCode").GetProperty("projKod").GetString());
+        Assert.Equal("3120", ByName(appAsgs, "AI utan kod").GetProperty("inheritedCode").GetProperty("vhtKod").GetString());
         Assert.Equal(JsonValueKind.Null, ByName(appAsgs, "AI med kod").GetProperty("inheritedCode").ValueKind);
 
-        // Sökningen hittar objektet och uppdraget som använder koden.
-        var search = await Get(Anon(), "/api/search?q=551ab");
+        // Sökningen hittar objektet och uppdraget som använder koden, även i visningsformatet.
+        var search = await Get(Anon(), "/api/search?q=" + Uri.EscapeDataString("551ab · 3120"));
         var groups = search.GetProperty("groups").EnumerateArray().ToDictionary(g => g.GetProperty("key").GetString()!);
-        Assert.Equal("projektkod", groups["objekt"].GetProperty("items")[0].GetProperty("field").GetString());
+        var objHit = groups["objekt"].GetProperty("items")[0];
+        Assert.Equal("tidkod", objHit.GetProperty("field").GetString());
+        Assert.Equal("551AB 3120 07", objHit.GetProperty("timeCode").GetString());
         var hits = groups["uppdrag"].GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(["AI utan kod"], hits.Select(h => h.GetProperty("title").GetString()));
-        Assert.Equal("projektkod från projektet", hits[0].GetProperty("field").GetString());
+        Assert.Equal("tidkod från projektet", hits[0].GetProperty("field").GetString());
+        Assert.Equal("551AB 3120 07", hits[0].GetProperty("timeCode").GetString());
+        Assert.Equal("AI-portalen", groups["applikation"].GetProperty("items")[0].GetProperty("title").GetString());
 
-        // Utan projKod i anropet lämnas den orörd, tom text tar bort den (och beskrivningen).
+        // Utan timeCode i anropet lämnas den orörd, en helt tom kod tar bort den (och beskrivningen).
         await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new { name = "AI-studio", type = "Projekt", owner = "Tobias" });
-        var objects = await Get(admin, "/api/objects");
-        Assert.Equal("551AB", ByName(objects, "AI-studio").GetProperty("projKod").GetString());
-        await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new { name = "AI-studio", type = "Projekt", owner = "Tobias", projKod = "" });
-        var cleared = ByName(await Get(admin, "/api/objects"), "AI-studio");
-        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("projKod").ValueKind);
-        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("projKodDescription").ValueKind);
+        Assert.Equal("551AB 3120 07", ByName(await Get(admin, "/api/objects"), "AI-studio").GetProperty("timeCode").GetProperty("text").GetString());
+        await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new
+        {
+            name = "AI-studio", type = "Projekt", owner = "Tobias", timeCode = new { projKod = "", vhtKod = "", specKod = "", description = "" },
+        });
+        Assert.Equal(JsonValueKind.Null, ByName(await Get(admin, "/api/objects"), "AI-studio").GetProperty("timeCode").ValueKind);
         var log = (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString();
-        Assert.Contains("Projektkod: 551AB → –", log);
-        Assert.Contains("beskrivningen av projektkoden ändrades", log);
+        Assert.Contains("Grund-tidkod: 551AB 3120 07 → –", log);
+        Assert.Contains("beskrivningen av grund-tidkoden ändrades", log);
         page = await Get(Anon(), $"/api/assignments/{without.GetProperty("id").GetInt32()}/page");
         Assert.Equal(JsonValueKind.Null, page.GetProperty("inheritedCode").ValueKind);
 
-        // JSON tar med grund-projektkoden.
-        const string doc = """{ "objects": [ { "name": "AI-studio", "projKod": "551cd", "projKodDescription": "Från filen" } ] }""";
+        // JSON tar med grund-tidkoden. Fel i den stoppar importen.
+        const string bad = """{ "objects": [ { "name": "AI-studio", "timeCode": { "projKod": "551cd" } } ] }""";
+        var rb = await (await admin.PostAsync("/api/import/json?dryRun=false", new StringContent(bad, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(rb.GetProperty("applied").GetBoolean(), rb.ToString());
+        Assert.Contains("timeCode", rb.ToString());
+        const string doc = """{ "objects": [ { "name": "AI-studio", "timeCode": { "projKod": "551cd", "vhtKod": "0420", "description": "Från filen" } } ] }""";
         var r = await (await admin.PostAsync("/api/import/json?dryRun=false", new StringContent(doc, System.Text.Encoding.UTF8, "application/json")))
             .Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(r.GetProperty("applied").GetBoolean(), r.ToString());
         var exported = JsonDocument.Parse(await admin.GetStringAsync("/api/export/dataset.json")).RootElement;
-        var ai = ByName(exported.GetProperty("objects"), "AI-studio");
+        var ai = ByName(exported.GetProperty("objects"), "AI-studio").GetProperty("timeCode");
         Assert.Equal("551CD", ai.GetProperty("projKod").GetString());
-        Assert.Equal("Från filen", ai.GetProperty("projKodDescription").GetString());
+        Assert.Equal("0420", ai.GetProperty("vhtKod").GetString());
+        Assert.Equal("", ai.GetProperty("specKod").GetString());
+        Assert.Equal("Från filen", ai.GetProperty("description").GetString());
     }
 
     [Fact]
