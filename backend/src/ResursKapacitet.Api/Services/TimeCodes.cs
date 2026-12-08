@@ -15,9 +15,9 @@ public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod,
 public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false);
 
 /// <summary>
-/// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. Bara siffror, ProjKod och VHTKod behövs (SpecKod
-/// är valfri), och samma tidkod kan inte finnas på två uppdrag. Koderna sparas som text så att nollor först
-/// (0418) behålls. Saknas SpecKod sparas den som tom text.
+/// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. ProjKod kan ha bokstäver (994144IT), VHTKod och
+/// SpecKod bara siffror. ProjKod och VHTKod behövs (SpecKod är valfri), och samma tidkod kan inte finnas på två
+/// uppdrag. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som tom text.
 /// </summary>
 public static partial class TimeCodes
 {
@@ -27,6 +27,12 @@ public static partial class TimeCodes
 
     [GeneratedRegex("^[0-9]+$")]
     private static partial Regex DigitsPattern();
+
+    [GeneratedRegex("^[0-9A-Z]+$")]
+    private static partial Regex ProjKodPattern();
+
+    /// <summary>ProjKod sparas med versaler, så att 994144it och 994144IT blir samma kod.</summary>
+    public static string CleanProjKod(string? value) => (value ?? "").Trim().ToUpperInvariant();
 
     /// <summary>Koden som text, som sökningen matchar: "71420 3120 0418", utan SpecKod "71420 3120".</summary>
     public static string Text(string p, string v, string s) => s.Length == 0 ? $"{p} {v}" : $"{p} {v} {s}";
@@ -45,10 +51,19 @@ public static partial class TimeCodes
 
     public const string MissingParts = "ProjKod och VHTKod behövs. SpecKod är valfri.";
 
-    /// <summary>Kontrollerar en del av tidkoden. Null om den är giltig. SpecKod får vara tom.</summary>
+    /// <summary>
+    /// Kontrollerar en del av tidkoden. Null om den är giltig. SpecKod får vara tom. ProjKod får ha bokstäver
+    /// A–Z och ska ha gått genom <see cref="CleanProjKod"/> först.
+    /// </summary>
     public static string? PartError(string name, string value)
     {
         if (value.Length == 0) return name == "SpecKod" ? null : MissingParts;
+        if (name == "ProjKod")
+        {
+            if (!ProjKodPattern().IsMatch(value)) return $"ProjKod får bara innehålla siffror och bokstäver A–Z ({value}).";
+            if (value.Length > PartMaxLength) return $"ProjKod får vara högst {PartMaxLength} tecken.";
+            return null;
+        }
         if (!DigitsPattern().IsMatch(value)) return $"{name} får bara innehålla siffror ({value}).";
         if (value.Length > PartMaxLength) return $"{name} får vara högst {PartMaxLength} siffror.";
         return null;
@@ -63,7 +78,7 @@ public static partial class TimeCodes
         var result = new List<AssignmentTimeCode>();
         foreach (var r in requests ?? [])
         {
-            var p = (r.ProjKod ?? "").Trim();
+            var p = CleanProjKod(r.ProjKod);
             var v = (r.VhtKod ?? "").Trim();
             var s = (r.SpecKod ?? "").Trim();
             var label = string.IsNullOrWhiteSpace(r.Label) ? null : r.Label.Trim();

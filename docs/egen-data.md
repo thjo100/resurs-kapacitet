@@ -89,8 +89,8 @@ applikationer, saknas de lämnas uppdraget orört.
 ]
 ```
 
-Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror, ProjKod och
-VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
+Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror (ProjKod får
+även ha bokstäver A–Z, till exempel 994144IT, och sparas med versaler), ProjKod och VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
 uppdrag. Värden i listfält som inte finns läggs till i listan.
 
 ## Livscykel och uppgraderingar (från v1.9)

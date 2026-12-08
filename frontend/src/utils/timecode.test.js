@@ -25,10 +25,28 @@ describe('tidkoder', () => {
     expect(checkTimeCodes([{ projKod: '123456', vhtKod: '12300', specKod: ' ' }]).ok).toBe(true)
   })
 
+  it('ProjKod kan ha bokstäver och får versaler', () => {
+    const r = checkTimeCodes([
+      { projKod: ' 994144it ', vhtKod: '3120', specKod: '' },
+      { projKod: '9941-44', vhtKod: '3120', specKod: '' },
+      { projKod: '1234567890ABC', vhtKod: '3120', specKod: '' },
+      { projKod: '71420', vhtKod: '3120', specKod: '04A8' },
+    ])
+    expect(r.errors[0]).toBeNull()
+    expect(r.codes[0].projKod).toBe('994144IT')
+    expect(r.errors[1]).toMatch(/siffror och bokstäver/)
+    expect(r.errors[2]).toMatch(/högst 12 tecken/)
+    expect(r.errors[3]).toMatch(/SpecKod får bara innehålla siffror/)
+    // Gemener och versaler är samma kod.
+    expect(checkTimeCodes([{ projKod: '994144IT', vhtKod: '1' }, { projKod: '994144it', vhtKod: '1' }]).errors[1]).toMatch(/två gånger/)
+    const others = [{ projKod: '994144IT', vhtKod: '1', specKod: '', assignmentName: 'UppdragX' }]
+    expect(checkTimeCodes([{ projKod: '994144it', vhtKod: '1' }], others).errors[0]).toMatch(/UppdragX/)
+  })
+
   it('kräver siffror, ProjKod och VHTKod', () => {
     const r = checkTimeCodes([
       { projKod: '71420', vhtKod: '3120', specKod: '0418' },
-      { projKod: '7142A', vhtKod: '3120', specKod: '0418' },
+      { projKod: '71420', vhtKod: '312O', specKod: '0418' },
       { projKod: '71420', vhtKod: '', specKod: '0419' },
       { projKod: '', vhtKod: '', specKod: '' },
     ])

@@ -13,7 +13,15 @@ public class TimeCodeRuleTests
     public void Bara_siffror_och_alla_tre_koderna()
     {
         Assert.Null(TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "0418")]).Error);
-        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("7142A", "3120", "0418")]).Error);
+        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "312O", "0418")]).Error);
+        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "04A8")]).Error);
+        // ProjKod kan ha bokstäver och sparas med versaler.
+        var (alpha, alphaError) = TimeCodes.Clean([new TimeCodeRequest(" 994144it ", "3120", "")]);
+        Assert.Null(alphaError);
+        Assert.Equal("994144IT", alpha[0].ProjKod);
+        Assert.Contains("två gånger", TimeCodes.Clean([new("994144IT", "1", ""), new("994144it", "1", "")]).Error);
+        Assert.Contains("siffror och bokstäver", TimeCodes.Clean([new TimeCodeRequest("9941-44", "3120", "")]).Error);
+        Assert.Contains("högst 12 tecken", TimeCodes.Clean([new TimeCodeRequest("1234567890ABC", "3120", "")]).Error);
         Assert.Contains("VHTKod behövs", TimeCodes.Clean([new TimeCodeRequest("71420", "", "0418")]).Error);
         // SpecKod är valfri.
         var (two, twoError) = TimeCodes.Clean([new TimeCodeRequest("123456", "12300", " ")]);
@@ -214,6 +222,17 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var asg = (await Get(c, "/api/assignments")).EnumerateArray().First(a => a.GetProperty("id").GetInt32() == id);
         Assert.Equal(2, asg.GetProperty("timeCodes").GetArrayLength());
 
+        // ProjKod med bokstäver sparas med versaler och hittas i sökningen.
+        var alpha = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Uppdrag med bokstäver", estimatedHours = 10, timeCodes = new[] { new { projKod = "994144it", vhtKod = "3120" } },
+        });
+        Assert.Equal("994144IT 3120", alpha.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+        var found = await Get(c, "/api/search?q=" + Uri.EscapeDataString("994144IT · 3120"));
+        var hit = found.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "uppdrag").GetProperty("items")[0];
+        Assert.Equal("Uppdrag med bokstäver", hit.GetProperty("title").GetString());
+        Assert.Equal("994144IT 3120", hit.GetProperty("timeCode").GetString());
+
         // Samma kod kan sparas om på samma uppdrag (uppdateras på plats).
         await Send(c, HttpMethod.Put, $"/api/assignments/{id}", new
         {
@@ -278,7 +297,8 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             ["Ny portal", "Vue 3", "Lisa Berg", "60000", "1000", "0001", ""],
             ["Statistik", "", "", "60000", "1000", "0002", ""],
             ["", "Saknar namn", "", "", "", "", ""],
-            ["Mina sidor", "Svelte", "", "7142O", "3120", "0418", ""],
+            // VHTKod får bara ha siffror (bokstaven O i stället för en nolla).
+            ["Mina sidor", "Svelte", "", "71420", "312O", "0418", ""],
         ];
         var req = new
         {
@@ -343,6 +363,13 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             columns = new[] { "name", "projKod", "vhtKod" }, rows = new List<string>[] { ["Nytt system", "55555", "6666"] }, dryRun = true,
         });
         Assert.Equal("55555 6666", twoCols.GetProperty("items")[0].GetProperty("timeCode").GetString());
+        // ProjKod kan ha bokstäver och läses in med versaler.
+        var alpha = await Send(c, HttpMethod.Post, "/api/import/applications", new
+        {
+            columns = new[] { "name", "projKod", "vhtKod" }, rows = new List<string>[] { ["Nytt system", "994144it", "6666"] }, dryRun = true,
+        });
+        Assert.Equal("994144IT 6666", alpha.GetProperty("items")[0].GetProperty("timeCode").GetString());
+        Assert.Empty(alpha.GetProperty("items")[0].GetProperty("warnings").EnumerateArray());
         Assert.Contains("Bara admin", await Error(new { columns = new[] { "name", "newField:Databas" }, rows }));
         Assert.Equal(HttpStatusCode.Forbidden, (await (await Member()).PostAsJsonAsync("/api/import/applications", new { columns = new[] { "name" }, rows })).StatusCode);
 

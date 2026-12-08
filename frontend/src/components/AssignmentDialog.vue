@@ -151,7 +151,7 @@ async function remove() {
           <template v-for="(c, i) in codes" :key="i">
             <div class="tc-row" role="row" :class="{ bad: check.errors[i] }">
               <input type="radio" name="tc-default" :checked="c.isDefault" :aria-label="`Standardkod rad ${i + 1}`" @change="setDefault(i)" />
-              <input v-model="c.projKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
+              <input v-model="c.projKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
               <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
               <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
               <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
@@ -238,6 +238,10 @@ async function remove() {
 .mono {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
+}
+/* ProjKod kan ha bokstäver och sparas med versaler, så fältet visar dem så direkt. */
+.upper {
+  text-transform: uppercase;
 }
 .tc-row.bad .mono {
   border-color: var(--danger);

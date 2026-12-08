@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.11.1",
+    "date": "2026-12-08",
+    "title": "ProjKod med bokstäver",
+    "items": [
+      { "type": "fix", "text": "ProjKod kan ha bokstäver, till exempel 994144IT. Koden sparas med versaler, så 994144it och 994144IT är samma tidkod. Det gäller i uppdragsformuläret, när uppdragsmatrisen importeras och i sökningen. VHTKod och SpecKod är fortfarande bara siffror." }
+    ]
+  },
+  {
     "version": "1.11.0",
     "date": "2026-12-07",
     "title": "Ge förslag och visa uppdrag",

@@ -1316,7 +1316,8 @@ on('GET', '/api/search', (q) => {
     return (start > 0 ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '')
   }
   // Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".
-  const codeQuery = /\d/.test(term) && /^[\d\s·.\-/]+$/.test(term) ? term.split(/[\s·.\-/]+/).filter(Boolean).join(' ') : null
+  // ProjKod kan ha bokstäver, så "994144IT · 3120" fungerar också.
+  const codeQuery = /\d/.test(term) && /^[\p{L}\p{N}\s·.\-/]+$/u.test(term) ? t.split(/[\s·.\-/]+/).filter(Boolean).join(' ') : null
   const needleOf = (key) => (key === 'tidkod' && codeQuery ? codeQuery : t)
   const hits = []
   for (const c of cands) {
@@ -1366,8 +1367,14 @@ const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDef
 const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, text: codeText(c) })
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
+// Som TimeCodes.CleanProjKod: ProjKod kan ha bokstäver och sparas med versaler.
+const cleanProjKod = (v) => String(v ?? '').trim().toUpperCase()
 function codePartError(name, v) {
   if (!v) return name === 'SpecKod' ? null : 'ProjKod och VHTKod behövs. SpecKod är valfri.'
+  if (name === 'ProjKod') {
+    if (!/^[0-9A-Z]+$/.test(v)) return `ProjKod får bara innehålla siffror och bokstäver A–Z (${v}).`
+    return v.length > 12 ? 'ProjKod får vara högst 12 tecken.' : null
+  }
   if (!/^[0-9]+$/.test(v)) return `${name} får bara innehålla siffror (${v}).`
   if (v.length > 12) return `${name} får vara högst 12 siffror.`
   return null
@@ -1376,7 +1383,7 @@ function codePartError(name, v) {
 function cleanCodes(list) {
   const out = []
   for (const r of list ?? []) {
-    const p = String(r.projKod ?? '').trim()
+    const p = cleanProjKod(r.projKod)
     const v = String(r.vhtKod ?? '').trim()
     const s = String(r.specKod ?? '').trim()
     const label = clean(r.label)
@@ -2059,7 +2066,7 @@ on('POST', '/api/import/applications', (_, b) => {
     let asgName = null
     let kept = []
     if (hasCode) {
-      const code = { projKod: cell(row, 'projKod'), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
+      const code = { projKod: cleanProjKod(cell(row, 'projKod')), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
       if (code.projKod || code.vhtKod || code.specKod) {
         const err = codePartError('ProjKod', code.projKod) ?? codePartError('VHTKod', code.vhtKod) ?? codePartError('SpecKod', code.specKod)
         if (err) warnings.push(`Tidkoden hoppas över: ${err}`)

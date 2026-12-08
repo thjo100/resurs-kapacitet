@@ -1,4 +1,5 @@
 // Tidkoder: ProjKod + VHTKod och ibland SpecKod (valfri). Samma regler som backend (Services/TimeCodes.cs).
+// ProjKod kan ha bokstäver (994144IT) och sparas med versaler. VHTKod och SpecKod är bara siffror.
 import { toast } from '../store.js'
 
 export const PART_MAX = 12
@@ -45,8 +46,16 @@ export async function copyCodePart(part) {
 
 export const MISSING_PARTS = 'ProjKod och VHTKod behövs. SpecKod är valfri.'
 
+/** ProjKod med versaler, så att 994144it och 994144IT blir samma kod. */
+export const cleanProjKod = (value) => String(value ?? '').trim().toUpperCase()
+
 function partError(name, value, required = true) {
   if (!value) return required ? MISSING_PARTS : null
+  if (name === 'ProjKod') {
+    if (!/^[0-9A-Z]+$/.test(value)) return 'ProjKod får bara innehålla siffror och bokstäver A–Z.'
+    if (value.length > PART_MAX) return `ProjKod får vara högst ${PART_MAX} tecken.`
+    return null
+  }
   if (!/^[0-9]+$/.test(value)) return `${name} får bara innehålla siffror.`
   if (value.length > PART_MAX) return `${name} får vara högst ${PART_MAX} siffror.`
   return null
@@ -61,7 +70,7 @@ export function checkTimeCodes(rows, others = []) {
   const codes = []
   rows.forEach((r) => {
     const c = {
-      projKod: (r.projKod ?? '').trim(),
+      projKod: cleanProjKod(r.projKod),
       vhtKod: (r.vhtKod ?? '').trim(),
       specKod: (r.specKod ?? '').trim(),
       label: (r.label ?? '').trim() || null,

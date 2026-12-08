@@ -239,10 +239,13 @@ public static class Search
             c.PhotoVersion, c.Color, code);
     }
 
-    /// <summary>Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".</summary>
+    /// <summary>
+    /// Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".
+    /// ProjKod kan ha bokstäver, så "994144IT · 3120" fungerar också.
+    /// </summary>
     private static string? CodeQuery(string q)
     {
-        if (!q.Any(char.IsDigit) || q.Any(ch => !char.IsDigit(ch) && !char.IsWhiteSpace(ch) && ch is not ('·' or '.' or '-' or '/'))) return null;
+        if (!q.Any(char.IsDigit) || q.Any(ch => !char.IsLetterOrDigit(ch) && !char.IsWhiteSpace(ch) && ch is not ('·' or '.' or '-' or '/'))) return null;
         return string.Join(' ', q.Split([' ', '·', '.', '-', '/', '\t'], StringSplitOptions.RemoveEmptyEntries));
     }
 
