@@ -179,6 +179,9 @@ public static class Search
                 ("resurser", string.Join(", ", people), 5),
                 ("beskrivning", a.Description, 0),
                 ("beskrivning av tidkod", string.Join(" ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Description).OfType<string>()), 0),
+                // Grund-projektkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
+                (obj?.Type == ObjectType.Projekt ? "projektkod från projektet" : "projektkod från förvaltningsobjektet",
+                    a.TimeCodes.Count == 0 ? obj?.ProjKod : null, 12),
             ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color,
             TimeCodes.Ordered(a.TimeCodes).FirstOrDefault() is { } code ? TimeCodes.Text(code) : null));
         }
@@ -191,8 +194,10 @@ public static class Search
                 string.Join(" · ", new[] { o.Type == ObjectType.Projekt ? "Projekt" : "Förvaltningsobjekt", o.Owner is null ? null : $"ägare {o.Owner}", $"{n} uppdrag" }.Where(s => s is not null)),
                 $"/uppdrag?q={Uri.EscapeDataString(o.Name)}",
             [
+                ("projektkod", o.ProjKod, 14),
                 ("ägare", o.Owner, 10),
                 ("beskrivning", o.Description, 0),
+                ("beskrivning av projektkoden", o.ProjKodDescription, 0),
             ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color));
         }
 

@@ -2,7 +2,7 @@
 // Tidkod: ProjKod · VHTKod · SpecKod (SpecKod är valfri). Varje fält kopieras för sig med ett klick,
 // eftersom de klistras in i olika fält i tidrapporten.
 import { computed, ref } from 'vue'
-import { codeParts, codeText, copyCodePart } from '../utils/timecode.js'
+import { codeParts, codeText, copyCodePart, objectWord } from '../utils/timecode.js'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -15,7 +15,11 @@ const props = defineProps({
 const parts = computed(() => codeParts(props.code))
 const text = computed(() => codeText(props.code))
 // Benämning och beskrivning (v1.12) syns när man håller muspekaren över koden.
-const title = computed(() => [props.code.label ? `${props.code.label}: ${text.value}` : text.value, props.code.description].filter(Boolean).join('\n'))
+// En ärvd grund-projektkod (v1.12) har objektName: den märks med var den kommer från.
+const from = computed(() => (props.code.objectName ? `Grund-projektkod från ${objectWord(props.code.objectType)} ${props.code.objectName}` : ''))
+const title = computed(() =>
+  [from.value, props.code.label ? `${props.code.label}: ${text.value}` : text.value, props.code.description].filter(Boolean).join('\n'),
+)
 const copied = ref(null)
 let timer = null
 
@@ -44,6 +48,7 @@ async function copy(part) {
       </button>
     </span>
     <span v-if="label && code.label" class="tc-label muted small">{{ code.label }}</span>
+    <span v-if="code.objectName" class="tc-from faint xs">{{ code.objectType === 'Projekt' ? 'från projektet' : 'från objektet' }}</span>
     <span v-if="more" class="tc-more faint xs" :title="`${more} tidkoder till`">+{{ more }}</span>
   </span>
 </template>
@@ -55,6 +60,9 @@ async function copy(part) {
   gap: 4px;
   max-width: 100%;
   white-space: nowrap;
+}
+.tc-from {
+  font-style: italic;
 }
 .tc-code {
   display: inline-flex;

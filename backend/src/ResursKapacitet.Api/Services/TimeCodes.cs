@@ -12,6 +12,12 @@ public record TimeCodeDto(int Id, string ProjKod, string VhtKod, string SpecKod,
     public static TimeCodeDto From(AssignmentTimeCode c) => new(c.Id, c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault, c.Description);
 }
 
+/// <summary>
+/// Grund-projektkoden från förvaltningsobjektet eller projektet (v1.12). Gäller för ett uppdrag som inte har en
+/// egen tidkod, och visas märkt med objektet den kommer från.
+/// </summary>
+public record InheritedCodeDto(string ProjKod, string? Description, int ObjectId, string ObjectName, ObjectType ObjectType);
+
 /// <summary>Description (v1.12) är en valfri beskrivning av koden.</summary>
 public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false,
     string? Description = null);
@@ -92,6 +98,33 @@ public static partial class TimeCodes
         if (value.Length > PartMaxLength) return $"Projektkoden får vara högst {PartMaxLength} tecken.";
         return null;
     }
+
+    /// <summary>
+    /// Projektkod och beskrivning för en applikation eller ett objekt (v1.12). Null lämnar värdet orört (current),
+    /// tom text tar bort det. En beskrivning kräver en projektkod.
+    /// </summary>
+    public static (string? ProjKod, string? Description, string? Error) CleanProjKodFields(
+        string? projKod, string? description, string? currentProjKod, string? currentDescription)
+    {
+        var pk = projKod is null ? currentProjKod : CleanProjKod(projKod) is { Length: > 0 } p ? p : null;
+        if (pk is not null && AppProjKodError(pk) is { } error) return (null, null, error);
+        var text = description is null ? currentDescription : CleanDescription(description);
+        // Tas projektkoden bort följer beskrivningen med, om inte en ny beskrivning skickas.
+        if (pk is null && description is null) text = null;
+        if (text is { Length: > DescriptionMaxLength })
+            return (null, null, $"Beskrivningen av projektkoden får vara högst {DescriptionMaxLength} tecken.");
+        if (pk is null && text is not null) return (null, null, "Ange projektkoden som beskrivningen gäller.");
+        return (pk, text, null);
+    }
+
+    /// <summary>
+    /// Grund-projektkoden för ett uppdrag utan egen tidkod (v1.12). Kräver att uppdragets tidkoder och objekt är laddade.
+    /// </summary>
+    public static InheritedCodeDto? Inherited(Assignment a) => Inherited(a, a.Object);
+
+    /// <summary>Som ovan, när objektet är hämtat för sig.</summary>
+    public static InheritedCodeDto? Inherited(Assignment a, WorkObject? o) =>
+        a.TimeCodes.Count == 0 && o is { ProjKod: { } pk } ? new(pk, o.ProjKodDescription, o.Id, o.Name, o.Type) : null;
 
     /// <summary>
     /// Rensar och kontrollerar tidkoder från ett formulär eller en fil. Helt tomma rader hoppas över.

@@ -34,10 +34,11 @@ public record AppContactDto(int Id, ContactKind Kind, string Name, string? Role,
 
 public record AppObjectRefDto(int Id, string Name, string? Owner, string Color);
 
+/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
 public record AppPageAssignmentDto(
     int Id, string Name, AssignmentStatus Status, string? ObjectName, string? ObjectColor, List<TimeCodeDto> TimeCodes,
     List<PersonRefDto> People, int EstimatedHours, int PlannedYear, int PlannedTotal, int OtherApplications,
-    int? UpgradeOptionId = null);
+    int? UpgradeOptionId = null, InheritedCodeDto? InheritedCode = null);
 
 public record ApplicationPageDto(
     int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, AppObjectRefDto? Object, string? DevOpsUrl,
@@ -134,7 +135,7 @@ public static class ApplicationEndpoints
                         .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
                         .Select(p => new PersonRefDto(p.Id, p.Name, p.Slug ?? "")).ToList(),
                     asg.EstimatedHours, hours.Where(m => m.Year == y).Sum(m => m.Hours), hours.Sum(m => m.Hours),
-                    otherApps.GetValueOrDefault(asg.Id), asg.UpgradeOptionId);
+                    otherApps.GetValueOrDefault(asg.Id), asg.UpgradeOptionId, TimeCodes.Inherited(asg, obj));
             }).ToList();
 
             var changes = await db.ChangeLog.AsNoTracking()
@@ -253,12 +254,9 @@ public static class ApplicationEndpoints
             return Bad($"Beskrivningen får vara högst {ApplicationViews.DescriptionMaxLength} tecken.");
 
         // Projektkoden (v1.12): null lämnar den orörd, tom text tar bort den.
-        var projKod = req.ProjKod is null ? app.ProjKod : TimeCodes.CleanProjKod(req.ProjKod) is { Length: > 0 } pk ? pk : null;
-        if (projKod is not null && TimeCodes.AppProjKodError(projKod) is { } projKodError) return Bad(projKodError);
-        var projKodDescription = req.ProjKodDescription is null ? app.ProjKodDescription : TimeCodes.CleanDescription(req.ProjKodDescription);
-        if (projKodDescription is { Length: > TimeCodes.DescriptionMaxLength })
-            return Bad($"Beskrivningen av projektkoden får vara högst {TimeCodes.DescriptionMaxLength} tecken.");
-        if (projKod is null && projKodDescription is not null) return Bad("Ange projektkoden som beskrivningen gäller.");
+        var (projKod, projKodDescription, projKodError) =
+            TimeCodes.CleanProjKodFields(req.ProjKod, req.ProjKodDescription, app.ProjKod, app.ProjKodDescription);
+        if (projKodError is not null) return Bad(projKodError);
 
         var slug = string.IsNullOrWhiteSpace(req.Slug) ? null : req.Slug.Trim().ToLowerInvariant();
         if (slug is not null && slug != app.Slug && await Slugs.ValidateAsync(db, Slugs.AppKind, app.Id, slug) is { } slugError)

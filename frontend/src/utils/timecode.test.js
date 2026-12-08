@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { appProjKodError, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, parseCodeText } = await import('./timecode.js')
+const { appProjKodError, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, inheritedCode, objectWord, parseCodeText } = await import('./timecode.js')
 
 describe('tidkoder', () => {
   it('visas med punkter, som text med mellanslag och delas i fält', () => {
@@ -103,6 +103,32 @@ describe('tidkoder', () => {
     ])
     expect(r.codes.map((c) => c.isDefault)).toEqual([false, true, false])
     expect(defaultCode(r.codes).projKod).toBe('4')
+  })
+})
+
+describe('grund-projektkod från objektet', () => {
+  const nova = { id: 7, name: 'Projekt Nova', type: 'Projekt', projKod: '90210', projKodDescription: 'Uppdrag utan egen kod.' }
+
+  it('gäller för ett uppdrag utan egen tidkod', () => {
+    expect(inheritedCode({ timeCodes: [] }, nova)).toEqual({
+      projKod: '90210',
+      description: 'Uppdrag utan egen kod.',
+      objectId: 7,
+      objectName: 'Projekt Nova',
+      objectType: 'Projekt',
+    })
+    expect(codeShow(inheritedCode({}, nova))).toBe('90210')
+  })
+
+  it('gäller inte när uppdraget har en egen tidkod eller objektet saknar kod', () => {
+    expect(inheritedCode({ timeCodes: [{ projKod: '1', vhtKod: '2' }] }, nova)).toBeNull()
+    expect(inheritedCode({ timeCodes: [] }, { ...nova, projKod: null })).toBeNull()
+    expect(inheritedCode({ timeCodes: [] }, null)).toBeNull()
+  })
+
+  it('säger varifrån koden kommer', () => {
+    expect(objectWord('Projekt')).toBe('projektet')
+    expect(objectWord('Forvaltning')).toBe('förvaltningsobjektet')
   })
 })
 

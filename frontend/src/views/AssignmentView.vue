@@ -8,7 +8,7 @@ import { store } from '../store.js'
 import { MONTHS } from '../utils/calc.js'
 import { STATUS, OBJECT_TYPES, fmt, fmtDate } from '../utils/format.js'
 import { copyLink } from '../utils/pages.js'
-import { codeText, codesTable, copyText } from '../utils/timecode.js'
+import { codeText, codesTable, copyText, objectWord } from '../utils/timecode.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
@@ -166,7 +166,23 @@ function removed() {
                 <Icon name="copy" :size="14" /> Kopiera {{ page.timeCodes.length === 1 ? 'tidkoden' : 'alla' }}
               </button>
             </header>
-            <div v-if="!page.timeCodes.length" class="card-body muted row wrap">
+            <!-- Utan egen tidkod gäller grund-projektkoden från objektet (v1.12), märkt med var den kommer från. -->
+            <ul v-if="!page.timeCodes.length && page.inheritedCode" class="codes">
+              <li class="code-row">
+                <span class="code-label">
+                  <strong>Projektkod</strong>
+                  <span class="faint xs">från {{ objectWord(page.inheritedCode.objectType) }} {{ page.inheritedCode.objectName }}</span>
+                </span>
+                <TimeCode :code="{ projKod: page.inheritedCode.projKod, description: page.inheritedCode.description }" class="code-big" />
+                <span />
+                <p v-if="page.inheritedCode.description" class="code-desc muted small pre">{{ page.inheritedCode.description }}</p>
+                <p class="code-desc faint xs row wrap">
+                  <span>Uppdraget har ingen egen tidkod, så grund-projektkoden från {{ objectWord(page.inheritedCode.objectType) }} gäller.</span>
+                  <button v-if="page.canEdit" class="btn sm" type="button" @click="edit"><Icon name="plus" :size="14" /> Lägg till egen tidkod</button>
+                </p>
+              </li>
+            </ul>
+            <div v-else-if="!page.timeCodes.length" class="card-body muted row wrap">
               <span>Uppdraget har ingen tidkod än.</span>
               <button v-if="page.canEdit" class="btn sm" type="button" @click="edit"><Icon name="plus" :size="14" /> Lägg till tidkod</button>
             </div>
@@ -313,6 +329,13 @@ function removed() {
                     <span class="faint xs">Visa alla uppdrag i objektet</span>
                   </span>
                 </RouterLink>
+                <!-- Objektets grund-projektkod (v1.12), som applikationernas projektkod ovan. -->
+                <div v-if="page.object.projKod" class="app-code">
+                  <span class="faint xs">Grund-projektkod</span>
+                  <TimeCode :code="{ projKod: page.object.projKod, description: page.object.projKodDescription }" />
+                  <span v-if="page.inheritedCode" class="chip xs-chip">används för uppdraget</span>
+                  <p v-if="page.object.projKodDescription" class="faint xs pre app-code-desc">{{ page.object.projKodDescription }}</p>
+                </div>
               </div>
             </div>
           </section>
@@ -575,6 +598,9 @@ function removed() {
 .app-code-desc {
   flex-basis: 100%;
   margin: 0;
+}
+.xs-chip {
+  font-size: var(--fs-xs);
 }
 .team-chip {
   color: var(--text);

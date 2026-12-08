@@ -105,6 +105,9 @@ public static class Seed
         var areaB = new WorkObject { Name = "Område B", Type = ObjectType.Forvaltning, Owner = "Per Ström", Color = "#0f9d8a" };
         var areaC = new WorkObject { Name = "Område C", Type = ObjectType.Forvaltning, Owner = "Karin Holm", Color = "#7c3aed" };
         var nova = new WorkObject { Name = "Projekt Nova", Type = ObjectType.Projekt, Owner = "Ola Dahl", Color = "#c2410c", BudgetHoursPerYear = 4000 };
+        // Grund-projektkod (v1.12): gäller för projektets uppdrag som inte har en egen tidkod.
+        nova.ProjKod = "90210";
+        nova.ProjKodDescription = "Projekt Nova. Uppdrag i projektet utan egen tidkod rapporterar här.";
         db.Objects.AddRange(areaA, areaB, areaC, nova);
 
         Resource R(string name, Team team, string role, ResourceType type = ResourceType.Intern, int employment = 100, int order = 0) =>

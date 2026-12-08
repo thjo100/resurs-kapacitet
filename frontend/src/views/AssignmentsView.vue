@@ -10,7 +10,7 @@ import Expander from '../components/Expander.vue'
 import Icon from '../components/Icon.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import TimeCode from '../components/TimeCode.vue'
-import { codesTable, copyText, defaultCode } from '../utils/timecode.js'
+import { codesTable, copyText, defaultCode, inheritedCode } from '../utils/timecode.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -91,7 +91,7 @@ const rows = computed(() => {
         resource: index.value.resources.get(al.resourceId),
       }))
       const o = index.value.objects.get(a.objectId) ?? null
-      return { a, o, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) }
+      return { a, o, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) ?? inheritedCode(a, o) }
     })
 })
 
@@ -237,7 +237,7 @@ function toggleStatus(s) {
                     </span>
                     <span class="a-meta">
                       <span class="badge" :class="`st-${r.a.status}`">{{ STATUS[r.a.status] }}</span>
-                      <TimeCode v-if="r.code" :code="r.code" :more="r.a.timeCodes.length - 1" />
+                      <TimeCode v-if="r.code" :code="r.code" :more="Math.max(0, r.a.timeCodes.length - 1)" />
                       <span v-if="r.people.length" class="people">
                         <template v-for="pp in r.people.slice(0, 4)" :key="pp.allocation.id">
                           <RouterLink v-if="pp.resource?.slug" class="pp" :to="`/person/${pp.resource.slug}`" :title="pp.resource.name" :aria-label="pp.resource.name">{{ initials(pp.resource.name) }}</RouterLink>

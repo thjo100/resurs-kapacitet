@@ -31,6 +31,18 @@ export const parseCodeText = (text) => {
 
 export const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 
+/**
+ * Grund-projektkoden från förvaltningsobjektet eller projektet (v1.12), för ett uppdrag utan egen tidkod.
+ * Samma form som InheritedCodeDto i backend: { projKod, description, objectId, objectName, objectType }.
+ */
+export const inheritedCode = (assignment, object) =>
+  !assignment?.timeCodes?.length && object?.projKod
+    ? { projKod: object.projKod, description: object.projKodDescription ?? null, objectId: object.id, objectName: object.name, objectType: object.type }
+    : null
+
+/** "projektet" eller "förvaltningsobjektet", för texten "från projektet AI-studio". */
+export const objectWord = (type) => (type === 'Projekt' ? 'projektet' : 'förvaltningsobjektet')
+
 /** Standardkoden först, sedan i ordning. */
 export const defaultCode = (codes) => (codes ?? []).find((c) => c.isDefault) ?? (codes ?? [])[0] ?? null
 

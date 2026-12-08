@@ -177,6 +177,8 @@ const memberPct = (m) => {
                     <td><RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink></td>
                     <td>
                       <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
+                      <!-- Utan egen tidkod: grund-projektkoden från objektet (v1.12). -->
+                      <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
                       <span v-else class="faint">–</span>
                     </td>
                     <td>

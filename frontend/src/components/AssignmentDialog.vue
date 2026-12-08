@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { STATUS, STATUS_ORDER, fmt } from '../utils/format.js'
-import { checkTimeCodes, DESCRIPTION_MAX } from '../utils/timecode.js'
+import { checkTimeCodes, DESCRIPTION_MAX, objectWord } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -47,6 +47,11 @@ const otherCodes = computed(() =>
 const check = computed(() => checkTimeCodes(codes.value, otherCodes.value))
 const shownCodes = computed(() => codes.value.filter((c) => c.projKod || c.vhtKod || c.specKod))
 const preview = computed(() => (check.value.ok ? check.value.codes : []))
+// Utan egen tidkod gäller grund-projektkoden från objektet (v1.12).
+const objectCode = computed(() => {
+  const o = (store.planning?.objects ?? []).find((x) => x.id === form.objectId)
+  return o?.projKod ? o : null
+})
 const apps = computed(() => store.planning?.applications ?? [])
 const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'
 const appSlug = (id) => apps.value.find((x) => x.id === id)?.slug
@@ -194,6 +199,10 @@ async function remove() {
         <div v-if="preview.length" class="row wrap tc-preview">
           <span class="muted small">Så visas den:</span>
           <TimeCode :code="preview.find((c) => c.isDefault)" :more="preview.length - 1" />
+        </div>
+        <div v-else-if="objectCode && !shownCodes.length" class="row wrap tc-preview">
+          <span class="muted small">Utan egen tidkod gäller grund-projektkoden från {{ objectWord(objectCode.type) }} {{ objectCode.name }}:</span>
+          <TimeCode :code="{ projKod: objectCode.projKod, description: objectCode.projKodDescription }" />
         </div>
       </fieldset>
 

@@ -128,7 +128,7 @@ async function remove(item) {
               <option v-if="f.nullable" :value="null">{{ f.nullLabel ?? '– Inget –' }}</option>
               <option v-for="o in typeof f.options === 'function' ? f.options() : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
-            <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" />
+            <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" :maxlength="f.maxlength" />
             <span v-else-if="f.type === 'color'" class="color-row">
               <input v-model="form.data[f.key]" type="color" class="color" />
               <input v-model="form.data[f.key]" class="input" maxlength="16" />
@@ -137,12 +137,15 @@ async function remove(item) {
               v-else
               v-model="form.data[f.key]"
               class="input"
-              :class="{ num: f.type === 'number' }"
+              :class="{ num: f.type === 'number', code: f.code }"
               :type="f.type || 'text'"
               :required="f.required"
               :placeholder="f.placeholder"
               :min="f.min"
               :max="f.max"
+              :maxlength="f.maxlength"
+              :autocapitalize="f.code ? 'characters' : undefined"
+              :spellcheck="f.code ? 'false' : undefined"
               :autocomplete="f.type === 'password' ? 'new-password' : 'off'"
             />
             <small v-if="f.hint" class="faint">{{ f.hint }}</small>
@@ -180,6 +183,20 @@ async function remove(item) {
 .search .input {
   padding-left: 30px;
   height: 30px;
+}
+/* Kolumner med koder (class: 'mono'), t.ex. grund-projektkoden. */
+td.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+/* Koder (t.ex. projektkod) visas med versaler och fast bredd. */
+.input.code {
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+.input.code::placeholder {
+  font-family: var(--font);
+  text-transform: none;
 }
 tr.inactive td {
   color: var(--text-faint);

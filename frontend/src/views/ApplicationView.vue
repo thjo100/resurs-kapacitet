@@ -193,6 +193,7 @@ function editAssignment(id) {
                       <div v-if="a.timeCodes.length" class="codes">
                         <TimeCode v-for="c in a.timeCodes" :key="c.id" :code="c" label />
                       </div>
+                      <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
                       <span v-else class="faint small">Ingen tidkod</span>
                     </td>
                     <td>

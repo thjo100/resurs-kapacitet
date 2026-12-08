@@ -457,9 +457,10 @@ on('POST', '/api/objects', (_, b) => {
   admin()
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((o) => o.name === name)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
-  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true }
+  const pk = projKodFields(b, {})
+  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true, ...pk }
   db.objects.push(o)
-  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades`)
+  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades${o.projKod ? ` (projektkod ${o.projKod})` : ''}`)
   return o
 })
 on('PUT', '/api/objects/:id', (_, b, id) => {
@@ -467,8 +468,10 @@ on('PUT', '/api/objects/:id', (_, b, id) => {
   const o = db.objects.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((x) => x.name === name && x.id !== id)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
-  const d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
-  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive })
+  const pk = projKodFields(b, o)
+  let d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Projektkod', o.projKod ?? null, pk.projKod], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
+  if ((o.projKodDescription ?? null) !== pk.projKodDescription) d = [d, 'beskrivningen av projektkoden ändrades'].filter(Boolean).join(', ')
+  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive, ...pk })
   log('Objekt', id, 'Ändrad', withDiff(`${o.name} ändrades`, d))
   return o
 })
@@ -985,7 +988,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
       .sort((x, y) => y.hours - x.hours || x.a.priority - y.a.priority)
       .map(({ a, people, hours }) => {
         const o = db.objects.find((x) => x.id === a.objectId)
-        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, people: people.map((p) => ({ id: p.id, name: p.name, slug: p.slug })), hours, timeCodes: codeDtos(a.timeCodes) }
+        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, people: people.map((p) => ({ id: p.id, name: p.name, slug: p.slug })), hours, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a) }
       })
   }
   return {
@@ -1085,7 +1088,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
       .sort((x, y2) => total(y2.hours) - total(x.hours) || x.a.priority - y2.a.priority)
       .map(({ a, hours }) => {
         const o = db.objects.find((x) => x.id === a.objectId)
-        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, hours, timeCodes: codeDtos(a.timeCodes) }
+        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, hours, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a) }
       })
   }
   const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -1301,6 +1304,8 @@ on('GET', '/api/search', (q) => {
         ['applikationer', visibleApps.filter((x) => x.assignmentIds.includes(a.id)).map((x) => x.name).join(', '), 6],
         ['resurser', people.join(', '), 5], ['beskrivning', a.description, 0],
         ['beskrivning av tidkod', orderedCodes(a.timeCodes).map((c) => c.description).filter(Boolean).join(' '), 0],
+        // Grund-projektkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
+        [o?.type === 'Projekt' ? 'projektkod från projektet' : 'projektkod från förvaltningsobjektet', a.timeCodes?.length ? null : o?.projKod, 12],
       ],
       badge: statusName(a.status), badgeKind: `st-${a.status}`, color: o?.color ?? null, timeCode: orderedCodes(a.timeCodes)[0] ? codeText(orderedCodes(a.timeCodes)[0]) : null,
     })
@@ -1309,7 +1314,7 @@ on('GET', '/api/search', (q) => {
     const n = db.assignments.filter((a) => a.objectId === o.id && a.status !== 'Klar').length
     cands.push({
       type: 'objekt', id: o.id, title: o.name, sub: [o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt', o.owner ? `ägare ${o.owner}` : null, `${n} uppdrag`].filter(Boolean).join(' · '),
-      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['ägare', o.owner, 10], ['beskrivning', o.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color,
+      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['projektkod', o.projKod, 14], ['ägare', o.owner, 10], ['beskrivning', o.description, 0], ['beskrivning av projektkoden', o.projKodDescription, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color,
     })
   }
   const snippet = (value, needle) => {
@@ -1376,6 +1381,24 @@ function appProjKodError(v) {
   if (!v) return null
   if (!/^[0-9A-Z]+$/.test(v)) return `Projektkoden får bara innehålla siffror och bokstäver A–Z (${v}).`
   return v.length > 12 ? 'Projektkoden får vara högst 12 tecken.' : null
+}
+// Som TimeCodes.CleanProjKodFields: null lämnar orört, tom text tar bort. Beskrivningen kräver en projektkod.
+function projKodFields(b, current) {
+  const projKod = b.projKod == null ? (current.projKod ?? null) : cleanProjKod(b.projKod) || null
+  const err = appProjKodError(projKod)
+  if (err) fail(err)
+  let projKodDescription = b.projKodDescription == null ? (current.projKodDescription ?? null) : cleanNote(b.projKodDescription)
+  if (!projKod && b.projKodDescription == null) projKodDescription = null
+  if (projKodDescription && projKodDescription.length > 500) fail('Beskrivningen av projektkoden får vara högst 500 tecken.')
+  if (!projKod && projKodDescription) fail('Ange projektkoden som beskrivningen gäller.')
+  return { projKod, projKodDescription }
+}
+// Som TimeCodes.Inherited: objektets grund-projektkod för ett uppdrag utan egen tidkod (v1.12).
+function inheritedOf(a) {
+  const o = db.objects.find((x) => x.id === a.objectId)
+  return !a.timeCodes?.length && o?.projKod
+    ? { projKod: o.projKod, description: o.projKodDescription ?? null, objectId: o.id, objectName: o.name, objectType: o.type }
+    : null
 }
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
@@ -1526,12 +1549,7 @@ function applyApp(app, b) {
   const oldProjKodDescription = app.projKodDescription ?? null
   if (b.teamId && !db.teams.some((t) => t.id === b.teamId)) fail('Teamet finns inte.')
   // Projektkoden (v1.12): null lämnar den orörd, tom text tar bort den.
-  const projKod = b.projKod == null ? (app.projKod ?? null) : cleanProjKod(b.projKod) || null
-  const pkErr = appProjKodError(projKod)
-  if (pkErr) fail(pkErr)
-  const projKodDescription = b.projKodDescription == null ? (app.projKodDescription ?? null) : cleanNote(b.projKodDescription)
-  if (projKodDescription && projKodDescription.length > 500) fail('Beskrivningen av projektkoden får vara högst 500 tecken.')
-  if (!projKod && projKodDescription) fail('Ange projektkoden som beskrivningen gäller.')
+  const { projKod, projKodDescription } = projKodFields(b, app)
   if (b.objectId && !db.objects.some((o) => o.id === b.objectId)) fail('Objektet finns inte.')
   const devOps = cleanText(b.devOpsUrl)
   if (devOps && !isHttpUrl(devOps)) fail('Länken till DevOps måste börja med https:// eller http://.')
@@ -1610,7 +1628,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
       .sort(byOrder)
       .map((p) => ({ id: p.id, name: p.name, slug: p.slug }))
     return {
-      id: a.id, name: a.name, status: a.status, objectName: o?.name ?? null, objectColor: o?.color ?? null, timeCodes: codeDtos(a.timeCodes), people,
+      id: a.id, name: a.name, status: a.status, objectName: o?.name ?? null, objectColor: o?.color ?? null, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a), people,
       estimatedHours: a.estimatedHours, plannedYear: total(months.filter((m) => m.year === y).map((m) => m.hours)), plannedTotal: total(months.map((m) => m.hours)),
       otherApplications: db.applications.filter((x) => x.id !== app.id && x.assignmentIds.includes(a.id)).length,
       upgradeOptionId: a.upgradeOptionId ?? null,
@@ -2211,14 +2229,14 @@ on('GET', '/api/assignments/:id/page', (q, _, id) => {
   return {
     id: a.id, name: a.name, status: a.status, priority: a.priority,
     backlogRank: a.status === 'Backlogg' ? db.assignments.filter((x) => x.status === 'Backlogg' && (x.priority < a.priority || (x.priority === a.priority && x.id < a.id))).length + 1 : null,
-    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color } : null,
+    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color, projKod: o.projKod ?? null, projKodDescription: o.projKodDescription ?? null } : null,
     estimatedHours: a.estimatedHours, allocatedTotal, allocatedYear: total(monthTotals), remaining: a.estimatedHours - allocatedTotal,
     startDate: a.startDate ?? null, endDate: a.endDate ?? null, requester: a.requester ?? null, responsible: a.responsible ?? null,
     description: a.description ?? null, createdAt: a.createdAt, timeCodes: codeDtos(a.timeCodes), applications, people,
     teams: [...byTeam.values()].sort((p, r) => r.n - p.n || svSort(p.t.name, r.t.name)).map((e) => e.t),
     year: y, monthTotals, upgradeOptionId: a.upgradeOptionId ?? null, upgradeFrom: upgradeLabel(a.upgradeOptionId),
     recentChanges: db.changes.filter((c) => c.assignmentId === id || (c.entityType === 'Uppdrag' && c.entityId === id)).reverse().slice(0, 8),
-    canEdit: planner, lastEdit: lastEdit('Uppdrag', id),
+    canEdit: planner, lastEdit: lastEdit('Uppdrag', id), inheritedCode: inheritedOf(a),
   }
 })
 
@@ -2413,6 +2431,8 @@ function seed(year) {
   const areaB = obj('Område B', 'Forvaltning', 'Per Ström', '#0f9d8a')
   const areaC = obj('Område C', 'Forvaltning', 'Karin Holm', '#7c3aed')
   const nova = obj('Projekt Nova', 'Projekt', 'Ola Dahl', '#c2410c', 4000)
+  // Grund-projektkod (v1.12): uppdrag i projektet utan egen tidkod rapporterar här.
+  Object.assign(nova, { projKod: '90210', projKodDescription: 'Projekt Nova. Uppdrag i projektet utan egen tidkod rapporterar här.' })
   const res = (name, tm, role, type = 'Intern', employment = 100, skills = null) => {
     const x = {
       id: id('resources'),

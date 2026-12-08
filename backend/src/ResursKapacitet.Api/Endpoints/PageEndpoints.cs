@@ -21,9 +21,10 @@ public record TeamMemberDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, int EmploymentPercent, bool IsLead,
     long? PhotoVersion, int[]? Allocated, int[]? Capacity);
 
+/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
 public record TeamAssignmentDto(
     int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, List<PersonRefDto> People,
-    int Hours, List<TimeCodeDto>? TimeCodes = null);
+    int Hours, List<TimeCodeDto>? TimeCodes = null, InheritedCodeDto? InheritedCode = null);
 
 /// <summary>Applikation som teamet förvaltar, med tidkoden från applikationens första uppdrag.</summary>
 public record TeamAppDto(int Id, string Name, string Slug, TimeCodeDto? TimeCode, int MoreTimeCodes, int Assignments);
@@ -45,9 +46,10 @@ public record TeamPageRequest(
     string Name, string? Lead, string? Description, string? Color, string? Slug, string? About, string? OrderInfo,
     List<TeamLinkRequest>? Links, List<string>? HiddenSections);
 
+/// <summary>InheritedCode (v1.12): objektets grund-projektkod när uppdraget saknar egen tidkod.</summary>
 public record PersonAssignmentDto(
     int Id, string Name, string? ObjectName, string? ObjectColor, AssignmentStatus Status, int[] Hours,
-    List<TimeCodeDto>? TimeCodes = null);
+    List<TimeCodeDto>? TimeCodes = null, InheritedCodeDto? InheritedCode = null);
 
 public record PersonAbsenceDto(int Year, int Month, int Hours, string? Reason);
 
@@ -185,7 +187,7 @@ public static class PageEndpoints
                     .OrderByDescending(x => x.hours).ThenBy(x => x.a.Priority)
                     .Select(x => new TeamAssignmentDto(x.a.Id, x.a.Name, x.a.Object?.Name, x.a.Object?.Color, x.a.Status,
                         x.people.Select(p => new PersonRefDto(p.Id, p.Name, p.Slug ?? "")).ToList(), x.hours,
-                        TimeCodes.Dtos(x.a.TimeCodes)))
+                        TimeCodes.Dtos(x.a.TimeCodes), TimeCodes.Inherited(x.a)))
                     .ToList();
             }
 
@@ -386,7 +388,7 @@ public static class PageEndpoints
                     .Where(x => x.hours.Sum() > 0 || x.a.Status is AssignmentStatus.Pagaende or AssignmentStatus.Planerad)
                     .OrderByDescending(x => x.hours.Sum()).ThenBy(x => x.a.Priority)
                     .Select(x => new PersonAssignmentDto(x.a.Id, x.a.Name, x.a.Object?.Name, x.a.Object?.Color, x.a.Status, x.hours,
-                        TimeCodes.Dtos(x.a.TimeCodes)))
+                        TimeCodes.Dtos(x.a.TimeCodes), TimeCodes.Inherited(x.a)))
                     .ToList();
             }
 

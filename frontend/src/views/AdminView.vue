@@ -93,6 +93,7 @@ const objectColumns = [
   { key: 'name', label: 'Namn' },
   { key: 'type', label: 'Typ', format: (o) => OBJECT_TYPES[o.type] },
   { key: 'owner', label: 'Ägare / förvaltningsledare', format: (o) => o.owner ?? '–' },
+  { key: 'projKod', label: 'Grund-projektkod', class: 'mono', format: (o) => o.projKod ?? '–' },
   { key: 'budget', label: 'Budget h/år', class: 'num', format: (o) => (o.budgetHoursPerYear ? fmt(o.budgetHoursPerYear) : '–') },
   {
     key: 'alloc',
@@ -107,6 +108,17 @@ const objectFields = [
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(OBJECT_TYPES), default: 'Forvaltning' },
   { key: 'owner', label: 'Objektägare / förvaltningsledare' },
   { key: 'budgetHoursPerYear', label: 'Budget timmar/år', type: 'number', min: 0 },
+  // Grund-projektkod (v1.12). Tom text skickas så att koden kan tas bort.
+  {
+    key: 'projKod',
+    label: 'Grund-projektkod, valfri',
+    code: true,
+    maxlength: 12,
+    empty: '',
+    placeholder: 't.ex. 994144IT',
+    hint: 'Gäller för uppdragen i objektet som inte har en egen tidkod. Där visas den märkt med objektet.',
+  },
+  { key: 'projKodDescription', label: 'Beskrivning av projektkoden, valfri', type: 'textarea', empty: '', maxlength: 500 },
   { key: 'description', label: 'Beskrivning', type: 'textarea' },
   { key: 'color', label: 'Färg', type: 'color', default: '#0f9d8a' },
   { key: 'isActive', label: 'Aktivt', type: 'checkbox', default: true },

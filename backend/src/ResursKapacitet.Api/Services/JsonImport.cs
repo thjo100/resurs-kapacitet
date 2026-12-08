@@ -23,7 +23,9 @@ public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
     string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
     DatasetProfile? Profile = null);
-public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color, bool? IsActive = null);
+/// <summary>ProjKod och ProjKodDescription (v1.12): grund-projektkoden för objektets uppdrag och en beskrivning av den.</summary>
+public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color,
+    bool? IsActive = null, string? ProjKod = null, string? ProjKodDescription = null);
 /// <summary>Tidkod på ett uppdrag (v1.8). Koderna är text så att nollor först behålls. Description: valfri beskrivning (v1.12).</summary>
 public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool? IsDefault = null,
     string? Description = null);
@@ -151,6 +153,9 @@ public static class JsonImport
             if (o.Description is not null) obj.Description = o.Description;
             if (!string.IsNullOrWhiteSpace(o.Color)) obj.Color = o.Color;
             if (o.IsActive is { } oa) obj.IsActive = oa;
+            var (pk, pkText, pkError) = TimeCodes.CleanProjKodFields(o.ProjKod, o.ProjKodDescription, obj.ProjKod, obj.ProjKodDescription);
+            if (pkError is not null) errors.Add($"objekt '{o.Name}' projKod: {pkError}");
+            else (obj.ProjKod, obj.ProjKodDescription) = (pk, pkText);
         }
 
         // ---- Resurser ----
@@ -444,23 +449,9 @@ public static class JsonImport
             if (text?.Length > ApplicationViews.DescriptionMaxLength) errors.Add($"{label}.description: högst {ApplicationViews.DescriptionMaxLength} tecken.");
             else app.Description = text;
         }
-        if (a.ProjKod is not null)
-        {
-            var pk = TimeCodes.CleanProjKod(a.ProjKod);
-            if (TimeCodes.AppProjKodError(pk) is { } pkError) errors.Add($"{label}.projKod: {pkError}");
-            else
-            {
-                app.ProjKod = pk.Length == 0 ? null : pk;
-                if (app.ProjKod is null) app.ProjKodDescription = null;
-            }
-        }
-        if (a.ProjKodDescription is not null)
-        {
-            var text = TimeCodes.CleanDescription(a.ProjKodDescription);
-            if (text?.Length > TimeCodes.DescriptionMaxLength) errors.Add($"{label}.projKodDescription: högst {TimeCodes.DescriptionMaxLength} tecken.");
-            else if (text is not null && app.ProjKod is null) errors.Add($"{label}.projKodDescription: ange projKod som beskrivningen gäller.");
-            else app.ProjKodDescription = text;
-        }
+        var (pk, pkText, pkError) = TimeCodes.CleanProjKodFields(a.ProjKod, a.ProjKodDescription, app.ProjKod, app.ProjKodDescription);
+        if (pkError is not null) errors.Add($"{label}.projKod: {pkError}");
+        else (app.ProjKod, app.ProjKodDescription) = (pk, pkText);
         if (a.IsActive is { } active) app.IsActive = active;
         foreach (var (fieldName, value) in a.Fields ?? [])
         {
@@ -677,7 +668,8 @@ public static class JsonImport
                     r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
                     r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
                     r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()))).ToList(),
-            objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive)).ToList(),
+            objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive,
+                o.ProjKod, o.ProjKodDescription)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,
                 a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)

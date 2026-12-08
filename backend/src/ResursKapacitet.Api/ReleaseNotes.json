@@ -2,12 +2,14 @@
   {
     "version": "1.12.0",
     "date": "2026-12-08",
-    "title": "Projektkod på applikationer",
+    "title": "Projektkod på applikationer, objekt och projekt",
     "items": [
       { "type": "new", "text": "En applikation kan ha en egen projektkod, till exempel 994144IT, och en beskrivning av den. Fyll i dem under Grunduppgifter när du redigerar applikationen. Projektkoden visas på applikationssidan och kan kopieras med ett klick." },
-      { "type": "new", "text": "Uppdragssidan visar projektkoden för applikationerna som uppdraget gäller, under Kopplingar bredvid vilket team som förvaltar applikationen." },
+      { "type": "new", "text": "Förvaltningsobjekt och projekt kan ha en grund-projektkod med en beskrivning, under Admin › Objekt & projekt. Den gäller för uppdragen i objektet som inte har en egen tidkod. På uppdragssidan, i vyn Uppdrag och på team-, person- och applikationssidorna visas den märkt med från projektet eller från objektet. Så fort uppdraget får en egen tidkod gäller den i stället." },
+      { "type": "new", "text": "Uppdragssidan visar projektkoden för applikationerna som uppdraget gäller, under Kopplingar bredvid vilket team som förvaltar applikationen. Där syns också grund-projektkoden för förvaltningsobjektet eller projektet." },
       { "type": "new", "text": "En tidkod kan ha en beskrivning, till exempel vad som ska rapporteras på den. Det behövs sällan: klicka på pennan på tidkodens rad i uppdragsformuläret. Beskrivningen visas under koden på uppdragssidan och när du håller muspekaren över koden." },
-      { "type": "improved", "text": "Sökningen hittar applikationer på projektkoden och på beskrivningarna. JSON-exporten och -importen tar med projektkoden och beskrivningarna." },
+      { "type": "improved", "text": "Sökningen hittar applikationer, objekt och projekt på projektkoden och på beskrivningarna, och uppdrag som använder grund-projektkoden. JSON-exporten och -importen tar med projektkoderna och beskrivningarna." },
+      { "type": "improved", "text": "Rubrikerna för sifferkolumner i tabellerna, till exempel Budget h/år och Planerat, står till höger ovanför siffrorna." },
       { "type": "fix", "text": "ProjKod kan ha bokstäver, till exempel 994144IT. Koden sparas med versaler, så 994144it och 994144IT är samma tidkod. Det gäller i uppdragsformuläret, när uppdragsmatrisen importeras och i sökningen. VHTKod och SpecKod är fortfarande bara siffror." }
     ]
   },

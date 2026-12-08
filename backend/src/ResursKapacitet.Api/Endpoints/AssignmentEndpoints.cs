@@ -13,7 +13,9 @@ public record AssignmentRequest(
     DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
     List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
-public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color);
+/// <summary>Objektet med grund-projektkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod.</summary>
+public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, string? ProjKod = null,
+    string? ProjKodDescription = null);
 
 /// <summary>En applikation som uppdraget gäller, med förvaltande team och applikationens projektkod (v1.12).</summary>
 public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, string? ProjKod = null,
@@ -33,7 +35,8 @@ public record AssignmentPageDto(
     int EstimatedHours, int AllocatedTotal, int AllocatedYear, DateOnly? StartDate, DateOnly? EndDate,
     string? Requester, string? Responsible, string? Description, DateTime CreatedAt, List<TimeCodeDto> TimeCodes,
     List<AsgAppRefDto> Applications, List<AsgPersonDto> People, List<TeamRefDto> Teams, int Year, int[] MonthTotals,
-    int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit)
+    int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit,
+    InheritedCodeDto? InheritedCode = null)
 {
     public int Remaining => EstimatedHours - AllocatedTotal;
 }
@@ -132,11 +135,11 @@ public static class AssignmentEndpoints
                     c.ResourceId, c.AssignmentId)).ToListAsync();
 
             return Results.Ok(new AssignmentPageDto(a.Id, a.Name, a.Status, a.Priority, rank,
-                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color) : null,
+                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, o.ProjKod, o.ProjKodDescription) : null,
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,
-                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id)));
+                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id), TimeCodes.Inherited(a)));
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>

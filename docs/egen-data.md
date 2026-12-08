@@ -100,6 +100,15 @@ Applikationens `projKod` (v1.12) följer samma regler som ProjKod men är inte e
 uppdrag. Utelämnad lämnas den orörd, tom text tar bort den. `projKodDescription` kräver en `projKod`. Beskrivningarna
 får vara högst 500 tecken.
 
+Förvaltningsobjekt och projekt i `objects` kan ha en grund-projektkod med samma fält och regler (v1.12). Den gäller
+för uppdragen i objektet som inte har en egen tidkod:
+
+```jsonc
+"objects": [
+  { "name": "Projekt Nova", "type": "Projekt", "projKod": "90210", "projKodDescription": "Uppdrag utan egen tidkod rapporterar här." }
+]
+```
+
 ## Livscykel och uppgraderingar (från v1.9)
 
 Ett listfält kan ha `lifecycle`: livscykeln för de värden som inte är aktuella eller som har ett datum när supporten

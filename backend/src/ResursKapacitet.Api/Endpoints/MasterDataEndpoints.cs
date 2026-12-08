@@ -11,8 +11,9 @@ public record ResourceRequest(
     string Name, int? TeamId, string? Role, ResourceType? Type, int? CapacityPerMonth, int? EmploymentPercent,
     DateOnly? StartDate, DateOnly? EndDate, bool? IsActive, string? Notes, int? SortOrder);
 
+/// <summary>ProjKod och ProjKodDescription (v1.12): null lämnar dem orörda, tom text tar bort dem.</summary>
 public record ObjectRequest(string Name, ObjectType? Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string? Color, bool? IsActive);
+    string? Description, string? Color, bool? IsActive, string? ProjKod = null, string? ProjKodDescription = null);
 
 public record AbsenceRequest(int Year, int Month, int? Hours, string? Reason);
 
@@ -263,15 +264,18 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(o => o.Name == name))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            var (projKod, projKodDescription, projKodError) = TimeCodes.CleanProjKodFields(req.ProjKod, req.ProjKodDescription, null, null);
+            if (projKodError is not null) return Results.Problem(projKodError, statusCode: 400);
             var o = new WorkObject
             {
                 Name = name, Type = req.Type ?? ObjectType.Forvaltning, Owner = req.Owner,
                 BudgetHoursPerYear = req.BudgetHoursPerYear, Description = req.Description,
                 Color = req.Color ?? "#0f9d8a", IsActive = req.IsActive ?? true,
+                ProjKod = projKod, ProjKodDescription = projKodDescription,
             };
             db.Objects.Add(o);
             await db.SaveChangesAsync();
-            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades");
+            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades" + (o.ProjKod is null ? "" : $" (projektkod {o.ProjKod})"));
             await db.SaveChangesAsync();
             return Results.Ok(ObjectDto.From(o));
         }).RequireAuthorization("Admin");
@@ -284,9 +288,16 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(x => x.Name == name && x.Id != id))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            var (projKod, projKodDescription, projKodError) =
+                TimeCodes.CleanProjKodFields(req.ProjKod, req.ProjKodDescription, o.ProjKod, o.ProjKodDescription);
+            if (projKodError is not null) return Results.Problem(projKodError, statusCode: 400);
             var diff = ChangeLog.Diff(("Namn", o.Name, name), ("Typ", o.Type, req.Type ?? o.Type),
                 ("Ägare", o.Owner, req.Owner), ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
-                ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+                ("Projektkod", o.ProjKod, projKod), ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+            if (o.ProjKodDescription != projKodDescription)
+                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av projektkoden ändrades";
+            o.ProjKod = projKod;
+            o.ProjKodDescription = projKodDescription;
             o.Name = name;
             o.Type = req.Type ?? o.Type;
             o.Owner = req.Owner;
