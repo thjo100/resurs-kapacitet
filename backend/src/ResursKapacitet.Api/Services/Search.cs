@@ -203,7 +203,9 @@ public static class Search
                 ("applikationer", string.Join(", ", appsByAsg[a.Id].Where(x => planner || x.IsActive).Select(x => x.Name)), 6),
                 ("resurser", string.Join(", ", people), 5),
                 ("beskrivning", a.Description, 0),
-                ("beskrivning av tidkod", string.Join(" ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Description).OfType<string>()), 0),
+                // Tidkodens beskrivning (v1.14.2) hittas också när den har siffror, t.ex. "IT-utveckling 1".
+                ("beskrivning på tidkod", string.Join(", ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Label).OfType<string>()), 12),
+                ("anteckning om tidkod", string.Join(" ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Description).OfType<string>()), 0),
                 // Grund-tidkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
                 (obj?.Type == ObjectType.Projekt ? "tidkod från projektet" : "tidkod från förvaltningsobjektet", inherited?.Text, 12),
             ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color,
@@ -221,7 +223,7 @@ public static class Search
                 ("tidkod", TimeCodes.BaseText(o), 14),
                 ("ägare", o.Owner, 10),
                 ("beskrivning", o.Description, 0),
-                ("beskrivning av grund-tidkoden", o.CodeDescription, 0),
+                ("anteckning om grund-tidkoden", o.CodeDescription, 0),
             ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color, TimeCodes.BaseText(o)));
         }
 

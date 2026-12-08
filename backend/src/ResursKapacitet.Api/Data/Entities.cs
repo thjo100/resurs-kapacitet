@@ -156,7 +156,7 @@ public class WorkObject
     public string? ProjKod { get; set; }
     public string? VhtKod { get; set; }
     public string? SpecKod { get; set; }
-    /// <summary>Valfri beskrivning av grund-tidkoden, fritext (v1.12). Kolumnen heter ProjKodDescription.</summary>
+    /// <summary>Valfri anteckning om grund-tidkoden, fritext (v1.12). Kolumnen heter ProjKodDescription.</summary>
     public string? CodeDescription { get; set; }
     public List<Assignment> Assignments { get; set; } = [];
 }
@@ -199,11 +199,11 @@ public class AssignmentTimeCode
     public string ProjKod { get; set; } = "";
     public string VhtKod { get; set; } = "";
     public string SpecKod { get; set; } = "";
-    /// <summary>Valfri benämning, t.ex. "Utveckling".</summary>
+    /// <summary>Valfri beskrivning, t.ex. "Utveckling". En del av tidkoden, som i tidrapporten (hette benämning före v1.14.2).</summary>
     public string? Label { get; set; }
     public bool IsDefault { get; set; }
     public int SortOrder { get; set; }
-    /// <summary>Valfri beskrivning av koden, fritext (v1.12). Behövs sällan.</summary>
+    /// <summary>Valfri anteckning om koden, fritext (v1.12), t.ex. vad som ska rapporteras på den. Behövs sällan.</summary>
     public string? Description { get; set; }
 }
 

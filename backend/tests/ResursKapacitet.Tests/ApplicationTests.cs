@@ -50,19 +50,19 @@ public class TimeCodeRuleTests
     }
 
     [Fact]
-    public void Samma_tidkod_flera_gånger_med_olika_benämning()
+    public void Samma_tidkod_flera_gånger_med_olika_beskrivning()
     {
-        // v1.14.1: samma kod kan finnas flera gånger på ett uppdrag om benämningen skiljer.
+        // v1.14.1: samma kod kan finnas flera gånger på ett uppdrag om beskrivningen skiljer.
         var (codes, error) = TimeCodes.Clean([new("994169it", "990", "q103", "Del1"), new("994169IT", "990", "Q103", "Del2")]);
         Assert.Null(error);
         Assert.Equal(["Del1", "Del2"], codes.Select(c => c.Label));
         Assert.Equal("994169IT 990 Q103 (Del1), 994169IT 990 Q103 (Del2)", TimeCodes.Describe(codes));
-        // Med en benämning och en utan går det också.
+        // Med en beskrivning och en utan går det också.
         Assert.Null(TimeCodes.Clean([new("1", "2", "3"), new("1", "2", "3", "Del2")]).Error);
-        // Samma benämning, också med andra versaler, går inte.
-        Assert.Equal("Tidkoden 1 2 3 finns två gånger med benämningen del1. Ge raderna olika benämning om koden ska finnas flera gånger.",
+        // Samma beskrivning, också med andra versaler, går inte.
+        Assert.Equal("Tidkoden 1 2 3 finns två gånger med beskrivningen del1. Ge raderna olika beskrivning om koden ska finnas flera gånger.",
             TimeCodes.Clean([new("1", "2", "3", "Del1"), new("1", "2", "3", " del1 ")]).Error);
-        Assert.Equal("Tidkoden 1 2 finns två gånger. Ge raderna olika benämning om koden ska finnas flera gånger.",
+        Assert.Equal("Tidkoden 1 2 finns två gånger. Ge raderna olika beskrivning om koden ska finnas flera gånger.",
             TimeCodes.Clean([new("1", "2", ""), new("1", "2", "", " ")]).Error);
     }
 
@@ -288,7 +288,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Samma_tidkod_kan_finnas_flera_gånger_på_ett_uppdrag_med_olika_benämning()
+    public async Task Samma_tidkod_kan_finnas_flera_gånger_på_ett_uppdrag_med_olika_beskrivning()
     {
         var c = await Planner();
         object Req(params object[] codes) => new { name = "Husbehovsfiske", estimatedHours = 0, timeCodes = codes };
@@ -303,11 +303,11 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.All(codes.EnumerateArray(), x => Assert.Equal("994169IT 990 Q103", x.GetProperty("text").GetString()));
         var del2 = codes[1].GetProperty("id").GetInt32();
 
-        // Samma benämning två gånger går inte.
+        // Samma beskrivning två gånger går inte.
         var same = await Send(c, HttpMethod.Put, $"/api/assignments/{id}", Req(
             new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del1" },
             new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "del1" }), HttpStatusCode.BadRequest);
-        Assert.Contains("finns två gånger med benämningen del1", Detail(same));
+        Assert.Contains("finns två gånger med beskrivningen del1", Detail(same));
 
         // Koden hör fortfarande bara till ett uppdrag.
         var taken = await Send(c, HttpMethod.Post, "/api/assignments", new
@@ -317,7 +317,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }, HttpStatusCode.Conflict);
         Assert.Contains("används redan av Husbehovsfiske", Detail(taken));
 
-        // Ny benämning på en av raderna uppdaterar raden på plats, den andra rör sig inte.
+        // Ny beskrivning på en av raderna uppdaterar raden på plats, den andra rör sig inte.
         var renamed = await Send(c, HttpMethod.Put, $"/api/assignments/{id}", Req(
             new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del3", isDefault = true },
             new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del2" }));
@@ -407,7 +407,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         });
         var changes = await Get(c, "/api/changes?take=5");
         Assert.Contains(changes.EnumerateArray(), e =>
-            e.GetProperty("summary").GetString()!.Contains("Uppdrag med beskrivning ändrades: beskrivningen av en tidkod ändrades"));
+            e.GetProperty("summary").GetString()!.Contains("Uppdrag med beskrivning ändrades: anteckningen om en tidkod ändrades"));
     }
 
     [Fact]
@@ -506,7 +506,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(JsonValueKind.Null, ByName(await Get(admin, "/api/objects"), "AI-studio").GetProperty("timeCode").ValueKind);
         var log = (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString();
         Assert.Contains("Grund-tidkod: 551AB 3120 07 → –", log);
-        Assert.Contains("beskrivningen av grund-tidkoden ändrades", log);
+        Assert.Contains("anteckningen om grund-tidkoden ändrades", log);
         page = await Get(Anon(), $"/api/assignments/{without.GetProperty("id").GetInt32()}/page");
         Assert.Equal(JsonValueKind.Null, page.GetProperty("inheritedCode").ValueKind);
 

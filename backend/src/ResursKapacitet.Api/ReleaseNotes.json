@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.14.2",
+    "date": "2026-12-08",
+    "title": "Beskrivningen är en del av tidkoden",
+    "items": [
+      { "type": "improved", "text": "Benämningen på en tidkod heter nu Beskrivning, som i tidrapporten där man kan filtrera på den. Den står inne i tidkodens ruta efter SpecKod, på uppdragssidan och i listorna, och kopieras med ett klick precis som ProjKod, VHTKod och SpecKod." },
+      { "type": "improved", "text": "Beskrivningen är tom om du inte fyller i den. Fältet i formuläret har ingen exempeltext, och i Kopiera alla är kolumnen Beskrivning tom för grund-tidkoden. När ett uppdrag har flera tidkoder märks standardkoden med Standard." },
+      { "type": "improved", "text": "Den längre texten om en tidkod, som tidigare också hette beskrivning, heter nu Anteckning, både på uppdraget och för grund-tidkoden. Sökningen hittar uppdragen på tidkodens beskrivning." }
+    ]
+  },
+  {
     "version": "1.14.1",
     "date": "2026-12-08",
     "title": "Samma tidkod flera gånger med olika benämning",

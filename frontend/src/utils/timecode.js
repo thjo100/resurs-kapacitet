@@ -3,8 +3,10 @@
 import { toast } from '../store.js'
 
 export const PART_MAX = 12
+// Beskrivningen (fältet label) är en del av tidkoden, som i tidrapporten (v1.14.2, hette tidigare benämning).
 export const LABEL_MAX = 40
-// Beskrivningen av en tidkod, av ett objekts grund-tidkod och av en applikations projektkod (v1.12).
+// Anteckningen om en tidkod och om ett objekts grund-tidkod (fältet description, v1.12), och beskrivningen av en
+// applikations projektkod.
 export const DESCRIPTION_MAX = 500
 export const MAX_PER_ASSIGNMENT = 10
 
@@ -16,6 +18,9 @@ const PARTS = [
 
 /** Kodens delar som finns, i ordning: [{ key, name, value }]. SpecKod saknas ofta. */
 export const codeParts = (c) => (c ? PARTS.filter(([k]) => c[k]).map(([key, name]) => ({ key, name, value: c[key] })) : [])
+
+/** Beskrivningen som en del av koden (v1.14.2), att kopiera som de andra delarna. Null när den är tom. */
+export const descriptionPart = (c) => (c?.label?.trim() ? { key: 'label', name: 'Beskrivning', value: c.label.trim() } : null)
 
 /** Visningsformatet: "71420 · 3120 · 0418" eller "71420 · 3120". */
 export const codeShow = (c) => codeParts(c).map((p) => p.value).join(' · ')
@@ -32,14 +37,14 @@ export const parseCodeText = (text) => {
 export const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 
 /**
- * Samma kod och samma benämning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag om
- * benämningen skiljer (v1.14.1), t.ex. Del 1 och Del 2, men inte två gånger med samma benämning eller utan benämning.
+ * Samma kod och samma beskrivning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag om
+ * beskrivningen skiljer (v1.14.1), t.ex. Del 1 och Del 2, men inte två gånger med samma beskrivning eller utan.
  */
 export const sameRow = (a, b) => sameCode(a, b) && (a.label ?? '').toLowerCase() === (b.label ?? '').toLowerCase()
 
-/** Felet när samma tidkod finns två gånger med samma benämning. */
+/** Felet när samma tidkod finns två gånger med samma beskrivning. */
 export const duplicateError = (c) =>
-  `Tidkoden finns två gånger${c.label ? ` med benämningen ${c.label}` : ''}. Ge raderna olika benämning om koden ska finnas flera gånger.`
+  `Tidkoden finns två gånger${c.label ? ` med beskrivningen ${c.label}` : ''}. Ge raderna olika beskrivning om koden ska finnas flera gånger.`
 
 /**
  * Grund-tidkoden från förvaltningsobjektet eller projektet (v1.12), för ett uppdrag utan egen tidkod. Samma form
@@ -61,7 +66,7 @@ export const inheritedCode = (assignment, object) =>
 /** "projektet" eller "förvaltningsobjektet", för texten "från projektet AI-studio". */
 export const objectWord = (type) => (type === 'Projekt' ? 'projektet' : 'förvaltningsobjektet')
 
-/** Grund-tidkoden i formuläret (v1.12): ProjKod, VHTKod, SpecKod och beskrivning, tomma fält som tom text. */
+/** Grund-tidkoden i formuläret (v1.12): ProjKod, VHTKod, SpecKod och anteckning, tomma fält som tom text. */
 export const baseCodeForm = (code) => ({
   projKod: code?.projKod ?? '',
   vhtKod: code?.vhtKod ?? '',
@@ -72,7 +77,7 @@ export const baseCodeForm = (code) => ({
 /** Fel i grund-tidkoden, eller null. Samma regler som en tidkod på ett uppdrag. Helt tom = ingen grund-tidkod. */
 export function baseCodeError(code) {
   const empty = !cleanPart(code?.projKod) && !cleanPart(code?.vhtKod) && !cleanPart(code?.specKod)
-  if (empty) return cleanDescription(code?.description) ? 'Ange grund-tidkoden som beskrivningen gäller.' : null
+  if (empty) return cleanDescription(code?.description) ? 'Ange grund-tidkoden som anteckningen gäller.' : null
   return checkTimeCodes([{ ...code, label: '' }]).errors[0] ?? null
 }
 
@@ -143,8 +148,8 @@ export function checkTimeCodes(rows, others = []) {
       partError('ProjKod', c.projKod) ??
       partError('VHTKod', c.vhtKod) ??
       partError('SpecKod', c.specKod, false) ??
-      (c.label && c.label.length > LABEL_MAX ? `Benämningen får vara högst ${LABEL_MAX} tecken.` : null) ??
-      (c.description && c.description.length > DESCRIPTION_MAX ? `Beskrivningen får vara högst ${DESCRIPTION_MAX} tecken.` : null) ??
+      (c.label && c.label.length > LABEL_MAX ? `Beskrivningen får vara högst ${LABEL_MAX} tecken.` : null) ??
+      (c.description && c.description.length > DESCRIPTION_MAX ? `Anteckningen får vara högst ${DESCRIPTION_MAX} tecken.` : null) ??
       (codes.some((x) => sameRow(x, c)) ? duplicateError(c) : null) ??
       ((o) => (o ? `Används redan av ${o.assignmentName}. En tidkod kan bara höra till ett uppdrag.` : null))(others.find((o) => sameCode(o, c)))
     errors.push(err)
@@ -170,19 +175,19 @@ export async function copyText(text, what) {
 }
 
 /**
- * Tidkoderna som en tabell med tabbar, en rad per tidkod: Uppdrag, ProjKod, VHTKod, SpecKod, Benämning (v1.14.1:
- * benämningen efter SpecKod, som i formuläret och på uppdragssidan).
+ * Tidkoderna som en tabell med tabbar, en rad per tidkod: Uppdrag, ProjKod, VHTKod, SpecKod, Beskrivning.
+ * Beskrivningen är en del av tidkoden (v1.14.2) och klistras in i tidrapporten som de andra fälten.
  * Klistras in som kolumner i Excel och går att läsa som text. assignments: [{ name, timeCodes, inheritedCode }].
- * Standardkoden kommer först för varje uppdrag. Ett uppdrag utan egen tidkod får grund-tidkoden (v1.12), med
- * benämningen "från projektet …". Uppdrag utan någon tidkod hoppas över.
+ * Standardkoden kommer först för varje uppdrag. Ett uppdrag utan egen tidkod får grund-tidkoden (v1.12), med tom
+ * beskrivning: grund-tidkoden har ingen. Uppdrag utan någon tidkod hoppas över.
  */
 export function codesTable(assignments) {
-  const rows = [['Uppdrag', 'ProjKod', 'VHTKod', 'SpecKod', 'Benämning']]
+  const rows = [['Uppdrag', 'ProjKod', 'VHTKod', 'SpecKod', 'Beskrivning']]
   for (const a of assignments ?? []) {
     const codes = [...(a.timeCodes ?? [])].sort((x, y) => Number(!!y.isDefault) - Number(!!x.isDefault))
     for (const c of codes) rows.push([a.name, c.projKod, c.vhtKod, c.specKod ?? '', c.label ?? ''])
     const i = !codes.length && a.inheritedCode
-    if (i) rows.push([a.name, i.projKod, i.vhtKod ?? '', i.specKod ?? '', `från ${objectWord(i.objectType)} ${i.objectName}`])
+    if (i) rows.push([a.name, i.projKod, i.vhtKod ?? '', i.specKod ?? '', ''])
   }
   if (rows.length === 1) return ''
   // Tabbar och radbrytningar i namn skulle flytta kolumnerna.

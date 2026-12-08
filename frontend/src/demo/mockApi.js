@@ -488,7 +488,7 @@ on('PUT', '/api/objects/:id', (_, b, id) => {
   if (db.objects.some((x) => x.name === name && x.id !== id)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
   const timeCode = baseCode(b.timeCode, o.timeCode)
   let d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Grund-tidkod', o.timeCode?.text ?? null, timeCode?.text ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
-  if ((o.timeCode?.description ?? null) !== (timeCode?.description ?? null)) d = [d, 'beskrivningen av grund-tidkoden ändrades'].filter(Boolean).join(', ')
+  if ((o.timeCode?.description ?? null) !== (timeCode?.description ?? null)) d = [d, 'anteckningen om grund-tidkoden ändrades'].filter(Boolean).join(', ')
   Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive, timeCode })
   log('Objekt', id, 'Ändrad', withDiff(`${o.name} ändrades`, d))
   return o
@@ -568,7 +568,7 @@ on('PUT', '/api/assignments/:id', (_, b, id) => {
     ['Applikationer', oldApps, appNamesOf(id)],
   )
   // Beskrivningarna kan vara långa, så loggen säger bara att de ändrats.
-  if (oldNotes !== codeNotes(a.timeCodes)) d = [d, 'beskrivningen av en tidkod ändrades'].filter(Boolean).join(', ')
+  if (oldNotes !== codeNotes(a.timeCodes)) d = [d, 'anteckningen om en tidkod ändrades'].filter(Boolean).join(', ')
   applyAssignment(a, b)
   a.status = status
   a.priority = b.priority ?? a.priority
@@ -1335,7 +1335,8 @@ on('GET', '/api/search', (q) => {
         ['objekt', o?.name, 10], ['beställare', a.requester, 8], ['ansvarig', a.responsible, 8],
         ['applikationer', visibleApps.filter((x) => x.assignmentIds.includes(a.id)).map((x) => x.name).join(', '), 6],
         ['resurser', people.join(', '), 5], ['beskrivning', a.description, 0],
-        ['beskrivning av tidkod', orderedCodes(a.timeCodes).map((c) => c.description).filter(Boolean).join(' '), 0],
+        ['beskrivning på tidkod', orderedCodes(a.timeCodes).map((c) => c.label).filter(Boolean).join(', '), 12],
+        ['anteckning om tidkod', orderedCodes(a.timeCodes).map((c) => c.description).filter(Boolean).join(' '), 0],
         // Grund-tidkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
         [o?.type === 'Projekt' ? 'tidkod från projektet' : 'tidkod från förvaltningsobjektet', inheritedOf(a)?.text, 12],
       ],
@@ -1346,7 +1347,7 @@ on('GET', '/api/search', (q) => {
     const n = db.assignments.filter((a) => a.objectId === o.id && a.status !== 'Klar').length
     cands.push({
       type: 'objekt', id: o.id, title: o.name, sub: [o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt', o.owner ? `ägare ${o.owner}` : null, `${n} uppdrag`].filter(Boolean).join(' · '),
-      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['tidkod', o.timeCode?.text, 14], ['ägare', o.owner, 10], ['beskrivning', o.description, 0], ['beskrivning av grund-tidkoden', o.timeCode?.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color, timeCode: o.timeCode?.text ?? null,
+      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['tidkod', o.timeCode?.text, 14], ['ägare', o.owner, 10], ['beskrivning', o.description, 0], ['anteckning om grund-tidkoden', o.timeCode?.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color, timeCode: o.timeCode?.text ?? null,
     })
   }
   const snippet = (value, needle) => {
@@ -1405,7 +1406,7 @@ const isEmail = (s) => !!s && s.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.te
 // Som TimeCodes.Text: SpecKod är valfri och saknas den blir koden "71420 3120".
 const codeText = (c) => (c.specKod ? `${c.projKod} ${c.vhtKod} ${c.specKod}` : `${c.projKod} ${c.vhtKod}`)
 const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
-// Samma kod och benämning (v1.14.1): koden kan finnas flera gånger på ett uppdrag med olika benämning.
+// Samma kod och beskrivning (v1.14.1): koden kan finnas flera gånger på ett uppdrag med olika beskrivning.
 const sameRow = (a, b) => sameCode(a, b) && (a.label ?? '').toLowerCase() === (b.label ?? '').toLowerCase()
 const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id)
 const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, description: c.description ?? null, text: codeText(c) })
@@ -1441,12 +1442,12 @@ function baseCode(r, current) {
   const s = cleanPart(r.specKod)
   const description = cleanNote(r.description)
   if (!p && !v && !s) {
-    if (description) fail('Ange grund-tidkoden som beskrivningen gäller.')
+    if (description) fail('Ange grund-tidkoden som anteckningen gäller.')
     return null
   }
   const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
   if (err) fail(`Grund-tidkoden: ${err}`)
-  if (description && description.length > 500) fail('Beskrivningen av grund-tidkoden får vara högst 500 tecken.')
+  if (description && description.length > 500) fail('Anteckningen om grund-tidkoden får vara högst 500 tecken.')
   return { projKod: p, vhtKod: v, specKod: s, description, text: codeText({ projKod: p, vhtKod: v, specKod: s }) }
 }
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
@@ -1472,11 +1473,11 @@ function cleanCodes(list) {
     if (!p && !v && !s && !label && !description) continue
     const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
     if (err) fail(err)
-    if (label && label.length > 40) fail('Benämningen får vara högst 40 tecken.')
-    if (description && description.length > 500) fail(`Beskrivningen av tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} får vara högst 500 tecken.`)
+    if (label && label.length > 40) fail('Beskrivningen får vara högst 40 tecken.')
+    if (description && description.length > 500) fail(`Anteckningen om tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} får vara högst 500 tecken.`)
     const code = { projKod: p, vhtKod: v, specKod: s, label, description, isDefault: !!r.isDefault, sortOrder: out.length + 1 }
     if (out.some((c) => sameRow(c, code)))
-      fail(`Tidkoden ${codeText(code)} finns två gånger${label ? ` med benämningen ${label}` : ''}. Ge raderna olika benämning om koden ska finnas flera gånger.`)
+      fail(`Tidkoden ${codeText(code)} finns två gånger${label ? ` med beskrivningen ${label}` : ''}. Ge raderna olika beskrivning om koden ska finnas flera gånger.`)
     out.push(code)
   }
   if (out.length > 10) fail('Högst 10 tidkoder per uppdrag.')
@@ -1485,7 +1486,7 @@ function cleanCodes(list) {
   return out
 }
 // Samma tidkod kan inte finnas på två uppdrag. Rader som finns kvar behåller sitt id: först samma kod och
-// benämning, sedan samma kod (benämningen ändrades).
+// beskrivning, sedan samma kod (beskrivningen ändrades).
 function setCodes(a, wanted) {
   for (const c of wanted) {
     const other = db.assignments.find((x) => x.id !== a.id && (x.timeCodes ?? []).some((y) => sameCode(y, c)))

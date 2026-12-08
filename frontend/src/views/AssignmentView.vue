@@ -168,7 +168,7 @@ function removed() {
               </button>
             </header>
             <!-- Utan egen tidkod gäller grund-tidkoden från objektet (v1.12), märkt med var den kommer från. -->
-            <!-- Benämningen står efter SpecKod (v1.14.1), som i formuläret. -->
+            <!-- Beskrivningen är en del av tidkoden och står efter SpecKod (v1.14.2). Bredvid: standard och varifrån. -->
             <ul v-if="!page.timeCodes.length && page.inheritedCode" class="codes">
               <li class="code-row">
                 <TimeCode :code="{ ...page.inheritedCode, objectName: null }" class="code-big" />
@@ -194,8 +194,7 @@ function removed() {
               <li v-for="c in page.timeCodes" :key="c.id" class="code-row">
                 <TimeCode :code="c" class="code-big" />
                 <span class="code-label">
-                  <strong v-if="c.label" class="ellipsis" :title="c.label">{{ c.label }}</strong>
-                  <span v-if="c.isDefault" class="faint xs">standard</span>
+                  <span v-if="c.isDefault && page.timeCodes.length > 1" class="chip xs-chip" title="Standardkoden visas först i listorna">Standard</span>
                 </span>
                 <button class="btn sm ghost" type="button" :aria-label="`Kopiera hela tidkoden ${codeText(c)}`" title="Kopiera hela koden med mellanslag" @click="copyCode(c)">
                   <Icon name="copy" :size="14" /> Hela koden
@@ -204,7 +203,7 @@ function removed() {
               </li>
             </ul>
             <p class="card-body faint xs hint-text">
-              Klicka på ProjKod, VHTKod eller SpecKod för att kopiera just det fältet till tidrapporten. Kopiera alla ger en tabell som kan klistras in i Excel.
+              Klicka på ProjKod, VHTKod, SpecKod eller beskrivningen för att kopiera just det fältet till tidrapporten. Kopiera alla ger en tabell som kan klistras in i Excel.
             </p>
           </section>
 
@@ -428,7 +427,7 @@ function removed() {
   font-weight: 700;
   text-align: left;
 }
-/* Kod, benämning och kopieringsknapp i kolumner som linjerar mellan raderna (subgrid). */
+/* Kod med beskrivning, standard och kopieringsknapp i kolumner som linjerar mellan raderna (subgrid). */
 .codes {
   list-style: none;
   margin: 0;
@@ -452,6 +451,7 @@ function removed() {
 .code-label {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
 }
 .code-desc {
@@ -461,6 +461,15 @@ function removed() {
 .code-big :deep(.tc-part) {
   font-size: var(--fs-base);
   padding: 3px 10px;
+}
+/* Koden får krympa i sin kolumn, då kortas beskrivningen med … i stället för att raden blir för bred. */
+.code-big {
+  min-width: 0;
+}
+/* Beskrivningen får ta mer plats på uppdragssidan. */
+.code-big :deep(.tc-desc) {
+  max-width: 28em;
+  font-weight: 600;
 }
 .hint-text {
   border-top: 1px solid var(--border);
@@ -643,9 +652,12 @@ function removed() {
     grid-template-columns: 1fr auto;
     column-gap: var(--sp-3);
   }
-  /* Benämningen under koden, kopieringsknappen bredvid. */
-  .code-row .code-label {
+  /* Koden med beskrivningen på egen rad. Standard och varifrån under den, kopieringsknappen bredvid. */
+  .code-row .code-big {
     grid-column: 1 / -1;
+  }
+  .code-row .code-label {
+    grid-column: 1;
     grid-row: 2;
   }
   .staff .p-col {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { appProjKodError, baseCodeError, baseCodeForm, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, inheritedCode, objectWord, parseCodeText } =
+const { appProjKodError, baseCodeError, baseCodeForm, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, descriptionPart, inheritedCode, objectWord, parseCodeText } =
   await import('./timecode.js')
 
 describe('tidkoder', () => {
@@ -101,7 +101,7 @@ describe('tidkoder', () => {
     expect(r.errors[2]).toMatch(/två gånger/)
   })
 
-  it('tillåter samma tidkod flera gånger med olika benämning', () => {
+  it('tillåter samma tidkod flera gånger med olika beskrivning', () => {
     const r = checkTimeCodes([
       { projKod: '994169it', vhtKod: '990', specKod: 'q103', label: 'Del1' },
       { projKod: '994169IT', vhtKod: '990', specKod: 'Q103', label: 'Del2' },
@@ -109,15 +109,15 @@ describe('tidkoder', () => {
     ])
     expect(r.ok).toBe(true)
     expect(r.codes.map((c) => c.label)).toEqual(['Del1', 'Del2', null])
-    // Samma benämning, också med andra versaler, eller ingen benämning två gånger går inte.
+    // Samma beskrivning, också med andra versaler, eller ingen beskrivning två gånger går inte.
     const same = checkTimeCodes([
       { projKod: '1', vhtKod: '2', specKod: '3', label: 'Del1' },
       { projKod: '1', vhtKod: '2', specKod: '3', label: ' del1 ' },
       { projKod: '4', vhtKod: '5' },
       { projKod: '4', vhtKod: '5', label: ' ' },
     ])
-    expect(same.errors[1]).toBe('Tidkoden finns två gånger med benämningen del1. Ge raderna olika benämning om koden ska finnas flera gånger.')
-    expect(same.errors[3]).toBe('Tidkoden finns två gånger. Ge raderna olika benämning om koden ska finnas flera gånger.')
+    expect(same.errors[1]).toBe('Tidkoden finns två gånger med beskrivningen del1. Ge raderna olika beskrivning om koden ska finnas flera gånger.')
+    expect(same.errors[3]).toBe('Tidkoden finns två gånger. Ge raderna olika beskrivning om koden ska finnas flera gånger.')
   })
 
   it('har exakt en standardkod', () => {
@@ -171,17 +171,25 @@ describe('grund-tidkod från objektet', () => {
     expect(baseCodeError({ projKod: '90210', vhtKod: '', specKod: '' })).toBe('ProjKod och VHTKod behövs. SpecKod är valfri.')
     expect(baseCodeError({ projKod: '90210', vhtKod: '41oo', specKod: 'it' })).toBeNull()
     expect(baseCodeError({ projKod: '90210', vhtKod: '41-00', specKod: '' })).toBe('VHTKod får bara innehålla siffror och bokstäver A–Z.')
-    expect(baseCodeError({ projKod: '', vhtKod: '', specKod: '', description: 'Text' })).toBe('Ange grund-tidkoden som beskrivningen gäller.')
+    expect(baseCodeError({ projKod: '', vhtKod: '', specKod: '', description: 'Text' })).toBe('Ange grund-tidkoden som anteckningen gäller.')
   })
 
-  it('kommer med i tabellen för uppdrag utan egen tidkod', () => {
+  it('kommer med i tabellen för uppdrag utan egen tidkod, med tom beskrivning', () => {
     const inherited = inheritedCode({}, nova)
-    expect(codesTable([{ name: 'Tillgänglighet', timeCodes: [], inheritedCode: inherited }]).split('\n')[1]).toBe(
-      'Tillgänglighet\t90210\t4100\t\tfrån projektet Projekt Nova',
-    )
+    expect(codesTable([{ name: 'Tillgänglighet', timeCodes: [], inheritedCode: inherited }]).split('\n')[1]).toBe('Tillgänglighet\t90210\t4100\t\t')
     // En egen tidkod gäller före grund-tidkoden.
     const own = codesTable([{ name: 'X', timeCodes: [{ projKod: '1', vhtKod: '2', specKod: '', isDefault: true }], inheritedCode: inherited }])
-    expect(own.split('\n')).toEqual(['Uppdrag\tProjKod\tVHTKod\tSpecKod\tBenämning', 'X\t1\t2\t\t'])
+    expect(own.split('\n')).toEqual(['Uppdrag\tProjKod\tVHTKod\tSpecKod\tBeskrivning', 'X\t1\t2\t\t'])
+  })
+})
+
+describe('beskrivningen som en del av tidkoden', () => {
+  it('kopieras som de andra delarna och saknas när den är tom', () => {
+    expect(descriptionPart({ projKod: '1', vhtKod: '2', label: ' IT-utveckling 1 ' })).toEqual({ key: 'label', name: 'Beskrivning', value: 'IT-utveckling 1' })
+    expect(descriptionPart({ projKod: '1', vhtKod: '2', label: null })).toBeNull()
+    expect(descriptionPart({ projKod: '1', vhtKod: '2', label: '  ' })).toBeNull()
+    // Grund-tidkoden har ingen beskrivning, bara en anteckning.
+    expect(descriptionPart({ projKod: '1', vhtKod: '2', description: 'Anteckning' })).toBeNull()
   })
 })
 
@@ -199,7 +207,7 @@ describe('kopiera alla tidkoder', () => {
       { name: 'Med\ttabb', timeCodes: [{ projKod: '1', vhtKod: '2', specKod: '3', label: 'A\nB', isDefault: true }] },
     ])
     expect(table.split('\n')).toEqual([
-      'Uppdrag\tProjKod\tVHTKod\tSpecKod\tBenämning',
+      'Uppdrag\tProjKod\tVHTKod\tSpecKod\tBeskrivning',
       'UppdragX\t71420\t3120\t0418\tUtveckling',
       'UppdragX\t80115\t3300\t\t',
       'Med tabb\t1\t2\t3\tA B',

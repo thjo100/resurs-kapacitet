@@ -83,9 +83,9 @@ applikationer, saknas de lämnas uppdraget orört.
   {
     "name": "UppdragX",
     "timeCodes": [
-      { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true },
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true }, // label: beskrivning, en del av koden
       { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning",
-        "description": "Fel och driftstöd." }  // description: valfri beskrivning (v1.12)
+        "description": "Fel och driftstöd." }  // description: valfri anteckning (v1.12)
     ],
     "applications": ["Ärendehantering"]       // applikationerna med namn
   }

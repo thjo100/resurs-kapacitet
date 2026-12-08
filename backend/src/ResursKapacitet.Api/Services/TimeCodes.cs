@@ -31,14 +31,17 @@ public record InheritedCodeDto(string ProjKod, string VhtKod, string SpecKod, st
     public string Text => TimeCodes.Text(ProjKod, VhtKod, SpecKod);
 }
 
-/// <summary>Description (v1.12) är en valfri beskrivning av koden.</summary>
+/// <summary>
+/// Label är tidkodens beskrivning, en del av koden som i tidrapporten (hette benämning före v1.14.2).
+/// Description (v1.12) är en valfri anteckning om koden, t.ex. vad som ska rapporteras på den.
+/// </summary>
 public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool IsDefault = false,
     string? Description = null);
 
 /// <summary>
 /// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. Alla delar får ha siffror och bokstäver A–Z (994144IT,
 /// 31A0) och sparas med versaler (v1.12.1). ProjKod och VHTKod behövs (SpecKod är valfri), och samma tidkod kan inte
-/// finnas på två uppdrag. På samma uppdrag kan en tidkod finnas flera gånger med olika benämning (v1.14.1), t.ex.
+/// finnas på två uppdrag. På samma uppdrag kan en tidkod finnas flera gånger med olika beskrivning (v1.14.1), t.ex.
 /// Del 1 och Del 2. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som tom text.
 /// </summary>
 public static partial class TimeCodes
@@ -76,8 +79,8 @@ public static partial class TimeCodes
         a.ProjKod == b.ProjKod && a.VhtKod == b.VhtKod && a.SpecKod == b.SpecKod;
 
     /// <summary>
-    /// Samma kod och samma benämning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag
-    /// om benämningen skiljer (v1.14.1), men inte två gånger med samma benämning eller utan benämning.
+    /// Samma kod och samma beskrivning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag
+    /// om beskrivningen skiljer (v1.14.1), men inte två gånger med samma beskrivning eller utan beskrivning.
     /// </summary>
     public static bool SameRow(AssignmentTimeCode a, AssignmentTimeCode b) =>
         SameCode(a, b) && string.Equals(a.Label ?? "", b.Label ?? "", StringComparison.OrdinalIgnoreCase);
@@ -153,7 +156,7 @@ public static partial class TimeCodes
     /// <summary>
     /// Sätter grund-tidkoden på ett förvaltningsobjekt eller projekt (v1.12). Null lämnar den orörd, och en helt tom
     /// kod tar bort den. Samma regler som en tidkod på ett uppdrag: ProjKod och VHTKod behövs, SpecKod är valfri.
-    /// En beskrivning kräver en kod. Returnerar ett felmeddelande, och då ändras ingenting.
+    /// En anteckning kräver en kod. Returnerar ett felmeddelande, och då ändras ingenting.
     /// </summary>
     public static string? ApplyBase(WorkObject o, TimeCodeRequest? r)
     {
@@ -164,13 +167,13 @@ public static partial class TimeCodes
         var description = CleanDescription(r.Description);
         if (p.Length == 0 && v.Length == 0 && s.Length == 0)
         {
-            if (description is not null) return "Ange grund-tidkoden som beskrivningen gäller.";
+            if (description is not null) return "Ange grund-tidkoden som anteckningen gäller.";
             (o.ProjKod, o.VhtKod, o.SpecKod, o.CodeDescription) = (null, null, null, null);
             return null;
         }
         if ((PartError("ProjKod", p) ?? PartError("VHTKod", v) ?? PartError("SpecKod", s)) is { } err) return $"Grund-tidkoden: {err}";
         if (description is { Length: > DescriptionMaxLength })
-            return $"Beskrivningen av grund-tidkoden får vara högst {DescriptionMaxLength} tecken.";
+            return $"Anteckningen om grund-tidkoden får vara högst {DescriptionMaxLength} tecken.";
         (o.ProjKod, o.VhtKod, o.SpecKod, o.CodeDescription) = (p, v, s, description);
         return null;
     }
@@ -191,9 +194,9 @@ public static partial class TimeCodes
             var description = CleanDescription(r.Description);
             if (p.Length == 0 && v.Length == 0 && s.Length == 0 && label is null && description is null) continue;
             if ((PartError("ProjKod", p) ?? PartError("VHTKod", v) ?? PartError("SpecKod", s)) is { } err) return ([], err);
-            if (label is { Length: > LabelMaxLength }) return ([], $"Benämningen får vara högst {LabelMaxLength} tecken.");
+            if (label is { Length: > LabelMaxLength }) return ([], $"Beskrivningen får vara högst {LabelMaxLength} tecken.");
             if (description is { Length: > DescriptionMaxLength })
-                return ([], $"Beskrivningen av tidkoden {Text(p, v, s)} får vara högst {DescriptionMaxLength} tecken.");
+                return ([], $"Anteckningen om tidkoden {Text(p, v, s)} får vara högst {DescriptionMaxLength} tecken.");
             var code = new AssignmentTimeCode
             {
                 ProjKod = p, VhtKod = v, SpecKod = s, Label = label, IsDefault = r.IsDefault, SortOrder = result.Count + 1,
@@ -208,10 +211,10 @@ public static partial class TimeCodes
         return (result, null);
     }
 
-    /// <summary>Samma tidkod två gånger på ett uppdrag med samma benämning, eller utan benämning.</summary>
+    /// <summary>Samma tidkod två gånger på ett uppdrag med samma beskrivning, eller utan beskrivning.</summary>
     public static string DuplicateError(AssignmentTimeCode c) =>
-        $"Tidkoden {Text(c)} finns två gånger" + (c.Label is null ? "." : $" med benämningen {c.Label}.") +
-        " Ge raderna olika benämning om koden ska finnas flera gånger.";
+        $"Tidkoden {Text(c)} finns två gånger" + (c.Label is null ? "." : $" med beskrivningen {c.Label}.") +
+        " Ge raderna olika beskrivning om koden ska finnas flera gånger.";
 
     /// <summary>Felmeddelande om någon av koderna redan hör till ett annat uppdrag.</summary>
     public static async Task<string?> ConflictAsync(AppDbContext db, int assignmentId, IEnumerable<AssignmentTimeCode> codes)
@@ -229,7 +232,7 @@ public static partial class TimeCodes
 
     /// <summary>
     /// Ersätter uppdragets tidkoder. Befintliga rader uppdateras på plats, så att en kod som finns kvar behåller
-    /// sitt id. Först paras rader med samma kod och benämning ihop, sedan rader med samma kod (benämningen ändrades).
+    /// sitt id. Först paras rader med samma kod och beskrivning ihop, sedan rader med samma kod (beskrivningen ändrades).
     /// </summary>
     public static void Replace(AppDbContext db, Assignment a, List<AssignmentTimeCode> wanted)
     {

@@ -199,7 +199,7 @@ function editAssignment(id) {
                     </td>
                     <td>
                       <div v-if="a.timeCodes.length" class="codes">
-                        <TimeCode v-for="c in a.timeCodes" :key="c.id" :code="c" label />
+                        <TimeCode v-for="c in a.timeCodes" :key="c.id" :code="c" />
                       </div>
                       <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
                       <span v-else class="faint small">Ingen tidkod</span>
