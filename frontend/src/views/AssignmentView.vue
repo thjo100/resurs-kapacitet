@@ -168,13 +168,14 @@ function removed() {
               </button>
             </header>
             <!-- Utan egen tidkod gäller grund-tidkoden från objektet (v1.12), märkt med var den kommer från. -->
+            <!-- Benämningen står efter SpecKod (v1.14.1), som i formuläret. -->
             <ul v-if="!page.timeCodes.length && page.inheritedCode" class="codes">
               <li class="code-row">
+                <TimeCode :code="{ ...page.inheritedCode, objectName: null }" class="code-big" />
                 <span class="code-label">
                   <strong>Grund-tidkod</strong>
                   <span class="faint xs">från {{ objectWord(page.inheritedCode.objectType) }} {{ page.inheritedCode.objectName }}</span>
                 </span>
-                <TimeCode :code="{ ...page.inheritedCode, objectName: null }" class="code-big" />
                 <button class="btn sm ghost" type="button" :aria-label="`Kopiera hela tidkoden ${codeText(page.inheritedCode)}`" title="Kopiera hela koden med mellanslag" @click="copyCode(page.inheritedCode)">
                   <Icon name="copy" :size="14" /> Hela koden
                 </button>
@@ -191,11 +192,11 @@ function removed() {
             </div>
             <ul v-else class="codes">
               <li v-for="c in page.timeCodes" :key="c.id" class="code-row">
-                <span class="code-label">
-                  <strong>{{ c.label || (c.isDefault ? 'Standard' : 'Tidkod') }}</strong>
-                  <span v-if="c.isDefault && c.label" class="faint xs">standard</span>
-                </span>
                 <TimeCode :code="c" class="code-big" />
+                <span class="code-label">
+                  <strong v-if="c.label" class="ellipsis" :title="c.label">{{ c.label }}</strong>
+                  <span v-if="c.isDefault" class="faint xs">standard</span>
+                </span>
                 <button class="btn sm ghost" type="button" :aria-label="`Kopiera hela tidkoden ${codeText(c)}`" title="Kopiera hela koden med mellanslag" @click="copyCode(c)">
                   <Icon name="copy" :size="14" /> Hela koden
                 </button>
@@ -427,18 +428,21 @@ function removed() {
   font-weight: 700;
   text-align: left;
 }
+/* Kod, benämning och kopieringsknapp i kolumner som linjerar mellan raderna (subgrid). */
 .codes {
   list-style: none;
   margin: 0;
   padding: var(--sp-2) var(--sp-4);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--sp-3);
 }
 .code-row {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) auto auto;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--sp-3);
+  row-gap: var(--sp-2);
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--border);
 }
@@ -631,11 +635,18 @@ function removed() {
   .facts {
     grid-template-columns: 1fr;
   }
+  .codes {
+    display: flex;
+    flex-direction: column;
+  }
   .code-row {
     grid-template-columns: 1fr auto;
+    column-gap: var(--sp-3);
   }
+  /* Benämningen under koden, kopieringsknappen bredvid. */
   .code-row .code-label {
     grid-column: 1 / -1;
+    grid-row: 2;
   }
   .staff .p-col {
     min-width: 150px;

@@ -417,8 +417,7 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.HasIndex("AssignmentId");
 
-                    b.HasIndex("ProjKod", "VhtKod", "SpecKod")
-                        .IsUnique();
+                    b.HasIndex("ProjKod", "VhtKod", "SpecKod");
 
                     b.ToTable("AssignmentTimeCodes", (string)null);
                 });

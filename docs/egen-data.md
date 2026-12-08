@@ -94,7 +94,7 @@ applikationer, saknas de lämnas uppdraget orört.
 
 Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: siffror och bokstäver
 A–Z i alla delar, till exempel 994144IT IT20, som sparas med versaler (VHTKod och SpecKod från v1.12.1), ProjKod och VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
-uppdrag. Värden i listfält som inte finns läggs till i listan.
+uppdrag. På samma uppdrag kan koden finnas flera gånger om `label` skiljer (v1.14.1). Värden i listfält som inte finns läggs till i listan.
 
 Applikationens `projKod` (v1.12) följer samma regler som ProjKod men är inte en tidkod och kopplar inte till något
 uppdrag. Utelämnad lämnas den orörd, tom text tar bort den. `projKodDescription` kräver en `projKod`. Beskrivningarna

@@ -1405,6 +1405,8 @@ const isEmail = (s) => !!s && s.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.te
 // Som TimeCodes.Text: SpecKod är valfri och saknas den blir koden "71420 3120".
 const codeText = (c) => (c.specKod ? `${c.projKod} ${c.vhtKod} ${c.specKod}` : `${c.projKod} ${c.vhtKod}`)
 const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
+// Samma kod och benämning (v1.14.1): koden kan finnas flera gånger på ett uppdrag med olika benämning.
+const sameRow = (a, b) => sameCode(a, b) && (a.label ?? '').toLowerCase() === (b.label ?? '').toLowerCase()
 const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id)
 const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, description: c.description ?? null, text: codeText(c) })
 // Som TimeCodes.CleanDescription och AppProjKodError (v1.12).
@@ -1472,21 +1474,30 @@ function cleanCodes(list) {
     if (err) fail(err)
     if (label && label.length > 40) fail('Benämningen får vara högst 40 tecken.')
     if (description && description.length > 500) fail(`Beskrivningen av tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} får vara högst 500 tecken.`)
-    if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} finns två gånger.`)
-    out.push({ projKod: p, vhtKod: v, specKod: s, label, description, isDefault: !!r.isDefault, sortOrder: out.length + 1 })
+    const code = { projKod: p, vhtKod: v, specKod: s, label, description, isDefault: !!r.isDefault, sortOrder: out.length + 1 }
+    if (out.some((c) => sameRow(c, code)))
+      fail(`Tidkoden ${codeText(code)} finns två gånger${label ? ` med benämningen ${label}` : ''}. Ge raderna olika benämning om koden ska finnas flera gånger.`)
+    out.push(code)
   }
   if (out.length > 10) fail('Högst 10 tidkoder per uppdrag.')
   const first = out.find((c) => c.isDefault) ?? out[0]
   out.forEach((c) => (c.isDefault = c === first))
   return out
 }
-// Samma tidkod kan inte finnas på två uppdrag.
+// Samma tidkod kan inte finnas på två uppdrag. Rader som finns kvar behåller sitt id: först samma kod och
+// benämning, sedan samma kod (benämningen ändrades).
 function setCodes(a, wanted) {
   for (const c of wanted) {
     const other = db.assignments.find((x) => x.id !== a.id && (x.timeCodes ?? []).some((y) => sameCode(y, c)))
     if (other) fail(`Tidkoden ${codeText(c)} används redan av ${other.name}. En tidkod kan bara höra till ett uppdrag.`, 409)
   }
-  a.timeCodes = wanted.map((w) => ({ id: (a.timeCodes ?? []).find((o) => sameCode(o, w))?.id ?? nextId('timeCodes'), ...w }))
+  const old = [...(a.timeCodes ?? [])]
+  const take = (same) => (w) => {
+    const i = old.findIndex((o) => same(o, w))
+    return i < 0 ? undefined : old.splice(i, 1)[0].id
+  }
+  const ids = wanted.map(take(sameRow))
+  a.timeCodes = wanted.map((w, i) => ({ id: ids[i] ?? take(sameCode)(w) ?? nextId('timeCodes'), ...w }))
 }
 function checkAppIds(list) {
   const ids = [...new Set(list)]

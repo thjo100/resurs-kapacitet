@@ -38,8 +38,8 @@ public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, 
 /// <summary>
 /// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. Alla delar får ha siffror och bokstäver A–Z (994144IT,
 /// 31A0) och sparas med versaler (v1.12.1). ProjKod och VHTKod behövs (SpecKod är valfri), och samma tidkod kan inte
-/// finnas på två uppdrag. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som
-/// tom text.
+/// finnas på två uppdrag. På samma uppdrag kan en tidkod finnas flera gånger med olika benämning (v1.14.1), t.ex.
+/// Del 1 och Del 2. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som tom text.
 /// </summary>
 public static partial class TimeCodes
 {
@@ -70,6 +70,17 @@ public static partial class TimeCodes
     public static string Text(string p, string v, string s) => s.Length == 0 ? $"{p} {v}" : $"{p} {v} {s}";
 
     public static string Text(AssignmentTimeCode c) => Text(c.ProjKod, c.VhtKod, c.SpecKod);
+
+    /// <summary>Samma ProjKod, VHTKod och SpecKod.</summary>
+    public static bool SameCode(AssignmentTimeCode a, AssignmentTimeCode b) =>
+        a.ProjKod == b.ProjKod && a.VhtKod == b.VhtKod && a.SpecKod == b.SpecKod;
+
+    /// <summary>
+    /// Samma kod och samma benämning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag
+    /// om benämningen skiljer (v1.14.1), men inte två gånger med samma benämning eller utan benämning.
+    /// </summary>
+    public static bool SameRow(AssignmentTimeCode a, AssignmentTimeCode b) =>
+        SameCode(a, b) && string.Equals(a.Label ?? "", b.Label ?? "", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Kort beskrivning för ändringsloggen: "71420 3120 0418 (Utveckling), 80115 3300 0614".</summary>
     public static string Describe(IEnumerable<AssignmentTimeCode> codes) =>
@@ -183,19 +194,24 @@ public static partial class TimeCodes
             if (label is { Length: > LabelMaxLength }) return ([], $"Benämningen får vara högst {LabelMaxLength} tecken.");
             if (description is { Length: > DescriptionMaxLength })
                 return ([], $"Beskrivningen av tidkoden {Text(p, v, s)} får vara högst {DescriptionMaxLength} tecken.");
-            if (result.Any(c => c.ProjKod == p && c.VhtKod == v && c.SpecKod == s))
-                return ([], $"Tidkoden {Text(p, v, s)} finns två gånger.");
-            result.Add(new AssignmentTimeCode
+            var code = new AssignmentTimeCode
             {
                 ProjKod = p, VhtKod = v, SpecKod = s, Label = label, IsDefault = r.IsDefault, SortOrder = result.Count + 1,
                 Description = description,
-            });
+            };
+            if (result.Any(c => SameRow(c, code))) return ([], DuplicateError(code));
+            result.Add(code);
         }
         if (result.Count > MaxPerAssignment) return ([], $"Högst {MaxPerAssignment} tidkoder per uppdrag.");
         var first = result.FirstOrDefault(c => c.IsDefault) ?? result.FirstOrDefault();
         foreach (var c in result) c.IsDefault = c == first;
         return (result, null);
     }
+
+    /// <summary>Samma tidkod två gånger på ett uppdrag med samma benämning, eller utan benämning.</summary>
+    public static string DuplicateError(AssignmentTimeCode c) =>
+        $"Tidkoden {Text(c)} finns två gånger" + (c.Label is null ? "." : $" med benämningen {c.Label}.") +
+        " Ge raderna olika benämning om koden ska finnas flera gånger.";
 
     /// <summary>Felmeddelande om någon av koderna redan hör till ett annat uppdrag.</summary>
     public static async Task<string?> ConflictAsync(AppDbContext db, int assignmentId, IEnumerable<AssignmentTimeCode> codes)
@@ -212,27 +228,36 @@ public static partial class TimeCodes
     }
 
     /// <summary>
-    /// Ersätter uppdragets tidkoder. Befintliga rader med samma kod uppdateras på plats, så att en kod som
-    /// finns kvar aldrig tas bort och läggs till i samma sparning (koderna är unika i databasen).
+    /// Ersätter uppdragets tidkoder. Befintliga rader uppdateras på plats, så att en kod som finns kvar behåller
+    /// sitt id. Först paras rader med samma kod och benämning ihop, sedan rader med samma kod (benämningen ändrades).
     /// </summary>
     public static void Replace(AppDbContext db, Assignment a, List<AssignmentTimeCode> wanted)
     {
-        foreach (var old in a.TimeCodes.ToList())
+        var left = new List<AssignmentTimeCode>();
+        foreach (var old in Ordered(a.TimeCodes).ToList())
         {
-            var keep = wanted.FirstOrDefault(w => w.ProjKod == old.ProjKod && w.VhtKod == old.VhtKod && w.SpecKod == old.SpecKod);
-            if (keep is null)
+            if (wanted.FirstOrDefault(w => SameRow(w, old)) is { } same) Keep(old, same);
+            else left.Add(old);
+        }
+        foreach (var old in left)
+        {
+            if (wanted.FirstOrDefault(w => SameCode(w, old)) is { } renamed) Keep(old, renamed);
+            else
             {
                 a.TimeCodes.Remove(old);
                 db.TimeCodes.Remove(old);
-                continue;
             }
+        }
+        foreach (var w in wanted) a.TimeCodes.Add(w);
+
+        void Keep(AssignmentTimeCode old, AssignmentTimeCode keep)
+        {
             old.Label = keep.Label;
             old.Description = keep.Description;
             old.IsDefault = keep.IsDefault;
             old.SortOrder = keep.SortOrder;
             wanted.Remove(keep);
         }
-        foreach (var w in wanted) a.TimeCodes.Add(w);
     }
 
     /// <summary>Tidkoder per uppdrag, standardkoden först.</summary>
