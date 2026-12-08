@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApplicationFieldValue> ApplicationFieldValues => Set<ApplicationFieldValue>();
     public DbSet<ApplicationContact> ApplicationContacts => Set<ApplicationContact>();
     public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
+    public DbSet<Feedback> Feedback => Set<Feedback>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -240,6 +241,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Assignment).WithMany(a => a.Applications).HasForeignKey(x => x.AssignmentId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Feedback>(e =>
+        {
+            e.ToTable("Feedback");
+            e.Property(x => x.Title).HasMaxLength(Services.FeedbackRules.TitleMaxLength).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(Services.FeedbackRules.DescriptionMaxLength);
+            e.Property(x => x.Page).HasMaxLength(Services.FeedbackRules.PageMaxLength);
+            e.Property(x => x.AppVersion).HasMaxLength(40);
+            e.Property(x => x.SubmittedBy).HasMaxLength(120);
+            e.Property(x => x.Reply).HasMaxLength(Services.FeedbackRules.ReplyMaxLength);
+            e.Property(x => x.DoneInVersion).HasMaxLength(40);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => x.UserId);
+            // Tas kontot bort finns förslaget kvar, med namnet.
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());

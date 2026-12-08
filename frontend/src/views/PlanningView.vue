@@ -189,12 +189,20 @@ function openRowMenu({ allocation, anchor }) {
   const r = anchor.getBoundingClientRect()
   const w = 230
   menu.x = Math.min(window.innerWidth - w - 8, r.left)
-  menu.y = r.bottom + 4 + 280 > window.innerHeight ? Math.max(8, r.top - 284) : r.bottom + 4
+  menu.y = r.bottom + 4 + 370 > window.innerHeight ? Math.max(8, r.top - 374) : r.bottom + 4
   menu.allocation = allocation
   menu.open = true
   active.value = { allocation, month: active.value?.allocation.id === allocation.id ? active.value.month : Math.max(0, currentMonth.value) }
 }
 const closeMenu = () => (menu.open = false)
+function viewAssignment(allocation) {
+  closeMenu()
+  router.push(`/uppdrag/${allocation.assignmentId}`)
+}
+function editAssignment(allocation) {
+  closeMenu()
+  openAssignment(index.value.assignments.get(allocation.assignmentId))
+}
 
 function doFillRight(a = activeAlloc.value, m = active.value?.month ?? 0) {
   closeMenu()
@@ -526,7 +534,6 @@ onBeforeUnmount(() => {
                 @absence="(m) => openAbsence(r, m)"
                 @row-menu="openRowMenu"
                 @focus-cell="onFocusCell"
-                @edit-assignment="openAssignment"
                 @undo="undo"
                 @redo="redo"
               />
@@ -609,6 +616,9 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div v-if="menu.open" class="menu-backdrop" @click="closeMenu" @keydown.esc="closeMenu">
         <div class="row-menu-pop" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" role="menu" @click.stop>
+          <button role="menuitem" class="mi" @click="viewAssignment(menu.allocation)"><Icon name="eye" :size="16" /> Visa uppdraget</button>
+          <button role="menuitem" class="mi" @click="editAssignment(menu.allocation)"><Icon name="briefcase" :size="16" /> Redigera uppdraget…</button>
+          <hr />
           <button role="menuitem" class="mi" @click="doFillRight(menu.allocation, active?.month ?? 0)"><Icon name="fill-right" :size="16" /> Fyll höger från {{ MONTHS[active?.month ?? 0] }}</button>
           <button role="menuitem" class="mi" @click="openDistribute(menu.allocation)"><Icon name="equal" :size="16" /> Fördela timmar…</button>
           <button role="menuitem" class="mi" @click="doClearRow(menu.allocation)"><Icon name="eraser" :size="16" /> Nollställ rad</button>

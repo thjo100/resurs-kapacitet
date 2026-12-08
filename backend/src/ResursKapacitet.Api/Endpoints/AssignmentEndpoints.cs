@@ -13,6 +13,29 @@ public record AssignmentRequest(
     DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
     List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
+public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color);
+
+public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team);
+
+/// <summary>En person på uppdraget: timmar per månad det valda året, summan det året och totalt alla år.</summary>
+public record AsgPersonDto(
+    int Id, string Name, string Slug, string? Role, bool IsActive, TeamRefDto? Team, long? PhotoVersion, string? Note,
+    int[] Hours, int YearHours, int TotalHours);
+
+/// <summary>
+/// Uppdragssidan (/uppdrag/:id, v1.11): grunduppgifter, tidkoder, kopplingar (objekt, applikationer, team och personer)
+/// och senaste ändringar. BacklogRank är platsen i backloggen när uppdraget har status Backlogg.
+/// </summary>
+public record AssignmentPageDto(
+    int Id, string Name, AssignmentStatus Status, int Priority, int? BacklogRank, AsgObjectRefDto? Object,
+    int EstimatedHours, int AllocatedTotal, int AllocatedYear, DateOnly? StartDate, DateOnly? EndDate,
+    string? Requester, string? Responsible, string? Description, DateTime CreatedAt, List<TimeCodeDto> TimeCodes,
+    List<AsgAppRefDto> Applications, List<AsgPersonDto> People, List<TeamRefDto> Teams, int Year, int[] MonthTotals,
+    int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit)
+{
+    public int Remaining => EstimatedHours - AllocatedTotal;
+}
+
 public static class AssignmentEndpoints
 {
     public static readonly Dictionary<AssignmentStatus, string> StatusNames = new()
@@ -38,6 +61,79 @@ public static class AssignmentEndpoints
             return assignments.Select(a => PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0,
                 codes.GetValueOrDefault(a.Id), apps.GetValueOrDefault(a.Id),
                 a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null));
+        });
+
+        // Uppdragssidan: allt om ett uppdrag på ett ställe. Läsbar för alla som får läsa.
+        g.MapGet("/{id:int}/page", async (int id, int? year, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var a = await db.Assignments.AsNoTracking().Include(x => x.Object).Include(x => x.TimeCodes)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            if (a is null) return Results.NotFound();
+            var planner = PageEndpoints.IsPlanner(user);
+            var y = year is >= 2000 and <= 2100 ? year.Value : DateTime.Now.Year;
+
+            var teams = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
+            TeamRefDto? TeamRef(int? teamId) =>
+                teamId is { } tid && teams.GetValueOrDefault(tid) is { } t && (t.IsActive || planner)
+                    ? new TeamRefDto(t.Id, t.Name, t.Slug ?? "", t.Color) : null;
+
+            var apps = (await db.ApplicationAssignments.AsNoTracking().Where(x => x.AssignmentId == id)
+                    .Select(x => x.Application!).ToListAsync())
+                .Where(x => planner || x.IsActive)
+                .OrderBy(x => x.Name, ApplicationViews.Swedish)
+                .Select(x => new AsgAppRefDto(x.Id, x.Name, x.Slug ?? "", x.IsActive, TeamRef(x.TeamId))).ToList();
+
+            var rows = await db.Allocations.AsNoTracking().Where(x => x.AssignmentId == id)
+                .Select(x => new { x.Id, x.ResourceId, x.Note }).ToListAsync();
+            var rowIds = rows.Select(r => r.Id).ToList();
+            var months = await db.AllocationMonths.AsNoTracking().Where(m => rowIds.Contains(m.AllocationId))
+                .Select(m => new { m.AllocationId, m.Year, m.Month, m.Hours }).ToListAsync();
+            var resIds = rows.Select(r => r.ResourceId).ToList();
+            var resources = await db.Resources.AsNoTracking().Where(r => resIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+            var photos = PageEndpoints.PhotoVersions(db);
+
+            var people = rows
+                .Select(r => (Row: r, Resource: resources.GetValueOrDefault(r.ResourceId)))
+                .Where(x => x.Resource is not null && (x.Resource.IsActive || planner))
+                .Select(x =>
+                {
+                    var own = months.Where(m => m.AllocationId == x.Row.Id).ToList();
+                    var hours = new int[12];
+                    foreach (var m in own.Where(m => m.Year == y)) hours[m.Month - 1] += m.Hours;
+                    var r = x.Resource!;
+                    return new AsgPersonDto(r.Id, r.Name, r.Slug ?? "", r.Role, r.IsActive, TeamRef(r.TeamId),
+                        PageEndpoints.PhotoOf(photos, r.Id), x.Row.Note, hours, hours.Sum(), own.Sum(m => m.Hours));
+                })
+                .OrderByDescending(p => p.YearHours).ThenByDescending(p => p.TotalHours)
+                .ThenBy(p => p.Name, ApplicationViews.Swedish)
+                .ToList();
+
+            var monthTotals = new int[12];
+            foreach (var m in months.Where(m => m.Year == y)) monthTotals[m.Month - 1] += m.Hours;
+
+            // Teamen som arbetar med uppdraget eller förvaltar applikationerna, flest personer först.
+            var involved = people.Where(p => p.Team is not null).Select(p => p.Team!)
+                .Concat(apps.Where(x => x.Team is not null).Select(x => x.Team!))
+                .GroupBy(t => t.Id).OrderByDescending(g => g.Count()).ThenBy(g => g.First().Name, ApplicationViews.Swedish)
+                .Select(g => g.First()).ToList();
+
+            int? rank = null;
+            if (a.Status == AssignmentStatus.Backlogg)
+                rank = await db.Assignments.CountAsync(x => x.Status == AssignmentStatus.Backlogg &&
+                    (x.Priority < a.Priority || (x.Priority == a.Priority && x.Id < a.Id))) + 1;
+
+            var changes = await db.ChangeLog.AsNoTracking()
+                .Where(c => c.AssignmentId == id || (c.EntityType == "Uppdrag" && c.EntityId == id))
+                .OrderByDescending(c => c.Id).Take(8)
+                .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
+                    c.ResourceId, c.AssignmentId)).ToListAsync();
+
+            return Results.Ok(new AssignmentPageDto(a.Id, a.Name, a.Status, a.Priority, rank,
+                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color) : null,
+                a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
+                a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
+                monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,
+                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id)));
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>

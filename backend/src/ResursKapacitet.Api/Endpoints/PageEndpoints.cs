@@ -94,11 +94,11 @@ public static class PageEndpoints
     private static long? PhotoVersion(DateTime? updatedAt) => updatedAt is { } u ? PersonPages.PhotoVersion(u) : null;
 
     /// <summary>Profilbildernas versioner per resurs. Den som saknar bild finns inte med.</summary>
-    private static Dictionary<int, long> PhotoVersions(AppDbContext db) =>
+    internal static Dictionary<int, long> PhotoVersions(AppDbContext db) =>
         db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt })
             .AsEnumerable().ToDictionary(p => p.ResourceId, p => PersonPages.PhotoVersion(p.UpdatedAt));
 
-    private static long? PhotoOf(Dictionary<int, long> versions, int resourceId) =>
+    internal static long? PhotoOf(Dictionary<int, long> versions, int resourceId) =>
         versions.TryGetValue(resourceId, out var v) ? v : null;
 
     /// <summary>Teamledaren anges som text. Finns en resurs med samma namn länkas den.</summary>

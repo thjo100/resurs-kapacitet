@@ -19,6 +19,11 @@ public enum ContactKind { It, Verksamhet }
 // Livscykel för ett tekniskt val (ett värde i ett listfält), v1.9.
 public enum OptionLifecycle { Aktuell, Utgaende, EjSupporterad }
 
+// Förslag från användarna (v1.11): vad det gäller och hur långt det har kommit.
+public enum FeedbackKind { Funktion, Forbattring, Fel }
+
+public enum FeedbackStatus { Ny, Planerad, Pagaende, Klar, Avvisad }
+
 public class Team
 {
     public int Id { get; set; }
@@ -308,6 +313,33 @@ public class ChangeLogEntry
     public string? Details { get; set; }
     public int? ResourceId { get; set; }
     public int? AssignmentId { get; set; }
+}
+
+/// <summary>
+/// Förslag på en ny funktion, en förbättring eller ett fel, lämnat med knappen Ge förslag (v1.11).
+/// Admin hanterar förslagen under Admin › Förslag: sätter status och svarar.
+/// </summary>
+public class Feedback
+{
+    public int Id { get; set; }
+    public FeedbackKind Kind { get; set; } = FeedbackKind.Funktion;
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>Sidan i appen där förslaget lämnades, t.ex. /uppdrag/12.</summary>
+    public string? Page { get; set; }
+    /// <summary>Appens version när förslaget lämnades.</summary>
+    public string? AppVersion { get; set; }
+    /// <summary>Kontot som lämnade förslaget. Null om det lämnades utan inloggning eller kontot tagits bort.</summary>
+    public int? UserId { get; set; }
+    /// <summary>Namnet på den som lämnade förslaget (kontots namn, eller det namn som angavs).</summary>
+    public string? SubmittedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public FeedbackStatus Status { get; set; } = FeedbackStatus.Ny;
+    /// <summary>Svar till den som lämnade förslaget. Syns under Mina förslag.</summary>
+    public string? Reply { get; set; }
+    /// <summary>Versionen där förslaget blev klart, t.ex. 1.11.0.</summary>
+    public string? DoneInVersion { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class User

@@ -84,3 +84,31 @@ export function checkTimeCodes(rows, others = []) {
   codes.forEach((c) => (c.isDefault = c === first))
   return { errors, codes, ok: errors.every((e) => !e) }
 }
+
+/** Kopierar en text och visar vad som kopierades. Går det inte visas texten så att den kan kopieras för hand. */
+export async function copyText(text, what) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(`${what} är kopierad.`, { type: 'success' })
+    return true
+  } catch {
+    toast(text, { timeout: 10000 })
+    return false
+  }
+}
+
+/**
+ * Tidkoderna som en tabell med tabbar, en rad per tidkod: Uppdrag, Benämning, ProjKod, VHTKod, SpecKod.
+ * Klistras in som kolumner i Excel och går att läsa som text. assignments: [{ name, timeCodes }].
+ * Standardkoden kommer först för varje uppdrag. Uppdrag utan tidkod hoppas över.
+ */
+export function codesTable(assignments) {
+  const rows = [['Uppdrag', 'Benämning', 'ProjKod', 'VHTKod', 'SpecKod']]
+  for (const a of assignments ?? []) {
+    const codes = [...(a.timeCodes ?? [])].sort((x, y) => Number(!!y.isDefault) - Number(!!x.isDefault))
+    for (const c of codes) rows.push([a.name, c.label ?? '', c.projKod, c.vhtKod, c.specKod ?? ''])
+  }
+  if (rows.length === 1) return ''
+  // Tabbar och radbrytningar i namn skulle flytta kolumnerna.
+  return rows.map((r) => r.map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n')
+}

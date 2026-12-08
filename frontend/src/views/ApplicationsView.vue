@@ -277,7 +277,7 @@ const mark = (text) => highlight(text, q.value.trim())
                 <td v-if="visible.has('assignments')" class="asg-cell">
                   <template v-if="r.first">
                     <span class="asg-line">
-                      <RouterLink :to="{ path: '/uppdrag', query: { q: r.first.name } }" class="ellipsis" :title="STATUS[r.first.status]">{{ r.first.name }}</RouterLink>
+                      <RouterLink :to="`/uppdrag/${r.first.id}`" class="ellipsis" :title="STATUS[r.first.status]">{{ r.first.name }}</RouterLink>
                       <span v-if="r.a.assignments.length > 1" class="faint xs" :title="r.a.assignments.slice(1).map((x) => x.name).join(', ')">+{{ r.a.assignments.length - 1 }} uppdrag</span>
                     </span>
                     <TimeCode v-if="r.code" :code="r.code" :more="r.moreCodes" />

@@ -376,7 +376,7 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           <ol v-if="topBacklog.length" class="list">
             <li v-for="(a, i) in topBacklog" :key="a.id">
               <span class="rank num">{{ i + 1 }}</span>
-              <span class="ellipsis grow">{{ a.name }}</span>
+              <RouterLink :to="`/uppdrag/${a.id}`" class="ellipsis grow asg-link">{{ a.name }}</RouterLink>
               <span class="muted small ellipsis">{{ a.objectId ? index.objects.get(a.objectId)?.name : '' }}</span>
               <span class="chip kvar pos num">{{ fmt(assignmentRemaining(a)) }} h</span>
             </li>
@@ -698,5 +698,14 @@ watch(() => store.planning?.lastChangeId, loadChanges)
   .tech-tbl td.actions:empty {
     display: none;
   }
+}
+.asg-link {
+  color: var(--text);
+  text-decoration: none;
+}
+.asg-link:hover,
+.asg-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
 }
 </style>

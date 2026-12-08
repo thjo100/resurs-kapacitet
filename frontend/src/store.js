@@ -41,6 +41,7 @@ export const store = reactive({
   lastSeenVersion: readLS('rk-last-seen-version', ''),
   focus: null, // { allocationId, month } – aktiv cell i planeringen
   history: { undo: null, redo: null, undoCount: 0, redoCount: 0 }, // ångra/gör om för aktuellt år
+  feedbackNew: 0, // nya förslag (visas för admin vid Admin i menyn)
 })
 
 export const canEdit = computed(() => store.me?.role === 'Planerare' || store.me?.role === 'Admin')
@@ -65,6 +66,20 @@ export function dismissToast(id) {
   if (i >= 0) store.toasts.splice(i, 1)
 }
 export const toastError = (e) => toast(e?.message || String(e), { type: 'error' })
+
+// ---------- Förslag ----------
+/** Antal nya förslag, för markeringen vid Admin i menyn. Bara admin hanterar förslag. */
+export async function loadFeedbackSummary() {
+  if (store.me?.role !== 'Admin') {
+    store.feedbackNew = 0
+    return
+  }
+  try {
+    store.feedbackNew = (await api.get('/api/feedback/summary')).new
+  } catch {
+    /* ignoreras */
+  }
+}
 
 // ---------- Tema ----------
 export function setTheme(theme) {
@@ -554,7 +569,11 @@ export function startPolling() {
         const latest = await api.get('/api/changes/latest')
         if (latest && latest.id > store.planning.lastChangeId) {
           const mine = latest.user === store.me?.displayName
-          if (mine) {
+          // Ett nytt förslag ändrar inget i planeringen: ingen omladdning eller notis, men admin ser att det finns nya.
+          if (latest.entityType === 'Förslag' && latest.id === store.planning.lastChangeId + 1) {
+            store.planning.lastChangeId = latest.id
+            loadFeedbackSummary()
+          } else if (mine) {
             store.planning.lastChangeId = latest.id
           } else if (!hasPendingSaves() && !store.focus) {
             await loadPlanning(store.planningYear, { silent: true })

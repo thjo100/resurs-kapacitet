@@ -13,7 +13,7 @@ const props = defineProps({
   assignment: { type: Object, default: null },
   defaults: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'removed'])
 
 const isNew = computed(() => !props.assignment?.id)
 const a = props.assignment ?? {}
@@ -102,6 +102,7 @@ async function remove() {
     await api.del(`/api/assignments/${props.assignment.id}`)
     await loadPlanning(store.planningYear ?? store.year, { silent: true })
     toast('Uppdraget togs bort.')
+    emit('removed')
     emit('close')
   } catch (e) {
     toastError(e)

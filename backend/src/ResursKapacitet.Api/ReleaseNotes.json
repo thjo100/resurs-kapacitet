@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-12-07",
+    "title": "Ge förslag och visa uppdrag",
+    "items": [
+      { "type": "new", "text": "Knappen Ge förslag högst upp: tipsa om en ny funktion, en förbättring eller ett fel med en rubrik och en kort beskrivning. Sidan du är på och versionen skickas med. Är du inloggad följer du dina förslag, deras status och svaret på dem under Mina förslag." },
+      { "type": "new", "text": "Admin › Förslag samlar alla förslag. Filtrera på status och typ, sök, sätt status (Ny, Planerad, Pågår, Klar, Avvisad), skriv ett svar och ange i vilken version förslaget blev klart. Kopiera som uppgift ger en färdig text att implementera förslaget utifrån, och alla öppna förslag kan kopieras eller laddas ned som Markdown. En prick i menyn visar när det finns nya förslag." },
+      { "type": "new", "text": "Uppdragssidan: klicka på ett uppdrag för att visa det. Där finns estimat, fördelat och kvar att fördela, bemanningen månad för månad, fakta om uppdraget, kopplingarna till applikationer, team och förvaltningsobjekt, och de senaste ändringarna. Redigera öppnar formuläret som förut." },
+      { "type": "new", "text": "Tidkoderna på uppdragssidan kopieras enkelt: klicka på ProjKod, VHTKod eller SpecKod för ett fält, Hela koden för hela koden, eller Kopiera alla för en tabell som kan klistras in i Excel." },
+      { "type": "improved", "text": "Uppdragsnamnen i planeringen, backloggen, vyn Uppdrag, översikten, sökningen och på team-, person- och applikationssidorna leder till uppdragssidan. Pennan bredvid namnet redigerar uppdraget, och radmenyn i planeringen har fått Visa uppdraget och Redigera uppdraget." },
+      { "type": "improved", "text": "Vyn Uppdrag har fått Kopiera tidkoder: tidkoderna för uppdragen som visas, som en tabell att klistra in i Excel." },
+      { "type": "improved", "text": "Ändringsloggen kan visa ändringarna för ett enskilt uppdrag, via Visa alla på uppdragssidan." }
+    ]
+  },
+  {
     "version": "1.10.0",
     "date": "2026-12-04",
     "title": "Utvecklare, egna länkar och uppdrag i en lista",
