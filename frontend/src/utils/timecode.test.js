@@ -26,22 +26,27 @@ describe('tidkoder', () => {
     expect(checkTimeCodes([{ projKod: '123456', vhtKod: '12300', specKod: ' ' }]).ok).toBe(true)
   })
 
-  it('ProjKod kan ha bokstäver och får versaler', () => {
+  it('alla delar kan ha bokstäver och får versaler', () => {
     const r = checkTimeCodes([
-      { projKod: ' 994144it ', vhtKod: '3120', specKod: '' },
+      { projKod: ' 994144it ', vhtKod: ' it20 ', specKod: 'a1' },
       { projKod: '9941-44', vhtKod: '3120', specKod: '' },
       { projKod: '1234567890ABC', vhtKod: '3120', specKod: '' },
-      { projKod: '71420', vhtKod: '3120', specKod: '04A8' },
+      { projKod: '71420', vhtKod: '3120', specKod: '04-8' },
+      { projKod: '71420', vhtKod: '31 20', specKod: '' },
+      { projKod: '71420', vhtKod: '3120', specKod: '1234567890ABC' },
     ])
     expect(r.errors[0]).toBeNull()
-    expect(r.codes[0].projKod).toBe('994144IT')
-    expect(r.errors[1]).toMatch(/siffror och bokstäver/)
+    expect(r.codes[0]).toMatchObject({ projKod: '994144IT', vhtKod: 'IT20', specKod: 'A1' })
+    expect(r.errors[1]).toBe('ProjKod får bara innehålla siffror och bokstäver A–Z.')
     expect(r.errors[2]).toMatch(/högst 12 tecken/)
-    expect(r.errors[3]).toMatch(/SpecKod får bara innehålla siffror/)
-    // Gemener och versaler är samma kod.
+    expect(r.errors[3]).toBe('SpecKod får bara innehålla siffror och bokstäver A–Z.')
+    expect(r.errors[4]).toBe('VHTKod får bara innehålla siffror och bokstäver A–Z.')
+    expect(r.errors[5]).toBe('SpecKod får vara högst 12 tecken.')
+    // Gemener och versaler är samma kod, i alla delar.
     expect(checkTimeCodes([{ projKod: '994144IT', vhtKod: '1' }, { projKod: '994144it', vhtKod: '1' }]).errors[1]).toMatch(/två gånger/)
-    const others = [{ projKod: '994144IT', vhtKod: '1', specKod: '', assignmentName: 'UppdragX' }]
-    expect(checkTimeCodes([{ projKod: '994144it', vhtKod: '1' }], others).errors[0]).toMatch(/UppdragX/)
+    expect(checkTimeCodes([{ projKod: '1', vhtKod: 'IT', specKod: 'A' }, { projKod: '1', vhtKod: 'it', specKod: 'a' }]).errors[1]).toMatch(/två gånger/)
+    const others = [{ projKod: '994144IT', vhtKod: 'IT20', specKod: '', assignmentName: 'UppdragX' }]
+    expect(checkTimeCodes([{ projKod: '994144it', vhtKod: 'it20' }], others).errors[0]).toMatch(/UppdragX/)
   })
 
   it('tidkoden kan ha en beskrivning', () => {
@@ -67,15 +72,15 @@ describe('tidkoder', () => {
     expect(appProjKodError('994144IT', 'Beskrivning')).toBeNull()
   })
 
-  it('kräver siffror, ProjKod och VHTKod', () => {
+  it('kräver ProjKod och VHTKod, utan skiljetecken', () => {
     const r = checkTimeCodes([
       { projKod: '71420', vhtKod: '3120', specKod: '0418' },
-      { projKod: '71420', vhtKod: '312O', specKod: '0418' },
+      { projKod: '71420', vhtKod: '312.0', specKod: '0418' },
       { projKod: '71420', vhtKod: '', specKod: '0419' },
       { projKod: '', vhtKod: '', specKod: '' },
     ])
     expect(r.errors[0]).toBeNull()
-    expect(r.errors[1]).toMatch(/siffror/)
+    expect(r.errors[1]).toMatch(/siffror och bokstäver/)
     expect(r.errors[2]).toMatch(/VHTKod behövs/)
     expect(r.errors[3]).toBeNull()
     expect(r.ok).toBe(false)
@@ -145,7 +150,8 @@ describe('grund-tidkod från objektet', () => {
     expect(baseCodeError(baseCodeForm(null))).toBeNull()
     expect(baseCodeError({ projKod: '994144it', vhtKod: '3120', specKod: '' })).toBeNull()
     expect(baseCodeError({ projKod: '90210', vhtKod: '', specKod: '' })).toBe('ProjKod och VHTKod behövs. SpecKod är valfri.')
-    expect(baseCodeError({ projKod: '90210', vhtKod: '41OO', specKod: '' })).toBe('VHTKod får bara innehålla siffror.')
+    expect(baseCodeError({ projKod: '90210', vhtKod: '41oo', specKod: 'it' })).toBeNull()
+    expect(baseCodeError({ projKod: '90210', vhtKod: '41-00', specKod: '' })).toBe('VHTKod får bara innehålla siffror och bokstäver A–Z.')
     expect(baseCodeError({ projKod: '', vhtKod: '', specKod: '', description: 'Text' })).toBe('Ange grund-tidkoden som beskrivningen gäller.')
   })
 

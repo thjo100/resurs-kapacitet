@@ -163,8 +163,8 @@ async function remove() {
             <div class="tc-row" role="row" :class="{ bad: check.errors[i] }">
               <input type="radio" name="tc-default" :checked="c.isDefault" :aria-label="`Standardkod rad ${i + 1}`" @change="setDefault(i)" />
               <input v-model="c.projKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
-              <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
-              <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
+              <input v-model="c.vhtKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
+              <input v-model="c.specKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
               <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
               <button
                 type="button"

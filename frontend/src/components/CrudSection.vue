@@ -130,7 +130,7 @@ async function remove(item) {
       <form id="crud-form" class="stack" @submit.prevent="save">
         <template v-for="f in visibleFields" :key="f.key">
           <label v-if="f.type === 'checkbox'" class="checkbox"><input v-model="form.data[f.key]" type="checkbox" /> {{ f.label }}</label>
-          <!-- Tidkod: ProjKod (siffror och A–Z), VHTKod och SpecKod (siffror) och en valfri beskrivning. -->
+          <!-- Tidkod: ProjKod, VHTKod och SpecKod (siffror och A–Z, sparas med versaler) och en valfri beskrivning. -->
           <fieldset v-else-if="f.type === 'timecode'" class="field tc-field" :class="{ bad: codeErrors[f.key] }">
             <legend>{{ f.label }}</legend>
             <div class="tc-parts">
@@ -140,11 +140,11 @@ async function remove(item) {
               </label>
               <label class="tc-part">
                 <span class="faint xs">VHTKod</span>
-                <input v-model="form.data[f.key].vhtKod" class="input code" inputmode="numeric" maxlength="12" placeholder="3120" />
+                <input v-model="form.data[f.key].vhtKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="3120" />
               </label>
               <label class="tc-part">
                 <span class="faint xs">SpecKod, valfri</span>
-                <input v-model="form.data[f.key].specKod" class="input code" inputmode="numeric" maxlength="12" placeholder="–" />
+                <input v-model="form.data[f.key].specKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="–" />
               </label>
             </div>
             <label class="tc-part">

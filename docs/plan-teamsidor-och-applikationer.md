@@ -189,6 +189,8 @@ Från förslag #1 och önskemål efter det. Så blev det i v1.12:
 - Excel-exporten och matrisimporten är oförändrade: kolumnen ProjKod i matrisen är fortfarande tidkoden på uppdraget.
 - Rollback till v1.11 går bra: migreringarna (`ProjektkodOchBeskrivning`, `GrundProjektkod`, `GrundTidkod`) lägger bara till valfria kolumner som den äldre versionen inte läser.
 
+**v1.12.1 (rättning):** VHTKod och SpecKod får också ha bokstäver A–Z och sparas med versaler, precis som ProjKod. Beslutet i v1.12 att hålla dem till siffror (för att upptäcka O i stället för 0) ändrades efter återkoppling: koderna är fritext i tidrapporteringen. Gäller formuläret, grund-tidkoden, matrisimporten, JSON-importen och sökningen. Ingen migrering (kolumnerna är redan text), så rollback till v1.12.0 går bra, men en kod med bokstäver i VHTKod eller SpecKod går då inte att spara om utan att ändras.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.
