@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-12-08",
+    "title": "Sortering och gruppering sparas",
+    "items": [
+      { "type": "new", "text": "Sortering och gruppering som du väljer gäller nästa gång du öppnar sidan: Gruppera på och Kolumner under Applikationer, Sortera under Utvecklare, Per objekt eller Lista och Sortera under Uppdrag och Visa som (Timmar, % eller Ledigt) i Planeringen." },
+      { "type": "new", "text": "Är du inloggad sparas valen i din profil och följer med till andra datorer och webbläsare. Utan inloggning sparas de i webbläsaren. Det du valt i webbläsaren innan du loggade in sparas också i profilen, och val du gjort tidigare finns kvar." },
+      { "type": "improved", "text": "En länk med en gruppering eller sortering, till exempel /applikationer?grupp=team, visar listan så utan att ändra det du själv har valt." }
+    ]
+  },
+  {
     "version": "1.12.1",
     "date": "2026-12-08",
     "title": "VHTKod och SpecKod kan ha bokstäver",
