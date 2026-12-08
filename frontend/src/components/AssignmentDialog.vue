@@ -30,7 +30,8 @@ const form = reactive({
   description: a.description ?? '',
 })
 // Tidkoder: oftast en, ibland flera. En tom rad visas för nya uppdrag.
-// Beskrivningen (v1.12) behövs sällan, så fältet visas bara när den finns eller när man klickar fram det.
+// Beskrivningen (fältet label) är en del av tidkoden och är tom tills man skriver en (v1.14.2).
+// Anteckningen (fältet description, v1.12) behövs sällan, så den visas bara när den finns eller när man klickar fram den.
 const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', description: '', showDescription: false, isDefault: false })
 const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '', description: c.description ?? '', showDescription: !!c.description })))
 function toggleDescription(c) {
@@ -159,7 +160,7 @@ async function remove() {
             <span role="columnheader">ProjKod</span>
             <span role="columnheader">VHTKod</span>
             <span role="columnheader">SpecKod, valfri</span>
-            <span role="columnheader">Benämning, valfri</span>
+            <span role="columnheader">Beskrivning, valfri</span>
             <span />
             <span />
           </div>
@@ -169,14 +170,14 @@ async function remove() {
               <input v-model="c.projKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
               <input v-model="c.vhtKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
               <input v-model="c.specKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
-              <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
+              <input v-model="c.label" class="input" maxlength="40" :aria-label="`Beskrivning rad ${i + 1}`" />
               <button
                 type="button"
                 class="btn icon sm ghost"
                 :class="{ on: c.showDescription }"
-                :aria-label="c.showDescription ? `Ta bort beskrivningen på rad ${i + 1}` : `Lägg till en beskrivning på rad ${i + 1}`"
+                :aria-label="c.showDescription ? `Ta bort anteckningen på rad ${i + 1}` : `Lägg till en anteckning på rad ${i + 1}`"
                 :aria-expanded="c.showDescription"
-                :title="c.showDescription ? 'Ta bort beskrivningen' : 'Lägg till en beskrivning (behövs sällan)'"
+                :title="c.showDescription ? 'Ta bort anteckningen' : 'Lägg till en anteckning (behövs sällan)'"
                 @click="toggleDescription(c)"
               >
                 <Icon name="edit" :size="14" />
@@ -189,8 +190,8 @@ async function remove() {
                 class="input"
                 rows="2"
                 :maxlength="DESCRIPTION_MAX"
-                :aria-label="`Beskrivning av tidkoden på rad ${i + 1}`"
-                placeholder="Beskrivning av tidkoden, t.ex. vad som ska rapporteras på den."
+                :aria-label="`Anteckning om tidkoden på rad ${i + 1}`"
+                placeholder="Anteckning om tidkoden, t.ex. vad som ska rapporteras på den."
               />
             </div>
             <p v-if="check.errors[i]" class="tc-msg" role="alert">{{ check.errors[i] }}</p>
@@ -198,7 +199,7 @@ async function remove() {
         </div>
         <div class="row wrap">
           <button type="button" class="btn sm" :disabled="codes.length >= 10" @click="codes.push(emptyCode())"><Icon name="plus" :size="14" /> Lägg till tidkod</button>
-          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder, eller på samma kod med olika benämning. Nollor först behålls.</span>
+          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder, eller på samma kod med olika beskrivning. Nollor först behålls.</span>
         </div>
         <div v-if="preview.length" class="row wrap tc-preview">
           <span class="muted small">Så visas den:</span>
@@ -289,7 +290,7 @@ async function remove() {
 .tc-row .btn.on {
   color: var(--accent);
 }
-/* Beskrivningen hamnar under koderna, i linje med ProjKod. */
+/* Anteckningen hamnar under koderna, i linje med ProjKod. */
 .tc-desc {
   margin-left: 40px;
 }

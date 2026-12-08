@@ -129,7 +129,7 @@ function toggleObject(id) {
 const progress = (r) => (r.a.estimatedHours ? Math.min(100, (r.allocated / r.a.estimatedHours) * 100) : r.allocated ? 100 : 0)
 const state = (rem) => (rem < 0 ? 'over' : rem === 0 ? 'done' : '')
 const kvarClass = (rem) => (rem < 0 ? 'neg' : rem === 0 ? 'zero' : 'pos')
-// Alla tidkoder i listan som en tabell (Uppdrag, Benämning, ProjKod, VHTKod, SpecKod), i den ordning de visas.
+// Alla tidkoder i listan som en tabell (Uppdrag, ProjKod, VHTKod, SpecKod, Beskrivning), i den ordning de visas.
 // Uppdrag utan egen tidkod kommer med grund-tidkoden från objektet (v1.12).
 const withCodes = computed(() =>
   sections.value

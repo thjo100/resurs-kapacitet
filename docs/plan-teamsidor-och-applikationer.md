@@ -47,7 +47,7 @@ Teamen har uppdragsmatriser med kolumnerna Applikation(Namn), Ramverk, JS-ramver
 ## Beslut och tolkningar
 
 - **Tidkod** = ProjKod + VHTKod + SpecKod. Visas som `71420 · 3120 · 0418`.
-- Tidkoden sitter på **uppdraget**, inte på applikationen. Ett uppdrag har oftast en tidkod, i sällsynta fall flera. En av dem är standard och visas först. Varje tidkod kan ha en valfri benämning, t.ex. "Utveckling". Koderna sparas som text så att nollor först behålls.
+- Tidkoden sitter på **uppdraget**, inte på applikationen. Ett uppdrag har oftast en tidkod, i sällsynta fall flera. En av dem är standard och visas först. Varje tidkod kan ha en valfri beskrivning, t.ex. "Utveckling" (hette benämning före v1.14.2). Koderna sparas som text så att nollor först behålls.
 - En liten **kopieringsknapp** finns överallt där en tidkod visas. Förslag på kopierat format: `71420 3120 0418`. Formatet ska bekräftas.
 - Uppdrag och applikationer kopplas **många-till-många**. Oftast har en applikation ett uppdrag, men det kan vara flera (t.ex. förvaltning och vidareutveckling). Ett uppdrag kan gälla flera applikationer (t.ex. Kundportal 2.0 för Mina sidor och Bokning).
 - **Teammedlem** = Läsare plus att redigera sin egen personsida. Kontot kopplas till en resurs. Admin skapar kontot, även för flera resurser på en gång. Rollen läggs sist i `UserRole`.
@@ -205,6 +205,8 @@ Från förslag #1 och önskemål efter det. Så blev det i v1.12:
 - Rollback till v1.13 går bra: migreringen `Kontaktpersoner` lägger bara till tabellen `Contacts`, som den äldre versionen inte läser. Registret finns kvar i databasen och syns igen efter uppgradering.
 
 **v1.14.1:** Samma tidkod kan finnas flera gånger på ett uppdrag om benämningen skiljer (t.ex. Del1 och Del2). Samma kod och samma benämning (utan hänsyn till versaler), eller två rader utan benämning, stoppas fortfarande, och en tidkod hör fortfarande bara till ett uppdrag. Indexet på ProjKod, VHTKod och SpecKod är därför inte unikt längre (migreringen `TidkodFleraGanger`); reglerna kontrolleras i `Services/TimeCodes.cs`. Rader som sparas om behåller sitt id: först paras samma kod och benämning ihop, sedan samma kod. Benämningen visas efter SpecKod på uppdragssidan, i verktygstipset och i Kopiera alla (kolumnerna Uppdrag, ProjKod, VHTKod, SpecKod, Benämning). Rollback till v1.14.0 går bra, den äldre versionen behöver inte det unika indexet, men ett uppdrag med samma kod två gånger går då inte att spara om utan att en rad tas bort.
+
+**v1.14.2:** Benämningen heter **Beskrivning** och är en del av tidkoden, som i tidrapporten där man filtrerar på den. Den står inne i tidkodens ruta efter SpecKod (`TimeCode.vue`, `descriptionPart` i `utils/timecode.js`) och kopieras med ett klick som ProjKod, VHTKod och SpecKod. Den är tom om man inte fyller i den: inget exempel i fältet, och grund-tidkodens rad i Kopiera alla har en tom Beskrivning. Standardkoden märks med en egen Standard-etikett när uppdraget har flera koder. Den längre texten från v1.12 heter nu **Anteckning**. Bara texter i gränssnittet och meddelanden ändras; fälten heter fortfarande `label` och `description` i API:t och i JSON, och sökningen hittar beskrivningen. Ingen migrering, rollback till v1.14.1 går bra.
 
 ## Därför blir det inga breaking changes
 

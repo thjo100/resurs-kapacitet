@@ -191,7 +191,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Label).HasMaxLength(Services.TimeCodes.LabelMaxLength);
             e.Property(x => x.Description).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
             // En tidkod kan bara höra till ett uppdrag, men kan finnas flera gånger på samma uppdrag med olika
-            // benämning (v1.14.1). Det kontrolleras i Services/TimeCodes.cs, så indexet är inte unikt längre.
+            // beskrivning (v1.14.1). Det kontrolleras i Services/TimeCodes.cs, så indexet är inte unikt längre.
             e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod });
             e.HasOne(x => x.Assignment).WithMany(a => a.TimeCodes).HasForeignKey(x => x.AssignmentId)
                 .OnDelete(DeleteBehavior.Cascade);

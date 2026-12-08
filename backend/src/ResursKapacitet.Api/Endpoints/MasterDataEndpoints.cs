@@ -296,7 +296,7 @@ public static class MasterDataEndpoints
                 ("Ägare", o.Owner, req.Owner), ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
                 ("Grund-tidkod", oldCode, TimeCodes.BaseText(o)), ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
             if (oldCodeDescription != o.CodeDescription)
-                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av grund-tidkoden ändrades";
+                diff += (diff.Length > 0 ? ", " : "") + "anteckningen om grund-tidkoden ändrades";
             o.Name = name;
             o.Type = req.Type ?? o.Type;
             o.Owner = req.Owner;

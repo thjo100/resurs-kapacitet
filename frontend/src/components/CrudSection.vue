@@ -133,7 +133,7 @@ async function remove(item) {
       <form id="crud-form" class="stack" @submit.prevent="save">
         <template v-for="f in visibleFields" :key="f.key">
           <label v-if="f.type === 'checkbox'" class="checkbox"><input v-model="form.data[f.key]" type="checkbox" /> {{ f.label }}</label>
-          <!-- Tidkod: ProjKod, VHTKod och SpecKod (siffror och A–Z, sparas med versaler) och en valfri beskrivning. -->
+          <!-- Tidkod: ProjKod, VHTKod och SpecKod (siffror och A–Z, sparas med versaler) och en valfri anteckning. -->
           <fieldset v-else-if="f.type === 'timecode'" class="field tc-field" :class="{ bad: codeErrors[f.key] }">
             <legend>{{ f.label }}</legend>
             <div class="tc-parts">
@@ -151,7 +151,7 @@ async function remove(item) {
               </label>
             </div>
             <label class="tc-part">
-              <span class="faint xs">Beskrivning av tidkoden, valfri</span>
+              <span class="faint xs">Anteckning om tidkoden, valfri</span>
               <textarea v-model="form.data[f.key].description" class="input" rows="2" maxlength="500" />
             </label>
             <small v-if="codeErrors[f.key]" class="tc-error" role="alert">{{ codeErrors[f.key] }}</small>

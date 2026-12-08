@@ -185,9 +185,9 @@ public static class AssignmentEndpoints
                 ("Ansvarig", a.Responsible, req.Responsible),
                 ("Tidkoder", oldCodes, TimeCodes.Describe(a.TimeCodes)),
                 ("Applikationer", oldApps, AppList()));
-            // Beskrivningarna kan vara långa, så loggen säger bara att de ändrats.
+            // Anteckningarna kan vara långa, så loggen säger bara att de ändrats.
             if (oldNotes != TimeCodes.Descriptions(a.TimeCodes))
-                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av en tidkod ändrades";
+                diff += (diff.Length > 0 ? ", " : "") + "anteckningen om en tidkod ändrades";
             Apply(a, req);
             a.Status = newStatus;
             a.Priority = req.Priority ?? a.Priority;
