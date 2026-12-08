@@ -1404,9 +1404,9 @@ function inheritedOf(a) {
 // Som TimeCodes.ApplyBase: grund-tidkoden på ett objekt. Null lämnar den orörd, en helt tom kod tar bort den.
 function baseCode(r, current) {
   if (r == null) return current ?? null
-  const p = cleanProjKod(r.projKod)
-  const v = String(r.vhtKod ?? '').trim()
-  const s = String(r.specKod ?? '').trim()
+  const p = cleanPart(r.projKod)
+  const v = cleanPart(r.vhtKod)
+  const s = cleanPart(r.specKod)
   const description = cleanNote(r.description)
   if (!p && !v && !s) {
     if (description) fail('Ange grund-tidkoden som beskrivningen gäller.')
@@ -1419,25 +1419,22 @@ function baseCode(r, current) {
 }
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
-// Som TimeCodes.CleanProjKod: ProjKod kan ha bokstäver och sparas med versaler.
-const cleanProjKod = (v) => String(v ?? '').trim().toUpperCase()
+// Som TimeCodes.CleanPart: alla delar kan ha bokstäver och sparas med versaler (VHTKod och SpecKod från v1.12.1).
+const cleanPart = (v) => String(v ?? '').trim().toUpperCase()
+const cleanProjKod = cleanPart
 function codePartError(name, v) {
   if (!v) return name === 'SpecKod' ? null : 'ProjKod och VHTKod behövs. SpecKod är valfri.'
-  if (name === 'ProjKod') {
-    if (!/^[0-9A-Z]+$/.test(v)) return `ProjKod får bara innehålla siffror och bokstäver A–Z (${v}).`
-    return v.length > 12 ? 'ProjKod får vara högst 12 tecken.' : null
-  }
-  if (!/^[0-9]+$/.test(v)) return `${name} får bara innehålla siffror (${v}).`
-  if (v.length > 12) return `${name} får vara högst 12 siffror.`
+  if (!/^[0-9A-Z]+$/.test(v)) return `${name} får bara innehålla siffror och bokstäver A–Z (${v}).`
+  if (v.length > 12) return `${name} får vara högst 12 tecken.`
   return null
 }
 // Rensar och kontrollerar tidkoder från formuläret. Exakt en blir standard.
 function cleanCodes(list) {
   const out = []
   for (const r of list ?? []) {
-    const p = cleanProjKod(r.projKod)
-    const v = String(r.vhtKod ?? '').trim()
-    const s = String(r.specKod ?? '').trim()
+    const p = cleanPart(r.projKod)
+    const v = cleanPart(r.vhtKod)
+    const s = cleanPart(r.specKod)
     const label = clean(r.label)
     const description = cleanNote(r.description)
     if (!p && !v && !s && !label && !description) continue
@@ -2127,7 +2124,7 @@ on('POST', '/api/import/applications', (_, b) => {
     let asgName = null
     let kept = []
     if (hasCode) {
-      const code = { projKod: cleanProjKod(cell(row, 'projKod')), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
+      const code = { projKod: cleanPart(cell(row, 'projKod')), vhtKod: cleanPart(cell(row, 'vhtKod')), specKod: cleanPart(cell(row, 'specKod')) }
       if (code.projKod || code.vhtKod || code.specKod) {
         const err = codePartError('ProjKod', code.projKod) ?? codePartError('VHTKod', code.vhtKod) ?? codePartError('SpecKod', code.specKod)
         if (err) warnings.push(`Tidkoden hoppas över: ${err}`)

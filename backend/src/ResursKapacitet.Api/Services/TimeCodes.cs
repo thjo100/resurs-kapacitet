@@ -36,9 +36,10 @@ public record TimeCodeRequest(string? ProjKod, string? VhtKod, string? SpecKod, 
     string? Description = null);
 
 /// <summary>
-/// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. ProjKod kan ha bokstäver (994144IT), VHTKod och
-/// SpecKod bara siffror. ProjKod och VHTKod behövs (SpecKod är valfri), och samma tidkod kan inte finnas på två
-/// uppdrag. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som tom text.
+/// Tidkoder på uppdrag: ProjKod + VHTKod och ibland SpecKod. Alla delar får ha siffror och bokstäver A–Z (994144IT,
+/// 31A0) och sparas med versaler (v1.12.1). ProjKod och VHTKod behövs (SpecKod är valfri), och samma tidkod kan inte
+/// finnas på två uppdrag. Koderna sparas som text så att nollor först (0418) behålls. Saknas SpecKod sparas den som
+/// tom text.
 /// </summary>
 public static partial class TimeCodes
 {
@@ -48,14 +49,14 @@ public static partial class TimeCodes
     public const int DescriptionMaxLength = 500;
     public const int MaxPerAssignment = 10;
 
-    [GeneratedRegex("^[0-9]+$")]
-    private static partial Regex DigitsPattern();
-
     [GeneratedRegex("^[0-9A-Z]+$")]
-    private static partial Regex ProjKodPattern();
+    private static partial Regex PartPattern();
 
-    /// <summary>ProjKod sparas med versaler, så att 994144it och 994144IT blir samma kod.</summary>
-    public static string CleanProjKod(string? value) => (value ?? "").Trim().ToUpperInvariant();
+    /// <summary>
+    /// En del av en tidkod (ProjKod, VHTKod eller SpecKod) och applikationens projektkod sparas med versaler, så att
+    /// 994144it och 994144IT blir samma kod.
+    /// </summary>
+    public static string CleanPart(string? value) => (value ?? "").Trim().ToUpperInvariant();
 
     /// <summary>Fritext som beskrivning: trimmad, med radbrytningar som \n. Tom text blir null.</summary>
     public static string? CleanDescription(string? value) =>
@@ -83,31 +84,25 @@ public static partial class TimeCodes
     public const string MissingParts = "ProjKod och VHTKod behövs. SpecKod är valfri.";
 
     /// <summary>
-    /// Kontrollerar en del av tidkoden. Null om den är giltig. SpecKod får vara tom. ProjKod får ha bokstäver
-    /// A–Z och ska ha gått genom <see cref="CleanProjKod"/> först.
+    /// Kontrollerar en del av tidkoden. Null om den är giltig. SpecKod får vara tom. Alla delar får ha siffror och
+    /// bokstäver A–Z (v1.12.1), och värdet ska ha gått genom <see cref="CleanPart"/> först.
     /// </summary>
     public static string? PartError(string name, string value)
     {
         if (value.Length == 0) return name == "SpecKod" ? null : MissingParts;
-        if (name == "ProjKod")
-        {
-            if (!ProjKodPattern().IsMatch(value)) return $"ProjKod får bara innehålla siffror och bokstäver A–Z ({value}).";
-            if (value.Length > PartMaxLength) return $"ProjKod får vara högst {PartMaxLength} tecken.";
-            return null;
-        }
-        if (!DigitsPattern().IsMatch(value)) return $"{name} får bara innehålla siffror ({value}).";
-        if (value.Length > PartMaxLength) return $"{name} får vara högst {PartMaxLength} siffror.";
+        if (!PartPattern().IsMatch(value)) return $"{name} får bara innehålla siffror och bokstäver A–Z ({value}).";
+        if (value.Length > PartMaxLength) return $"{name} får vara högst {PartMaxLength} tecken.";
         return null;
     }
 
     /// <summary>
     /// Kontrollerar applikationens egen projektkod (v1.12): samma regler som ProjKod i en tidkod. Värdet ska ha gått
-    /// genom <see cref="CleanProjKod"/> först. Tomt värde betyder ingen projektkod.
+    /// genom <see cref="CleanPart"/> först. Tomt värde betyder ingen projektkod.
     /// </summary>
     public static string? AppProjKodError(string value)
     {
         if (value.Length == 0) return null;
-        if (!ProjKodPattern().IsMatch(value)) return $"Projektkoden får bara innehålla siffror och bokstäver A–Z ({value}).";
+        if (!PartPattern().IsMatch(value)) return $"Projektkoden får bara innehålla siffror och bokstäver A–Z ({value}).";
         if (value.Length > PartMaxLength) return $"Projektkoden får vara högst {PartMaxLength} tecken.";
         return null;
     }
@@ -119,7 +114,7 @@ public static partial class TimeCodes
     public static (string? ProjKod, string? Description, string? Error) CleanProjKodFields(
         string? projKod, string? description, string? currentProjKod, string? currentDescription)
     {
-        var pk = projKod is null ? currentProjKod : CleanProjKod(projKod) is { Length: > 0 } p ? p : null;
+        var pk = projKod is null ? currentProjKod : CleanPart(projKod) is { Length: > 0 } p ? p : null;
         if (pk is not null && AppProjKodError(pk) is { } error) return (null, null, error);
         var text = description is null ? currentDescription : CleanDescription(description);
         // Tas projektkoden bort följer beskrivningen med, om inte en ny beskrivning skickas.
@@ -152,9 +147,9 @@ public static partial class TimeCodes
     public static string? ApplyBase(WorkObject o, TimeCodeRequest? r)
     {
         if (r is null) return null;
-        var p = CleanProjKod(r.ProjKod);
-        var v = (r.VhtKod ?? "").Trim();
-        var s = (r.SpecKod ?? "").Trim();
+        var p = CleanPart(r.ProjKod);
+        var v = CleanPart(r.VhtKod);
+        var s = CleanPart(r.SpecKod);
         var description = CleanDescription(r.Description);
         if (p.Length == 0 && v.Length == 0 && s.Length == 0)
         {
@@ -178,9 +173,9 @@ public static partial class TimeCodes
         var result = new List<AssignmentTimeCode>();
         foreach (var r in requests ?? [])
         {
-            var p = CleanProjKod(r.ProjKod);
-            var v = (r.VhtKod ?? "").Trim();
-            var s = (r.SpecKod ?? "").Trim();
+            var p = CleanPart(r.ProjKod);
+            var v = CleanPart(r.VhtKod);
+            var s = CleanPart(r.SpecKod);
             var label = string.IsNullOrWhiteSpace(r.Label) ? null : r.Label.Trim();
             var description = CleanDescription(r.Description);
             if (p.Length == 0 && v.Length == 0 && s.Length == 0 && label is null && description is null) continue;

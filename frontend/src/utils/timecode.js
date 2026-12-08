@@ -1,5 +1,5 @@
 // Tidkoder: ProjKod + VHTKod och ibland SpecKod (valfri). Samma regler som backend (Services/TimeCodes.cs).
-// ProjKod kan ha bokstäver (994144IT) och sparas med versaler. VHTKod och SpecKod är bara siffror.
+// Alla delar kan ha siffror och bokstäver A–Z (994144IT · IT20) och sparas med versaler (VHTKod och SpecKod från v1.12.1).
 import { toast } from '../store.js'
 
 export const PART_MAX = 12
@@ -61,7 +61,7 @@ export const baseCodeForm = (code) => ({
 
 /** Fel i grund-tidkoden, eller null. Samma regler som en tidkod på ett uppdrag. Helt tom = ingen grund-tidkod. */
 export function baseCodeError(code) {
-  const empty = !cleanProjKod(code?.projKod) && !String(code?.vhtKod ?? '').trim() && !String(code?.specKod ?? '').trim()
+  const empty = !cleanPart(code?.projKod) && !cleanPart(code?.vhtKod) && !cleanPart(code?.specKod)
   if (empty) return cleanDescription(code?.description) ? 'Ange grund-tidkoden som beskrivningen gäller.' : null
   return checkTimeCodes([{ ...code, label: '' }]).errors[0] ?? null
 }
@@ -83,8 +83,11 @@ export async function copyCodePart(part) {
 
 export const MISSING_PARTS = 'ProjKod och VHTKod behövs. SpecKod är valfri.'
 
-/** ProjKod med versaler, så att 994144it och 994144IT blir samma kod. */
-export const cleanProjKod = (value) => String(value ?? '').trim().toUpperCase()
+/** En del av tidkoden med versaler, så att 994144it och 994144IT blir samma kod. Gäller ProjKod, VHTKod och SpecKod. */
+export const cleanPart = (value) => String(value ?? '').trim().toUpperCase()
+
+/** Samma som cleanPart. Kvar för applikationens projektkod. */
+export const cleanProjKod = cleanPart
 
 /** Fritext som beskrivning: trimmad, tom text blir null. */
 export const cleanDescription = (value) => String(value ?? '').trim() || null
@@ -104,13 +107,8 @@ export function appProjKodError(projKod, description = '') {
 
 function partError(name, value, required = true) {
   if (!value) return required ? MISSING_PARTS : null
-  if (name === 'ProjKod') {
-    if (!/^[0-9A-Z]+$/.test(value)) return 'ProjKod får bara innehålla siffror och bokstäver A–Z.'
-    if (value.length > PART_MAX) return `ProjKod får vara högst ${PART_MAX} tecken.`
-    return null
-  }
-  if (!/^[0-9]+$/.test(value)) return `${name} får bara innehålla siffror.`
-  if (value.length > PART_MAX) return `${name} får vara högst ${PART_MAX} siffror.`
+  if (!/^[0-9A-Z]+$/.test(value)) return `${name} får bara innehålla siffror och bokstäver A–Z.`
+  if (value.length > PART_MAX) return `${name} får vara högst ${PART_MAX} tecken.`
   return null
 }
 
@@ -123,9 +121,9 @@ export function checkTimeCodes(rows, others = []) {
   const codes = []
   rows.forEach((r) => {
     const c = {
-      projKod: cleanProjKod(r.projKod),
-      vhtKod: (r.vhtKod ?? '').trim(),
-      specKod: (r.specKod ?? '').trim(),
+      projKod: cleanPart(r.projKod),
+      vhtKod: cleanPart(r.vhtKod),
+      specKod: cleanPart(r.specKod),
       label: (r.label ?? '').trim() || null,
       description: cleanDescription(r.description),
       isDefault: !!r.isDefault,

@@ -10,11 +10,16 @@ namespace ResursKapacitet.Tests;
 public class TimeCodeRuleTests
 {
     [Fact]
-    public void Bara_siffror_och_alla_tre_koderna()
+    public void Siffror_och_bokstäver_och_alla_tre_koderna()
     {
         Assert.Null(TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "0418")]).Error);
-        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "312O", "0418")]).Error);
-        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "04A8")]).Error);
+        // Alla delar får ha bokstäver A–Z (v1.12.1) och sparas med versaler.
+        var (letters, lettersError) = TimeCodes.Clean([new TimeCodeRequest("71420", " 31a0 ", "x1")]);
+        Assert.Null(lettersError);
+        Assert.Equal(("31A0", "X1"), (letters[0].VhtKod, letters[0].SpecKod));
+        Assert.Contains("VHTKod får bara innehålla siffror och bokstäver", TimeCodes.Clean([new TimeCodeRequest("71420", "31-20", "0418")]).Error);
+        Assert.Contains("SpecKod får bara innehålla siffror och bokstäver", TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "04 18")]).Error);
+        Assert.Contains("SpecKod får vara högst 12 tecken", TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "1234567890ABC")]).Error);
         // ProjKod kan ha bokstäver och sparas med versaler.
         var (alpha, alphaError) = TimeCodes.Clean([new TimeCodeRequest(" 994144it ", "3120", "")]);
         Assert.Null(alphaError);
@@ -60,7 +65,7 @@ public class TimeCodeRuleTests
     public void Applikationens_projektkod_följer_reglerna_för_ProjKod()
     {
         Assert.Null(TimeCodes.AppProjKodError(""));
-        Assert.Null(TimeCodes.AppProjKodError(TimeCodes.CleanProjKod(" 994144it ")));
+        Assert.Null(TimeCodes.AppProjKodError(TimeCodes.CleanPart(" 994144it ")));
         Assert.Contains("siffror och bokstäver", TimeCodes.AppProjKodError("9941-44"));
         Assert.Contains("högst 12 tecken", TimeCodes.AppProjKodError("1234567890ABC"));
     }
@@ -227,8 +232,8 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var c = await Planner();
         object Req(params object[] codes) => new { name = "Uppdrag med kod", estimatedHours = 10, timeCodes = codes };
 
-        var bad = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "31x0", specKod = "1" }), HttpStatusCode.BadRequest);
-        Assert.Contains("bara innehålla siffror", Detail(bad));
+        var bad = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "31.0", specKod = "1" }), HttpStatusCode.BadRequest);
+        Assert.Contains("bara innehålla siffror och bokstäver", Detail(bad));
         var taken = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "3120", specKod = "0418" }), HttpStatusCode.Conflict);
         Assert.Equal("Tidkoden 71420 3120 0418 används redan av UppdragX. En tidkod kan bara höra till ett uppdrag.", Detail(taken));
 
@@ -340,14 +345,36 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task VHTKod_och_SpecKod_kan_ha_bokstäver()
+    {
+        var c = await Planner();
+        var created = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Bokstavskod", estimatedHours = 10, timeCodes = new[] { new { projKod = "994144it", vhtKod = " it20 ", specKod = "a1" } },
+        });
+        Assert.Equal("994144IT IT20 A1", created.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+        // Med gemener är det samma tidkod, så den kan inte läggas på ett annat uppdrag.
+        var taken = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Dubblett", estimatedHours = 10, timeCodes = new[] { new { projKod = "994144IT", vhtKod = "it20", specKod = "A1" } },
+        }, HttpStatusCode.Conflict);
+        Assert.Contains("används redan av Bokstavskod", Detail(taken));
+        // Sökningen hittar koden i visningsformatet, även med gemener.
+        var search = await Get(Anon(), "/api/search?q=" + Uri.EscapeDataString("994144it · it20"));
+        var hit = search.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "uppdrag").GetProperty("items")[0];
+        Assert.Equal("Bokstavskod", hit.GetProperty("title").GetString());
+        Assert.Equal("994144IT IT20 A1", hit.GetProperty("timeCode").GetString());
+    }
+
+    [Fact]
     public async Task Objektets_grundtidkod_gäller_för_uppdrag_utan_egen_tidkod()
     {
         var admin = await Admin();
-        // Samma regler som en tidkod: ProjKod och VHTKod behövs, VHTKod bara siffror, beskrivningen kräver en kod.
+        // Samma regler som en tidkod: ProjKod och VHTKod behövs, bara siffror och bokstäver, beskrivningen kräver en kod.
         Assert.Contains("ProjKod och VHTKod behövs", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
             new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551" } }, HttpStatusCode.BadRequest)));
-        Assert.Contains("VHTKod får bara innehålla siffror", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
-            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551", vhtKod = "31O0" } }, HttpStatusCode.BadRequest)));
+        Assert.Contains("VHTKod får bara innehålla siffror och bokstäver", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551", vhtKod = "31-0" } }, HttpStatusCode.BadRequest)));
         Assert.Contains("Ange grund-tidkoden", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
             new { name = "Fel objekt", type = "Projekt", timeCode = new { description = "Bara text" } }, HttpStatusCode.BadRequest)));
         var obj = await Send(admin, HttpMethod.Post, "/api/objects", new
@@ -488,8 +515,8 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             ["Ny portal", "Vue 3", "Lisa Berg", "60000", "1000", "0001", ""],
             ["Statistik", "", "", "60000", "1000", "0002", ""],
             ["", "Saknar namn", "", "", "", "", ""],
-            // VHTKod får bara ha siffror (bokstaven O i stället för en nolla).
-            ["Mina sidor", "Svelte", "", "71420", "312O", "0418", ""],
+            // VHTKod får bara ha siffror och bokstäver, inte bindestreck.
+            ["Mina sidor", "Svelte", "", "71420", "312-0", "0418", ""],
         ];
         var req = new
         {

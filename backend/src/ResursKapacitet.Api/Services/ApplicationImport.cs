@@ -227,9 +227,9 @@ public static class ApplicationImport
             var kept = new List<string>();
             if (hasCode)
             {
-                var p = TimeCodes.CleanProjKod(Cell(row, "projKod"));
-                var v = Cell(row, "vhtKod");
-                var s = Cell(row, "specKod");
+                var p = TimeCodes.CleanPart(Cell(row, "projKod"));
+                var v = TimeCodes.CleanPart(Cell(row, "vhtKod"));
+                var s = TimeCodes.CleanPart(Cell(row, "specKod"));
                 if (p.Length + v.Length + s.Length > 0)
                 {
                     var codeError = TimeCodes.PartError("ProjKod", p) ?? TimeCodes.PartError("VHTKod", v) ?? TimeCodes.PartError("SpecKod", s);
