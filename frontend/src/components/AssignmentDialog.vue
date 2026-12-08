@@ -198,7 +198,7 @@ async function remove() {
         </div>
         <div class="row wrap">
           <button type="button" class="btn sm" :disabled="codes.length >= 10" @click="codes.push(emptyCode())"><Icon name="plus" :size="14" /> Lägg till tidkod</button>
-          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder. Nollor först behålls.</span>
+          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder, eller på samma kod med olika benämning. Nollor först behålls.</span>
         </div>
         <div v-if="preview.length" class="row wrap tc-preview">
           <span class="muted small">Så visas den:</span>

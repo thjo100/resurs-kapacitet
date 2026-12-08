@@ -204,6 +204,8 @@ Från förslag #1 och önskemål efter det. Så blev det i v1.12:
 - Sökningen hittar kontaktpersonerna i registret, även de som inte används någonstans, på roll, organisation, e-post, telefon och ersättare. JSON-exporten och -importen har en ny del `contacts` (se `docs/egen-data.md`).
 - Rollback till v1.13 går bra: migreringen `Kontaktpersoner` lägger bara till tabellen `Contacts`, som den äldre versionen inte läser. Registret finns kvar i databasen och syns igen efter uppgradering.
 
+**v1.14.1:** Samma tidkod kan finnas flera gånger på ett uppdrag om benämningen skiljer (t.ex. Del1 och Del2). Samma kod och samma benämning (utan hänsyn till versaler), eller två rader utan benämning, stoppas fortfarande, och en tidkod hör fortfarande bara till ett uppdrag. Indexet på ProjKod, VHTKod och SpecKod är därför inte unikt längre (migreringen `TidkodFleraGanger`); reglerna kontrolleras i `Services/TimeCodes.cs`. Rader som sparas om behåller sitt id: först paras samma kod och benämning ihop, sedan samma kod. Benämningen visas efter SpecKod på uppdragssidan, i verktygstipset och i Kopiera alla (kolumnerna Uppdrag, ProjKod, VHTKod, SpecKod, Benämning). Rollback till v1.14.0 går bra, den äldre versionen behöver inte det unika indexet, men ett uppdrag med samma kod två gånger går då inte att spara om utan att en rad tas bort.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.

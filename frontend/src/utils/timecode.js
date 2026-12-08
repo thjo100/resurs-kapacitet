@@ -32,6 +32,16 @@ export const parseCodeText = (text) => {
 export const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 
 /**
+ * Samma kod och samma benämning, utan hänsyn till versaler. En tidkod kan finnas flera gånger på ett uppdrag om
+ * benämningen skiljer (v1.14.1), t.ex. Del 1 och Del 2, men inte två gånger med samma benämning eller utan benämning.
+ */
+export const sameRow = (a, b) => sameCode(a, b) && (a.label ?? '').toLowerCase() === (b.label ?? '').toLowerCase()
+
+/** Felet när samma tidkod finns två gånger med samma benämning. */
+export const duplicateError = (c) =>
+  `Tidkoden finns två gånger${c.label ? ` med benämningen ${c.label}` : ''}. Ge raderna olika benämning om koden ska finnas flera gånger.`
+
+/**
  * Grund-tidkoden från förvaltningsobjektet eller projektet (v1.12), för ett uppdrag utan egen tidkod. Samma form
  * som InheritedCodeDto i backend: { projKod, vhtKod, specKod, description, objectId, objectName, objectType }.
  */
@@ -135,7 +145,7 @@ export function checkTimeCodes(rows, others = []) {
       partError('SpecKod', c.specKod, false) ??
       (c.label && c.label.length > LABEL_MAX ? `Benämningen får vara högst ${LABEL_MAX} tecken.` : null) ??
       (c.description && c.description.length > DESCRIPTION_MAX ? `Beskrivningen får vara högst ${DESCRIPTION_MAX} tecken.` : null) ??
-      (codes.some((x) => sameCode(x, c)) ? 'Tidkoden finns två gånger.' : null) ??
+      (codes.some((x) => sameRow(x, c)) ? duplicateError(c) : null) ??
       ((o) => (o ? `Används redan av ${o.assignmentName}. En tidkod kan bara höra till ett uppdrag.` : null))(others.find((o) => sameCode(o, c)))
     errors.push(err)
     if (!err) codes.push(c)
@@ -160,18 +170,19 @@ export async function copyText(text, what) {
 }
 
 /**
- * Tidkoderna som en tabell med tabbar, en rad per tidkod: Uppdrag, Benämning, ProjKod, VHTKod, SpecKod.
+ * Tidkoderna som en tabell med tabbar, en rad per tidkod: Uppdrag, ProjKod, VHTKod, SpecKod, Benämning (v1.14.1:
+ * benämningen efter SpecKod, som i formuläret och på uppdragssidan).
  * Klistras in som kolumner i Excel och går att läsa som text. assignments: [{ name, timeCodes, inheritedCode }].
  * Standardkoden kommer först för varje uppdrag. Ett uppdrag utan egen tidkod får grund-tidkoden (v1.12), med
  * benämningen "från projektet …". Uppdrag utan någon tidkod hoppas över.
  */
 export function codesTable(assignments) {
-  const rows = [['Uppdrag', 'Benämning', 'ProjKod', 'VHTKod', 'SpecKod']]
+  const rows = [['Uppdrag', 'ProjKod', 'VHTKod', 'SpecKod', 'Benämning']]
   for (const a of assignments ?? []) {
     const codes = [...(a.timeCodes ?? [])].sort((x, y) => Number(!!y.isDefault) - Number(!!x.isDefault))
-    for (const c of codes) rows.push([a.name, c.label ?? '', c.projKod, c.vhtKod, c.specKod ?? ''])
+    for (const c of codes) rows.push([a.name, c.projKod, c.vhtKod, c.specKod ?? '', c.label ?? ''])
     const i = !codes.length && a.inheritedCode
-    if (i) rows.push([a.name, `från ${objectWord(i.objectType)} ${i.objectName}`, i.projKod, i.vhtKod ?? '', i.specKod ?? ''])
+    if (i) rows.push([a.name, i.projKod, i.vhtKod ?? '', i.specKod ?? '', `från ${objectWord(i.objectType)} ${i.objectName}`])
   }
   if (rows.length === 1) return ''
   // Tabbar och radbrytningar i namn skulle flytta kolumnerna.

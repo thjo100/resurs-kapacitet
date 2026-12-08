@@ -50,6 +50,23 @@ public class TimeCodeRuleTests
     }
 
     [Fact]
+    public void Samma_tidkod_flera_gånger_med_olika_benämning()
+    {
+        // v1.14.1: samma kod kan finnas flera gånger på ett uppdrag om benämningen skiljer.
+        var (codes, error) = TimeCodes.Clean([new("994169it", "990", "q103", "Del1"), new("994169IT", "990", "Q103", "Del2")]);
+        Assert.Null(error);
+        Assert.Equal(["Del1", "Del2"], codes.Select(c => c.Label));
+        Assert.Equal("994169IT 990 Q103 (Del1), 994169IT 990 Q103 (Del2)", TimeCodes.Describe(codes));
+        // Med en benämning och en utan går det också.
+        Assert.Null(TimeCodes.Clean([new("1", "2", "3"), new("1", "2", "3", "Del2")]).Error);
+        // Samma benämning, också med andra versaler, går inte.
+        Assert.Equal("Tidkoden 1 2 3 finns två gånger med benämningen del1. Ge raderna olika benämning om koden ska finnas flera gånger.",
+            TimeCodes.Clean([new("1", "2", "3", "Del1"), new("1", "2", "3", " del1 ")]).Error);
+        Assert.Equal("Tidkoden 1 2 finns två gånger. Ge raderna olika benämning om koden ska finnas flera gånger.",
+            TimeCodes.Clean([new("1", "2", ""), new("1", "2", "", " ")]).Error);
+    }
+
+    [Fact]
     public void Tidkod_kan_ha_en_beskrivning()
     {
         var (codes, error) = TimeCodes.Clean([new("1", "2", "", Description: "  Bara drift\r\noch fel  "), new("3", "4", "", Description: " ")]);
@@ -268,6 +285,55 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var changes = await Get(c, "/api/changes?take=5");
         Assert.Contains(changes.EnumerateArray(), e =>
             e.GetProperty("summary").GetString()!.Contains("Tidkoder: 55500 1000 0002, 55500 1000 0001 (Drift) → 55500 1000 0001 (Drift och stöd)"));
+    }
+
+    [Fact]
+    public async Task Samma_tidkod_kan_finnas_flera_gånger_på_ett_uppdrag_med_olika_benämning()
+    {
+        var c = await Planner();
+        object Req(params object[] codes) => new { name = "Husbehovsfiske", estimatedHours = 0, timeCodes = codes };
+
+        var created = await Send(c, HttpMethod.Post, "/api/assignments", Req(
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del1", isDefault = true },
+            new { projKod = "994169it", vhtKod = "990", specKod = "q103", label = "Del2" }));
+        var id = created.GetProperty("id").GetInt32();
+        var codes = created.GetProperty("timeCodes");
+        Assert.Equal(2, codes.GetArrayLength());
+        Assert.Equal(["Del1", "Del2"], codes.EnumerateArray().Select(x => x.GetProperty("label").GetString()));
+        Assert.All(codes.EnumerateArray(), x => Assert.Equal("994169IT 990 Q103", x.GetProperty("text").GetString()));
+        var del2 = codes[1].GetProperty("id").GetInt32();
+
+        // Samma benämning två gånger går inte.
+        var same = await Send(c, HttpMethod.Put, $"/api/assignments/{id}", Req(
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del1" },
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "del1" }), HttpStatusCode.BadRequest);
+        Assert.Contains("finns två gånger med benämningen del1", Detail(same));
+
+        // Koden hör fortfarande bara till ett uppdrag.
+        var taken = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Annat uppdrag", estimatedHours = 0,
+            timeCodes = new[] { new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del3" } },
+        }, HttpStatusCode.Conflict);
+        Assert.Contains("används redan av Husbehovsfiske", Detail(taken));
+
+        // Ny benämning på en av raderna uppdaterar raden på plats, den andra rör sig inte.
+        var renamed = await Send(c, HttpMethod.Put, $"/api/assignments/{id}", Req(
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del3", isDefault = true },
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del2" }));
+        codes = renamed.GetProperty("timeCodes");
+        Assert.Equal(["Del3", "Del2"], codes.EnumerateArray().Select(x => x.GetProperty("label").GetString()));
+        Assert.Equal(del2, codes[1].GetProperty("id").GetInt32());
+
+        // Sökningen hittar uppdraget en gång.
+        var found = await Get(c, "/api/search?q=" + Uri.EscapeDataString("994169IT 990 Q103"));
+        var hits = found.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "uppdrag").GetProperty("items");
+        Assert.Single(hits.EnumerateArray(), h => h.GetProperty("title").GetString() == "Husbehovsfiske");
+
+        // Tar man bort en av raderna finns den andra kvar.
+        var one = await Send(c, HttpMethod.Put, $"/api/assignments/{id}", Req(
+            new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "Del2" }));
+        Assert.Equal(del2, Assert.Single(one.GetProperty("timeCodes").EnumerateArray()).GetProperty("id").GetInt32());
     }
 
     [Fact]

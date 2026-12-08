@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.14.1",
+    "date": "2026-12-08",
+    "title": "Samma tidkod flera gånger med olika benämning",
+    "items": [
+      { "type": "improved", "text": "Ett uppdrag kan ha samma tidkod flera gånger om raderna har olika benämning, till exempel Del1 och Del2. Två rader med samma kod och samma benämning, eller utan benämning, går fortfarande inte. En tidkod kan som förut bara höra till ett uppdrag." },
+      { "type": "improved", "text": "Benämningen står efter SpecKod: på uppdragssidan, när du håller muspekaren över en tidkod och i Kopiera alla, där kolumnerna nu är Uppdrag, ProjKod, VHTKod, SpecKod och Benämning." }
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-12-08",
     "title": "Kontaktpersoner med ersättare",

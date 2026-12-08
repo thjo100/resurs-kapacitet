@@ -14,11 +14,11 @@ const props = defineProps({
 })
 const parts = computed(() => codeParts(props.code))
 const text = computed(() => codeText(props.code))
-// Benämning och beskrivning (v1.12) syns när man håller muspekaren över koden.
+// Benämning och beskrivning (v1.12) syns när man håller muspekaren över koden. Benämningen efter koden (v1.14.1).
 // En ärvd grund-tidkod (v1.12) har objectName: den märks med var den kommer från.
 const from = computed(() => (props.code.objectName ? `Grund-tidkod från ${objectWord(props.code.objectType)} ${props.code.objectName}` : ''))
 const title = computed(() =>
-  [from.value, props.code.label ? `${props.code.label}: ${text.value}` : text.value, props.code.description].filter(Boolean).join('\n'),
+  [from.value, props.code.label ? `${text.value} – ${props.code.label}` : text.value, props.code.description].filter(Boolean).join('\n'),
 )
 const copied = ref(null)
 let timer = null
