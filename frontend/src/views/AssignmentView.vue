@@ -451,6 +451,7 @@ function removed() {
 .code-label {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
 }
 .code-desc {
@@ -460,6 +461,10 @@ function removed() {
 .code-big :deep(.tc-part) {
   font-size: var(--fs-base);
   padding: 3px 10px;
+}
+/* Koden får krympa i sin kolumn, då kortas beskrivningen med … i stället för att raden blir för bred. */
+.code-big {
+  min-width: 0;
 }
 /* Beskrivningen får ta mer plats på uppdragssidan. */
 .code-big :deep(.tc-desc) {
@@ -647,9 +652,12 @@ function removed() {
     grid-template-columns: 1fr auto;
     column-gap: var(--sp-3);
   }
-  /* Standard och varifrån under koden, kopieringsknappen bredvid. */
-  .code-row .code-label {
+  /* Koden med beskrivningen på egen rad. Standard och varifrån under den, kopieringsknappen bredvid. */
+  .code-row .code-big {
     grid-column: 1 / -1;
+  }
+  .code-row .code-label {
+    grid-column: 1;
     grid-row: 2;
   }
   .staff .p-col {
