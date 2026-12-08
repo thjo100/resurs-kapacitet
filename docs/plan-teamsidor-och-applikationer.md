@@ -177,6 +177,18 @@ Så blev det i v1.11:
 - Förslagen ingår inte i JSON-exporten; de följer med i databasbackupen.
 - Rollback till v1.10 går bra: `Feedback` är en ny tabell som den äldre versionen inte läser.
 
+### v1.12 · Projektkod på applikationer, grund-tidkod på objekt och projekt (storlek: liten)
+
+Från förslag #1 och önskemål efter det. Så blev det i v1.12:
+
+- ProjKod får ha bokstäver A–Z (`994144IT`) och sparas med versaler, i formuläret, i matrisimporten, i JSON och i sökningen. VHTKod och SpecKod är fortfarande bara siffror, så att ett O i stället för en nolla upptäcks där.
+- En applikation kan ha en egen projektkod (`Application.ProjKod`) och en beskrivning av den (`ProjKodDescription`). Tolkning: tidkoden sitter fortfarande på uppdraget (se Beslut). Applikationens projektkod är en egen uppgift som inte kopplar till något uppdrag och inte behöver vara unik. Den visas på applikationssidan och på uppdragssidan under Kopplingar, bredvid förvaltande team.
+- En tidkod kan ha en beskrivning (`AssignmentTimeCode.Description`, fritext, högst 500 tecken). Den behövs sällan, så i formuläret klickas den fram med pennan på raden. Ändringsloggen säger bara att en beskrivning ändrats.
+- Förvaltningsobjekt och projekt kan ha en grund-tidkod: ProjKod, VHTKod, SpecKod och beskrivning (`WorkObject.ProjKod`, `VhtKod`, `SpecKod` och `CodeDescription`, som ligger i kolumnen `ProjKodDescription`). Samma regler som uppdragens tidkoder, men den behöver inte vara unik. Tolkning: den ärvs bara vid visning. Ett uppdrag utan egen tidkod visar objektets kod märkt "från projektet" eller "från objektet" (`InheritedCode` i sidornas svar). Inget kopieras till uppdraget, så en ändrad grund-tidkod slår igenom direkt, och en egen tidkod på uppdraget gäller alltid före. Kopiera tidkoder tar med den. Excel-exporten och matrisimporten använder bara uppdragens egna tidkoder, eftersom matrisimporten kopplar en tidkod till uppdraget som har den.
+- Rubrikerna för sifferkolumner står till höger, ovanför siffrorna.
+- Excel-exporten och matrisimporten är oförändrade: kolumnen ProjKod i matrisen är fortfarande tidkoden på uppdraget.
+- Rollback till v1.11 går bra: migreringarna (`ProjektkodOchBeskrivning`, `GrundProjektkod`, `GrundTidkod`) lägger bara till valfria kolumner som den äldre versionen inte läser.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.

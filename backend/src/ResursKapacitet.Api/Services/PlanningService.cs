@@ -38,11 +38,12 @@ public record ResourceDto(
         r.Notes, r.SortOrder, capacity, absences, r.Slug);
 }
 
+/// <summary>TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod.</summary>
 public record ObjectDto(int Id, string Name, ObjectType Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string Color, bool IsActive)
+    string? Description, string Color, bool IsActive, BaseCodeDto? TimeCode = null)
 {
     public static ObjectDto From(WorkObject o) => new(o.Id, o.Name, o.Type, o.Owner, o.BudgetHoursPerYear,
-        o.Description, o.Color, o.IsActive);
+        o.Description, o.Color, o.IsActive, BaseCodeDto.From(o));
 }
 
 public record AssignmentDto(

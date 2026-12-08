@@ -102,6 +102,7 @@ function searchText(a) {
     teamBy.value.get(a.teamId)?.name,
     objectBy.value.get(a.objectId)?.name,
     a.description,
+    a.projKod,
     ...Object.values(a.fields),
     ...a.contactsIt,
     ...a.contactsBusiness,

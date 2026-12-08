@@ -146,6 +146,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProjKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjKodDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Slug")
                         .HasMaxLength(60)
                         .HasColumnType("TEXT");
@@ -375,6 +383,10 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.Property<int>("AssignmentId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("IsDefault")
                         .HasColumnType("INTEGER");
@@ -859,6 +871,11 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("BudgetHoursPerYear")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CodeDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ProjKodDescription");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -878,9 +895,21 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<string>("Owner")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProjKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpecKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VhtKod")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

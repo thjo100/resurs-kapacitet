@@ -6,7 +6,7 @@ import { api } from '../api.js'
 import { loadPlanning, store, isAdmin, toast, toastError } from '../store.js'
 import { isValidSlug, slugify } from '../utils/richtext.js'
 import { STATUS } from '../utils/format.js'
-import { defaultCode } from '../utils/timecode.js'
+import { appProjKodError, defaultCode, DESCRIPTION_MAX } from '../utils/timecode.js'
 import { confirmDialog } from '../components/dialogs.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
@@ -28,6 +28,8 @@ const form = reactive({
   objectId: null,
   devOpsUrl: '',
   description: '',
+  projKod: '',
+  projKodDescription: '',
   isActive: true,
   values: {},
   contacts: { It: [], Verksamhet: [] },
@@ -41,7 +43,7 @@ async function load() {
     fields.value = await api.get('/api/applications/fields')
     if (isNew.value) {
       app.value = null
-      Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', isActive: true })
+      Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', projKod: '', projKodDescription: '', isActive: true })
       form.values = {}
       form.contacts = { It: [], Verksamhet: [] }
       form.assignmentIds = []
@@ -56,6 +58,8 @@ async function load() {
         objectId: a.object?.id ?? null,
         devOpsUrl: a.devOpsUrl ?? '',
         description: a.description ?? '',
+        projKod: a.projKod ?? '',
+        projKodDescription: a.projKodDescription ?? '',
         isActive: a.isActive,
       })
       form.values = Object.fromEntries(a.fields.map((f) => [f.fieldId, f.value ?? '']))
@@ -91,6 +95,7 @@ function linkAssignment() {
 }
 
 const slugError = computed(() => (form.slug && !isValidSlug(form.slug) ? 'Små bokstäver a–z, siffror och bindestreck.' : ''))
+const projKodError = computed(() => appProjKodError(form.projKod, form.projKodDescription))
 const urlError = computed(() => (form.devOpsUrl.trim() && !/^https?:\/\/\S+$/i.test(form.devOpsUrl.trim()) ? 'Länken ska börja med https://' : ''))
 const fieldError = (f) => {
   const v = (form.values[f.id] ?? '').trim()
@@ -106,7 +111,7 @@ const addContact = (kind) => form.contacts[kind].push({ key: ++keySeq, name: '',
 
 async function save() {
   if (!form.name.trim()) return toast('Ange ett namn.', { type: 'error' })
-  const anyError = slugError.value || urlError.value || fields.value.some(fieldError) || [...form.contacts.It, ...form.contacts.Verksamhet].some(emailError)
+  const anyError = slugError.value || urlError.value || projKodError.value || fields.value.some(fieldError) || [...form.contacts.It, ...form.contacts.Verksamhet].some(emailError)
   if (anyError) return toast('Rätta det som är markerat först.', { type: 'error' })
   busy.value = true
   try {
@@ -118,6 +123,8 @@ async function save() {
       objectId: form.objectId ?? 0,
       devOpsUrl: form.devOpsUrl,
       description: form.description,
+      projKod: form.projKod,
+      projKodDescription: form.projKodDescription,
       isActive: form.isActive,
       fields: Object.fromEntries(fields.value.map((f) => [f.id, (form.values[f.id] ?? '').trim() || null])),
       contacts: ['It', 'Verksamhet'].flatMap((kind) =>
@@ -210,6 +217,25 @@ function onAssignmentSaved(saved) {
             <span>Länk till DevOps</span>
             <input v-model.trim="form.devOpsUrl" class="input" type="url" maxlength="500" placeholder="https://dev.azure.com/…" :aria-invalid="!!urlError" />
             <small v-if="urlError" class="danger-text">{{ urlError }}</small>
+          </label>
+          <label class="field">
+            <span>Projektkod, valfri</span>
+            <input
+              v-model.trim="form.projKod"
+              class="input code-input"
+              maxlength="12"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="t.ex. 994144IT"
+              :aria-invalid="!!projKodError"
+              aria-describedby="projkod-hint"
+            />
+            <small v-if="projKodError" id="projkod-hint" class="danger-text">{{ projKodError }}</small>
+            <small v-else id="projkod-hint" class="faint">Visas också på uppdragen som gäller applikationen.</small>
+          </label>
+          <label class="field">
+            <span>Beskrivning av projektkoden, valfri</span>
+            <textarea v-model="form.projKodDescription" class="input" rows="2" :maxlength="DESCRIPTION_MAX" placeholder="Behövs sällan. T.ex. vad som bokas på koden." />
           </label>
           <label class="field full">
             <span>Adress</span>
@@ -344,6 +370,14 @@ function onAssignmentSaved(saved) {
   border-radius: 0 var(--r-md) var(--r-md) 0;
   font-family: var(--mono);
   font-size: var(--fs-table);
+}
+.code-input {
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+.code-input::placeholder {
+  font-family: var(--font);
+  text-transform: none;
 }
 .sub-head {
   margin: 0;

@@ -10,7 +10,7 @@ import Expander from '../components/Expander.vue'
 import Icon from '../components/Icon.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import TimeCode from '../components/TimeCode.vue'
-import { codesTable, copyText, defaultCode } from '../utils/timecode.js'
+import { codesTable, copyText, defaultCode, inheritedCode } from '../utils/timecode.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -91,7 +91,7 @@ const rows = computed(() => {
         resource: index.value.resources.get(al.resourceId),
       }))
       const o = index.value.objects.get(a.objectId) ?? null
-      return { a, o, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) }
+      return { a, o, allocated, remaining: a.estimatedHours - allocated, months, people, code: defaultCode(a.timeCodes) ?? inheritedCode(a, o) }
     })
 })
 
@@ -147,7 +147,13 @@ const progress = (r) => (r.a.estimatedHours ? Math.min(100, (r.allocated / r.a.e
 const state = (rem) => (rem < 0 ? 'over' : rem === 0 ? 'done' : '')
 const kvarClass = (rem) => (rem < 0 ? 'neg' : rem === 0 ? 'zero' : 'pos')
 // Alla tidkoder i listan som en tabell (Uppdrag, Benämning, ProjKod, VHTKod, SpecKod), i den ordning de visas.
-const withCodes = computed(() => sections.value.flatMap((g) => g.items.map((r) => r.a)).filter((a) => a.timeCodes?.length))
+// Uppdrag utan egen tidkod kommer med grund-tidkoden från objektet (v1.12).
+const withCodes = computed(() =>
+  sections.value
+    .flatMap((g) => g.items)
+    .map((r) => ({ ...r.a, inheritedCode: inheritedCode(r.a, r.o) }))
+    .filter((a) => a.timeCodes?.length || a.inheritedCode),
+)
 const copyCodes = () => copyText(codesTable(withCodes.value), `Tidkoderna för ${withCodes.value.length} uppdrag`)
 function toggleStatus(s) {
   const n = new Set(statusFilter.value)
@@ -237,7 +243,7 @@ function toggleStatus(s) {
                     </span>
                     <span class="a-meta">
                       <span class="badge" :class="`st-${r.a.status}`">{{ STATUS[r.a.status] }}</span>
-                      <TimeCode v-if="r.code" :code="r.code" :more="r.a.timeCodes.length - 1" />
+                      <TimeCode v-if="r.code" :code="r.code" :more="Math.max(0, r.a.timeCodes.length - 1)" />
                       <span v-if="r.people.length" class="people">
                         <template v-for="pp in r.people.slice(0, 4)" :key="pp.allocation.id">
                           <RouterLink v-if="pp.resource?.slug" class="pp" :to="`/person/${pp.resource.slug}`" :title="pp.resource.name" :aria-label="pp.resource.name">{{ initials(pp.resource.name) }}</RouterLink>

@@ -11,8 +11,12 @@ public record ResourceRequest(
     string Name, int? TeamId, string? Role, ResourceType? Type, int? CapacityPerMonth, int? EmploymentPercent,
     DateOnly? StartDate, DateOnly? EndDate, bool? IsActive, string? Notes, int? SortOrder);
 
+/// <summary>
+/// TimeCode (v1.12): grund-tidkoden med ProjKod, VHTKod, SpecKod och beskrivning. Null lämnar den orörd, en helt tom
+/// kod tar bort den. Benämning och standard används inte.
+/// </summary>
 public record ObjectRequest(string Name, ObjectType? Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string? Color, bool? IsActive);
+    string? Description, string? Color, bool? IsActive, TimeCodeRequest? TimeCode = null);
 
 public record AbsenceRequest(int Year, int Month, int? Hours, string? Reason);
 
@@ -269,9 +273,11 @@ public static class MasterDataEndpoints
                 BudgetHoursPerYear = req.BudgetHoursPerYear, Description = req.Description,
                 Color = req.Color ?? "#0f9d8a", IsActive = req.IsActive ?? true,
             };
+            if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
             db.Objects.Add(o);
             await db.SaveChangesAsync();
-            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades");
+            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades" +
+                (TimeCodes.BaseText(o) is { } code ? $" (grund-tidkod {code})" : ""));
             await db.SaveChangesAsync();
             return Results.Ok(ObjectDto.From(o));
         }).RequireAuthorization("Admin");
@@ -284,9 +290,13 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(x => x.Name == name && x.Id != id))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            var (oldCode, oldCodeDescription) = (TimeCodes.BaseText(o), o.CodeDescription);
+            if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
             var diff = ChangeLog.Diff(("Namn", o.Name, name), ("Typ", o.Type, req.Type ?? o.Type),
                 ("Ägare", o.Owner, req.Owner), ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
-                ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+                ("Grund-tidkod", oldCode, TimeCodes.BaseText(o)), ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+            if (oldCodeDescription != o.CodeDescription)
+                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av grund-tidkoden ändrades";
             o.Name = name;
             o.Type = req.Type ?? o.Type;
             o.Owner = req.Owner;

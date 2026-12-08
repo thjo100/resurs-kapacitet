@@ -457,9 +457,10 @@ on('POST', '/api/objects', (_, b) => {
   admin()
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((o) => o.name === name)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
-  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true }
+  const timeCode = baseCode(b.timeCode, null)
+  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true, timeCode }
   db.objects.push(o)
-  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades`)
+  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades${timeCode ? ` (grund-tidkod ${timeCode.text})` : ''}`)
   return o
 })
 on('PUT', '/api/objects/:id', (_, b, id) => {
@@ -467,8 +468,10 @@ on('PUT', '/api/objects/:id', (_, b, id) => {
   const o = db.objects.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((x) => x.name === name && x.id !== id)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
-  const d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
-  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive })
+  const timeCode = baseCode(b.timeCode, o.timeCode)
+  let d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Grund-tidkod', o.timeCode?.text ?? null, timeCode?.text ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
+  if ((o.timeCode?.description ?? null) !== (timeCode?.description ?? null)) d = [d, 'beskrivningen av grund-tidkoden ändrades'].filter(Boolean).join(', ')
+  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive, timeCode })
   log('Objekt', id, 'Ändrad', withDiff(`${o.name} ändrades`, d))
   return o
 })
@@ -533,10 +536,11 @@ on('PUT', '/api/assignments/:id', (_, b, id) => {
   const a = db.assignments.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
   const status = b.status ?? a.status
   const oldCodes = describeCodes(a.timeCodes)
+  const oldNotes = codeNotes(a.timeCodes)
   const oldApps = appNamesOf(id)
   if (b.timeCodes) setCodes(a, cleanCodes(b.timeCodes))
   if (b.applicationIds) linkApps(a, checkAppIds(b.applicationIds))
-  const d = diff(
+  let d = diff(
     ['Namn', a.name, b.name.trim()],
     ['Objekt', nameOf(db.objects, a.objectId), nameOf(db.objects, b.objectId)],
     ['Estimat', a.estimatedHours, b.estimatedHours ?? a.estimatedHours],
@@ -545,6 +549,8 @@ on('PUT', '/api/assignments/:id', (_, b, id) => {
     ['Tidkoder', oldCodes, describeCodes(a.timeCodes)],
     ['Applikationer', oldApps, appNamesOf(id)],
   )
+  // Beskrivningarna kan vara långa, så loggen säger bara att de ändrats.
+  if (oldNotes !== codeNotes(a.timeCodes)) d = [d, 'beskrivningen av en tidkod ändrades'].filter(Boolean).join(', ')
   applyAssignment(a, b)
   a.status = status
   a.priority = b.priority ?? a.priority
@@ -982,7 +988,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
       .sort((x, y) => y.hours - x.hours || x.a.priority - y.a.priority)
       .map(({ a, people, hours }) => {
         const o = db.objects.find((x) => x.id === a.objectId)
-        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, people: people.map((p) => ({ id: p.id, name: p.name, slug: p.slug })), hours, timeCodes: codeDtos(a.timeCodes) }
+        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, people: people.map((p) => ({ id: p.id, name: p.name, slug: p.slug })), hours, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a) }
       })
   }
   return {
@@ -1082,7 +1088,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
       .sort((x, y2) => total(y2.hours) - total(x.hours) || x.a.priority - y2.a.priority)
       .map(({ a, hours }) => {
         const o = db.objects.find((x) => x.id === a.objectId)
-        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, hours, timeCodes: codeDtos(a.timeCodes) }
+        return { id: a.id, name: a.name, objectName: o?.name ?? null, objectColor: o?.color ?? null, status: a.status, hours, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a) }
       })
   }
   const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -1278,13 +1284,15 @@ on('GET', '/api/search', (q) => {
   for (const x of visibleApps) {
     const team = db.teams.find((y) => y.id === x.teamId)
     const o = db.objects.find((y) => y.id === x.objectId)
-    const codes = x.assignmentIds.map((id) => db.assignments.find((a) => a.id === id)).filter(Boolean).flatMap((a) => orderedCodes(a.timeCodes))
+    // Uppdragens tidkoder, och grund-tidkoden för uppdrag som saknar egen (v1.12).
+    const linked = x.assignmentIds.map((id) => db.assignments.find((a) => a.id === id)).filter(Boolean)
+    const codes = [...new Set([...linked.flatMap((a) => orderedCodes(a.timeCodes)).map(codeText), ...linked.map((a) => inheritedOf(a)?.text).filter(Boolean)])]
     const tech = orderedFields().filter((f) => x.values[f.id] != null).map((f) => `${f.name}: ${x.values[f.id]}`)
     const people = [...x.contacts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'It' ? -1 : 1) || a.sortOrder - b.sortOrder).map((c) => c.name)
     cands.push({
       type: 'applikation', id: x.id, title: x.name, sub: [team?.name, o?.name].filter(Boolean).join(' · '), href: `/applikationer/${x.slug}`,
-      fields: [['tidkod', codes.map(codeText).join(', '), 14], ['teknik', tech.join(', '), 12], ['kontaktpersoner', people.join(', '), 10], ['uppdrag', x.assignmentIds.map((id) => nameOf(db.assignments, id)).filter(Boolean).join(', '), 8], ['team', team?.name, 5], ['objekt', o?.name, 5], ['beskrivning', x.description, 0]],
-      badge: x.isActive ? null : 'Inaktiv', badgeKind: 'chip', color: team?.color ?? null, timeCode: codes[0] ? codeText(codes[0]) : null,
+      fields: [['tidkod', codes.join(', '), 14], ['projektkod', x.projKod, 14], ['teknik', tech.join(', '), 12], ['kontaktpersoner', people.join(', '), 10], ['uppdrag', x.assignmentIds.map((id) => nameOf(db.assignments, id)).filter(Boolean).join(', '), 8], ['team', team?.name, 5], ['objekt', o?.name, 5], ['beskrivning', x.description, 0], ['beskrivning av projektkoden', x.projKodDescription, 0]],
+      badge: x.isActive ? null : 'Inaktiv', badgeKind: 'chip', color: team?.color ?? null, timeCode: codes[0] ?? null,
     })
   }
   for (const a of db.assignments) {
@@ -1297,15 +1305,18 @@ on('GET', '/api/search', (q) => {
         ['objekt', o?.name, 10], ['beställare', a.requester, 8], ['ansvarig', a.responsible, 8],
         ['applikationer', visibleApps.filter((x) => x.assignmentIds.includes(a.id)).map((x) => x.name).join(', '), 6],
         ['resurser', people.join(', '), 5], ['beskrivning', a.description, 0],
+        ['beskrivning av tidkod', orderedCodes(a.timeCodes).map((c) => c.description).filter(Boolean).join(' '), 0],
+        // Grund-tidkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
+        [o?.type === 'Projekt' ? 'tidkod från projektet' : 'tidkod från förvaltningsobjektet', inheritedOf(a)?.text, 12],
       ],
-      badge: statusName(a.status), badgeKind: `st-${a.status}`, color: o?.color ?? null, timeCode: orderedCodes(a.timeCodes)[0] ? codeText(orderedCodes(a.timeCodes)[0]) : null,
+      badge: statusName(a.status), badgeKind: `st-${a.status}`, color: o?.color ?? null, timeCode: orderedCodes(a.timeCodes)[0] ? codeText(orderedCodes(a.timeCodes)[0]) : (inheritedOf(a)?.text ?? null),
     })
   }
   for (const o of db.objects.filter((o) => planner || o.isActive)) {
     const n = db.assignments.filter((a) => a.objectId === o.id && a.status !== 'Klar').length
     cands.push({
       type: 'objekt', id: o.id, title: o.name, sub: [o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt', o.owner ? `ägare ${o.owner}` : null, `${n} uppdrag`].filter(Boolean).join(' · '),
-      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['ägare', o.owner, 10], ['beskrivning', o.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color,
+      href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['tidkod', o.timeCode?.text, 14], ['ägare', o.owner, 10], ['beskrivning', o.description, 0], ['beskrivning av grund-tidkoden', o.timeCode?.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color, timeCode: o.timeCode?.text ?? null,
     })
   }
   const snippet = (value, needle) => {
@@ -1316,8 +1327,10 @@ on('GET', '/api/search', (q) => {
     return (start > 0 ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '')
   }
   // Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".
-  const codeQuery = /\d/.test(term) && /^[\d\s·.\-/]+$/.test(term) ? term.split(/[\s·.\-/]+/).filter(Boolean).join(' ') : null
-  const needleOf = (key) => (key === 'tidkod' && codeQuery ? codeQuery : t)
+  // ProjKod kan ha bokstäver, så "994144IT · 3120" fungerar också.
+  const codeQuery = /\d/.test(term) && /^[\p{L}\p{N}\s·.\-/]+$/u.test(term) ? t.split(/[\s·.\-/]+/).filter(Boolean).join(' ') : null
+  const isCode = (key) => key.startsWith('tidkod')
+  const needleOf = (key) => (isCode(key) && codeQuery ? codeQuery : t)
   const hits = []
   for (const c of cands) {
     const i = c.title.toLowerCase().indexOf(t)
@@ -1334,8 +1347,8 @@ on('GET', '/api/search', (q) => {
     }
     // Träff på en tidkod: visa den koden (med kopieringsknapp), inte standardkoden.
     let timeCode = c.timeCode ?? null
-    if (field === 'tidkod')
-      timeCode = c.fields.find(([k]) => k === 'tidkod')[1].split(', ').map((x) => x.split(' (')[0]).find((x) => x.toLowerCase().includes(codeQuery ?? t)) ?? timeCode
+    if (field && isCode(field))
+      timeCode = c.fields.find(([k]) => k === field)[1].split(', ').map((x) => x.split(' (')[0]).find((x) => x.toLowerCase().includes(codeQuery ?? t)) ?? timeCode
     const { fields: _f, ...rest } = c
     hits.push({ badge: null, badgeKind: null, photoVersion: null, color: null, ...rest, field, snippet: snip, score, timeCode })
   }
@@ -1363,11 +1376,57 @@ const isEmail = (s) => !!s && s.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.te
 const codeText = (c) => (c.specKod ? `${c.projKod} ${c.vhtKod} ${c.specKod}` : `${c.projKod} ${c.vhtKod}`)
 const sameCode = (a, b) => a.projKod === b.projKod && a.vhtKod === b.vhtKod && (a.specKod ?? '') === (b.specKod ?? '')
 const orderedCodes = (codes) => [...(codes ?? [])].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id)
-const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, text: codeText(c) })
+const codeDto = (c) => ({ id: c.id, projKod: c.projKod, vhtKod: c.vhtKod, specKod: c.specKod, label: c.label ?? null, isDefault: c.isDefault, description: c.description ?? null, text: codeText(c) })
+// Som TimeCodes.CleanDescription och AppProjKodError (v1.12).
+const cleanNote = (v) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\r\n/g, '\n') : null)
+const codeNotes = (codes) => orderedCodes(codes).filter((c) => c.description).map((c) => `${codeText(c)}: ${c.description}`).join('\n')
+function appProjKodError(v) {
+  if (!v) return null
+  if (!/^[0-9A-Z]+$/.test(v)) return `Projektkoden får bara innehålla siffror och bokstäver A–Z (${v}).`
+  return v.length > 12 ? 'Projektkoden får vara högst 12 tecken.' : null
+}
+// Som TimeCodes.CleanProjKodFields: null lämnar orört, tom text tar bort. Beskrivningen kräver en projektkod.
+function projKodFields(b, current) {
+  const projKod = b.projKod == null ? (current.projKod ?? null) : cleanProjKod(b.projKod) || null
+  const err = appProjKodError(projKod)
+  if (err) fail(err)
+  let projKodDescription = b.projKodDescription == null ? (current.projKodDescription ?? null) : cleanNote(b.projKodDescription)
+  if (!projKod && b.projKodDescription == null) projKodDescription = null
+  if (projKodDescription && projKodDescription.length > 500) fail('Beskrivningen av projektkoden får vara högst 500 tecken.')
+  if (!projKod && projKodDescription) fail('Ange projektkoden som beskrivningen gäller.')
+  return { projKod, projKodDescription }
+}
+// Som TimeCodes.Inherited: objektets grund-tidkod för ett uppdrag utan egen tidkod (v1.12).
+function inheritedOf(a) {
+  const o = db.objects.find((x) => x.id === a.objectId)
+  return !a.timeCodes?.length && o?.timeCode ? { ...o.timeCode, objectId: o.id, objectName: o.name, objectType: o.type } : null
+}
+// Som TimeCodes.ApplyBase: grund-tidkoden på ett objekt. Null lämnar den orörd, en helt tom kod tar bort den.
+function baseCode(r, current) {
+  if (r == null) return current ?? null
+  const p = cleanProjKod(r.projKod)
+  const v = String(r.vhtKod ?? '').trim()
+  const s = String(r.specKod ?? '').trim()
+  const description = cleanNote(r.description)
+  if (!p && !v && !s) {
+    if (description) fail('Ange grund-tidkoden som beskrivningen gäller.')
+    return null
+  }
+  const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
+  if (err) fail(`Grund-tidkoden: ${err}`)
+  if (description && description.length > 500) fail('Beskrivningen av grund-tidkoden får vara högst 500 tecken.')
+  return { projKod: p, vhtKod: v, specKod: s, description, text: codeText({ projKod: p, vhtKod: v, specKod: s }) }
+}
 const codeDtos = (codes) => orderedCodes(codes).map(codeDto)
 const describeCodes = (codes) => orderedCodes(codes).map((c) => codeText(c) + (c.label ? ` (${c.label})` : '')).join(', ')
+// Som TimeCodes.CleanProjKod: ProjKod kan ha bokstäver och sparas med versaler.
+const cleanProjKod = (v) => String(v ?? '').trim().toUpperCase()
 function codePartError(name, v) {
   if (!v) return name === 'SpecKod' ? null : 'ProjKod och VHTKod behövs. SpecKod är valfri.'
+  if (name === 'ProjKod') {
+    if (!/^[0-9A-Z]+$/.test(v)) return `ProjKod får bara innehålla siffror och bokstäver A–Z (${v}).`
+    return v.length > 12 ? 'ProjKod får vara högst 12 tecken.' : null
+  }
   if (!/^[0-9]+$/.test(v)) return `${name} får bara innehålla siffror (${v}).`
   if (v.length > 12) return `${name} får vara högst 12 siffror.`
   return null
@@ -1376,16 +1435,18 @@ function codePartError(name, v) {
 function cleanCodes(list) {
   const out = []
   for (const r of list ?? []) {
-    const p = String(r.projKod ?? '').trim()
+    const p = cleanProjKod(r.projKod)
     const v = String(r.vhtKod ?? '').trim()
     const s = String(r.specKod ?? '').trim()
     const label = clean(r.label)
-    if (!p && !v && !s && !label) continue
+    const description = cleanNote(r.description)
+    if (!p && !v && !s && !label && !description) continue
     const err = codePartError('ProjKod', p) ?? codePartError('VHTKod', v) ?? codePartError('SpecKod', s)
     if (err) fail(err)
     if (label && label.length > 40) fail('Benämningen får vara högst 40 tecken.')
+    if (description && description.length > 500) fail(`Beskrivningen av tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} får vara högst 500 tecken.`)
     if (out.some((c) => c.projKod === p && c.vhtKod === v && c.specKod === s)) fail(`Tidkoden ${codeText({ projKod: p, vhtKod: v, specKod: s })} finns två gånger.`)
-    out.push({ projKod: p, vhtKod: v, specKod: s, label, isDefault: !!r.isDefault, sortOrder: out.length + 1 })
+    out.push({ projKod: p, vhtKod: v, specKod: s, label, description, isDefault: !!r.isDefault, sortOrder: out.length + 1 })
   }
   if (out.length > 10) fail('Högst 10 tidkoder per uppdrag.')
   const first = out.find((c) => c.isDefault) ?? out[0]
@@ -1434,6 +1495,7 @@ function appListDto(app) {
   return {
     id: app.id, name: app.name, slug: app.slug, teamId: app.teamId ?? null, objectId: app.objectId ?? null, devOpsUrl: app.devOpsUrl ?? null,
     description: app.description ?? null, isActive: app.isActive, fields: { ...app.values },
+    projKod: app.projKod ?? null, projKodDescription: app.projKodDescription ?? null,
     assignments: orderedAsgs(app).map((a) => ({ id: a.id, name: a.name, status: a.status, timeCodes: codeDtos(a.timeCodes) })),
     contactsIt: contactNames(app, 'It'), contactsBusiness: contactNames(app, 'Verksamhet'),
   }
@@ -1481,6 +1543,7 @@ const appSnapshot = (app) => [
   ['Team', nameOf(db.teams, app.teamId)],
   ['Objekt', nameOf(db.objects, app.objectId)],
   ['DevOps', app.devOpsUrl],
+  ['Projektkod', app.projKod ?? null],
   ['Aktiv', app.isActive ? 'ja' : 'nej'],
   ...orderedFields().map((f) => [f.name, app.values[f.id] ?? null]),
   ['Kontaktpersoner IT', contactNames(app, 'It').join(', ')],
@@ -1489,7 +1552,7 @@ const appSnapshot = (app) => [
 ]
 const newApp = (name) => ({
   id: nextId('applications'), name, slug: uniqueSlug('app', slugify(name), 'applikation'), teamId: null, objectId: null, devOpsUrl: null,
-  description: null, isActive: true, createdAt: nowIso(), values: {}, contacts: [], assignmentIds: [],
+  description: null, projKod: null, projKodDescription: null, isActive: true, createdAt: nowIso(), values: {}, contacts: [], assignmentIds: [],
 })
 
 // Kontrollerar och sparar formulärets värden. Returnerar en sammanfattning av ändringarna för ändringsloggen.
@@ -1500,7 +1563,10 @@ function applyApp(app, b) {
   const before = appSnapshot(app)
   const oldName = app.name
   const oldDescription = app.description ?? null
+  const oldProjKodDescription = app.projKodDescription ?? null
   if (b.teamId && !db.teams.some((t) => t.id === b.teamId)) fail('Teamet finns inte.')
+  // Projektkoden (v1.12): null lämnar den orörd, tom text tar bort den.
+  const { projKod, projKodDescription } = projKodFields(b, app)
   if (b.objectId && !db.objects.some((o) => o.id === b.objectId)) fail('Objektet finns inte.')
   const devOps = cleanText(b.devOpsUrl)
   if (devOps && !isHttpUrl(devOps)) fail('Länken till DevOps måste börja med https:// eller http://.')
@@ -1532,7 +1598,7 @@ function applyApp(app, b) {
   const assignmentIds = b.assignmentIds ? [...new Set(b.assignmentIds)] : null
   if (assignmentIds?.some((x) => !db.assignments.some((a) => a.id === x))) fail('Ett av uppdragen finns inte.')
 
-  Object.assign(app, { name, teamId: b.teamId || null, objectId: b.objectId || null, devOpsUrl: devOps, description, isActive: b.isActive ?? app.isActive })
+  Object.assign(app, { name, teamId: b.teamId || null, objectId: b.objectId || null, devOpsUrl: devOps, description, projKod, projKodDescription, isActive: b.isActive ?? app.isActive })
   for (const [fid, value] of Object.entries(b.fields ?? {})) {
     const field = db.appFields.find((f) => f.id === Number(fid)) ?? fail('Ett av fälten finns inte längre. Ladda om sidan.')
     const err = setValue(app, field, value)
@@ -1552,6 +1618,7 @@ function applyApp(app, b) {
     .filter(([, a, z]) => (a ?? '') !== (z ?? ''))
     .map(([label, a, z]) => `${label}: ${show(a)} → ${show(z)}`)
   if (oldDescription !== description) parts.push('beskrivningen ändrades')
+  if (oldProjKodDescription !== projKodDescription) parts.push('beskrivningen av projektkoden ändrades')
   return parts.join(', ')
 }
 
@@ -1578,7 +1645,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
       .sort(byOrder)
       .map((p) => ({ id: p.id, name: p.name, slug: p.slug }))
     return {
-      id: a.id, name: a.name, status: a.status, objectName: o?.name ?? null, objectColor: o?.color ?? null, timeCodes: codeDtos(a.timeCodes), people,
+      id: a.id, name: a.name, status: a.status, objectName: o?.name ?? null, objectColor: o?.color ?? null, timeCodes: codeDtos(a.timeCodes), inheritedCode: inheritedOf(a), people,
       estimatedHours: a.estimatedHours, plannedYear: total(months.filter((m) => m.year === y).map((m) => m.hours)), plannedTotal: total(months.map((m) => m.hours)),
       otherApplications: db.applications.filter((x) => x.id !== app.id && x.assignmentIds.includes(a.id)).length,
       upgradeOptionId: a.upgradeOptionId ?? null,
@@ -1589,6 +1656,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
     team: team ? { id: team.id, name: team.name, slug: team.slug, color: team.color } : null,
     object: obj ? { id: obj.id, name: obj.name, owner: obj.owner ?? null, color: obj.color } : null,
     devOpsUrl: app.devOpsUrl ?? null, description: app.description ?? null,
+    projKod: app.projKod ?? null, projKodDescription: app.projKodDescription ?? null,
     fields: orderedFields().map((f) => {
       const value = app.values[f.id] ?? null
       const o = f.type === 'Lista' && value != null ? f.options.find((x) => same(x.value, value)) : null
@@ -1608,7 +1676,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
 })
 on('POST', '/api/applications', (_, b) => {
   planner()
-  const app = { id: 0, name: null, slug: null, teamId: null, objectId: null, devOpsUrl: null, description: null, isActive: true, createdAt: nowIso(), values: {}, contacts: [], assignmentIds: [] }
+  const app = { id: 0, name: null, slug: null, teamId: null, objectId: null, devOpsUrl: null, description: null, projKod: null, projKodDescription: null, isActive: true, createdAt: nowIso(), values: {}, contacts: [], assignmentIds: [] }
   applyApp(app, b)
   app.slug ??= uniqueSlug('app', slugify(app.name), 'applikation')
   app.id = nextId('applications')
@@ -2059,7 +2127,7 @@ on('POST', '/api/import/applications', (_, b) => {
     let asgName = null
     let kept = []
     if (hasCode) {
-      const code = { projKod: cell(row, 'projKod'), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
+      const code = { projKod: cleanProjKod(cell(row, 'projKod')), vhtKod: cell(row, 'vhtKod'), specKod: cell(row, 'specKod') }
       if (code.projKod || code.vhtKod || code.specKod) {
         const err = codePartError('ProjKod', code.projKod) ?? codePartError('VHTKod', code.vhtKod) ?? codePartError('SpecKod', code.specKod)
         if (err) warnings.push(`Tidkoden hoppas över: ${err}`)
@@ -2147,7 +2215,7 @@ on('GET', '/api/assignments/:id/page', (q, _, id) => {
   const applications = db.applications
     .filter((x) => x.assignmentIds.includes(id) && (planner || x.isActive))
     .sort((p, r) => svSort(p.name, r.name))
-    .map((x) => ({ id: x.id, name: x.name, slug: x.slug, isActive: x.isActive, team: teamRef(x.teamId) }))
+    .map((x) => ({ id: x.id, name: x.name, slug: x.slug, isActive: x.isActive, team: teamRef(x.teamId), projKod: x.projKod ?? null, projKodDescription: x.projKodDescription ?? null }))
   const rows = db.allocations.filter((x) => x.assignmentId === id)
   const rowIds = new Set(rows.map((r) => r.id))
   const months = db.months.filter((m) => rowIds.has(m.allocationId))
@@ -2178,14 +2246,14 @@ on('GET', '/api/assignments/:id/page', (q, _, id) => {
   return {
     id: a.id, name: a.name, status: a.status, priority: a.priority,
     backlogRank: a.status === 'Backlogg' ? db.assignments.filter((x) => x.status === 'Backlogg' && (x.priority < a.priority || (x.priority === a.priority && x.id < a.id))).length + 1 : null,
-    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color } : null,
+    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color, timeCode: o.timeCode ?? null } : null,
     estimatedHours: a.estimatedHours, allocatedTotal, allocatedYear: total(monthTotals), remaining: a.estimatedHours - allocatedTotal,
     startDate: a.startDate ?? null, endDate: a.endDate ?? null, requester: a.requester ?? null, responsible: a.responsible ?? null,
     description: a.description ?? null, createdAt: a.createdAt, timeCodes: codeDtos(a.timeCodes), applications, people,
     teams: [...byTeam.values()].sort((p, r) => r.n - p.n || svSort(p.t.name, r.t.name)).map((e) => e.t),
     year: y, monthTotals, upgradeOptionId: a.upgradeOptionId ?? null, upgradeFrom: upgradeLabel(a.upgradeOptionId),
     recentChanges: db.changes.filter((c) => c.assignmentId === id || (c.entityType === 'Uppdrag' && c.entityId === id)).reverse().slice(0, 8),
-    canEdit: planner, lastEdit: lastEdit('Uppdrag', id),
+    canEdit: planner, lastEdit: lastEdit('Uppdrag', id), inheritedCode: inheritedOf(a),
   }
 })
 
@@ -2372,7 +2440,7 @@ function seed(year) {
   const t2 = team('Team 2', 'Sara Nilsson', '#0f9d8a', 'Integration och e-tjänster', 'integration', 'Vi bygger och förvaltar integrationer och e-tjänster. Fråga oss om API:er, meddelandeflöden och e-legitimation.')
   const t3 = team('Team 3', 'Lisa Berg', '#c2410c', 'Webb och UX', 'webb', 'Vi gör kundportalen och hjälper andra team med UX och tillgänglighet.')
   const obj = (name, type, owner, color, budget = null) => {
-    const x = { id: id('objects'), name, type, owner, color, budgetHoursPerYear: budget, description: null, isActive: true }
+    const x = { id: id('objects'), name, type, owner, color, budgetHoursPerYear: budget, description: null, isActive: true, timeCode: null }
     d.objects.push(x)
     return x
   }
@@ -2380,6 +2448,8 @@ function seed(year) {
   const areaB = obj('Område B', 'Forvaltning', 'Per Ström', '#0f9d8a')
   const areaC = obj('Område C', 'Forvaltning', 'Karin Holm', '#7c3aed')
   const nova = obj('Projekt Nova', 'Projekt', 'Ola Dahl', '#c2410c', 4000)
+  // Grund-tidkod (v1.12): uppdrag i projektet utan egen tidkod rapporterar här.
+  nova.timeCode = { projKod: '90210', vhtKod: '4100', specKod: '', description: 'Projekt Nova. Uppdrag i projektet utan egen tidkod rapporterar här.', text: '90210 4100' }
   const res = (name, tm, role, type = 'Intern', employment = 100, skills = null) => {
     const x = {
       id: id('resources'),
@@ -2490,6 +2560,9 @@ function seedRegister(d) {
       .map(([projKod, vhtKod, specKod, label = null], i) => ({ id: id('timeCodes'), projKod, vhtKod, specKod, label, isDefault: i === 0, sortOrder: i + 1 }))
   }
   codes(asg('UppdragX'), [['71420', '3120', '0418', 'Utveckling'], ['71420', '3120', '0419', 'Förvaltning']])
+  // Beskrivning av en tidkod (v1.12), som i Data/Seed.cs.
+  const forvaltning = asg('UppdragX')?.timeCodes?.find((c) => c.specKod === '0419')
+  if (forvaltning) forvaltning.description = 'Fel och driftstöd i befintliga funktioner. Ny funktionalitet rapporteras på Utveckling.'
   codes(asg('UppdragY'), [['71420', '3120', '0420']])
   codes(asg('UppdragZ'), [['80115', '3300', '0614']])
   codes(asg('Kundportal 2.0'), [['90210', '4100', '0101', 'Projekt'], ['90210', '4100', '0102', 'Test']])
@@ -2530,6 +2603,12 @@ function seedRegister(d) {
   app('Mina sidor', t3, 'Projekt Nova', 'Kundportalen där invånare ser sina ärenden.', ['.NET 10', 'Vue 3', '22', 'Ja'], ['Johan Ek', 'Lisa Berg'], ['Ola Dahl'], ['Kundportal 2.0'])
   app('Intranät', t3, 'Område C', 'Intern webbplats med nyheter och rutiner.', ['', 'React 18', '20', 'Nej'], ['Johan Ek'], ['Karin Holm'])
   app('Bokning', t3, 'Projekt Nova', 'Bokning av tider och lokaler.', ['.NET 8', 'Vue 2', '18', 'Ja'], ['Lisa Berg'], ['Ola Dahl'], ['Kundportal 2.0'], false)
+  // Applikationens egen projektkod (v1.12), som i Data/Seed.cs.
+  Object.assign(d.applications.find((a) => a.name === 'Ärendehantering'), {
+    projKod: '994144IT',
+    projKodDescription: 'Förvaltningsprojektet för ärendehanteringen. Licenser och drift bokas här.',
+  })
+  d.applications.find((a) => a.name === 'Mina sidor').projKod = '90200'
   seedLifecycle(d)
 }
 

@@ -13,7 +13,15 @@ public class TimeCodeRuleTests
     public void Bara_siffror_och_alla_tre_koderna()
     {
         Assert.Null(TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "0418")]).Error);
-        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("7142A", "3120", "0418")]).Error);
+        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "312O", "0418")]).Error);
+        Assert.Contains("siffror", TimeCodes.Clean([new TimeCodeRequest("71420", "3120", "04A8")]).Error);
+        // ProjKod kan ha bokstäver och sparas med versaler.
+        var (alpha, alphaError) = TimeCodes.Clean([new TimeCodeRequest(" 994144it ", "3120", "")]);
+        Assert.Null(alphaError);
+        Assert.Equal("994144IT", alpha[0].ProjKod);
+        Assert.Contains("två gånger", TimeCodes.Clean([new("994144IT", "1", ""), new("994144it", "1", "")]).Error);
+        Assert.Contains("siffror och bokstäver", TimeCodes.Clean([new TimeCodeRequest("9941-44", "3120", "")]).Error);
+        Assert.Contains("högst 12 tecken", TimeCodes.Clean([new TimeCodeRequest("1234567890ABC", "3120", "")]).Error);
         Assert.Contains("VHTKod behövs", TimeCodes.Clean([new TimeCodeRequest("71420", "", "0418")]).Error);
         // SpecKod är valfri.
         var (two, twoError) = TimeCodes.Clean([new TimeCodeRequest("123456", "12300", " ")]);
@@ -34,6 +42,27 @@ public class TimeCodeRuleTests
         Assert.Equal([false, true, false], codes.Select(c => c.IsDefault));
         Assert.Equal("1 2 0003", TimeCodes.Text(codes[0]));
         Assert.Equal("4 5 6 (Test), 1 2 0003, 7 8 9", TimeCodes.Describe(codes));
+    }
+
+    [Fact]
+    public void Tidkod_kan_ha_en_beskrivning()
+    {
+        var (codes, error) = TimeCodes.Clean([new("1", "2", "", Description: "  Bara drift\r\noch fel  "), new("3", "4", "", Description: " ")]);
+        Assert.Null(error);
+        Assert.Equal("Bara drift\noch fel", codes[0].Description);
+        Assert.Null(codes[1].Description);
+        // En rad med bara en beskrivning är ingen tom rad: koderna saknas.
+        Assert.Contains("VHTKod behövs", TimeCodes.Clean([new(null, null, null, Description: "Text")]).Error);
+        Assert.Contains("högst 500 tecken", TimeCodes.Clean([new("1", "2", "", Description: new string('x', 501))]).Error);
+    }
+
+    [Fact]
+    public void Applikationens_projektkod_följer_reglerna_för_ProjKod()
+    {
+        Assert.Null(TimeCodes.AppProjKodError(""));
+        Assert.Null(TimeCodes.AppProjKodError(TimeCodes.CleanProjKod(" 994144it ")));
+        Assert.Contains("siffror och bokstäver", TimeCodes.AppProjKodError("9941-44"));
+        Assert.Contains("högst 12 tecken", TimeCodes.AppProjKodError("1234567890ABC"));
     }
 }
 
@@ -214,6 +243,17 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var asg = (await Get(c, "/api/assignments")).EnumerateArray().First(a => a.GetProperty("id").GetInt32() == id);
         Assert.Equal(2, asg.GetProperty("timeCodes").GetArrayLength());
 
+        // ProjKod med bokstäver sparas med versaler och hittas i sökningen.
+        var alpha = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Uppdrag med bokstäver", estimatedHours = 10, timeCodes = new[] { new { projKod = "994144it", vhtKod = "3120" } },
+        });
+        Assert.Equal("994144IT 3120", alpha.GetProperty("timeCodes")[0].GetProperty("text").GetString());
+        var found = await Get(c, "/api/search?q=" + Uri.EscapeDataString("994144IT · 3120"));
+        var hit = found.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "uppdrag").GetProperty("items")[0];
+        Assert.Equal("Uppdrag med bokstäver", hit.GetProperty("title").GetString());
+        Assert.Equal("994144IT 3120", hit.GetProperty("timeCode").GetString());
+
         // Samma kod kan sparas om på samma uppdrag (uppdateras på plats).
         await Send(c, HttpMethod.Put, $"/api/assignments/{id}", new
         {
@@ -223,6 +263,176 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var changes = await Get(c, "/api/changes?take=5");
         Assert.Contains(changes.EnumerateArray(), e =>
             e.GetProperty("summary").GetString()!.Contains("Tidkoder: 55500 1000 0002, 55500 1000 0001 (Drift) → 55500 1000 0001 (Drift och stöd)"));
+    }
+
+    [Fact]
+    public async Task Applikationens_projektkod_visas_på_uppdraget_och_tidkoder_kan_ha_beskrivning()
+    {
+        var c = await Planner();
+        var asg = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "Uppdrag med beskrivning", estimatedHours = 10,
+            timeCodes = new[] { new { projKod = "55600", vhtKod = "1000", description = "Bara fel och driftstöd." } },
+        });
+        var asgId = asg.GetProperty("id").GetInt32();
+        Assert.Equal("Bara fel och driftstöd.", asg.GetProperty("timeCodes")[0].GetProperty("description").GetString());
+        var tooLong = await Send(c, HttpMethod.Put, $"/api/assignments/{asgId}", new
+        {
+            name = "Uppdrag med beskrivning", estimatedHours = 10,
+            timeCodes = new[] { new { projKod = "55600", vhtKod = "1000", description = new string('x', 501) } },
+        }, HttpStatusCode.BadRequest);
+        Assert.Contains("högst 500 tecken", Detail(tooLong));
+
+        // Applikationens projektkod: bokstäver sparas med versaler, beskrivningen är valfri.
+        Assert.Contains("siffror och bokstäver", Detail(await Send(c, HttpMethod.Post, "/api/applications",
+            new { name = "Fel kod", projKod = "99-41" }, HttpStatusCode.BadRequest)));
+        Assert.Contains("Ange projektkoden", Detail(await Send(c, HttpMethod.Post, "/api/applications",
+            new { name = "Bara beskrivning", projKodDescription = "Text utan kod" }, HttpStatusCode.BadRequest)));
+        var team2 = ByName(await Get(c, "/api/teams"), "Team 2").GetProperty("id").GetInt32();
+        var created = await Send(c, HttpMethod.Post, "/api/applications", new
+        {
+            name = "Ekonomisystem", teamId = team2, projKod = " 994144it ", projKodDescription = "Förvaltning\r\nav ekonomin",
+            assignmentIds = new[] { asgId },
+        });
+        var appId = created.GetProperty("id").GetInt32();
+
+        var page = await Get(c, "/api/applications/page/ekonomisystem");
+        Assert.Equal("994144IT", page.GetProperty("projKod").GetString());
+        Assert.Equal("Förvaltning\nav ekonomin", page.GetProperty("projKodDescription").GetString());
+        Assert.Equal("994144IT", ByName(await Get(c, "/api/applications"), "Ekonomisystem").GetProperty("projKod").GetString());
+
+        // Uppdragssidan visar applikationens team och projektkod, och tidkodens beskrivning.
+        var asgPage = await Get(Anon(), $"/api/assignments/{asgId}/page");
+        var app = ByName(asgPage.GetProperty("applications"), "Ekonomisystem");
+        Assert.Equal("Team 2", app.GetProperty("team").GetProperty("name").GetString());
+        Assert.Equal("994144IT", app.GetProperty("projKod").GetString());
+        Assert.Equal("Förvaltning\nav ekonomin", app.GetProperty("projKodDescription").GetString());
+        Assert.Equal("Bara fel och driftstöd.", asgPage.GetProperty("timeCodes")[0].GetProperty("description").GetString());
+
+        // Sökningen hittar applikationen på projektkoden.
+        var search = await Get(Anon(), "/api/search?q=994144it");
+        var hit = search.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "applikation")
+            .GetProperty("items").EnumerateArray().First(h => h.GetProperty("title").GetString() == "Ekonomisystem");
+        Assert.Equal("projektkod", hit.GetProperty("field").GetString());
+
+        // Utan projKod i anropet lämnas den orörd. Tom text tar bort den.
+        await Send(c, HttpMethod.Put, $"/api/applications/{appId}", new { name = "Ekonomisystem", teamId = team2, assignmentIds = new[] { asgId } });
+        Assert.Equal("994144IT", (await Get(c, "/api/applications/page/ekonomisystem")).GetProperty("projKod").GetString());
+        await Send(c, HttpMethod.Put, $"/api/applications/{appId}", new
+        {
+            name = "Ekonomisystem", teamId = team2, projKod = "", projKodDescription = "", assignmentIds = new[] { asgId },
+        });
+        page = await Get(c, "/api/applications/page/ekonomisystem");
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("projKod").ValueKind);
+        var log = page.GetProperty("recentChanges")[0].GetProperty("summary").GetString();
+        Assert.Contains("Projektkod: 994144IT → –", log);
+        Assert.Contains("beskrivningen av projektkoden ändrades", log);
+
+        // Ändrad beskrivning på tidkoden syns i ändringsloggen.
+        await Send(c, HttpMethod.Put, $"/api/assignments/{asgId}", new
+        {
+            name = "Uppdrag med beskrivning", estimatedHours = 10,
+            timeCodes = new[] { new { projKod = "55600", vhtKod = "1000", description = "Fel, drift och stöd." } },
+        });
+        var changes = await Get(c, "/api/changes?take=5");
+        Assert.Contains(changes.EnumerateArray(), e =>
+            e.GetProperty("summary").GetString()!.Contains("Uppdrag med beskrivning ändrades: beskrivningen av en tidkod ändrades"));
+    }
+
+    [Fact]
+    public async Task Objektets_grundtidkod_gäller_för_uppdrag_utan_egen_tidkod()
+    {
+        var admin = await Admin();
+        // Samma regler som en tidkod: ProjKod och VHTKod behövs, VHTKod bara siffror, beskrivningen kräver en kod.
+        Assert.Contains("ProjKod och VHTKod behövs", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551" } }, HttpStatusCode.BadRequest)));
+        Assert.Contains("VHTKod får bara innehålla siffror", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { projKod = "551", vhtKod = "31O0" } }, HttpStatusCode.BadRequest)));
+        Assert.Contains("Ange grund-tidkoden", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Fel objekt", type = "Projekt", timeCode = new { description = "Bara text" } }, HttpStatusCode.BadRequest)));
+        var obj = await Send(admin, HttpMethod.Post, "/api/objects", new
+        {
+            name = "AI-studio", type = "Projekt", owner = "Tobias",
+            timeCode = new { projKod = " 551ab ", vhtKod = "3120", specKod = "07", description = "AI-projektet" },
+        });
+        var objId = obj.GetProperty("id").GetInt32();
+        var code = obj.GetProperty("timeCode");
+        Assert.Equal("551AB", code.GetProperty("projKod").GetString());
+        Assert.Equal("551AB 3120 07", code.GetProperty("text").GetString());
+        Assert.Contains("(grund-tidkod 551AB 3120 07)", (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString());
+
+        var c = await Planner();
+        var without = await Send(c, HttpMethod.Post, "/api/assignments", new { name = "AI utan kod", objectId = objId, estimatedHours = 10 });
+        var withOwn = await Send(c, HttpMethod.Post, "/api/assignments", new
+        {
+            name = "AI med kod", objectId = objId, estimatedHours = 10, timeCodes = new[] { new { projKod = "77700", vhtKod = "1" } },
+        });
+
+        // Uppdraget utan egen tidkod får objektets grund-tidkod, märkt med objektet.
+        var page = await Get(Anon(), $"/api/assignments/{without.GetProperty("id").GetInt32()}/page");
+        var inherited = page.GetProperty("inheritedCode");
+        Assert.Equal("551AB", inherited.GetProperty("projKod").GetString());
+        Assert.Equal("3120", inherited.GetProperty("vhtKod").GetString());
+        Assert.Equal("07", inherited.GetProperty("specKod").GetString());
+        Assert.Equal("AI-projektet", inherited.GetProperty("description").GetString());
+        Assert.Equal("AI-studio", inherited.GetProperty("objectName").GetString());
+        Assert.Equal("Projekt", inherited.GetProperty("objectType").GetString());
+        Assert.Equal("551AB 3120 07", page.GetProperty("object").GetProperty("timeCode").GetProperty("text").GetString());
+        // Har uppdraget en egen tidkod gäller den. Objektets kod syns ändå under kopplingarna.
+        var own = await Get(Anon(), $"/api/assignments/{withOwn.GetProperty("id").GetInt32()}/page");
+        Assert.Equal(JsonValueKind.Null, own.GetProperty("inheritedCode").ValueKind);
+        Assert.Equal("551AB", own.GetProperty("object").GetProperty("timeCode").GetProperty("projKod").GetString());
+        // Samma sak i applikationens lista över uppdrag.
+        await Send(c, HttpMethod.Post, "/api/applications", new
+        {
+            name = "AI-portalen", assignmentIds = new[] { without.GetProperty("id").GetInt32(), withOwn.GetProperty("id").GetInt32() },
+        });
+        var appAsgs = (await Get(Anon(), "/api/applications/page/ai-portalen")).GetProperty("assignments");
+        Assert.Equal("3120", ByName(appAsgs, "AI utan kod").GetProperty("inheritedCode").GetProperty("vhtKod").GetString());
+        Assert.Equal(JsonValueKind.Null, ByName(appAsgs, "AI med kod").GetProperty("inheritedCode").ValueKind);
+
+        // Sökningen hittar objektet och uppdraget som använder koden, även i visningsformatet.
+        var search = await Get(Anon(), "/api/search?q=" + Uri.EscapeDataString("551ab · 3120"));
+        var groups = search.GetProperty("groups").EnumerateArray().ToDictionary(g => g.GetProperty("key").GetString()!);
+        var objHit = groups["objekt"].GetProperty("items")[0];
+        Assert.Equal("tidkod", objHit.GetProperty("field").GetString());
+        Assert.Equal("551AB 3120 07", objHit.GetProperty("timeCode").GetString());
+        var hits = groups["uppdrag"].GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["AI utan kod"], hits.Select(h => h.GetProperty("title").GetString()));
+        Assert.Equal("tidkod från projektet", hits[0].GetProperty("field").GetString());
+        Assert.Equal("551AB 3120 07", hits[0].GetProperty("timeCode").GetString());
+        Assert.Equal("AI-portalen", groups["applikation"].GetProperty("items")[0].GetProperty("title").GetString());
+
+        // Utan timeCode i anropet lämnas den orörd, en helt tom kod tar bort den (och beskrivningen).
+        await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new { name = "AI-studio", type = "Projekt", owner = "Tobias" });
+        Assert.Equal("551AB 3120 07", ByName(await Get(admin, "/api/objects"), "AI-studio").GetProperty("timeCode").GetProperty("text").GetString());
+        await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new
+        {
+            name = "AI-studio", type = "Projekt", owner = "Tobias", timeCode = new { projKod = "", vhtKod = "", specKod = "", description = "" },
+        });
+        Assert.Equal(JsonValueKind.Null, ByName(await Get(admin, "/api/objects"), "AI-studio").GetProperty("timeCode").ValueKind);
+        var log = (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString();
+        Assert.Contains("Grund-tidkod: 551AB 3120 07 → –", log);
+        Assert.Contains("beskrivningen av grund-tidkoden ändrades", log);
+        page = await Get(Anon(), $"/api/assignments/{without.GetProperty("id").GetInt32()}/page");
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("inheritedCode").ValueKind);
+
+        // JSON tar med grund-tidkoden. Fel i den stoppar importen.
+        const string bad = """{ "objects": [ { "name": "AI-studio", "timeCode": { "projKod": "551cd" } } ] }""";
+        var rb = await (await admin.PostAsync("/api/import/json?dryRun=false", new StringContent(bad, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(rb.GetProperty("applied").GetBoolean(), rb.ToString());
+        Assert.Contains("timeCode", rb.ToString());
+        const string doc = """{ "objects": [ { "name": "AI-studio", "timeCode": { "projKod": "551cd", "vhtKod": "0420", "description": "Från filen" } } ] }""";
+        var r = await (await admin.PostAsync("/api/import/json?dryRun=false", new StringContent(doc, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(r.GetProperty("applied").GetBoolean(), r.ToString());
+        var exported = JsonDocument.Parse(await admin.GetStringAsync("/api/export/dataset.json")).RootElement;
+        var ai = ByName(exported.GetProperty("objects"), "AI-studio").GetProperty("timeCode");
+        Assert.Equal("551CD", ai.GetProperty("projKod").GetString());
+        Assert.Equal("0420", ai.GetProperty("vhtKod").GetString());
+        Assert.Equal("", ai.GetProperty("specKod").GetString());
+        Assert.Equal("Från filen", ai.GetProperty("description").GetString());
     }
 
     [Fact]
@@ -278,7 +488,8 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             ["Ny portal", "Vue 3", "Lisa Berg", "60000", "1000", "0001", ""],
             ["Statistik", "", "", "60000", "1000", "0002", ""],
             ["", "Saknar namn", "", "", "", "", ""],
-            ["Mina sidor", "Svelte", "", "7142O", "3120", "0418", ""],
+            // VHTKod får bara ha siffror (bokstaven O i stället för en nolla).
+            ["Mina sidor", "Svelte", "", "71420", "312O", "0418", ""],
         ];
         var req = new
         {
@@ -343,6 +554,13 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             columns = new[] { "name", "projKod", "vhtKod" }, rows = new List<string>[] { ["Nytt system", "55555", "6666"] }, dryRun = true,
         });
         Assert.Equal("55555 6666", twoCols.GetProperty("items")[0].GetProperty("timeCode").GetString());
+        // ProjKod kan ha bokstäver och läses in med versaler.
+        var alpha = await Send(c, HttpMethod.Post, "/api/import/applications", new
+        {
+            columns = new[] { "name", "projKod", "vhtKod" }, rows = new List<string>[] { ["Nytt system", "994144it", "6666"] }, dryRun = true,
+        });
+        Assert.Equal("994144IT 6666", alpha.GetProperty("items")[0].GetProperty("timeCode").GetString());
+        Assert.Empty(alpha.GetProperty("items")[0].GetProperty("warnings").EnumerateArray());
         Assert.Contains("Bara admin", await Error(new { columns = new[] { "name", "newField:Databas" }, rows }));
         Assert.Equal(HttpStatusCode.Forbidden, (await (await Member()).PostAsJsonAsync("/api/import/applications", new { columns = new[] { "name" }, rows })).StatusCode);
 
@@ -400,8 +618,9 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         {
           "applicationFields": [ { "name": "Databas", "type": "Lista", "options": ["SQL Server"] } ],
           "applications": [ { "name": "Arkiv 2", "team": "Team 2", "fields": { "Databas": "PostgreSQL" },
-                              "contactsIt": [ { "name": "Joe Doe", "email": "joe@exempel.se" } ] } ],
-          "assignments": [ { "name": "Arkivflytt", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099" } ], "applications": ["Arkiv 2"] } ]
+                              "contactsIt": [ { "name": "Joe Doe", "email": "joe@exempel.se" } ],
+                              "projKod": "77100ark", "projKodDescription": "Arkivprojektet" } ],
+          "assignments": [ { "name": "Arkivflytt", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099", "description": "Flytten av arkivet" } ], "applications": ["Arkiv 2"] } ]
         }
         """;
         var r = await (await c.PostAsync("/api/import/json?dryRun=false", new StringContent(doc2, System.Text.Encoding.UTF8, "application/json")))
@@ -410,6 +629,19 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var page = await Get(c, "/api/applications/page/arkiv-2");
         Assert.Equal("PostgreSQL", ByName(page.GetProperty("fields"), "Databas").GetProperty("value").GetString());
         Assert.Equal("12345 0001 0099", page.GetProperty("assignments")[0].GetProperty("timeCodes")[0].GetProperty("text").GetString());
+        Assert.Equal("Flytten av arkivet", page.GetProperty("assignments")[0].GetProperty("timeCodes")[0].GetProperty("description").GetString());
+        Assert.Equal("77100ARK", page.GetProperty("projKod").GetString());
+        // Exporten tar med projektkoden och beskrivningarna.
+        var exported = JsonDocument.Parse(await c.GetStringAsync("/api/export/dataset.json")).RootElement;
+        var arkiv = ByName(exported.GetProperty("applications"), "Arkiv 2");
+        Assert.Equal("77100ARK", arkiv.GetProperty("projKod").GetString());
+        Assert.Equal("Arkivprojektet", arkiv.GetProperty("projKodDescription").GetString());
+        Assert.Equal("Flytten av arkivet", ByName(exported.GetProperty("assignments"), "Arkivflytt").GetProperty("timeCodes")[0].GetProperty("description").GetString());
+        // Fel projektkod i filen ger fel.
+        const string badCode = """{ "applications": [ { "name": "Arkiv 2", "projKod": "77-100" } ] }""";
+        var badApp = await (await c.PostAsync("/api/import/json?dryRun=true", new StringContent(badCode, System.Text.Encoding.UTF8, "application/json")))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(badApp.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains("projKod: Projektkoden får bara"));
 
         // Samma tidkod på ett annat uppdrag ger fel, och inget sparas.
         const string conflict = """{ "assignments": [ { "name": "UppdragZ", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099" } ] } ] }""";

@@ -13,9 +13,12 @@ public record AssignmentRequest(
     DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
     List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
-public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color);
+/// <summary>Objektet med grund-tidkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod.</summary>
+public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, BaseCodeDto? TimeCode = null);
 
-public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team);
+/// <summary>En applikation som uppdraget gäller, med förvaltande team och applikationens projektkod (v1.12).</summary>
+public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, string? ProjKod = null,
+    string? ProjKodDescription = null);
 
 /// <summary>En person på uppdraget: timmar per månad det valda året, summan det året och totalt alla år.</summary>
 public record AsgPersonDto(
@@ -31,7 +34,8 @@ public record AssignmentPageDto(
     int EstimatedHours, int AllocatedTotal, int AllocatedYear, DateOnly? StartDate, DateOnly? EndDate,
     string? Requester, string? Responsible, string? Description, DateTime CreatedAt, List<TimeCodeDto> TimeCodes,
     List<AsgAppRefDto> Applications, List<AsgPersonDto> People, List<TeamRefDto> Teams, int Year, int[] MonthTotals,
-    int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit)
+    int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit,
+    InheritedCodeDto? InheritedCode = null)
 {
     public int Remaining => EstimatedHours - AllocatedTotal;
 }
@@ -81,7 +85,8 @@ public static class AssignmentEndpoints
                     .Select(x => x.Application!).ToListAsync())
                 .Where(x => planner || x.IsActive)
                 .OrderBy(x => x.Name, ApplicationViews.Swedish)
-                .Select(x => new AsgAppRefDto(x.Id, x.Name, x.Slug ?? "", x.IsActive, TeamRef(x.TeamId))).ToList();
+                .Select(x => new AsgAppRefDto(x.Id, x.Name, x.Slug ?? "", x.IsActive, TeamRef(x.TeamId), x.ProjKod,
+                    x.ProjKodDescription)).ToList();
 
             var rows = await db.Allocations.AsNoTracking().Where(x => x.AssignmentId == id)
                 .Select(x => new { x.Id, x.ResourceId, x.Note }).ToListAsync();
@@ -129,11 +134,11 @@ public static class AssignmentEndpoints
                     c.ResourceId, c.AssignmentId)).ToListAsync();
 
             return Results.Ok(new AssignmentPageDto(a.Id, a.Name, a.Status, a.Priority, rank,
-                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color) : null,
+                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, BaseCodeDto.From(o)) : null,
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,
-                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id)));
+                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id), TimeCodes.Inherited(a)));
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>
@@ -164,6 +169,7 @@ public static class AssignmentEndpoints
             string AppList() => string.Join(", ", a.Applications.Select(x => appNames.GetValueOrDefault(x.ApplicationId)).OfType<string>()
                 .Order(ApplicationViews.Swedish));
             var oldCodes = TimeCodes.Describe(a.TimeCodes);
+            var oldNotes = TimeCodes.Descriptions(a.TimeCodes);
             var oldApps = AppList();
             if (await LinksAsync(db, a, req) is { } linkError) return linkError;
             var newStatus = req.Status ?? a.Status;
@@ -179,6 +185,9 @@ public static class AssignmentEndpoints
                 ("Ansvarig", a.Responsible, req.Responsible),
                 ("Tidkoder", oldCodes, TimeCodes.Describe(a.TimeCodes)),
                 ("Applikationer", oldApps, AppList()));
+            // Beskrivningarna kan vara långa, så loggen säger bara att de ändrats.
+            if (oldNotes != TimeCodes.Descriptions(a.TimeCodes))
+                diff += (diff.Length > 0 ? ", " : "") + "beskrivningen av en tidkod ändrades";
             Apply(a, req);
             a.Status = newStatus;
             a.Priority = req.Priority ?? a.Priority;
@@ -239,7 +248,7 @@ public static class AssignmentEndpoints
     }
 
     /// <summary>
-    /// Tidkoder och applikationer från formuläret. Bara siffror, ProjKod och VHTKod (SpecKod valfri), och samma tidkod får inte
+    /// Tidkoder och applikationer från formuläret. Siffror (ProjKod även bokstäver), ProjKod och VHTKod (SpecKod valfri), och samma tidkod får inte
     /// finnas på ett annat uppdrag. Null i requesten = lämna orört.
     /// </summary>
     private static async Task<IResult?> LinksAsync(AppDbContext db, Assignment a, AssignmentRequest req)

@@ -23,9 +23,15 @@ public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
     string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
     DatasetProfile? Profile = null);
-public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color, bool? IsActive = null);
-/// <summary>Tidkod på ett uppdrag (v1.8). Koderna är text så att nollor först behålls.</summary>
-public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool? IsDefault = null);
+/// <summary>
+/// TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod, med beskrivning. Utelämnad lämnas
+/// den orörd, en helt tom kod tar bort den. Label och isDefault används inte.
+/// </summary>
+public record DatasetObject(string Name, string? Type, string? Owner, int? BudgetHoursPerYear, string? Description, string? Color,
+    bool? IsActive = null, DatasetTimeCode? TimeCode = null);
+/// <summary>Tidkod på ett uppdrag (v1.8). Koderna är text så att nollor först behålls. Description: valfri beskrivning (v1.12).</summary>
+public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, string? Label = null, bool? IsDefault = null,
+    string? Description = null);
 /// <summary>
 /// TimeCodes och Applications (v1.8) är valfria. Finns de ersätter de uppdragets tidkoder respektive
 /// applikationer (applikationerna anges med namn). Saknas de lämnas uppdraget orört.
@@ -50,11 +56,13 @@ public record DatasetApplicationField(string Name, string? Type = null, bool? Sh
 public record DatasetContact(string Name, string? Role = null, string? Email = null);
 /// <summary>
 /// Applikation (v1.8). Fields: fältnamn → värde (tomt värde tar bort). Kontaktlistorna ersätter dem som finns när de är med.
+/// ProjKod och ProjKodDescription (v1.12): applikationens egen projektkod och en beskrivning av den. Tom text tar bort.
 /// </summary>
 public record DatasetApplication(
     string Name, string? Slug = null, string? Team = null, string? Object = null, string? DevOpsUrl = null,
     string? Description = null, bool? IsActive = null, Dictionary<string, string?>? Fields = null,
-    List<DatasetContact>? ContactsIt = null, List<DatasetContact>? ContactsBusiness = null);
+    List<DatasetContact>? ContactsIt = null, List<DatasetContact>? ContactsBusiness = null, string? ProjKod = null,
+    string? ProjKodDescription = null);
 public record DatasetAllocation(string Resource, string Assignment, string? Object, int? Year, int[] Hours, string? Note);
 
 /// <summary>Hela verksamhetsdatan i ett JSON-dokument. Alla delar är valfria.</summary>
@@ -148,6 +156,8 @@ public static class JsonImport
             if (o.Description is not null) obj.Description = o.Description;
             if (!string.IsNullOrWhiteSpace(o.Color)) obj.Color = o.Color;
             if (o.IsActive is { } oa) obj.IsActive = oa;
+            if (o.TimeCode is { } tc && TimeCodes.ApplyBase(obj, new TimeCodeRequest(tc.ProjKod, tc.VhtKod, tc.SpecKod, Description: tc.Description)) is { } codeError)
+                errors.Add($"objekt '{o.Name}' timeCode: {codeError}");
         }
 
         // ---- Resurser ----
@@ -441,6 +451,9 @@ public static class JsonImport
             if (text?.Length > ApplicationViews.DescriptionMaxLength) errors.Add($"{label}.description: högst {ApplicationViews.DescriptionMaxLength} tecken.");
             else app.Description = text;
         }
+        var (pk, pkText, pkError) = TimeCodes.CleanProjKodFields(a.ProjKod, a.ProjKodDescription, app.ProjKod, app.ProjKodDescription);
+        if (pkError is not null) errors.Add($"{label}.projKod: {pkError}");
+        else (app.ProjKod, app.ProjKodDescription) = (pk, pkText);
         if (a.IsActive is { } active) app.IsActive = active;
         foreach (var (fieldName, value) in a.Fields ?? [])
         {
@@ -476,7 +489,7 @@ public static class JsonImport
     private static void ApplyTimeCodes(AppDbContext db, Assignment asg, List<DatasetTimeCode> list, List<Assignment> assignments, List<string> errors)
     {
         var label = $"uppdrag '{asg.Name}' timeCodes";
-        var (codes, error) = TimeCodes.Clean(list.Select(c => new TimeCodeRequest(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ?? false)));
+        var (codes, error) = TimeCodes.Clean(list.Select(c => new TimeCodeRequest(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ?? false, c.Description)));
         if (error is not null) { errors.Add($"{label}: {error}"); return; }
         foreach (var c in codes)
         {
@@ -657,11 +670,12 @@ public static class JsonImport
                     r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
                     r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
                     r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()))).ToList(),
-            objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive)).ToList(),
+            objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive,
+                BaseCodeDto.From(o) is { } c ? new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, Description: c.Description) : null)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),
                 D(a.StartDate), D(a.EndDate), a.Requester, a.Responsible, a.Description,
                 a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)
-                    .Select(c => new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ? true : null)).ToList(),
+                    .Select(c => new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ? true : null, c.Description)).ToList(),
                 a.Applications.Count == 0 ? null : a.Applications.Select(l => l.Application!.Name).Order(ApplicationViews.Swedish).ToList(),
                 a.UpgradeOption is { } uo ? new DatasetUpgrade(uo.Field!.Name, uo.Value) : null)).ToList(),
             allocs,
@@ -671,7 +685,7 @@ public static class JsonImport
             apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
                 a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
-                Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet))).ToList());
+                Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet), a.ProjKod, a.ProjKodDescription)).ToList());
     }
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)

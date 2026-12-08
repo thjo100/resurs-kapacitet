@@ -227,7 +227,7 @@ public static class ApplicationImport
             var kept = new List<string>();
             if (hasCode)
             {
-                var p = Cell(row, "projKod");
+                var p = TimeCodes.CleanProjKod(Cell(row, "projKod"));
                 var v = Cell(row, "vhtKod");
                 var s = Cell(row, "specKod");
                 if (p.Length + v.Length + s.Length > 0)

@@ -141,27 +141,33 @@ public static class Search
         {
             var team = app.TeamId is { } tid ? teamBy.GetValueOrDefault(tid) : null;
             var obj = app.ObjectId is { } oid ? objectBy.GetValueOrDefault(oid) : null;
-            var codes = app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)).OfType<Assignment>()
-                .SelectMany(x => TimeCodes.Ordered(x.TimeCodes)).ToList();
+            // Uppdragens tidkoder, och grund-tidkoden för uppdrag som saknar egen (v1.12).
+            var linked = app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)).OfType<Assignment>().ToList();
+            var codes = linked.SelectMany(x => TimeCodes.Ordered(x.TimeCodes)).Select(TimeCodes.Text)
+                .Concat(linked.Select(x => TimeCodes.Inherited(x, x.ObjectId is { } xo ? objectBy.GetValueOrDefault(xo) : null)?.Text).OfType<string>())
+                .Distinct().ToList();
             var tech = app.FieldValues.OrderBy(v => v.Field!.SortOrder).Select(v => $"{v.Field!.Name}: {v.Value}");
             candidates.Add(new Candidate("applikation", app.Id, app.Name,
                 string.Join(" · ", new[] { team?.Name, obj?.Name }.Where(s => s is not null)),
                 $"/applikationer/{app.Slug}",
             [
-                ("tidkod", string.Join(", ", codes.Select(TimeCodes.Text)), 14),
+                ("tidkod", string.Join(", ", codes), 14),
+                ("projektkod", app.ProjKod, 14),
                 ("teknik", string.Join(", ", tech), 12),
                 ("kontaktpersoner", string.Join(", ", app.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder).Select(c => c.Name)), 10),
                 ("uppdrag", string.Join(", ", app.Assignments.Select(l => asgBy.GetValueOrDefault(l.AssignmentId)?.Name).OfType<string>()), 8),
                 ("team", team?.Name, 5),
                 ("objekt", obj?.Name, 5),
                 ("beskrivning", app.Description, 0),
-            ], app.IsActive ? null : "Inaktiv", "chip", null, team?.Color, codes.Count > 0 ? TimeCodes.Text(codes[0]) : null));
+                ("beskrivning av projektkoden", app.ProjKodDescription, 0),
+            ], app.IsActive ? null : "Inaktiv", "chip", null, team?.Color, codes.FirstOrDefault()));
         }
 
         // ---- Uppdrag ----
         foreach (var a in assignments)
         {
             var obj = a.ObjectId is { } oid ? objectBy.GetValueOrDefault(oid) : null;
+            var inherited = TimeCodes.Inherited(a, obj);
             var people = allocations.Where(x => x.AssignmentId == a.Id)
                 .Select(x => resourceBy.GetValueOrDefault(x.ResourceId)).OfType<Resource>()
                 .Where(r => planner || r.IsActive).Select(r => r.Name).Distinct().ToList();
@@ -176,8 +182,11 @@ public static class Search
                 ("applikationer", string.Join(", ", appsByAsg[a.Id].Where(x => planner || x.IsActive).Select(x => x.Name)), 6),
                 ("resurser", string.Join(", ", people), 5),
                 ("beskrivning", a.Description, 0),
+                ("beskrivning av tidkod", string.Join(" ", TimeCodes.Ordered(a.TimeCodes).Select(c => c.Description).OfType<string>()), 0),
+                // Grund-tidkoden från objektet gäller när uppdraget inte har en egen tidkod (v1.12).
+                (obj?.Type == ObjectType.Projekt ? "tidkod från projektet" : "tidkod från förvaltningsobjektet", inherited?.Text, 12),
             ], StatusName(a.Status), $"st-{a.Status}", null, obj?.Color,
-            TimeCodes.Ordered(a.TimeCodes).FirstOrDefault() is { } code ? TimeCodes.Text(code) : null));
+            TimeCodes.Ordered(a.TimeCodes).FirstOrDefault() is { } code ? TimeCodes.Text(code) : inherited?.Text));
         }
 
         // ---- Objekt ----
@@ -188,9 +197,11 @@ public static class Search
                 string.Join(" · ", new[] { o.Type == ObjectType.Projekt ? "Projekt" : "Förvaltningsobjekt", o.Owner is null ? null : $"ägare {o.Owner}", $"{n} uppdrag" }.Where(s => s is not null)),
                 $"/uppdrag?q={Uri.EscapeDataString(o.Name)}",
             [
+                ("tidkod", TimeCodes.BaseText(o), 14),
                 ("ägare", o.Owner, 10),
                 ("beskrivning", o.Description, 0),
-            ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color));
+                ("beskrivning av grund-tidkoden", o.CodeDescription, 0),
+            ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color, TimeCodes.BaseText(o)));
         }
 
         var hits = candidates.Select(c => Score(c, q, CodeQuery(q))).OfType<SearchHit>().ToList();
@@ -220,8 +231,8 @@ public static class Search
         }
         else
         {
-            // Tidkoder matchar också i visningsformatet (71420 · 3120 · 0418).
-            string Needle((string Field, string? Value, int Weight) f) => f.Field == "tidkod" && codeQuery is not null ? codeQuery : q;
+            // Tidkoder matchar också i visningsformatet (71420 · 3120 · 0418), även grund-tidkoden (v1.12).
+            string Needle((string Field, string? Value, int Weight) f) => IsCode(f.Field) && codeQuery is not null ? codeQuery : q;
             var best = c.Fields
                 .Where(f => !string.IsNullOrEmpty(f.Value) && f.Value.Contains(Needle(f), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(f => f.Weight).FirstOrDefault();
@@ -232,17 +243,23 @@ public static class Search
         }
         // Träff på en tidkod: visa den koden (med kopieringsknapp), inte standardkoden.
         var code = c.TimeCode;
-        if (field == "tidkod")
-            code = c.Fields.First(f => f.Field == "tidkod").Value!.Split(", ")
+        if (field is not null && IsCode(field))
+            code = c.Fields.First(f => f.Field == field).Value!.Split(", ")
                 .Select(x => x.Split(" (")[0]).FirstOrDefault(x => x.Contains(codeQuery ?? q, StringComparison.OrdinalIgnoreCase)) ?? code;
         return new SearchHit(c.Type, c.Id, c.Title, c.Sub, c.Href, field, snippet, score, c.Badge, c.BadgeKind,
             c.PhotoVersion, c.Color, code);
     }
 
-    /// <summary>Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".</summary>
+    /// <summary>Fält med tidkoder: "tidkod" och "tidkod från projektet" (v1.12).</summary>
+    private static bool IsCode(string field) => field.StartsWith("tidkod", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Söker man på en tidkod med punkter eller bindestreck görs den om till formatet "71420 3120 0418".
+    /// ProjKod kan ha bokstäver, så "994144IT · 3120" fungerar också.
+    /// </summary>
     private static string? CodeQuery(string q)
     {
-        if (!q.Any(char.IsDigit) || q.Any(ch => !char.IsDigit(ch) && !char.IsWhiteSpace(ch) && ch is not ('·' or '.' or '-' or '/'))) return null;
+        if (!q.Any(char.IsDigit) || q.Any(ch => !char.IsLetterOrDigit(ch) && !char.IsWhiteSpace(ch) && ch is not ('·' or '.' or '-' or '/'))) return null;
         return string.Join(' ', q.Split([' ', '·', '.', '-', '/', '\t'], StringSplitOptions.RemoveEmptyEntries));
     }
 

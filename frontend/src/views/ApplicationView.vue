@@ -193,6 +193,7 @@ function editAssignment(id) {
                       <div v-if="a.timeCodes.length" class="codes">
                         <TimeCode v-for="c in a.timeCodes" :key="c.id" :code="c" label />
                       </div>
+                      <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
                       <span v-else class="faint small">Ingen tidkod</span>
                     </td>
                     <td>
@@ -233,6 +234,14 @@ function editAssignment(id) {
               <dt>Länk till DevOps</dt>
               <dd>
                 <a v-if="app.devOpsUrl" :href="app.devOpsUrl" target="_blank" rel="noopener noreferrer">{{ devOpsHost(app.devOpsUrl) }}</a>
+                <span v-else class="faint">–</span>
+              </dd>
+              <dt>Projektkod</dt>
+              <dd>
+                <template v-if="app.projKod">
+                  <TimeCode :code="{ projKod: app.projKod, description: app.projKodDescription }" />
+                  <p v-if="app.projKodDescription" class="muted small pre pk-desc">{{ app.projKodDescription }}</p>
+                </template>
                 <span v-else class="faint">–</span>
               </dd>
               <dt>Beskrivning</dt>
@@ -399,6 +408,9 @@ function editAssignment(id) {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.pk-desc {
+  margin: 4px 0 0;
 }
 .pre {
   white-space: pre-line;

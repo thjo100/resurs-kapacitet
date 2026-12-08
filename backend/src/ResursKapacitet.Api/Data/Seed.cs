@@ -105,6 +105,9 @@ public static class Seed
         var areaB = new WorkObject { Name = "Område B", Type = ObjectType.Forvaltning, Owner = "Per Ström", Color = "#0f9d8a" };
         var areaC = new WorkObject { Name = "Område C", Type = ObjectType.Forvaltning, Owner = "Karin Holm", Color = "#7c3aed" };
         var nova = new WorkObject { Name = "Projekt Nova", Type = ObjectType.Projekt, Owner = "Ola Dahl", Color = "#c2410c", BudgetHoursPerYear = 4000 };
+        // Grund-tidkod (v1.12): gäller för projektets uppdrag som inte har en egen tidkod.
+        (nova.ProjKod, nova.VhtKod, nova.SpecKod) = ("90210", "4100", "");
+        nova.CodeDescription = "Projekt Nova. Uppdrag i projektet utan egen tidkod rapporterar här.";
         db.Objects.AddRange(areaA, areaB, areaC, nova);
 
         Resource R(string name, Team team, string role, ResourceType type = ResourceType.Intern, int employment = 100, int order = 0) =>
@@ -199,6 +202,8 @@ public static class Seed
         AssignmentTimeCode Code(string pk, string vk, string sk, string? label = null, bool isDefault = true, int order = 1) =>
             new() { ProjKod = pk, VhtKod = vk, SpecKod = sk, Label = label, IsDefault = isDefault, SortOrder = order };
         x.TimeCodes = [Code("71420", "3120", "0418", "Utveckling"), Code("71420", "3120", "0419", "Förvaltning", false, 2)];
+        // Beskrivning av en tidkod (v1.12): behövs sällan.
+        x.TimeCodes[1].Description = "Fel och driftstöd i befintliga funktioner. Ny funktionalitet rapporteras på Utveckling.";
         y.TimeCodes = [Code("71420", "3120", "0420")];
         z.TimeCodes = [Code("80115", "3300", "0614")];
         portal.TimeCodes = [Code("90210", "4100", "0101", "Projekt"), Code("90210", "4100", "0102", "Test", false, 2)];
@@ -227,8 +232,11 @@ public static class Seed
             return app;
         }
 
-        App("Ärendehantering", team1, areaA, "Handläggning av ärenden från e-tjänster, e-post och telefon.",
+        // Applikationens egen projektkod (v1.12), med bokstäver och en beskrivning.
+        var arende = App("Ärendehantering", team1, areaA, "Handläggning av ärenden från e-tjänster, e-post och telefon.",
             [".NET 10", "Vue 3", "22", "Ja"], ["Kalle Anka", "Anna Svensson"], ["Karin Holm"], x, y);
+        arende.ProjKod = "994144IT";
+        arende.ProjKodDescription = "Förvaltningsprojektet för ärendehanteringen. Licenser och drift bokas här.";
         App("Rapporttjänst", team1, areaC, "Rapporter och uttag för verksamheten.",
             [".NET 8", "Vue 3", "20", "Ja"], ["Kalle Anka"], ["Karin Holm"], backlog[3]);
         App("Inloggningstjänst", team1, areaA, "Inloggning med e-legitimation för interna och externa tjänster.",
@@ -242,7 +250,7 @@ public static class Seed
         App("Öppna data-API", team2, areaC, "Öppna data för externa utvecklare.",
             [".NET 10", "", "", "Ja"], ["Mohammed Ali"], []);
         App("Mina sidor", team3, nova, "Kundportalen där invånare ser sina ärenden.",
-            [".NET 10", "Vue 3", "22", "Ja"], ["Johan Ek", "Lisa Berg"], ["Ola Dahl"], portal);
+            [".NET 10", "Vue 3", "22", "Ja"], ["Johan Ek", "Lisa Berg"], ["Ola Dahl"], portal).ProjKod = "90200";
         App("Intranät", team3, areaC, "Intern webbplats med nyheter och rutiner.",
             ["", "React 18", "20", "Nej"], ["Johan Ek"], ["Karin Holm"]);
         App("Bokning", team3, nova, "Bokning av tider och lokaler.",

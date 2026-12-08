@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../store.js', () => ({ toast: vi.fn() }))
-const { checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, parseCodeText } = await import('./timecode.js')
+const { appProjKodError, baseCodeError, baseCodeForm, checkTimeCodes, codeParts, codeShow, codeText, codesTable, defaultCode, inheritedCode, objectWord, parseCodeText } =
+  await import('./timecode.js')
 
 describe('tidkoder', () => {
   it('visas med punkter, som text med mellanslag och delas i fält', () => {
@@ -25,10 +26,51 @@ describe('tidkoder', () => {
     expect(checkTimeCodes([{ projKod: '123456', vhtKod: '12300', specKod: ' ' }]).ok).toBe(true)
   })
 
+  it('ProjKod kan ha bokstäver och får versaler', () => {
+    const r = checkTimeCodes([
+      { projKod: ' 994144it ', vhtKod: '3120', specKod: '' },
+      { projKod: '9941-44', vhtKod: '3120', specKod: '' },
+      { projKod: '1234567890ABC', vhtKod: '3120', specKod: '' },
+      { projKod: '71420', vhtKod: '3120', specKod: '04A8' },
+    ])
+    expect(r.errors[0]).toBeNull()
+    expect(r.codes[0].projKod).toBe('994144IT')
+    expect(r.errors[1]).toMatch(/siffror och bokstäver/)
+    expect(r.errors[2]).toMatch(/högst 12 tecken/)
+    expect(r.errors[3]).toMatch(/SpecKod får bara innehålla siffror/)
+    // Gemener och versaler är samma kod.
+    expect(checkTimeCodes([{ projKod: '994144IT', vhtKod: '1' }, { projKod: '994144it', vhtKod: '1' }]).errors[1]).toMatch(/två gånger/)
+    const others = [{ projKod: '994144IT', vhtKod: '1', specKod: '', assignmentName: 'UppdragX' }]
+    expect(checkTimeCodes([{ projKod: '994144it', vhtKod: '1' }], others).errors[0]).toMatch(/UppdragX/)
+  })
+
+  it('tidkoden kan ha en beskrivning', () => {
+    const r = checkTimeCodes([
+      { projKod: '1', vhtKod: '2', description: '  Bara fel och drift  ' },
+      { projKod: '3', vhtKod: '4', description: ' ' },
+      { projKod: '', vhtKod: '', description: 'Text utan kod' },
+      { projKod: '5', vhtKod: '6', description: 'x'.repeat(501) },
+    ])
+    expect(r.codes[0].description).toBe('Bara fel och drift')
+    expect(r.codes[1].description).toBeNull()
+    // En rad med bara en beskrivning är ingen tom rad.
+    expect(r.errors[2]).toMatch(/VHTKod behövs/)
+    expect(r.errors[3]).toMatch(/högst 500 tecken/)
+  })
+
+  it('applikationens projektkod är valfri men följer reglerna för ProjKod', () => {
+    expect(appProjKodError('')).toBeNull()
+    expect(appProjKodError(' 994144it ')).toBeNull()
+    expect(appProjKodError('9941-44')).toMatch(/siffror och bokstäver/)
+    expect(appProjKodError('1234567890ABC')).toMatch(/högst 12 tecken/)
+    expect(appProjKodError('', 'Beskrivning')).toMatch(/Ange projektkoden/)
+    expect(appProjKodError('994144IT', 'Beskrivning')).toBeNull()
+  })
+
   it('kräver siffror, ProjKod och VHTKod', () => {
     const r = checkTimeCodes([
       { projKod: '71420', vhtKod: '3120', specKod: '0418' },
-      { projKod: '7142A', vhtKod: '3120', specKod: '0418' },
+      { projKod: '71420', vhtKod: '312O', specKod: '0418' },
       { projKod: '71420', vhtKod: '', specKod: '0419' },
       { projKod: '', vhtKod: '', specKod: '' },
     ])
@@ -62,6 +104,59 @@ describe('tidkoder', () => {
     ])
     expect(r.codes.map((c) => c.isDefault)).toEqual([false, true, false])
     expect(defaultCode(r.codes).projKod).toBe('4')
+  })
+})
+
+describe('grund-tidkod från objektet', () => {
+  const nova = {
+    id: 7,
+    name: 'Projekt Nova',
+    type: 'Projekt',
+    timeCode: { projKod: '90210', vhtKod: '4100', specKod: '', description: 'Uppdrag utan egen kod.', text: '90210 4100' },
+  }
+
+  it('gäller för ett uppdrag utan egen tidkod', () => {
+    expect(inheritedCode({ timeCodes: [] }, nova)).toEqual({
+      projKod: '90210',
+      vhtKod: '4100',
+      specKod: '',
+      description: 'Uppdrag utan egen kod.',
+      objectId: 7,
+      objectName: 'Projekt Nova',
+      objectType: 'Projekt',
+    })
+    expect(codeShow(inheritedCode({}, nova))).toBe('90210 · 4100')
+  })
+
+  it('gäller inte när uppdraget har en egen tidkod eller objektet saknar kod', () => {
+    expect(inheritedCode({ timeCodes: [{ projKod: '1', vhtKod: '2' }] }, nova)).toBeNull()
+    expect(inheritedCode({ timeCodes: [] }, { ...nova, timeCode: null })).toBeNull()
+    expect(inheritedCode({ timeCodes: [] }, null)).toBeNull()
+  })
+
+  it('säger varifrån koden kommer', () => {
+    expect(objectWord('Projekt')).toBe('projektet')
+    expect(objectWord('Forvaltning')).toBe('förvaltningsobjektet')
+  })
+
+  it('kontrolleras i formuläret med samma regler som en tidkod', () => {
+    expect(baseCodeForm(null)).toEqual({ projKod: '', vhtKod: '', specKod: '', description: '' })
+    expect(baseCodeForm(nova.timeCode)).toEqual({ projKod: '90210', vhtKod: '4100', specKod: '', description: 'Uppdrag utan egen kod.' })
+    expect(baseCodeError(baseCodeForm(null))).toBeNull()
+    expect(baseCodeError({ projKod: '994144it', vhtKod: '3120', specKod: '' })).toBeNull()
+    expect(baseCodeError({ projKod: '90210', vhtKod: '', specKod: '' })).toBe('ProjKod och VHTKod behövs. SpecKod är valfri.')
+    expect(baseCodeError({ projKod: '90210', vhtKod: '41OO', specKod: '' })).toBe('VHTKod får bara innehålla siffror.')
+    expect(baseCodeError({ projKod: '', vhtKod: '', specKod: '', description: 'Text' })).toBe('Ange grund-tidkoden som beskrivningen gäller.')
+  })
+
+  it('kommer med i tabellen för uppdrag utan egen tidkod', () => {
+    const inherited = inheritedCode({}, nova)
+    expect(codesTable([{ name: 'Tillgänglighet', timeCodes: [], inheritedCode: inherited }]).split('\n')[1]).toBe(
+      'Tillgänglighet\tfrån projektet Projekt Nova\t90210\t4100\t',
+    )
+    // En egen tidkod gäller före grund-tidkoden.
+    const own = codesTable([{ name: 'X', timeCodes: [{ projKod: '1', vhtKod: '2', specKod: '', isDefault: true }], inheritedCode: inherited }])
+    expect(own.split('\n')).toEqual(['Uppdrag\tBenämning\tProjKod\tVHTKod\tSpecKod', 'X\t\t1\t2\t'])
   })
 })
 
