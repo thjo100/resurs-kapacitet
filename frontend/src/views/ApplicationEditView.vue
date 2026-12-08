@@ -3,7 +3,8 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { loadPlanning, store, isAdmin, toast, toastError } from '../store.js'
+import { loadPlanning, store, isAdmin, toast, toastError, contactFor } from '../store.js'
+import { contactDetails } from '../utils/contacts.js'
 import { isValidSlug, slugify } from '../utils/richtext.js'
 import { STATUS } from '../utils/format.js'
 import { appProjKodError, defaultCode, DESCRIPTION_MAX } from '../utils/timecode.js'
@@ -11,6 +12,8 @@ import { confirmDialog } from '../components/dialogs.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import ContactInput from '../components/ContactInput.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -283,7 +286,6 @@ function onAssignmentSaved(saved) {
       <section class="card">
         <header class="card-head"><h2>Kontaktpersoner</h2></header>
         <div class="card-body stack">
-          <datalist id="app-contact-people"><option v-for="n in people" :key="n" :value="n" /></datalist>
           <div v-for="(label, kind) in { It: 'IT (utanför teamet)', Verksamhet: 'Verksamheten' }" :key="kind" class="stack tight">
             <div class="row">
               <h3 class="sub-head">{{ label }}</h3>
@@ -292,14 +294,20 @@ function onAssignmentSaved(saved) {
             </div>
             <p v-if="!form.contacts[kind].length" class="faint small">Ingen angiven.</p>
             <div v-for="(c, i) in form.contacts[kind]" :key="c.key" class="contact-row">
-              <label class="field"><span>Namn</span><input v-model="c.name" class="input" maxlength="120" list="app-contact-people" /></label>
-              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" placeholder="t.ex. Objektägare" /></label>
+              <label class="field"><span>Namn</span><ContactInput v-model="c.name" :extra="people" :hint="false" /></label>
+              <!-- Tomma fält visar uppgifterna ur kontaktregistret (v1.13). -->
+              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" :placeholder="contactFor(c.name)?.role ?? 't.ex. Objektägare'" /></label>
               <label class="field">
                 <span>E-post</span>
-                <input v-model.trim="c.email" class="input" type="email" maxlength="200" :aria-invalid="!!emailError(c)" />
+                <input v-model.trim="c.email" class="input" type="email" maxlength="200" :placeholder="contactFor(c.name)?.email ?? ''" :aria-invalid="!!emailError(c)" />
                 <small v-if="emailError(c)" class="danger-text">{{ emailError(c) }}</small>
               </label>
               <button type="button" class="btn ghost icon sm danger" :aria-label="`Ta bort ${c.name || 'kontaktpersonen'}`" @click="form.contacts[kind].splice(i, 1)"><Icon name="trash" :size="15" /></button>
+              <small v-if="contactFor(c.name)" class="row-hint muted">
+                <Icon name="contact" :size="12" />
+                <span>Kontaktperson{{ contactDetails(contactFor(c.name)) ? `: ${contactDetails(contactFor(c.name))}` : '' }}. Tomma fält visar uppgifterna ur kontaktregistret.</span>
+                <SubstituteBadge :name="c.name" />
+              </small>
             </div>
           </div>
         </div>
@@ -395,6 +403,14 @@ function onAssignmentSaved(saved) {
 }
 .contact-row > .btn {
   margin-bottom: 3px;
+}
+.row-hint {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -2px;
 }
 .asg-row {
   display: flex;

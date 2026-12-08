@@ -11,6 +11,8 @@ import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
+import ContactsAdmin from '../components/ContactsAdmin.vue'
+import ContactName from '../components/ContactName.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
 
@@ -23,6 +25,7 @@ const tabs = computed(() =>
     isAdmin.value && { id: 'team', label: 'Team', icon: 'users' },
     isAdmin.value && { id: 'objekt', label: 'Objekt & projekt', icon: 'folder' },
     canEdit.value && { id: 'uppdrag', label: 'Uppdrag', icon: 'briefcase' },
+    canEdit.value && { id: 'kontaktpersoner', label: 'Kontaktpersoner', icon: 'contact' },
     isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
     isAdmin.value && { id: 'forslag', label: 'Förslag', icon: 'lightbulb', count: store.feedbackNew },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
@@ -83,7 +86,7 @@ const teamColumns = [
 ]
 const teamFields = [
   { key: 'name', label: 'Namn', required: true },
-  { key: 'lead', label: 'Teamledare' },
+  { key: 'lead', label: 'Teamledare', type: 'contact', maxlength: 100, extra: () => (p.value?.resources ?? []).filter((r) => r.isActive).map((r) => r.name) },
   { key: 'description', label: 'Beskrivning', type: 'textarea' },
   { key: 'color', label: 'Färg', type: 'color', default: '#4f6bed' },
   { key: 'sortOrder', label: 'Sorteringsordning', type: 'number' },
@@ -108,7 +111,7 @@ const objectColumns = [
 const objectFields = [
   { key: 'name', label: 'Namn', required: true },
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(OBJECT_TYPES), default: 'Forvaltning' },
-  { key: 'owner', label: 'Objektägare / förvaltningsledare' },
+  { key: 'owner', label: 'Objektägare / förvaltningsledare', type: 'contact' },
   { key: 'budgetHoursPerYear', label: 'Budget timmar/år', type: 'number', min: 0 },
   // Grund-tidkod (v1.12). En helt tom kod skickas så att den kan tas bort.
   {
@@ -229,7 +232,7 @@ async function copyYear() {
     <div class="page-head">
       <div>
         <h1>Admin</h1>
-        <p class="sub">Hantera resurser, team, objekt, uppdrag och användare.</p>
+        <p class="sub">Hantera resurser, team, objekt, uppdrag, kontaktpersoner och användare.</p>
       </div>
     </div>
 
@@ -255,12 +258,15 @@ async function copyYear() {
         description="Frånvaro och avvikande kapacitet per månad anges direkt i planeringen (klicka på kapacitetsraden)."
         @changed="refresh"
       />
-      <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh" />
+      <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh">
+        <template #cell-lead="{ item }"><ContactName :name="item.lead ?? ''" /></template>
+      </CrudSection>
       <CrudSection v-else-if="tab === 'objekt'" title="Förvaltningsobjekt & projekt" singular="Objekt" endpoint="/api/objects" :items="p.objects" :columns="objectColumns" :fields="objectFields" :delete-message="(o) => `${o.name} tas bort. Uppdragen ligger kvar utan objekt.`" @changed="refresh">
         <template #cell-timeCode="{ item }">
           <TimeCode v-if="item.timeCode" :code="item.timeCode" />
           <span v-else class="faint">–</span>
         </template>
+        <template #cell-owner="{ item }"><ContactName :name="item.owner ?? ''" /></template>
       </CrudSection>
       <CrudSection
         v-else-if="tab === 'uppdrag'"
@@ -272,7 +278,10 @@ async function copyYear() {
         :custom-edit="(a) => Object.assign(asgDlg, { open: true, assignment: a })"
         :delete-message="(a) => `${a.name} tas bort tillsammans med alla fördelade timmar.`"
         @changed="refresh"
-      />
+      >
+        <template #cell-requester="{ item }"><ContactName :name="item.requester ?? ''" /></template>
+      </CrudSection>
+      <ContactsAdmin v-else-if="tab === 'kontaktpersoner'" />
       <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
       <FeedbackAdmin v-else-if="tab === 'forslag'" />
@@ -356,7 +365,7 @@ async function copyYear() {
             <header class="card-head"><Icon name="upload" :size="16" /><h3>Importera JSON</h3></header>
             <div class="card-body stack">
               <p class="muted small">
-                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer och fördelning). Poster matchas på namn och uppdateras
+                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer, kontaktpersoner och fördelning). Poster matchas på namn och uppdateras
                 eller skapas, inget raderas.
                 Fungerar på filen från <em>Exportera → Verksamhetsdata (JSON)</em>. Ett fel i filen betyder att ingenting sparas.
               </p>
@@ -369,7 +378,7 @@ async function copyYear() {
               <div v-if="jimp.result" class="result" :class="{ ok: jimp.result.applied }">
                 <strong>{{ jimp.result.applied ? '✓ Importerat' : 'Förhandsgranskning' }}:</strong>
                 nya team {{ jimp.result.newTeams }}, resurser {{ jimp.result.newResources }}, objekt {{ jimp.result.newObjects }},
-                uppdrag {{ jimp.result.newAssignments }}, applikationer {{ jimp.result.newApplications ?? 0 }}, fördelningsrader {{ jimp.result.newAllocations }};
+                uppdrag {{ jimp.result.newAssignments }}, applikationer {{ jimp.result.newApplications ?? 0 }}, kontaktpersoner {{ jimp.result.newContacts ?? 0 }}, fördelningsrader {{ jimp.result.newAllocations }};
                 {{ fmt(jimp.result.hours) }} h i filen.
                 <ul v-if="jimp.result.errors.length" class="errors">
                   <li v-for="(e, i) in jimp.result.errors" :key="i">{{ e }}</li>

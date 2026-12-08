@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -140,6 +140,27 @@ del som saknas lämnar livscykeln orörd. Exporten tar bara med värden som inte
 I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera värden åtskilda av semikolon. Registret
 laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under
 Applikationer → Importera från Excel.
+
+## Kontaktpersoner (från v1.13)
+
+Delen `contacts` är kontaktregistret under Admin › Kontaktpersoner. Kontaktpersonerna kopplas på **namnet** till
+teamledare (`lead`), objektägare (`owner`), beställare (`requester`), ansvariga (`responsible`) och applikationernas
+kontaktpersoner (`contactsIt`, `contactsBusiness`), som fortfarande skrivs som text. `substitute` är ersättarens namn,
+och ersättaren ska också finnas bland kontaktpersonerna, i filen eller redan i appen. Ordningen i filen spelar ingen roll.
+
+```jsonc
+"contacts": [
+  { "name": "Maria Lund", "role": "Förvaltningsledare", "organization": "Verksamhetsstöd", "email": "maria.lund@exempel.se" },
+  {
+    "name": "Karin Holm", "role": "Objektägare", "organization": "Verksamhetsstöd",
+    "email": "karin.holm@exempel.se", "phone": "010-123 45 67",
+    "substitute": "Maria Lund"      // har ersättare; "" tar bort ersättaren
+  }
+]
+```
+
+Fält som saknas lämnas orörda och tom text tar bort värdet. En kontaktperson kan inte vara sin egen ersättare, och
+ersättarna får inte gå i ring (A ersätts av B som ersätts av A).
 
 ## Två sätt att använda filen
 

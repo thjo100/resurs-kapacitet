@@ -3,6 +3,7 @@ import { api } from './api.js'
 import { MONTHS, sum } from './utils/calc.js'
 import { compareVersions } from './utils/format.js'
 import { applyCellChanges, createHistory, mergeCellChanges } from './utils/history.js'
+import { buildContactIndex, findContact, substituteFor } from './utils/contacts.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -189,6 +190,14 @@ export const index = computed(() => {
 })
 
 export const thresholds = computed(() => store.planning?.settings ?? undefined)
+
+// ---------- Kontaktpersoner (v1.13) ----------
+/** Kontaktregistret, uppslag på namn och id. Följer med planeringen. */
+export const contactIndex = computed(() => buildContactIndex(store.planning?.contacts ?? []))
+/** Kontaktpersonen med namnet, eller null. */
+export const contactFor = (name) => findContact(contactIndex.value, name)
+/** Ersättaren för kontaktpersonen med namnet, eller null. */
+export const contactSubstitute = (name) => substituteFor(contactIndex.value, name)
 
 /** Planerade timmar per månad för en resurs (live, inkl. osparade ändringar). */
 export function resourceAllocated(resourceId) {

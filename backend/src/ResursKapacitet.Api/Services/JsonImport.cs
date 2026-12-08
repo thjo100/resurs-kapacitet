@@ -63,18 +63,25 @@ public record DatasetApplication(
     string? Description = null, bool? IsActive = null, Dictionary<string, string?>? Fields = null,
     List<DatasetContact>? ContactsIt = null, List<DatasetContact>? ContactsBusiness = null, string? ProjKod = null,
     string? ProjKodDescription = null);
+/// <summary>
+/// Kontaktperson i kontaktregistret (v1.13). Substitute: ersättarens namn, som också ska finnas i registret eller i filen.
+/// Det som saknas lämnas orört och tom text tar bort värdet (även ersättaren).
+/// </summary>
+public record DatasetContactPerson(string Name, string? Role = null, string? Organization = null, string? Email = null,
+    string? Phone = null, string? Substitute = null);
 public record DatasetAllocation(string Resource, string Assignment, string? Object, int? Year, int[] Hours, string? Note);
 
 /// <summary>Hela verksamhetsdatan i ett JSON-dokument. Alla delar är valfria.</summary>
 public record Dataset(
     int? Year, DatasetSettings? Settings, List<DatasetTeam>? Teams, List<DatasetResource>? Resources,
     List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations,
-    List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null);
+    List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null,
+    List<DatasetContactPerson>? Contacts = null);
 
 public record DatasetImportResult(
     bool Applied, int Teams, int Resources, int Objects, int Assignments, int Allocations,
     int NewTeams, int NewResources, int NewObjects, int NewAssignments, int NewAllocations, int Hours,
-    List<string> Errors, int Applications = 0, int NewApplications = 0);
+    List<string> Errors, int Applications = 0, int NewApplications = 0, int Contacts = 0, int NewContacts = 0);
 
 /// <summary>
 /// Läser in verksamhetsdata från JSON. Matchar på namn (skiftlägesokänsligt): finns posten uppdateras den,
@@ -94,7 +101,7 @@ public static class JsonImport
     {
         var errors = new List<string>();
         var year = ds.Year ?? DateTime.Now.Year;
-        int nTeams = 0, nRes = 0, nObj = 0, nAsg = 0, nAlloc = 0, nApps = 0, hours = 0;
+        int nTeams = 0, nRes = 0, nObj = 0, nAsg = 0, nAlloc = 0, nApps = 0, nContacts = 0, hours = 0;
 
         await using var tx = await db.Database.BeginTransactionAsync();
 
@@ -110,6 +117,9 @@ public static class JsonImport
             if (st.MonthFactors is { Length: 12 } mf) s.SetMonthFactors(mf);
             else if (st.MonthFactors is not null) errors.Add("settings.monthFactors måste ha exakt 12 värden.");
         }
+
+        // ---- Kontaktpersoner (v1.13) ----
+        if (ds.Contacts is { Count: > 0 }) nContacts = await ApplyContactsAsync(db, ds.Contacts, errors);
 
         var teams = await db.Teams.ToListAsync();
         var resources = await db.Resources.Include(r => r.CapacityOverrides).ToListAsync();
@@ -339,7 +349,8 @@ public static class JsonImport
                 User = "Import", EntityType = "Import", Action = "Importerad",
                 Summary = $"JSON-import {year}: {nTeams} nya team, {nRes} nya resurser, {nObj} nya objekt, " +
                           $"{nAsg} nya uppdrag, {ds.Allocations?.Count ?? 0} fördelningar, {hours} h" +
-                          (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : ""),
+                          (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : "") +
+                          (ds.Contacts is { Count: > 0 } ? $", {ds.Contacts.Count} kontaktpersoner ({nContacts} nya)" : ""),
             });
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -352,7 +363,80 @@ public static class JsonImport
 
         return new DatasetImportResult(apply,
             ds.Teams?.Count ?? 0, ds.Resources?.Count ?? 0, ds.Objects?.Count ?? 0, ds.Assignments?.Count ?? 0,
-            ds.Allocations?.Count ?? 0, nTeams, nRes, nObj, nAsg, nAlloc, hours, errors, ds.Applications?.Count ?? 0, nApps);
+            ds.Allocations?.Count ?? 0, nTeams, nRes, nObj, nAsg, nAlloc, hours, errors, ds.Applications?.Count ?? 0, nApps,
+            ds.Contacts?.Count ?? 0, nContacts);
+    }
+
+    /// <summary>
+    /// Kontaktregistret (v1.13): matchar på namn, skapar de som saknas och sätter ersättarna när alla finns.
+    /// Returnerar antalet nya kontaktpersoner.
+    /// </summary>
+    private static async Task<int> ApplyContactsAsync(AppDbContext db, List<DatasetContactPerson> list, List<string> errors)
+    {
+        var contacts = await db.Contacts.ToListAsync();
+        var added = 0;
+        static string? Pick(string? value, string? current) => value is null ? current : value.Trim().Length == 0 ? null : value;
+
+        var wanted = new List<(Contact Contact, DatasetContactPerson Row)>();
+        foreach (var c in list)
+        {
+            var key = Services.Contacts.Key(c.Name);
+            if (key.Length == 0) { errors.Add("Kontaktperson utan namn hoppades över."); continue; }
+            var label = $"kontaktperson '{ApplicationViews.Clean(c.Name)}'";
+            if (wanted.Any(w => Services.Contacts.Key(w.Contact.Name) == key)) { errors.Add($"{label} finns två gånger i filen."); continue; }
+            var contact = contacts.FirstOrDefault(x => Services.Contacts.Key(x.Name) == key);
+            var (error, v) = Services.Contacts.Clean(c.Name, Pick(c.Role, contact?.Role), Pick(c.Organization, contact?.Organization),
+                Pick(c.Email, contact?.Email), Pick(c.Phone, contact?.Phone));
+            if (error is not null) { errors.Add($"{label}: {error}"); continue; }
+            // En befintlig kontaktperson behåller sitt namn (byt namn under Admin › Kontaktpersoner, så följer det med överallt).
+            if (contact is null)
+            {
+                contact = new Contact { Name = v!.Name };
+                contacts.Add(contact);
+                db.Contacts.Add(contact);
+                added++;
+            }
+            contact.Role = v!.Role;
+            contact.Organization = v.Organization;
+            contact.Email = v.Email;
+            contact.Phone = v.Phone;
+            wanted.Add((contact, c));
+        }
+
+        // Ersättarna sätts när alla kontaktpersoner finns, så att ordningen i filen inte spelar någon roll.
+        foreach (var (contact, row) in wanted.Where(w => w.Row.Substitute is not null))
+        {
+            var label = $"kontaktperson '{contact.Name}'";
+            if (row.Substitute!.Trim().Length == 0)
+            {
+                contact.Substitute = null;
+                contact.SubstituteId = null;
+                continue;
+            }
+            var sub = contacts.FirstOrDefault(x => Services.Contacts.Key(x.Name) == Services.Contacts.Key(row.Substitute));
+            if (sub is null) errors.Add($"{label}: ersättaren '{row.Substitute.Trim()}' finns inte bland kontaktpersonerna.");
+            else if (sub == contact) errors.Add($"{label}: en kontaktperson kan inte vara sin egen ersättare.");
+            else contact.Substitute = sub;
+        }
+
+        // En ring av ersättare (A ersätts av B som ersätts av A) går inte att använda. Ringen bryts så att
+        // provkörningen kan sparas och rullas tillbaka (importen sparas inte när det finns fel).
+        foreach (var (contact, _) in wanted)
+        {
+            var seen = new HashSet<Contact> { contact };
+            for (var cur = contact.Substitute; cur is not null; cur = cur.Substitute)
+            {
+                if (cur == contact)
+                {
+                    errors.Add($"kontaktperson '{contact.Name}': ersättarna går i ring.");
+                    contact.Substitute = null;
+                    contact.SubstituteId = null;
+                    break;
+                }
+                if (!seen.Add(cur)) break;
+            }
+        }
+        return added;
     }
 
     private static void ApplyField(AppDbContext db, DatasetApplicationField f, List<ApplicationField> fields, List<string> errors)
@@ -639,6 +723,7 @@ public static class JsonImport
             .ThenInclude(v => v.Field).Include(a => a.Contacts).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.AsNoTracking().Include(a => a.Resource).Include(a => a.Assignment)
             .ThenInclude(a => a!.Object).Include(a => a.Months).ToListAsync();
+        var registry = await db.Contacts.AsNoTracking().Include(c => c.Substitute).ToListAsync();
 
         static string? D(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -685,7 +770,9 @@ public static class JsonImport
             apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
                 a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
-                Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet), a.ProjKod, a.ProjKodDescription)).ToList());
+                Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet), a.ProjKod, a.ProjKodDescription)).ToList(),
+            registry.Count == 0 ? null : registry.OrderBy(c => c.Name, ApplicationViews.Swedish)
+                .Select(c => new DatasetContactPerson(c.Name, c.Role, c.Organization, c.Email, c.Phone, c.Substitute?.Name)).ToList());
     }
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)

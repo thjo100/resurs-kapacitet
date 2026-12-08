@@ -7,6 +7,7 @@ import { baseCodeError, baseCodeForm } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
+import ContactInput from './ContactInput.vue'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -20,10 +21,12 @@ const props = defineProps({
   deleteMessage: { type: Function, default: null },
   customEdit: { type: Function, default: null },
   description: { type: String, default: '' },
+  // Sökningen när listan öppnas, t.ex. från en länk (?q=).
+  query: { type: String, default: '' },
 })
 const emit = defineEmits(['changed'])
 
-const q = ref('')
+const q = ref(props.query)
 const filtered = computed(() => {
   const t = q.value.trim().toLowerCase()
   if (!t) return props.items
@@ -54,9 +57,9 @@ async function save() {
       if (f.type === 'number') body[f.key] = body[f.key] === '' || body[f.key] === null ? null : Number(body[f.key])
       if (f.type === 'date' && !body[f.key]) body[f.key] = null
     }
-    if (form.item) await api.put(`${props.endpoint}/${form.item.id}`, body)
-    else await api.post(props.endpoint, body)
-    toast(`${props.singular} ${form.item ? 'sparad' : 'skapad'}.`, { type: 'success' })
+    const res = form.item ? await api.put(`${props.endpoint}/${form.item.id}`, body) : await api.post(props.endpoint, body)
+    // Servern kan berätta mer, t.ex. att ett nytt namn också ändrades där kontaktpersonen används.
+    toast(res?.message ?? `${props.singular} ${form.item ? 'sparad' : 'skapad'}.`, { type: 'success' })
     form.open = false
     emit('changed')
   } catch (e) {
@@ -158,8 +161,10 @@ async function remove(item) {
             <span>{{ f.label }}{{ f.required ? ' *' : '' }}</span>
             <select v-if="f.type === 'select'" v-model="form.data[f.key]" class="input">
               <option v-if="f.nullable" :value="null">{{ f.nullLabel ?? '– Inget –' }}</option>
-              <option v-for="o in typeof f.options === 'function' ? f.options() : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+              <option v-for="o in typeof f.options === 'function' ? f.options(form.item, form.data) : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
+            <!-- Namn som kan vara en kontaktperson (v1.13): förslag ur kontaktregistret och ersättaren under fältet. -->
+            <ContactInput v-else-if="f.type === 'contact'" v-model="form.data[f.key]" :maxlength="f.maxlength ?? 120" :extra="f.extra ? f.extra() : []" />
             <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" :maxlength="f.maxlength" />
             <span v-else-if="f.type === 'color'" class="color-row">
               <input v-model="form.data[f.key]" type="color" class="color" />

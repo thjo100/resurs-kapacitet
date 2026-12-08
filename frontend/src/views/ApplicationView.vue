@@ -3,7 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store } from '../store.js'
+import { store, contactFor } from '../store.js'
 import { STATUS, fmt, fmtDate } from '../utils/format.js'
 import { initials } from '../utils/calc.js'
 import { copyLink } from '../utils/pages.js'
@@ -12,6 +12,8 @@ import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
+import ContactName from '../components/ContactName.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { lcRank, listText, numberWord, optionLabel } from '../utils/lifecycle.js'
 
 const route = useRoute()
@@ -40,10 +42,16 @@ watch(
 )
 watch(year, () => app.value && load(app.value.slug))
 
-const contacts = computed(() => ({
-  It: (app.value?.contacts ?? []).filter((c) => c.kind === 'It'),
-  Verksamhet: (app.value?.contacts ?? []).filter((c) => c.kind === 'Verksamhet'),
-}))
+// Uppgifter ur kontaktregistret (v1.13) fyller i det som saknas på applikationen: roll, e-post och telefon.
+function withRegistry(c) {
+  const r = contactFor(c.name)
+  const details = [c.role ?? r?.role, r?.organization].filter(Boolean).join(' · ')
+  return { ...c, details, email: c.email ?? r?.email ?? null, phone: r?.phone ?? null }
+}
+const contacts = computed(() => {
+  const all = (app.value?.contacts ?? []).map(withRegistry)
+  return { It: all.filter((c) => c.kind === 'It'), Verksamhet: all.filter((c) => c.kind === 'Verksamhet') }
+})
 // Kontaktpersoner som också är resurser länkas till personsidan.
 const personSlug = (name) => store.planning?.resources.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.slug)?.slug
 const devOpsHost = (url) => {
@@ -227,7 +235,7 @@ function editAssignment(id) {
               <dt>Förvaltningsobjekt</dt>
               <dd>
                 <template v-if="app.object">
-                  {{ app.object.name }}<span v-if="app.object.owner" class="muted"> · objektägare {{ app.object.owner }}</span>
+                  {{ app.object.name }}<span v-if="app.object.owner" class="muted"> · objektägare <ContactName :name="app.object.owner" /></span>
                 </template>
                 <span v-else class="faint">–</span>
               </dd>
@@ -288,10 +296,14 @@ function editAssignment(id) {
                 <div v-for="c in contacts[kind]" :key="c.id" class="contact">
                   <span class="avatar" aria-hidden="true">{{ initials(c.name) }}</span>
                   <span class="c-text">
-                    <RouterLink v-if="personSlug(c.name)" :to="`/person/${personSlug(c.name)}`" class="pl-name">{{ c.name }}</RouterLink>
-                    <span v-else class="pl-name">{{ c.name }}</span>
-                    <span v-if="c.role" class="muted small">{{ c.role }}</span>
+                    <span class="pl-line">
+                      <RouterLink v-if="personSlug(c.name)" :to="`/person/${personSlug(c.name)}`" class="pl-name">{{ c.name }}</RouterLink>
+                      <span v-else class="pl-name">{{ c.name }}</span>
+                      <SubstituteBadge :name="c.name" />
+                    </span>
+                    <span v-if="c.details" class="muted small">{{ c.details }}</span>
                     <a v-if="c.email" :href="`mailto:${c.email}`" class="small">{{ c.email }}</a>
+                    <a v-if="c.phone" :href="`tel:${c.phone.replace(/[^+0-9]/g, '')}`" class="small">{{ c.phone }}</a>
                   </span>
                 </div>
               </div>
@@ -473,6 +485,12 @@ function editAssignment(id) {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.pl-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 .changes {
   list-style: none;
