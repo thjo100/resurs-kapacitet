@@ -8,6 +8,7 @@ import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import TimeCode from './TimeCode.vue'
+import ContactInput from './ContactInput.vue'
 
 const props = defineProps({
   assignment: { type: Object, default: null },
@@ -53,6 +54,9 @@ const objectCode = computed(() => {
   return o?.timeCode ? o : null
 })
 const apps = computed(() => store.planning?.applications ?? [])
+// Förslag utöver kontaktpersonerna (v1.14): tidigare beställare och personerna (resurserna) som ansvariga.
+const requesters = computed(() => (store.planning?.assignments ?? []).map((x) => x.requester).filter(Boolean))
+const people = computed(() => (store.planning?.resources ?? []).filter((r) => r.isActive).map((r) => r.name))
 const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'
 const appSlug = (id) => apps.value.find((x) => x.id === id)?.slug
 const addable = computed(() => apps.value.filter((x) => !appIds.value.includes(x.id) && x.isActive))
@@ -138,8 +142,8 @@ async function remove() {
           <option v-for="s in STATUS_ORDER" :key="s" :value="s">{{ STATUS[s] }}</option>
         </select>
       </label>
-      <label class="field"><span>Beställare</span><input v-model="form.requester" class="input" /></label>
-      <label class="field"><span>Ansvarig</span><input v-model="form.responsible" class="input" /></label>
+      <label class="field"><span>Beställare</span><ContactInput v-model="form.requester" :extra="requesters" extra-label="Tidigare beställare" /></label>
+      <label class="field"><span>Ansvarig</span><ContactInput v-model="form.responsible" :extra="people" /></label>
       <label class="field"><span>Start</span><input v-model="form.startDate" class="input" type="date" /></label>
       <label class="field"><span>Slut</span><input v-model="form.endDate" class="input" type="date" /></label>
       <label class="field full"><span>Beskrivning</span><textarea v-model="form.description" class="input" rows="3" /></label>

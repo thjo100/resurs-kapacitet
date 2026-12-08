@@ -191,6 +191,19 @@ Från förslag #1 och önskemål efter det. Så blev det i v1.12:
 
 **v1.12.1 (rättning):** VHTKod och SpecKod får också ha bokstäver A–Z och sparas med versaler, precis som ProjKod. Beslutet i v1.12 att hålla dem till siffror (för att upptäcka O i stället för 0) ändrades efter återkoppling: koderna är fritext i tidrapporteringen. Gäller formuläret, grund-tidkoden, matrisimporten, JSON-importen och sökningen. Ingen migrering (kolumnerna är redan text), så rollback till v1.12.0 går bra, men en kod med bokstäver i VHTKod eller SpecKod går då inte att spara om utan att ändras.
 
+### v1.14 · Kontaktpersoner med ersättare (storlek: liten)
+
+Önskemål: kontaktpersoner som hanteras på ett ställe, med ersättare som syns överallt. Så blev det i v1.14:
+
+- Ny flik Admin › Kontaktpersoner (planerare och admin) med ett kontaktregister: namn, roll, organisation, e-post och telefon (`Contact`). Kryssrutan Har ersättare visar en lista där ersättaren väljs bland de andra kontaktpersonerna (`Contact.SubstituteId`). En person kan inte vara sin egen ersättare, och ersättarna kan inte gå i ring (A → B → A).
+- Tolkning: teamledare, objektägare, beställare, ansvarig och applikationernas kontaktpersoner är fortfarande text och kopplas till registret på namnet (stora och små bokstäver och extra mellanslag räknas lika, `Contacts.Key` och `contactKey`). Inga nya kolumner på de befintliga tabellerna, inga namn behöver rättas först, och man kan fortfarande skriva ett namn som inte finns i registret. Byter man namn i registret ändras namnet överallt där det används.
+- Fälten för namnen föreslår kontaktpersonerna (`ContactInput.vue`) och visar roll, organisation och ersättare under fältet. Teamledare och applikationernas kontaktpersoner föreslår också resurserna.
+- Har kontaktpersonen en ersättare visas ersättningsikonen och ersättarens namn bredvid namnet (`SubstituteBadge.vue`, `ContactName.vue`): på team-, person-, uppdrags- och applikationssidorna, i tabellerna under Admin, i uppdragsformuläret och i sökningen. Registret skickas med i planeringen (`PlanningDto.Contacts`), så alla vyer kan slå upp ersättaren utan fler anrop.
+- Applikationssidan hämtar e-post, telefon och roll från registret när de saknas på applikationen.
+- Under registret listas namn som används men saknas bland kontaktpersonerna (`/api/contacts/usage`). De kan läggas till ett och ett eller alla på en gång (`/api/contacts/bulk`). Tas en kontaktperson bort står namnet kvar där det används, men utan ersättare.
+- Sökningen hittar kontaktpersonerna i registret, även de som inte används någonstans, på roll, organisation, e-post, telefon och ersättare. JSON-exporten och -importen har en ny del `contacts` (se `docs/egen-data.md`).
+- Rollback till v1.13 går bra: migreringen `Kontaktpersoner` lägger bara till tabellen `Contacts`, som den äldre versionen inte läser. Registret finns kvar i databasen och syns igen efter uppgradering.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.

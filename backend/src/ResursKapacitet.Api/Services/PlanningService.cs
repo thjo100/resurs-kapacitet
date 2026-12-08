@@ -66,7 +66,8 @@ public record PlanningDto(
     List<AssignmentDto> Assignments,
     List<AllocationDto> Allocations,
     long LastChangeId,
-    List<ApplicationRefDto>? Applications = null);
+    List<ApplicationRefDto>? Applications = null,
+    List<ContactDto>? Contacts = null);
 
 public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 {
@@ -143,7 +144,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
                 a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null)).ToList(),
             allocationDtos,
             lastChangeId,
-            apps);
+            apps,
+            await ContactEndpoints.ListAsync(db, ct));
     }
 
     /// <summary>En rad utan timmar visas för ett år om uppdraget är aktivt och dess period omfattar året.</summary>

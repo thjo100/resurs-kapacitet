@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-12-08",
+    "title": "Kontaktpersoner med ersättare",
+    "items": [
+      { "type": "new", "text": "Admin › Kontaktpersoner: ett register över kontaktpersonerna med roll, organisation, e-post och telefon. Kryssa i Har ersättare och välj ersättaren i listan som dyker upp, till exempel när någon är föräldraledig. Listan visar också var varje kontaktperson används, med länkar dit." },
+      { "type": "new", "text": "Har en kontaktperson en ersättare visas ersättaren med ersättningsikonen överallt där personen står: som teamledare, objektägare, beställare och ansvarig, på team-, person-, uppdrags- och applikationssidorna, i tabellerna under Admin och i sökningen." },
+      { "type": "new", "text": "Fälten för teamledare, objektägare, beställare, ansvarig och applikationernas kontaktpersoner föreslår kontaktpersonerna medan du skriver. Under fältet syns roll, organisation och ersättaren. Du kan fortfarande skriva ett namn som inte finns i registret." },
+      { "type": "improved", "text": "Namn som används men saknas bland kontaktpersonerna listas under registret och kan läggas till ett och ett eller alla på en gång. Byter du namn på en kontaktperson ändras namnet också överallt där det används." },
+      { "type": "improved", "text": "Applikationssidan hämtar e-post, telefon och roll från kontaktregistret när de inte är ifyllda på applikationen. Sökningen hittar kontaktpersonerna på roll, organisation, e-post, telefon och ersättare, och JSON-exporten och -importen tar med registret." }
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-12-08",
     "title": "Sortering och gruppering sparas",

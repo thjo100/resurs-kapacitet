@@ -287,6 +287,21 @@ public static class Seed
         db.CapacityOverrides.Add(new CapacityOverride { Resource = sara, Year = year, Month = 10, Hours = 60, Reason = "Utbildning" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = lisa, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
 
+        // Kontaktregistret (v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
+        var maria = new Contact
+        {
+            Name = "Maria Lund", Role = "Förvaltningsledare", Organization = "Verksamhetsstöd",
+            Email = "maria.lund@exempel.se", Phone = "010-123 45 68",
+        };
+        db.Contacts.AddRange(maria,
+            new Contact
+            {
+                Name = "Karin Holm", Role = "Objektägare", Organization = "Verksamhetsstöd",
+                Email = "karin.holm@exempel.se", Phone = "010-123 45 67", Substitute = maria,
+            },
+            new Contact { Name = "Per Ström", Role = "Förvaltningsledare", Organization = "Kundtjänst", Email = "per.strom@exempel.se" },
+            new Contact { Name = "Ola Dahl", Role = "Projektägare", Organization = "Digitalisering", Email = "ola.dahl@exempel.se" });
+
         db.ChangeLog.Add(new ChangeLogEntry
         {
             User = "System", EntityType = "System", Action = "Skapad",

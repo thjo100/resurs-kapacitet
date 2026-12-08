@@ -164,7 +164,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Uppdragssammanställning** per förvaltningsobjekt/projekt.
 - **Ändringslogg.** Visar vem som ändrade vad och när. Den är sökbar, och ändringar från andra syns direkt.
 - **Frånvaro och semester** per resurs och månad, månadsfaktorer (t.ex. juli 25 %) och ett planeringstak.
-- **Admin.** Resurser, team, objekt, uppdrag, användare och inställningar.
+- **Admin.** Resurser, team, objekt, uppdrag, kontaktpersoner, användare och inställningar.
+  - Kontaktpersoner med ersättare. Ersättaren visas med en ikon överallt där kontaktpersonen står.
   - Import och export (Excel och JSON).
   - Nedladdning av databasen som säkerhetskopia.
   - Kopiera ett års plan till ett annat år.

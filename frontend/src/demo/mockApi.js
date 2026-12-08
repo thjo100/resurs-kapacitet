@@ -3,6 +3,7 @@
 import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
 import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
+import { contactKey } from '../utils/contacts.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -161,6 +162,7 @@ function planning(year) {
     allocations,
     lastChangeId: db.changes.at(-1)?.id ?? 0,
     applications: [...db.applications].sort((a, b) => svSort(a.name, b.name)).map(appRef),
+    contacts: contactList(),
   }
 }
 const meDto = (u) =>
@@ -843,6 +845,8 @@ function migrate(d) {
   }
   // Demodata från före v1.11 saknar förslag.
   d.feedback ??= seedFeedback(d)
+  // Demodata från före v1.14 saknar kontaktregistret.
+  d.contacts ??= seedContacts(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1251,7 +1255,10 @@ on('GET', '/api/search', (q) => {
   const statusName = (s) => STATUS[s] ?? s
   // Applikationer där en person är kontaktperson (matchas på namn).
   const visibleApps = db.applications.filter((x) => planner || x.isActive)
-  const contactOf = (name) => [...new Set(visibleApps.filter((x) => x.contacts.some((c) => same(c.name.trim(), name.trim()))).map((x) => x.name))].join(', ')
+  const contactOf = (name) => [...new Set(visibleApps.filter((x) => x.contacts.some((c) => contactKey(c.name) === contactKey(name))).map((x) => x.name))].join(', ')
+  // Kontaktregistret (v1.14): roll, organisation och ersättare för namnen.
+  const inRegistry = (name) => db.contacts.find((c) => contactKey(c.name) === contactKey(name)) ?? null
+  const substituteOf = (c) => (c?.substituteId != null ? nameOf(db.contacts, c.substituteId) : null)
   for (const r of db.resources.filter((r) => planner || r.isActive)) {
     const hidden = parseSections(r.hiddenSections, PERSON_SECTIONS)
     const team = db.teams.find((x) => x.id === r.teamId)
@@ -1261,18 +1268,20 @@ on('GET', '/api/search', (q) => {
     const role = (r.role ?? '') + (r.type === 'Konsult' ? ', konsult' : r.type === 'Praktikant' ? ', praktikant' : '')
     cands.push({
       type: 'person', id: r.id, title: r.name, sub: [role, team?.name].filter(Boolean).join(' · '), href: `/person/${r.slug}`,
-      fields: [['roll', r.role, 12], ['kompetenser', hidden.includes('kompetenser') ? null : splitSkills(r.skills).join(', '), 15], ['uppdrag', asgNames, 10], ['kontaktperson för', contactOf(r.name), 8], ['team', team?.name, 5], ['just nu', currentStatus(r), 2], ['om mig', plainText(r.aboutHtml), 0]],
+      fields: [['roll', r.role, 12], ['kompetenser', hidden.includes('kompetenser') ? null : splitSkills(r.skills).join(', '), 15], ['uppdrag', asgNames, 10], ['kontaktperson för', contactOf(r.name), 8], ['ersättare', substituteOf(inRegistry(r.name)), 4], ['team', team?.name, 5], ['just nu', currentStatus(r), 2], ['om mig', plainText(r.aboutHtml), 0]],
       badge: r.isActive ? null : 'Inaktiv', badgeKind: 'chip', photoVersion: photoVersion(r.id), color: team?.color ?? null,
     })
   }
-  const names = new Set(db.resources.map((r) => r.name.trim().toLowerCase()))
+  const names = new Set(db.resources.map((r) => contactKey(r.name)))
   const contacts = new Map()
   const addContact = (name, role) => {
-    if (!name?.trim() || names.has(name.trim().toLowerCase())) return
-    const k = name.trim().toLowerCase()
-    if (!contacts.has(k)) contacts.set(k, { name: name.trim(), roles: [] })
-    if (!contacts.get(k).roles.includes(role)) contacts.get(k).roles.push(role)
+    const k = contactKey(name)
+    if (!k || names.has(k)) return
+    if (!contacts.has(k)) contacts.set(k, { name: cleanText(name), roles: [] })
+    if (role && !contacts.get(k).roles.includes(role)) contacts.get(k).roles.push(role)
   }
+  // Registrets namn först, så att namnet skrivs som i registret. Även de som inte används någonstans hittas.
+  db.contacts.forEach((c) => addContact(c.name, ''))
   db.objects.filter((o) => planner || o.isActive).forEach((o) => addContact(o.owner, `objektägare ${o.name}`))
   db.teams.filter((x) => planner || x.isActive).forEach((x) => addContact(x.lead, `teamledare ${x.name}`))
   db.assignments.filter((a) => a.status !== 'Klar').forEach((a) => (addContact(a.requester, `beställare ${a.name}`), addContact(a.responsible, `ansvarig ${a.name}`)))
@@ -1281,13 +1290,18 @@ on('GET', '/api/search', (q) => {
   for (const { name, roles } of contacts.values()) {
     const req = roles.filter((x) => x.startsWith('beställare')).length
     const appContact = roles.filter((x) => x.startsWith('kontaktperson'))
+    const entry = inRegistry(name)
     const sub = [
+      entry?.role, entry?.organization,
       ...roles.filter((x) => x.startsWith('objektägare')).map(cap),
       ...roles.filter((x) => x.startsWith('teamledare')).map(cap),
       req ? `beställare för ${req} uppdrag` : null,
       appContact.length === 1 ? cap(appContact[0]) : appContact.length > 1 ? `kontaktperson för ${appContact.length} applikationer` : null,
     ].filter(Boolean).join(' · ')
-    cands.push({ type: 'person', id: null, title: name, sub, href: `/uppdrag?q=${encodeURIComponent(name)}`, fields: [['roller', roles.join(', '), 10]], badge: 'Kontaktperson', badgeKind: 'chip' })
+    // Används namnet ingenstans leder träffen till registret (planerare) eller till sökningen.
+    const href = roles.length ? `/uppdrag?q=${encodeURIComponent(name)}` : planner ? `/admin/kontaktpersoner?q=${encodeURIComponent(name)}` : `/sok?q=${encodeURIComponent(name)}`
+    const fields = [['roller', roles.join(', '), 10], ['roll', entry?.role, 12], ['organisation', entry?.organization, 8], ['e-post', entry?.email, 4], ['telefon', entry?.phone, 4], ['ersättare', substituteOf(entry), 4]]
+    cands.push({ type: 'person', id: null, title: name, sub, href, fields, badge: 'Kontaktperson', badgeKind: 'chip' })
   }
   for (const x of db.teams.filter((x) => planner || x.isActive)) {
     const n = db.resources.filter((r) => r.teamId === x.id && r.isActive).length
@@ -2347,6 +2361,149 @@ on('DELETE', '/api/feedback/:id', (_, __, id) => {
   return null
 })
 
+// ---------- Kontaktregistret (samma regler som ContactEndpoints.cs och Contacts.cs, v1.14) ----------
+const CONTACT = 'Kontaktperson'
+const isPhone = (s) => !!s && s.length <= 40 && /^\+?[0-9][0-9 ()\-]{1,38}$/.test(s)
+const places = (n) => (n === 1 ? 'ett ställe' : `${n} ställen`)
+const listText = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} och ${items.at(-1)}`)
+const contactDto = (c) => ({
+  id: c.id, name: c.name, role: c.role ?? null, organization: c.organization ?? null, email: c.email ?? null, phone: c.phone ?? null,
+  substituteId: c.substituteId ?? null, hasSubstitute: c.substituteId != null,
+})
+const contactList = () => [...db.contacts].sort((a, b) => svSort(a.name, b.name)).map(contactDto)
+
+// Ersättaren måste finnas, får inte vara personen själv och får inte ge en ring av ersättare.
+function substituteError(self, subId, byId) {
+  if (subId == null) return null
+  const sub = byId.get(subId)
+  if (!sub) return 'Ersättaren finns inte bland kontaktpersonerna.'
+  if (self.id && subId === self.id) return 'En kontaktperson kan inte vara sin egen ersättare.'
+  if (!self.id) return null
+  const chain = [self.name, sub.name]
+  const seen = new Set([self.id, sub.id])
+  for (let cur = sub; cur.substituteId != null; ) {
+    const next = cur.substituteId
+    if (next === self.id)
+      return chain.length === 2
+        ? `${sub.name} har redan ${self.name} som ersättare. Två personer kan inte vara varandras ersättare.`
+        : `Det blir en ring av ersättare: ${chain.join(' → ')} → ${self.name}. Välj någon annan.`
+    if (seen.has(next) || !byId.has(next)) break
+    seen.add(next)
+    cur = byId.get(next)
+    chain.push(cur.name)
+  }
+  return null
+}
+function applyContact(c, b) {
+  const name = cleanText(b.name) ?? fail('Kontaktpersonen måste ha ett namn.')
+  if (name.length > 120) fail('Namnet får vara högst 120 tecken.')
+  const role = cleanText(b.role)
+  const organization = cleanText(b.organization)
+  if ((role?.length ?? 0) > 120 || (organization?.length ?? 0) > 120) fail(`${name}: roll och organisation får vara högst 120 tecken.`)
+  const email = cleanText(b.email)
+  if (email && !isEmail(email)) fail(`E-postadressen för ${name} ser inte rätt ut.`)
+  const phone = cleanText(b.phone)
+  if (phone && !isPhone(phone)) fail(`Telefonnumret för ${name} ser inte rätt ut. Använd siffror, mellanslag, + och -.`)
+  if (db.contacts.some((x) => x.id !== c.id && contactKey(x.name) === contactKey(name))) fail(`Det finns redan en kontaktperson som heter ${name}.`, 409)
+  let subId = b.substituteId ? Number(b.substituteId) : null
+  if (b.hasSubstitute === false) subId = null
+  else if (b.hasSubstitute === true && !subId) fail('Välj ersättaren, eller ta bort kryssrutan Har ersättare.')
+  const self = { id: c.id ?? 0, name, substituteId: subId }
+  const byId = new Map([...db.contacts.filter((x) => x.id !== c.id), self].map((x) => [x.id, x]))
+  const error = substituteError(self, subId, byId)
+  if (error) fail(error)
+  Object.assign(c, { name, role, organization, email, phone, substituteId: subId })
+}
+// Byter namn där det gamla namnet används. Returnerar antalet ändrade ställen.
+function renameUses(oldName, newName) {
+  const key = contactKey(oldName)
+  const newKey = contactKey(newName)
+  const match = (s) => s != null && contactKey(s) === key && s !== newName
+  let n = 0
+  for (const t of db.teams) if (match(t.lead)) (t.lead = newName), n++
+  for (const o of db.objects) if (match(o.owner)) (o.owner = newName), n++
+  for (const a of db.assignments) {
+    if (match(a.requester)) (a.requester = newName), n++
+    if (match(a.responsible)) (a.responsible = newName), n++
+  }
+  for (const app of db.applications) {
+    for (const c of [...app.contacts].filter((x) => match(x.name))) {
+      // Står det nya namnet redan som kontaktperson av samma slag räcker det med den raden.
+      if (key !== newKey && app.contacts.some((x) => x !== c && x.kind === c.kind && contactKey(x.name) === newKey)) app.contacts = app.contacts.filter((x) => x !== c)
+      else c.name = newName
+      n++
+    }
+  }
+  return n
+}
+on('GET', '/api/contacts', () => contactList())
+on('GET', '/api/contacts/usage', () => {
+  planner()
+  const map = new Map()
+  for (const c of db.contacts) map.set(contactKey(c.name), { name: c.name, contactId: c.id, uses: [] })
+  const add = (name, kind, label, href) => {
+    const k = contactKey(name)
+    if (!k) return
+    if (!map.has(k)) map.set(k, { name: cleanText(name), contactId: null, uses: [] })
+    map.get(k).uses.push({ kind, label, href })
+  }
+  ;[...db.teams].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)).forEach((t) => add(t.lead, 'Teamledare', t.name, `/team/${t.slug}`))
+  ;[...db.objects].sort((a, b) => svSort(a.name, b.name)).forEach((o) => add(o.owner, 'Objektägare', o.name, `/uppdrag?q=${encodeURIComponent(o.name)}`))
+  for (const a of [...db.assignments].sort((x, y) => svSort(x.name, y.name))) {
+    add(a.requester, 'Beställare', a.name, `/uppdrag/${a.id}`)
+    add(a.responsible, 'Ansvarig', a.name, `/uppdrag/${a.id}`)
+  }
+  for (const app of [...db.applications].sort((a, b) => svSort(a.name, b.name)))
+    for (const c of [...app.contacts].sort((a, b) => (a.kind === b.kind ? a.sortOrder - b.sortOrder : a.kind === 'It' ? -1 : 1)))
+      add(c.name, c.kind === 'It' ? 'Kontaktperson IT' : 'Kontaktperson verksamheten', app.name, `/applikationer/${app.slug}`)
+  return [...map.values()].sort((a, b) => (a.contactId == null) - (b.contactId == null) || svSort(a.name, b.name))
+})
+on('POST', '/api/contacts', (_, b) => {
+  planner()
+  const c = { id: null, createdAt: nowIso() }
+  applyContact(c, b)
+  c.id = nextId('contactPeople')
+  db.contacts.push(c)
+  const sub = db.contacts.find((x) => x.id === c.substituteId)
+  log(CONTACT, c.id, 'Skapad', `Kontaktpersonen ${c.name} lades till` + (sub ? ` med ersättaren ${sub.name}` : ''))
+  return { contact: contactDto(c), renamed: 0, message: null }
+})
+on('PUT', '/api/contacts/:id', (_, b, id) => {
+  planner()
+  const c = db.contacts.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const subName = (sid) => (sid == null ? null : nameOf(db.contacts, sid))
+  const before = { ...c, sub: subName(c.substituteId) }
+  applyContact(c, b)
+  const renamed = before.name !== c.name ? renameUses(before.name, c.name) : 0
+  let d = diff(['Namn', before.name, c.name], ['Roll', before.role, c.role], ['Organisation', before.organization, c.organization], ['E-post', before.email, c.email], ['Telefon', before.phone, c.phone], ['Ersättare', before.sub, subName(c.substituteId)])
+  if (renamed) d += ` (namnet ändrades på ${places(renamed)} där kontaktpersonen används)`
+  if (d) log(CONTACT, c.id, 'Ändrad', `Kontaktpersonen ${c.name} ändrades: ${d}`)
+  return { contact: contactDto(c), renamed, message: renamed ? `Kontaktpersonen sparades. Namnet ändrades också på ${places(renamed)} där den används.` : null }
+})
+on('DELETE', '/api/contacts/:id', (_, __, id) => {
+  planner()
+  const c = db.contacts.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  // De som hade personen som ersättare får ingen ersättare.
+  const replaced = db.contacts.filter((x) => x.substituteId === id)
+  replaced.forEach((x) => (x.substituteId = null))
+  db.contacts = db.contacts.filter((x) => x.id !== id)
+  log(CONTACT, id, 'Borttagen', `Kontaktpersonen ${c.name} togs bort` + (replaced.length ? `. ${listText(replaced.map((x) => x.name))} har inte längre någon ersättare` : ''))
+  return null
+})
+on('POST', '/api/contacts/bulk', (_, b) => {
+  planner()
+  const names = []
+  for (const n of (b.names ?? []).map(cleanText).filter(Boolean)) if (!names.some((x) => contactKey(x) === contactKey(n))) names.push(n)
+  if (names.length > 500) fail('Högst 500 namn på en gång.')
+  const tooLong = names.find((n) => n.length > 120)
+  if (tooLong) fail(`Namnet ${tooLong.slice(0, 20)}… är för långt (högst 120 tecken).`)
+  const existing = new Set(db.contacts.map((c) => contactKey(c.name)))
+  const added = names.filter((n) => !existing.has(contactKey(n))).sort(svSort)
+  for (const name of added) db.contacts.push({ id: nextId('contactPeople'), name, role: null, organization: null, email: null, phone: null, substituteId: null, createdAt: nowIso() })
+  if (added.length) log(CONTACT, null, 'Skapad', added.length === 1 ? `Kontaktpersonen ${added[0]} lades till` : `${added.length} kontaktpersoner lades till: ${added.join(', ')}`)
+  return { added: added.length, names: added }
+})
+
 export async function mockRequest(method, url, body) {
   await new Promise((r) => setTimeout(r, 60))
   const u = new URL(url, 'http://demo.local')
@@ -2368,6 +2525,20 @@ export async function mockRequest(method, url, body) {
     }
   }
   fail('Hittades inte.', 404)
+}
+
+// Kontaktregistret i demodatan (samma som Seed.cs, v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
+// Körs också för demodata från före v1.14, innan resten av modulen har lästs in.
+function seedContacts(d) {
+  const t = new Date().toISOString()
+  const c = (id, name, role, organization, email, phone = null, substituteId = null) => ({ id, name, role, organization, email, phone, substituteId, createdAt: t })
+  d.seq.contactPeople = 4
+  return [
+    c(1, 'Maria Lund', 'Förvaltningsledare', 'Verksamhetsstöd', 'maria.lund@exempel.se', '010-123 45 68'),
+    c(2, 'Karin Holm', 'Objektägare', 'Verksamhetsstöd', 'karin.holm@exempel.se', '010-123 45 67', 1),
+    c(3, 'Per Ström', 'Förvaltningsledare', 'Kundtjänst', 'per.strom@exempel.se'),
+    c(4, 'Ola Dahl', 'Projektägare', 'Digitalisering', 'ola.dahl@exempel.se'),
+  ]
 }
 
 // Förslag i demodatan (samma som Seed.cs).
@@ -2554,6 +2725,7 @@ function seed(year) {
   )
   d.changes.push({ id: id('changes'), timestamp: t, user: 'System', entityType: 'System', entityId: null, action: 'Skapad', summary: `Demodata skapades för ${year} (3 team, 8 resurser, 10 uppdrag, 10 applikationer)`, resourceId: null, assignmentId: null })
   d.feedback = seedFeedback(d)
+  d.contacts = seedContacts(d)
   return d
 }
 

@@ -13,6 +13,7 @@ import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LinkList from '../components/LinkList.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -92,7 +93,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
         <div class="profile-head">
           <PersonPhoto class="photo" :id="person.id" :name="person.name" :version="person.photoVersion" :size="116" />
           <div class="ph-text">
-            <h1>{{ person.name }} <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
+            <h1>{{ person.name }}<SubstituteBadge :name="person.name" /> <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
             <p class="muted">
               {{ subtitle }}<template v-if="subtitle && person.team"> · </template>
               <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>

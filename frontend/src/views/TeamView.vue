@@ -14,6 +14,7 @@ import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import LinkList from '../components/LinkList.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -90,7 +91,7 @@ const memberPct = (m) => {
         <div v-if="team.lead" class="hero-lead">
           <component :is="team.leadPerson ? 'RouterLink' : 'span'" :to="team.leadPerson ? `/person/${team.leadPerson.slug}` : undefined" class="person-link">
             <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
-            <span><span class="muted small">Teamledare</span><br /><span class="pl-name">{{ team.lead }}</span></span>
+            <span><span class="muted small">Teamledare</span><br /><span class="pl-name">{{ team.lead }}</span><SubstituteBadge :name="team.lead" /></span>
           </component>
           <span class="muted small">{{ team.members.length }} {{ team.members.length === 1 ? 'person' : 'personer' }}</span>
         </div>
@@ -285,7 +286,7 @@ const memberPct = (m) => {
                 class="person-link"
               >
                 <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
-                <span><span class="pl-name">{{ team.lead }}</span><br /><span class="muted small">Teamledare</span></span>
+                <span><span class="pl-name">{{ team.lead }}</span><SubstituteBadge :name="team.lead" /><br /><span class="muted small">Teamledare</span></span>
               </component>
               <p v-else class="muted small">Teamet har ingen teamledare angiven.</p>
               <p v-if="team.lastEdit" class="faint xs">Sidan ändrades senast {{ fmtDate(team.lastEdit.timestamp) }} av {{ team.lastEdit.user }}.</p>

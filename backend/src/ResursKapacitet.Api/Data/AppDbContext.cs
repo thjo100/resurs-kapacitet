@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApplicationContact> ApplicationContacts => Set<ApplicationContact>();
     public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
     public DbSet<Feedback> Feedback => Set<Feedback>();
+    public DbSet<Contact> Contacts => Set<Contact>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -266,6 +267,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UserId);
             // Tas kontot bort finns förslaget kvar, med namnet.
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Kontaktregistret (v1.14). Namnet är unikt; att stora och små bokstäver räknas lika kontrolleras i koden.
+        b.Entity<Contact>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.Contacts.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Role).HasMaxLength(Services.Contacts.TextMaxLength);
+            e.Property(x => x.Organization).HasMaxLength(Services.Contacts.TextMaxLength);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(Services.Contacts.PhoneMaxLength);
+            // Tas ersättaren bort får personen ingen ersättare.
+            e.HasOne(x => x.Substitute).WithMany().HasForeignKey(x => x.SubstituteId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());

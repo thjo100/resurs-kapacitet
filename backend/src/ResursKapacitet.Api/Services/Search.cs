@@ -43,6 +43,12 @@ public static class Search
             .Include(a => a.Contacts).Include(a => a.Assignments).AsSplitQuery().ToListAsync(ct);
         var allocations = await db.Allocations.AsNoTracking().Select(a => new { a.ResourceId, a.AssignmentId }).ToListAsync(ct);
         var photos = await db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt }).ToListAsync(ct);
+        // Kontaktregistret (v1.14): roll, organisation och ersättare för namnen.
+        var registry = await db.Contacts.AsNoTracking().ToListAsync(ct);
+        var registryById = registry.ToDictionary(c => c.Id);
+        var registryBy = registry.GroupBy(c => Contacts.Key(c.Name)).ToDictionary(g => g.Key, g => g.First());
+        Contact? InRegistry(string? name) => registryBy.GetValueOrDefault(Contacts.Key(name));
+        string? SubstituteOf(Contact? c) => c?.SubstituteId is { } sid ? registryById.GetValueOrDefault(sid)?.Name : null;
         var photoBy = photos.ToDictionary(p => p.ResourceId, p => PersonPages.PhotoVersion(p.UpdatedAt));
         var teamBy = teams.ToDictionary(t => t.Id);
         var objectBy = objects.ToDictionary(o => o.Id);
@@ -51,7 +57,7 @@ public static class Search
         var now = DateTime.UtcNow;
         // Applikationer där en person är kontaktperson (matchas på namn).
         var contactOf = apps.Where(x => planner || x.IsActive)
-            .SelectMany(x => x.Contacts.Select(c => (Key: c.Name.Trim().ToLowerInvariant(), x.Name)))
+            .SelectMany(x => x.Contacts.Select(c => (Key: Contacts.Key(c.Name), x.Name)))
             .ToLookup(x => x.Key, x => x.Name);
 
         var candidates = new List<Candidate>();
@@ -76,24 +82,27 @@ public static class Search
                 ("roll", r.Role, 12),
                 ("kompetenser", hidden.Contains(PersonPages.Skills) ? null : string.Join(", ", PersonPages.SplitSkills(r.Skills)), 15),
                 ("uppdrag", asgNames, 10),
-                ("kontaktperson för", string.Join(", ", contactOf[r.Name.Trim().ToLowerInvariant()].Distinct()), 8),
+                ("kontaktperson för", string.Join(", ", contactOf[Contacts.Key(r.Name)].Distinct()), 8),
+                ("ersättare", SubstituteOf(InRegistry(r.Name)), 4),
                 ("team", team?.Name, 5),
                 ("just nu", PersonPages.CurrentStatus(r, now), 2),
                 ("om mig", RichText.ToPlainText(r.AboutHtml), 0),
             ], r.IsActive ? null : "Inaktiv", "chip", photoBy.TryGetValue(r.Id, out var pv) ? pv : null, team?.Color));
         }
 
-        // ---- Kontaktpersoner: objektägare, beställare, ansvariga och teamledare som inte är resurser ----
-        var resourceNames = resources.Select(r => r.Name.Trim().ToLowerInvariant()).ToHashSet();
+        // ---- Kontaktpersoner: kontaktregistret, objektägare, beställare, ansvariga och teamledare som inte är resurser ----
+        var resourceNames = resources.Select(r => Contacts.Key(r.Name)).ToHashSet();
         var contacts = new Dictionary<string, (string Name, List<string> Roles)>();
         void AddContact(string? name, string role)
         {
             if (string.IsNullOrWhiteSpace(name)) return;
-            var key = name.Trim().ToLowerInvariant();
+            var key = Contacts.Key(name);
             if (resourceNames.Contains(key)) return;
-            if (!contacts.TryGetValue(key, out var c)) contacts[key] = c = (name.Trim(), []);
-            if (!c.Roles.Contains(role)) c.Roles.Add(role);
+            if (!contacts.TryGetValue(key, out var c)) contacts[key] = c = (ApplicationViews.Clean(name)!, []);
+            if (role.Length > 0 && !c.Roles.Contains(role)) c.Roles.Add(role);
         }
+        // Registrets namn först, så att namnet skrivs som i registret. Även de som inte används någonstans hittas.
+        foreach (var c in registry) AddContact(c.Name, "");
         foreach (var o in objects.Where(o => planner || o.IsActive)) AddContact(o.Owner, $"objektägare {o.Name}");
         foreach (var t in teams.Where(t => planner || t.IsActive)) AddContact(t.Lead, $"teamledare {t.Name}");
         foreach (var a in assignments.Where(a => a.Status != AssignmentStatus.Klar))
@@ -109,13 +118,25 @@ public static class Search
             var owner = roles.Where(r => r.StartsWith("objektägare")).ToList();
             var requester = roles.Count(r => r.StartsWith("beställare"));
             var appContact = roles.Where(r => r.StartsWith("kontaktperson")).ToList();
-            var sub = string.Join(" · ", owner.Select(Capitalize)
+            var entry = InRegistry(name);
+            var sub = string.Join(" · ", new[] { entry?.Role, entry?.Organization }.OfType<string>()
+                .Concat(owner.Select(Capitalize))
                 .Concat(roles.Where(r => r.StartsWith("teamledare")).Select(Capitalize))
                 .Append(requester > 0 ? $"beställare för {requester} uppdrag" : null)
                 .Append(appContact.Count == 1 ? Capitalize(appContact[0]) : appContact.Count > 1 ? $"kontaktperson för {appContact.Count} applikationer" : null)
                 .OfType<string>());
-            candidates.Add(new Candidate("person", null, name, sub, $"/uppdrag?q={Uri.EscapeDataString(name)}",
-                [("roller", string.Join(", ", roles), 10)], "Kontaktperson", "chip"));
+            // Används namnet ingenstans leder träffen till registret (planerare) eller till sökningen.
+            var href = roles.Count > 0 ? $"/uppdrag?q={Uri.EscapeDataString(name)}"
+                : planner ? $"/admin/kontaktpersoner?q={Uri.EscapeDataString(name)}" : $"/sok?q={Uri.EscapeDataString(name)}";
+            candidates.Add(new Candidate("person", null, name, sub, href,
+            [
+                ("roller", string.Join(", ", roles), 10),
+                ("roll", entry?.Role, 12),
+                ("organisation", entry?.Organization, 8),
+                ("e-post", entry?.Email, 4),
+                ("telefon", entry?.Phone, 4),
+                ("ersättare", SubstituteOf(entry), 4),
+            ], "Kontaktperson", "chip"));
         }
 
         // ---- Team ----

@@ -13,6 +13,7 @@ import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import ContactName from '../components/ContactName.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -270,16 +271,16 @@ function removed() {
               <dd>
                 <template v-if="page.object">
                   <span class="chip dot" :style="{ '--chip-color': page.object.color }">{{ page.object.name }}</span>
-                  <span v-if="page.object.owner" class="muted"> · ägare {{ page.object.owner }}</span>
+                  <span v-if="page.object.owner" class="muted"> · ägare <ContactName :name="page.object.owner" /></span>
                 </template>
                 <span v-else class="faint">–</span>
               </dd>
               <dt>Period</dt>
               <dd>{{ period ?? 'Ingen period angiven' }}</dd>
               <dt>Beställare</dt>
-              <dd>{{ page.requester ?? '–' }}</dd>
+              <dd><ContactName :name="page.requester ?? ''" /></dd>
               <dt>Ansvarig</dt>
-              <dd>{{ page.responsible ?? '–' }}</dd>
+              <dd><ContactName :name="page.responsible ?? ''" /></dd>
               <template v-if="page.upgradeFrom">
                 <dt>Uppgraderar bort</dt>
                 <dd>{{ page.upgradeFrom }}</dd>

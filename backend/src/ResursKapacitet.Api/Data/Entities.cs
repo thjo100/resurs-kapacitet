@@ -286,6 +286,28 @@ public class ApplicationContact
     public int SortOrder { get; set; }
 }
 
+/// <summary>
+/// Kontaktperson i kontaktregistret (v1.14, Admin › Kontaktpersoner). Kopplas på namn till teamledare,
+/// objektägare, beställare, ansvariga och applikationernas kontaktpersoner, som fortfarande sparas som text.
+/// Har personen en ersättare visas ersättaren överallt där personen står.
+/// </summary>
+public class Contact
+{
+    public int Id { get; set; }
+    /// <summary>Unikt namn (stora och små bokstäver räknas som samma).</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Roll eller titel, t.ex. "Förvaltningsledare".</summary>
+    public string? Role { get; set; }
+    /// <summary>Organisation eller enhet, t.ex. "Ekonomi".</summary>
+    public string? Organization { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>Ersättaren, en annan kontaktperson. Null = ingen ersättare.</summary>
+    public int? SubstituteId { get; set; }
+    public Contact? Substitute { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Koppling mellan applikation och uppdrag (många-till-många).</summary>
 public class ApplicationAssignment
 {
