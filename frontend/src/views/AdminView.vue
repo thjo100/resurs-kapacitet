@@ -2,10 +2,11 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
+import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal, resourceAllocated, thresholds } from '../store.js'
 import { MONTHS, sum } from '../utils/calc.js'
 import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
 import { codeText } from '../utils/timecode.js'
+import { currentPercent, nextChange, dateText, periodText } from '../utils/employment.js'
 import CrudSection from '../components/CrudSection.vue'
 import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
@@ -54,7 +55,8 @@ const resourceColumns = [
   { key: 'role', label: 'Roll', format: (r) => r.role ?? '–' },
   { key: 'type', label: 'Typ', format: (r) => RESOURCE_TYPES[r.type] },
   { key: 'capacityPerMonth', label: 'Kapacitet', class: 'num', format: (r) => (r.capacityPerMonth ? `${r.capacityPerMonth} h` : 'Standard') },
-  { key: 'employmentPercent', label: 'Syss.', class: 'num', format: (r) => `${r.employmentPercent} %` },
+  // Graden som gäller i dag. Perioder (v1.15) visas i verktygstipset på cellen.
+  { key: 'employmentPercent', label: 'Syss.', class: 'num', format: (r) => `${currentPercent(r.employmentPercent, r.employmentPeriods)} %` },
   { key: 'cap', label: 'Planerbart (år)', class: 'num', format: (r) => `${fmt(sum(r.capacity))} h` },
   { key: 'period', label: 'Period', format: (r) => (r.startDate || r.endDate ? `${r.startDate ? fmtDate(r.startDate) : '…'} – ${r.endDate ? fmtDate(r.endDate) : '…'}` : 'Tillsvidare') },
   { key: 'isActive', label: 'Aktiv', format: (r) => (r.isActive ? 'Ja' : 'Nej') },
@@ -65,12 +67,40 @@ const resourceFields = [
   { key: 'role', label: 'Roll / kompetens', placeholder: 'T.ex. Systemutvecklare' },
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(RESOURCE_TYPES), default: 'Intern' },
   { key: 'capacityPerMonth', label: 'Kapacitet h/mån vid 100 %', type: 'number', min: 0, max: 400, hint: 'Lämna tomt för standardkapacitet (Inställningar).' },
-  { key: 'employmentPercent', label: 'Sysselsättningsgrad %', type: 'number', min: 0, max: 100, default: 100 },
+  { key: 'employmentPercent', label: 'Ordinarie sysselsättningsgrad %', type: 'number', min: 0, max: 100, default: 100 },
+  {
+    key: 'employmentPeriods',
+    label: 'Perioder med annan sysselsättningsgrad',
+    type: 'employment',
+    props: (item, data) => ({
+      ordinary: Number(data.employmentPercent ?? 100) || 0,
+      resource: { capacityPerMonth: data.capacityPerMonth === '' ? null : data.capacityPerMonth, startDate: data.startDate || null, endDate: data.endDate || null },
+      settings: p.value?.settings ?? null,
+      year: year.value,
+      absences: item?.absences ?? [],
+      baseline: item?.capacity ?? null,
+      planned: item ? resourceAllocated(item.id) : null,
+      thresholds: thresholds.value ?? null,
+    }),
+  },
   { key: 'startDate', label: 'Startdatum', type: 'date' },
   { key: 'endDate', label: 'Slutdatum', type: 'date', hint: 'Kapaciteten blir 0 utanför perioden.' },
   { key: 'notes', label: 'Kommentar', type: 'textarea' },
   { key: 'isActive', label: 'Aktiv', type: 'checkbox', default: true },
 ]
+// Verktygstips för kolumnen Syss.: ordinarie grad, perioderna och nästa ändring (v1.15).
+function employmentTitle(r) {
+  const periods = r.employmentPeriods ?? []
+  if (!periods.length) return `Ordinarie ${r.employmentPercent} %`
+  const next = nextChange(r.employmentPercent, periods)
+  return [
+    `Ordinarie ${r.employmentPercent} %`,
+    ...periods.map((x) => periodText(x) + (x.note ? ` (${x.note})` : '')),
+    next ? `Nästa ändring: ${next.percent} % från ${dateText(next.date)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 const resourceDelete = (r) => {
   const rows = index.value?.allocByResource.get(r.id)?.length ?? 0
   return `${r.name} tas bort${rows ? ` tillsammans med ${rows} uppdragsrader och alla deras timmar` : ''}. Tips: markera som inaktiv i stället för att behålla historiken.`
@@ -255,9 +285,16 @@ async function copyYear() {
         :columns="resourceColumns"
         :fields="resourceFields"
         :delete-message="resourceDelete"
-        description="Frånvaro och avvikande kapacitet per månad anges direkt i planeringen (klicka på kapacitetsraden)."
+        description="Frånvaro och avvikande kapacitet per månad anges direkt i planeringen (klicka på kapacitetsraden). Där kan planerare också ändra sysselsättningen för en period."
         @changed="refresh"
-      />
+      >
+        <template #cell-employmentPercent="{ item }">
+          <span class="emp-cell" :title="employmentTitle(item)">
+            {{ currentPercent(item.employmentPercent, item.employmentPeriods) }} %
+            <Icon v-if="item.employmentPeriods?.length" name="calendar" :size="12" class="faint" />
+          </span>
+        </template>
+      </CrudSection>
       <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh">
         <template #cell-lead="{ item }"><ContactName :name="item.lead ?? ''" /></template>
       </CrudSection>
@@ -417,6 +454,11 @@ async function copyYear() {
 </template>
 
 <style scoped>
+.emp-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .tabs {
   display: flex;
   gap: 2px;

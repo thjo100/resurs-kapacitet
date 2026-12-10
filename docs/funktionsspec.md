@@ -7,7 +7,8 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 | Entitet | Fält |
 |---|---|
-| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
+| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), ordinarie sysselsättningsgrad %, sysselsättningsperioder (v1.15), start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
+| **Sysselsättningsperiod** (v1.15) | resurs, från-datum, till-datum (tomt = tills vidare), grad 0–100 %, anteckning (högst 100 tecken). Perioderna får inte överlappa, högst 20 per resurs. Utanför perioderna gäller den ordinarie graden |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
 | **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
@@ -24,8 +25,12 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 ## Beräkningar
 
-- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsgrad × månadsfaktor × planeringstak (90 %).
-  Finns en avvikelse används den i stället. Utanför anställningsperioden är kapaciteten 0.
+- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsfaktor(r, m) × månadsfaktor × planeringstak (90 %), avrundat till heltal.
+  Finns en avvikelse används den i stället, men bara en månad då personen är anställd någon vardag.
+- **Sysselsättningsfaktor(r, m)** (v1.15) = medelvärdet av graden över månadens vardagar (mån–fre). Graden en dag är
+  perioden som täcker dagen, annars den ordinarie. Dagar utanför anställningen räknas som 0, så en anställning eller
+  period som börjar eller slutar mitt i en månad ger en del av månaden. Utan perioder och med hela månader blir
+  resultatet detsamma som före v1.15. Logik i `Services/Employment.cs` och `frontend/src/utils/employment.js`.
 - **Planerat(r, m)** = summan av resursens allokeringar i månaden.
 - **Beläggning** = planerat / kapacitet. **Ledigt** = kapacitet − planerat (negativt betyder överbelagd).
 - **Kvar att fördela per uppdrag** = estimat − fördelat (alla år). Negativt värde betyder överfördelat.
@@ -185,3 +190,13 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - En länk med `?grupp=` eller `?sort=` styr bara den visningen och ändrar inte det sparade valet.
     - Valen loggas inte i ändringsloggen: de är personliga och en ny rad där får andras webbläsare att ladda om planeringen.
     - Logik i `frontend/src/utils/prefs.js` och `backend/.../Services/UserPreferences.cs`.
+
+### Sysselsättning i perioder (v1.15)
+
+39. ✅ **Sysselsättningsgrad som varierar under året**
+    - Ordinarie grad plus perioder med eget datumintervall och egen grad, till exempel föräldraledighet på deltid eller en ny grad från ett visst datum. Se Sysselsättningsperiod och Beräkningar.
+    - Ändras under Admin › Resurser (tillsammans med resursen) och i Planeringen via kapacitetsdialogen (`PUT /api/resources/{id}/employment`, Planerare). Ordinarie grad ändras bara av admin.
+    - Förhandsvisning medan man ändrar: grad, kapacitet och planerat per månad, ändrade och överbelagda månader markeras. Ändringen kan ångras.
+    - Planeringen visar spannet (t.ex. 75–100 %) vid namnet och stryker under månader med annan grad. Personsidan visar graden i dag, nästa ändring och kommande perioder. Teamsidan visar graden i dag.
+    - Anteckningen visas bara för planerare och admin och för personen själv, och skrivs aldrig i ändringsloggen. Loggraden beskriver perioden, t.ex. "Kalle Anka: sysselsättning 75 % 2027-03-15 – tills vidare lades till".
+    - JSON: `employmentPeriods` på resursen, se [egen-data.md](egen-data.md).

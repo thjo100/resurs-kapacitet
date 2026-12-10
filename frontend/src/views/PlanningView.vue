@@ -12,6 +12,8 @@ import {
   assignmentRemaining,
   setRow,
   setCapacity,
+  setEmployment,
+  isAdmin,
   setNote,
   allocationLabel,
   undo,
@@ -32,6 +34,8 @@ import ResourceBlock from '../components/ResourceBlock.vue'
 import BacklogPanel from '../components/BacklogPanel.vue'
 import AllocationDialog from '../components/AllocationDialog.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import EmploymentEditor from '../components/EmploymentEditor.vue'
+import { monthPercents, validatePeriods } from '../utils/employment.js'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import { confirmDialog } from '../components/dialogs.js'
@@ -328,6 +332,42 @@ function openAbsence(resource, month) {
     existing: !!ex,
   })
 }
+// Sysselsättningsgraden i månaden som dialogen gäller (v1.15).
+const absencePercent = computed(() =>
+  absence.resource ? monthPercents(absence.resource.employmentPercent, absence.resource.employmentPeriods, year.value)[absence.month] : 100,
+)
+
+// Sysselsättning i perioder (v1.15): öppnas från dialogen för kapacitet.
+const employment = reactive({ open: false, resource: null, periods: [], busy: false })
+function openEmployment(resource) {
+  if (!canEdit.value) return
+  absence.open = false
+  Object.assign(employment, {
+    open: true,
+    resource,
+    periods: (resource.employmentPeriods ?? []).map((x) => ({ startDate: x.startDate, endDate: x.endDate, percent: x.percent, note: x.note })),
+    busy: false,
+  })
+}
+async function saveEmployment() {
+  const error = validatePeriods(employment.periods)
+  if (error) return toastError(new Error(error))
+  employment.busy = true
+  try {
+    const step = await setEmployment(employment.resource, employment.periods)
+    employment.open = false
+    toast(step ? 'Sysselsättningen sparades och kapaciteten räknades om.' : 'Inget ändrades.', {
+      type: 'success',
+      timeout: 6000,
+      action: undoAction(step),
+    })
+  } catch (e) {
+    toastError(e)
+  } finally {
+    employment.busy = false
+  }
+}
+
 async function saveAbsence(reset = false) {
   try {
     const reason = String(absence.reason ?? '').trim() || null
@@ -698,7 +738,14 @@ onBeforeUnmount(() => {
 
     <Modal v-if="absence.open" title="Kapacitet / frånvaro" :subtitle="`${absence.resource.name} · ${MONTH_NAMES[absence.month]} ${year}`" width="440px" @close="absence.open = false">
       <div class="stack">
-        <p class="muted small">Standardkapaciteten räknas fram från inställningar och sysselsättningsgrad. Här kan du ange avvikande tillgänglig tid för månaden, t.ex. vid semester eller utbildning.</p>
+        <p class="muted small">
+          Standardkapaciteten räknas fram från inställningar och sysselsättningsgrad ({{ absencePercent }} % i {{ MONTH_NAMES[absence.month] }}). Här kan du ange avvikande tillgänglig
+          tid för månaden, t.ex. vid semester eller utbildning.
+        </p>
+        <p class="small">
+          Arbetar personen deltid en period, t.ex. föräldraledig 25 %?
+          <button type="button" class="link-btn" @click="openEmployment(absence.resource)">Ändra sysselsättningsgrad…</button>
+        </p>
         <div class="form-grid">
           <label class="field"><span>Tillgänglig tid (h)</span><input v-model.number="absence.hours" class="input num" type="number" min="0" max="744" /></label>
           <label class="field">
@@ -715,6 +762,28 @@ onBeforeUnmount(() => {
         <span class="spacer" />
         <button class="btn" @click="absence.open = false">Avbryt</button>
         <button class="btn primary" @click="saveAbsence(false)">Spara</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="employment.open" title="Sysselsättningsgrad" :subtitle="employment.resource.name" width="760px" @close="employment.open = false">
+      <div class="stack">
+        <EmploymentEditor
+          v-model="employment.periods"
+          :ordinary="employment.resource.employmentPercent"
+          :resource="employment.resource"
+          :settings="store.planning?.settings ?? null"
+          :year="year"
+          :absences="employment.resource.absences"
+          :baseline="employment.resource.capacity"
+          :planned="resourceAllocated(employment.resource.id)"
+          :thresholds="thresholds ?? null"
+        />
+        <p v-if="!isAdmin" class="faint xs">Den ordinarie graden ändras av admin under Admin › Resurser.</p>
+      </div>
+      <template #footer>
+        <span class="spacer" />
+        <button class="btn" @click="employment.open = false">Avbryt</button>
+        <button class="btn primary" :disabled="employment.busy" @click="saveEmployment">Spara</button>
       </template>
     </Modal>
   </div>

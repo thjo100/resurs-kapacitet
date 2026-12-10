@@ -19,10 +19,13 @@ public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
 /// </summary>
 public record DatasetProfile(string? Slug, string? Status, string? StatusUntil, string? About, List<string>? Skills,
     string? CoverColor, string? CoverPattern, List<string>? HiddenSections, List<DatasetLink>? Links = null);
+/// <summary>Period med annan sysselsättningsgrad (v1.15). EndDate saknas = tills vidare.</summary>
+public record DatasetEmploymentPeriod(string? StartDate, string? EndDate, int? Percent, string? Note = null);
+/// <summary>EmploymentPeriods (v1.15) ersätter resursens perioder när den finns med; saknas den lämnas de orörda.</summary>
 public record DatasetResource(
     string Name, string? Team, string? Role, string? Type, int? CapacityPerMonth, int? EmploymentPercent,
     string? StartDate, string? EndDate, string? Notes, List<DatasetAbsence>? Absence, bool? IsActive = null,
-    DatasetProfile? Profile = null);
+    DatasetProfile? Profile = null, List<DatasetEmploymentPeriod>? EmploymentPeriods = null);
 /// <summary>
 /// TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod, med beskrivning. Utelämnad lämnas
 /// den orörd, en helt tom kod tar bort den. Label och isDefault används inte.
@@ -122,7 +125,7 @@ public static class JsonImport
         if (ds.Contacts is { Count: > 0 }) nContacts = await ApplyContactsAsync(db, ds.Contacts, errors);
 
         var teams = await db.Teams.ToListAsync();
-        var resources = await db.Resources.Include(r => r.CapacityOverrides).ToListAsync();
+        var resources = await db.Resources.Include(r => r.CapacityOverrides).Include(r => r.EmploymentPeriods).AsSplitQuery().ToListAsync();
         var objects = await db.Objects.ToListAsync();
         var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.Include(a => a.Months).ToListAsync();
@@ -203,6 +206,14 @@ public static class JsonImport
             if (r.Notes is not null) res.Notes = r.Notes;
             if (r.IsActive is { } ra) res.IsActive = ra;
             if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, errors);
+            if (r.EmploymentPeriods is { } dp)
+            {
+                var label = $"resurs '{r.Name}' employmentPeriods";
+                var input = dp.Select(p => new EmploymentPeriodRequest(ParseDate(p.StartDate, errors, $"{label} startDate"),
+                    ParseDate(p.EndDate, errors, $"{label} endDate"), p.Percent, p.Note)).ToList();
+                if (Employment.Parse(input, out var periods) is { } periodError) errors.Add($"{label}: {periodError}");
+                else Employment.Replace(db, res, periods);
+            }
 
             foreach (var a in r.Absence ?? [])
             {
@@ -711,7 +722,7 @@ public static class JsonImport
         var st = await db.Settings.AsNoTracking().FirstAsync();
         var teams = await db.Teams.AsNoTracking().Include(t => t.Links).OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync();
         var resources = await db.Resources.AsNoTracking().Include(r => r.Team).Include(r => r.CapacityOverrides)
-            .Include(r => r.Links).AsSplitQuery()
+            .Include(r => r.Links).Include(r => r.EmploymentPeriods).AsSplitQuery()
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
         var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
@@ -754,7 +765,9 @@ public static class JsonImport
                     r.StatusUntil?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), r.AboutHtml,
                     r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
                     r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
-                    r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()))).ToList(),
+                    r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()),
+                r.EmploymentPeriods.Count == 0 ? null : Employment.Ordered(r.EmploymentPeriods)
+                    .Select(p => new DatasetEmploymentPeriod(D(p.StartDate), D(p.EndDate), p.Percent, p.Note)).ToList())).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive,
                 BaseCodeDto.From(o) is { } c ? new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, Description: c.Description) : null)).ToList(),
             assignments.Select(a => new DatasetAssignment(a.Name, a.Object?.Name, a.EstimatedHours, a.Priority, a.Status.ToString(),

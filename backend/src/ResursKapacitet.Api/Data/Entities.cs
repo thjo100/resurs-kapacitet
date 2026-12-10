@@ -87,6 +87,7 @@ public class Resource
     public ResourceType Type { get; set; } = ResourceType.Intern;
     /// <summary>Kapacitet h/mån vid 100 %. Null = standardkapacitet från inställningar.</summary>
     public int? CapacityPerMonth { get; set; }
+    /// <summary>Ordinarie sysselsättningsgrad. Gäller utanför perioderna i EmploymentPeriods (v1.15).</summary>
     public int EmploymentPercent { get; set; } = 100;
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
@@ -112,6 +113,8 @@ public class Resource
     public ProfilePhoto? Photo { get; set; }
     public List<PersonLink> Links { get; set; } = [];
     public List<CapacityOverride> CapacityOverrides { get; set; } = [];
+    /// <summary>Perioder med annan sysselsättningsgrad än EmploymentPercent (v1.15).</summary>
+    public List<EmploymentPeriod> EmploymentPeriods { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
 }
 
@@ -135,6 +138,25 @@ public class CapacityOverride
     public int Month { get; set; }
     public int Hours { get; set; }
     public string? Reason { get; set; }
+}
+
+/// <summary>
+/// Period med en annan sysselsättningsgrad än den ordinarie (v1.15), t.ex. föräldraledig på deltid eller 80 % tills
+/// vidare. Perioderna för en resurs överlappar inte. Se Services/Employment.cs.
+/// </summary>
+public class EmploymentPeriod
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Första dagen.</summary>
+    public DateOnly StartDate { get; set; }
+    /// <summary>Sista dagen. Null = tills vidare.</summary>
+    public DateOnly? EndDate { get; set; }
+    /// <summary>Sysselsättningsgrad 0–100 under perioden.</summary>
+    public int Percent { get; set; }
+    /// <summary>Valfri anteckning, t.ex. "Föräldraledig". Visas bara för planerare, admin och personen själv.</summary>
+    public string? Note { get; set; }
 }
 
 /// <summary>Förvaltningsobjekt eller projekt.</summary>

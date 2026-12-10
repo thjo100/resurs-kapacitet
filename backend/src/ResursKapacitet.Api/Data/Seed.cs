@@ -123,6 +123,13 @@ public static class Seed
         var johan = R("Johan Ek", team3, "Systemutvecklare", employment: 80, order: 8);
         db.Resources.AddRange(kalle, anna, erik, joe, sara, mohammed, lisa, johan);
 
+        // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
+        mohammed.EmploymentPeriods =
+        [
+            new EmploymentPeriod { StartDate = new DateOnly(year, 3, 15), EndDate = new DateOnly(year, 8, 31), Percent = 75, Note = "Föräldraledig 25 %" },
+        ];
+        johan.EmploymentPeriods = [new EmploymentPeriod { StartDate = new DateOnly(year + 1, 1, 1), Percent = 100 }];
+
         // Personsidor (exempel)
         kalle.Status = "Release av UppdragY i januari.";
         kalle.AboutHtml = "<p>Hej! Jag är systemutvecklare i Team 1 och jobbar mest med <b>UppdragX</b> och <b>UppdragY</b>.</p>" +

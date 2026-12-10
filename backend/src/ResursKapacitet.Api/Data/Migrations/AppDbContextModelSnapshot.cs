@@ -545,6 +545,35 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("Contacts");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId", "StartDate");
+
+                    b.ToTable("EmploymentPeriods");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Feedback", b =>
                 {
                     b.Property<int>("Id")
@@ -1122,6 +1151,17 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Substitute");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("EmploymentPeriods")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Resource");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Feedback", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.User", null)
@@ -1216,6 +1256,8 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Allocations");
 
                     b.Navigation("CapacityOverrides");
+
+                    b.Navigation("EmploymentPeriods");
 
                     b.Navigation("Links");
 

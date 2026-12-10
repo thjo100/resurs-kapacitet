@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2026-12-10",
+    "title": "Sysselsättning i perioder",
+    "items": [
+      { "type": "new", "text": "En resurs kan ha olika sysselsättningsgrad under året. Utöver den ordinarie graden lägger du till perioder med från-datum, till-datum eller tills vidare, grad och en kort anteckning, till exempel 75 % 15 mars – 31 augusti för föräldraledighet på deltid. Perioderna får inte överlappa. Utanför perioderna gäller den ordinarie graden." },
+      { "type": "new", "text": "Perioderna läggs in under Admin › Resurser eller i Planeringen via kapacitetsdialogen och Ändra sysselsättningsgrad…, där planerare också kan ändra dem. Medan du ändrar visar en förhandsvisning grad, kapacitet och planerade timmar per månad och varnar för månader som blir överbelagda. Ändringen kan ångras." },
+      { "type": "improved", "text": "Planeringen visar spannet, till exempel 75–100 %, vid resursens namn. Månader med en annan grad än den ordinarie är understrukna, och verktygstipset visar graden och anteckningen. Personsidan visar graden i dag, nästa ändring och kommande perioder, och teamsidan visar graden i dag." },
+      { "type": "improved", "text": "Kapaciteten räknas per vardag. Börjar eller slutar en period eller en anställning mitt i en månad får månaden en del av kapaciteten efter antalet vardagar, i stället för att räknas som hel eller noll. Siffrorna kan därför ändras något för de månader där någon börjar eller slutar." },
+      { "type": "improved", "text": "Anteckningen på en period syns bara för planerare och admin och för personen själv, och den skrivs aldrig i ändringsloggen. JSON-exporten och -importen tar med perioderna i fältet employmentPeriods." }
+    ]
+  },
+  {
     "version": "1.14.2",
     "date": "2026-12-08",
     "title": "Beskrivningen är en del av tidkoden",

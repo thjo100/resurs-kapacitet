@@ -4,6 +4,7 @@ import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
 import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
 import { contactKey } from '../utils/contacts.js'
+import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -74,23 +75,37 @@ function diff(...fields) {
 }
 const withDiff = (text, d) => (d ? `${text}: ${d}` : text)
 
-// ---------- Kapacitet (samma som CapacityCalculator.cs) ----------
-function employed(r, y, m) {
-  const first = new Date(Date.UTC(y, m - 1, 1))
-  const last = new Date(Date.UTC(y, m, 0))
-  if (r.startDate && new Date(r.startDate) > last) return false
-  if (r.endDate && new Date(r.endDate) < first) return false
-  return true
-}
+// ---------- Kapacitet (samma som CapacityCalculator.cs, med sysselsättning i perioder från v1.15) ----------
 function capacity(r, y) {
-  const s = db.settings
-  const base = (r.capacityPerMonth ?? s.standardCapacity) * (r.employmentPercent / 100) * (s.planningCeilingPercent / 100)
-  return MONTHS.map((_, i) => {
-    const m = i + 1
-    if (!employed(r, y, m)) return 0
-    const o = db.overrides.find((x) => x.resourceId === r.id && x.year === y && x.month === m)
-    return o ? o.hours : Math.round(base * s.monthFactors[i])
-  })
+  const absences = db.overrides.filter((x) => x.resourceId === r.id && x.year === y).map((o) => ({ month: o.month, hours: o.hours }))
+  return capacityForYear(r, r.employmentPeriods ?? [], db.settings, y, absences)
+}
+
+// ---------- Sysselsättning i perioder (samma som Services/Employment.cs) ----------
+const byStart = (a, b) => a.startDate.localeCompare(b.startDate)
+/** Perioderna i tidsordning. Anteckningen bara för den som får se den. */
+const periodDtos = (r, notes) =>
+  [...(r.employmentPeriods ?? [])].sort(byStart).map((p) => ({ id: p.id, startDate: p.startDate, endDate: p.endDate ?? null, percent: p.percent, note: notes ? (p.note ?? null) : null }))
+function parsePeriods(list) {
+  const error = validatePeriods(list ?? [])
+  if (error) fail(error)
+  return cleanPeriods(list).map((p) => ({ id: nextId('employmentPeriods'), ...p }))
+}
+const periodLogText = (p) => `${p.percent} % ${p.startDate} – ${p.endDate ?? 'tills vidare'}`
+/** Ersätter perioderna och returnerar en text för ändringsloggen (utan anteckningen), eller null. */
+function replacePeriods(r, next) {
+  const old = [...(r.employmentPeriods ?? [])].sort(byStart)
+  const parts = []
+  for (const n of next) {
+    const o = old.find((x) => x.startDate === n.startDate)
+    if (!o) parts.push(`${periodLogText(n)} lades till`)
+    else if ((o.endDate ?? null) !== n.endDate || o.percent !== n.percent) parts.push(`${periodLogText(o)} → ${periodLogText(n)}`)
+    else if ((o.note ?? null) !== n.note) parts.push(`anteckningen för ${periodLogText(n)} ändrades`)
+  }
+  for (const o of old) if (!next.some((n) => n.startDate === o.startDate)) parts.push(`${periodLogText(o)} togs bort`)
+  if (!parts.length) return null
+  r.employmentPeriods = next
+  return parts.join(', ')
 }
 
 // ---------- DTO:er ----------
@@ -132,6 +147,7 @@ function allocDto(a, year) {
 function resourceDto(r, year) {
   return {
     ...r,
+    employmentPeriods: periodDtos(r, isPlanner()),
     capacity: capacity(r, year),
     absences: db.overrides
       .filter((o) => o.resourceId === r.id && o.year === year)
@@ -409,10 +425,12 @@ on('GET', '/api/resources', (q) => db.resources.map((r) => resourceDto(r, Number
 on('POST', '/api/resources', (_, b) => {
   admin()
   validResource(b)
+  const periods = parsePeriods(b.employmentPeriods)
   const r = applyResource({ id: nextId('resources') }, b)
+  r.employmentPeriods = periods
   r.slug = uniqueSlug('person', slugify(r.name), 'person')
   db.resources.push(r)
-  log('Resurs', r.id, 'Skapad', `Resurs ${r.name} skapades`, { resourceId: r.id })
+  log('Resurs', r.id, 'Skapad', `Resurs ${r.name} skapades${periods.length ? ` (sysselsättning: ${periods.map(periodLogText).join(', ')})` : ''}`, { resourceId: r.id })
   return resourceDto(r, new Date().getFullYear())
 })
 on('PUT', '/api/resources/:id', (_, b, id) => {
@@ -432,9 +450,21 @@ on('PUT', '/api/resources/:id', (_, b, id) => {
   const oldSlug = r.slug
   followRename('person', r, r.name, b.name.trim())
   if (oldSlug !== r.slug) d += `${d ? ', ' : ''}adress: /person/${oldSlug} → /person/${r.slug}`
+  const periods = b.employmentPeriods == null ? null : parsePeriods(b.employmentPeriods)
   applyResource(r, b)
+  const change = periods && replacePeriods(r, periods)
+  if (change) d += `${d ? ', ' : ''}sysselsättning: ${change}`
   log('Resurs', id, 'Ändrad', withDiff(`Resurs ${r.name} ändrades`, d), { resourceId: id })
   return resourceDto(r, new Date().getFullYear())
+})
+// Sysselsättning i perioder (v1.15): planerare och admin. Listan ersätter alla perioder.
+on('PUT', '/api/resources/:id/employment', (q, b, id) => {
+  planner()
+  const periods = parsePeriods(b.periods)
+  const r = db.resources.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const change = replacePeriods(r, periods)
+  if (change) log('Kapacitet', id, 'Ändrad', `${r.name}: sysselsättning ${change}`, { resourceId: id })
+  return resourceDto(r, Number(q.get('year')) || new Date().getFullYear())
 })
 on('DELETE', '/api/resources/:id', (_, __, id) => {
   admin()
@@ -1018,6 +1048,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
     members: members.map((r) => ({
       id: r.id, name: r.name, slug: r.slug, role: r.role ?? null, type: r.type, employmentPercent: r.employmentPercent, isLead: lead?.id === r.id,
       photoVersion: photoVersion(r.id), allocated: show ? w.allocatedOf(r.id) : null, capacity: show ? w.capacityOf(r.id) : null,
+      employmentNow: currentPercent(r.employmentPercent, r.employmentPeriods ?? []),
     })),
     totalAllocated: show ? sumRows(members.map((r) => w.allocatedOf(r.id)), 3) : null,
     totalCapacity: show ? sumRows(members.map((r) => w.capacityOf(r.id)), 3) : null,
@@ -1145,6 +1176,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
     absences: show('belaggning') ? absences : [],
     recentChanges: show('andringar') ? [...db.changes].reverse().filter((c) => c.resourceId === r.id).slice(0, 6) : null,
     suggestedSkills: suggested, lastEdit: lastEdit('Personsida', r.id), links: linkDtos(r.links),
+    employmentNow: currentPercent(r.employmentPercent, r.employmentPeriods ?? []), employmentPeriods: periodDtos(r, canEdit || isPlanner()),
   }
 })
 
@@ -2668,6 +2700,7 @@ function seed(year) {
       coverColor: null,
       coverPattern: null,
       hiddenSections: null,
+      employmentPeriods: [],
     }
     d.resources.push(x)
     return x
@@ -2680,6 +2713,10 @@ function seed(year) {
   const mohammed = res('Mohammed Ali', t2, 'Systemutvecklare', 'Intern', 100, '.NET\nIntegrationer\nAzure Service Bus')
   const lisa = res('Lisa Berg', t3, 'UX-designer', 'Intern', 100, 'UX\nFigma\nTillgänglighet\nVue')
   const johan = res('Johan Ek', t3, 'Systemutvecklare', 'Intern', 80, 'Vue\nReact\nNode')
+  // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
+  d.seq.employmentPeriods = 2
+  mohammed.employmentPeriods = [{ id: 1, startDate: `${year}-03-15`, endDate: `${year}-08-31`, percent: 75, note: 'Föräldraledig 25 %' }]
+  johan.employmentPeriods = [{ id: 2, startDate: `${year + 1}-01-01`, endDate: null, percent: 100, note: null }]
   // Personsidor (exempel)
   kalle.status = 'Release av UppdragY i januari.'
   kalle.aboutHtml =
