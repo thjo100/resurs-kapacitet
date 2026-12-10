@@ -326,4 +326,104 @@ public class SkillApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False(failed.GetProperty("applied").GetBoolean());
         Assert.Contains(Names(failed.GetProperty("errors")), e => e.Contains("Vue.js används redan av kompetensen Vue"));
     }
+
+    private static List<int> Ids(JsonElement array) => array.EnumerateArray().Select(x => x.GetInt32()).ToList();
+
+    [Fact]
+    public async Task Teamsidan_visar_kompetenserna_i_teamet()
+    {
+        var admin = await Admin();
+        var teamId = (await Get(admin, "/api/teams")).EnumerateArray()
+            .First(t => t.GetProperty("name").GetString() == "Team 2").GetProperty("id").GetInt32();
+        // Sara döljer sina kompetenser och räknas inte.
+        var sara = await ResourceId("Sara Nilsson");
+        await Read(await admin.PutAsJsonAsync($"/api/people/{sara}/profile",
+            new { skills = new[] { "Testautomation", "Playwright" }, hiddenSections = new[] { "kompetenser" } }));
+
+        var page = await Get(Anon(), $"/api/teams/page/{teamId}");
+        var names = page.GetProperty("members").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("id").GetInt32(), m => m.GetProperty("name").GetString()!);
+        var skills = page.GetProperty("skills").EnumerateArray().ToList();
+        Assert.NotEmpty(skills);
+        Assert.DoesNotContain(skills, s => Ids(s.GetProperty("members")).Contains(sara));
+        Assert.DoesNotContain(skills, s => s.GetProperty("name").GetString() == "Playwright");
+        // Vanligast först.
+        var counts = skills.Select(s => s.GetProperty("members").GetArrayLength()).ToList();
+        Assert.Equal(counts.OrderByDescending(c => c), counts);
+
+        // Samma som Utvecklare visar för teamets personer.
+        var expected = (await Get(Anon(), "/api/people")).GetProperty("people").EnumerateArray()
+            .Where(p => p.GetProperty("team").ValueKind == JsonValueKind.Object && p.GetProperty("team").GetProperty("id").GetInt32() == teamId)
+            .SelectMany(p => Names(p.GetProperty("skills")).Select(skill => (skill, name: p.GetProperty("name").GetString()!)))
+            .GroupBy(x => x.skill).ToDictionary(g => g.Key, g => g.Select(x => x.name).Order().ToList());
+        Assert.Equal(expected.Keys.Order(), skills.Select(s => s.GetProperty("name").GetString()!).Order());
+        foreach (var s in skills)
+            Assert.Equal(expected[s.GetProperty("name").GetString()!], Ids(s.GetProperty("members")).Select(id => names[id]).Order());
+
+        // Teamet kan dölja kortet.
+        var planner = await Planner();
+        object Request(string[] hidden) => new
+        {
+            name = page.GetProperty("name").GetString(), lead = page.GetProperty("lead").GetString(),
+            description = page.GetProperty("description").GetString(), color = page.GetProperty("color").GetString(),
+            slug = page.GetProperty("slug").GetString(), about = page.GetProperty("about").GetString(),
+            orderInfo = page.GetProperty("orderInfo").GetString(),
+            links = page.GetProperty("links").EnumerateArray()
+                .Select(l => new { label = l.GetProperty("label").GetString(), url = l.GetProperty("url").GetString() }).ToList(),
+            hiddenSections = hidden,
+        };
+        await Read(await planner.PutAsJsonAsync($"/api/teams/{teamId}/page", Request(["kompetenser"])));
+        Assert.Equal(JsonValueKind.Null, (await Get(Anon(), $"/api/teams/page/{teamId}")).GetProperty("skills").ValueKind);
+        await Read(await planner.PutAsJsonAsync($"/api/teams/{teamId}/page", Request([])));
+        Assert.Equal(skills.Count, (await Get(Anon(), $"/api/teams/page/{teamId}")).GetProperty("skills").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Planerare_markerar_liknande_namn_som_olika()
+    {
+        var planner = await Planner();
+        var azure = await SkillId("Azure");
+        var bus = await SkillId("Azure Service Bus");
+
+        var res = await Read(await planner.PostAsJsonAsync($"/api/skills/{azure}/distinct", new { otherId = bus }));
+        Assert.Equal("Azure och Azure Service Bus föreslås inte längre för sammanslagning.", res.GetProperty("message").GetString());
+        Assert.Equal([bus], Ids(res.GetProperty("skill").GetProperty("distinct")));
+        Assert.Equal("Kompetenserna Azure och Azure Service Bus markerades som olika och föreslås inte för sammanslagning", await LastLog());
+        // Paret gäller åt båda hållen, och en gång till ändrar inget.
+        await Read(await planner.PostAsJsonAsync($"/api/skills/{bus}/distinct", new { otherId = azure }));
+        var list = await Get(planner, "/api/skills");
+        Assert.Equal([azure], Ids(Skill(list, "Azure Service Bus")!.Value.GetProperty("distinct")));
+        Assert.Equal([bus], Ids(Skill(list, "Azure")!.Value.GetProperty("distinct")));
+        // Bara planerare ser paren.
+        Assert.Equal(JsonValueKind.Null, Skill(await Get(Anon(), "/api/skills"), "Azure")!.Value.GetProperty("distinct").ValueKind);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await planner.PostAsJsonAsync($"/api/skills/{azure}/distinct", new { otherId = azure })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await planner.PostAsJsonAsync($"/api/skills/{azure}/distinct", new { otherId = 99999 })).StatusCode);
+        var kalle = await Kalle();
+        Assert.Equal(HttpStatusCode.Forbidden, (await kalle.PostAsJsonAsync($"/api/skills/{azure}/distinct", new { otherId = bus })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kalle.DeleteAsync($"/api/skills/{azure}/distinct/{bus}")).StatusCode);
+
+        // Slås en kompetens ihop följer paren med.
+        var admin = await Admin();
+        await SetSkills(admin, "Mohammed Ali", ".NET", "Integrationer", "Azure Service Bus", "Azure Functions", "Functions");
+        var functions = await SkillId("Functions");
+        var azureFunctions = await SkillId("Azure Functions");
+        await Read(await planner.PostAsJsonAsync($"/api/skills/{functions}/distinct", new { otherId = bus }));
+        await Read(await planner.PostAsJsonAsync($"/api/skills/{functions}/merge", new { intoId = azureFunctions }));
+        list = await Get(planner, "/api/skills");
+        Assert.Equal([bus], Ids(Skill(list, "Azure Functions")!.Value.GetProperty("distinct")));
+        Assert.Equal(new[] { azure, azureFunctions }.Order(), Ids(Skill(list, "Azure Service Bus")!.Value.GetProperty("distinct")));
+
+        // Ångra: paret kan föreslås igen.
+        Assert.Equal(HttpStatusCode.NoContent, (await planner.DeleteAsync($"/api/skills/{bus}/distinct/{azureFunctions}")).StatusCode);
+        Assert.Equal("Kompetenserna Azure Service Bus och Azure Functions kan föreslås för sammanslagning igen", await LastLog());
+        Assert.Equal([azure], Ids(Skill(await Get(planner, "/api/skills"), "Azure Service Bus")!.Value.GetProperty("distinct")));
+
+        // En kompetens som tas bort tar sina par med sig.
+        await Read(await planner.PostAsJsonAsync($"/api/skills/{azureFunctions}/distinct", new { otherId = azure }));
+        Assert.Equal(HttpStatusCode.NoContent, (await planner.DeleteAsync($"/api/skills/{azureFunctions}")).StatusCode);
+        list = await Get(planner, "/api/skills");
+        Assert.Null(Skill(list, "Azure Functions"));
+        Assert.Equal([bus], Ids(Skill(list, "Azure")!.Value.GetProperty("distinct")));
+    }
 }

@@ -57,6 +57,7 @@ const colors = computed(() => (PAGE_COLORS.includes(form.color) ? PAGE_COLORS : 
 const sections = [
   { key: 'belaggning', label: 'Beläggning de kommande månaderna' },
   { key: 'uppdrag', label: 'Uppdrag vi arbetar med' },
+  { key: 'kompetenser', label: 'Kompetenser i teamet' },
 ]
 function toggleSection(key, show) {
   form.hidden = show ? form.hidden.filter((h) => h !== key) : [...new Set([...form.hidden, key])]

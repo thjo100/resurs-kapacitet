@@ -30,7 +30,7 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "about": "Vi förvaltar kärnsystemen.", // Om oss, vanlig text med radbrytningar
       "orderInfo": "Beskriv behovet i formuläret.\nVi återkommer inom en vecka.",
       "links": [{ "label": "Teamets board", "url": "https://dev.azure.com/exempel/plattform" }], // ersätter alla länkar
-      "hiddenSections": ["belaggning"]      // dölj belaggning och/eller uppdrag
+      "hiddenSections": ["belaggning"]      // dölj belaggning, uppdrag och/eller kompetenser (v1.16.1)
     }
   }
 ],

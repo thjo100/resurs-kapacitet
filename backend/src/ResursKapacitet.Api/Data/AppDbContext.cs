@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<SkillAlias> SkillAliases => Set<SkillAlias>();
     public DbSet<ResourceSkill> ResourceSkills => Set<ResourceSkill>();
+    public DbSet<SkillDistinctPair> SkillDistinctPairs => Set<SkillDistinctPair>();
     public DbSet<WorkObject> Objects => Set<WorkObject>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Allocation> Allocations => Set<Allocation>();
@@ -155,6 +156,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.SkillId);
             e.HasOne(x => x.Resource).WithMany(r => r.SkillLinks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Skill).WithMany(s => s.Resources).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SkillDistinctPair>(e =>
+        {
+            e.HasKey(x => new { x.FirstId, x.SecondId });
+            e.HasIndex(x => x.SecondId);
+            e.HasOne<Skill>().WithMany().HasForeignKey(x => x.FirstId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Skill>().WithMany().HasForeignKey(x => x.SecondId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<WorkObject>(e =>

@@ -6,14 +6,19 @@ namespace ResursKapacitet.Api.Services;
 
 /// <summary>
 /// En kompetens i katalogen. People: antalet aktiva personer som visar sina kompetenser, det som alla ser.
-/// Total: alla som har kompetensen, även inaktiva och de som döljer sina kompetenser. Bara för planerare och admin.
+/// Total: alla som har kompetensen, även inaktiva och de som döljer sina kompetenser. Distinct: kompetenser med liknande
+/// namn som har markerats som olika (v1.16.1). Total och Distinct bara för planerare och admin.
 /// </summary>
-public record SkillDto(int Id, string Name, string? Category, List<string> Aliases, int People, int? Total);
+public record SkillDto(int Id, string Name, string? Category, List<string> Aliases, int People, int? Total,
+    List<int>? Distinct = null);
 
 /// <summary>Ändra en kompetens. Null lämnar fältet orört. Aliases ersätter de andra stavningarna.</summary>
 public record SkillRequest(string? Name, string? Category = null, List<string>? Aliases = null);
 
 public record SkillMergeRequest(int? IntoId);
+
+/// <summary>Markera två kompetenser som olika, så att de inte föreslås för sammanslagning.</summary>
+public record SkillDistinctRequest(int? OtherId);
 
 /// <summary>Resultatet av en ändring: kompetensen och hur många personer som berördes.</summary>
 public record SkillSavedDto(SkillDto? Skill, int People, string Message);
@@ -196,10 +201,14 @@ public static class SkillCatalog
         var visible = links.Where(l => l.IsActive && !Sections.Parse(l.HiddenSections, PersonPages.Sections).Contains(PersonPages.Skills))
             .GroupBy(l => l.SkillId).ToDictionary(g => g.Key, g => g.Count());
         var total = links.GroupBy(l => l.SkillId).ToDictionary(g => g.Key, g => g.Count());
+        var pairs = planner ? await db.SkillDistinctPairs.AsNoTracking().ToListAsync(ct) : [];
+        var distinct = pairs.SelectMany(p => new[] { (Id: p.FirstId, Other: p.SecondId), (Id: p.SecondId, Other: p.FirstId) })
+            .ToLookup(p => p.Id, p => p.Other);
         return skills
             .Select(s => new SkillDto(s.Id, s.Name, s.Category,
                 s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList(),
-                visible.GetValueOrDefault(s.Id), planner ? total.GetValueOrDefault(s.Id) : null))
+                visible.GetValueOrDefault(s.Id), planner ? total.GetValueOrDefault(s.Id) : null,
+                planner ? distinct[s.Id].Order().ToList() : null))
             // De som inte syns för någon och saknar kategori och stavningar visas inte för andra än planerare.
             .Where(s => planner || s.People > 0 || s.Category is not null || s.Aliases.Count > 0)
             .OrderBy(s => s.Name, ApplicationViews.Swedish).ToList();

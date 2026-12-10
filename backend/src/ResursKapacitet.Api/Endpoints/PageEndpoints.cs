@@ -34,12 +34,15 @@ public record TeamAppDto(int Id, string Name, string Slug, TimeCodeDto? TimeCode
 public record TeamTechDto(int OptionId, string Label, OptionLifecycle Lifecycle, DateOnly? SupportEndsOn, string Text,
     List<string> Applications);
 
+/// <summary>En kompetens i teamet (v1.16.1): medlemmarna som har den, i samma ordning som Members.</summary>
+public record TeamSkillDto(int Id, string Name, string? Category, List<int> Members);
+
 public record TeamPageDto(
     int Id, string Name, string Slug, string? Lead, PersonRefDto? LeadPerson, string? Description, string Color,
     bool IsActive, string? About, string? OrderInfo, List<TeamLinkDto> Links, List<string> HiddenSections,
     List<MonthRef> Months, List<TeamMemberDto> Members, int[]? TotalAllocated, int[]? TotalCapacity,
     List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit, List<TeamAppDto>? Applications = null,
-    List<TeamTechDto>? Tech = null);
+    List<TeamTechDto>? Tech = null, List<TeamSkillDto>? Skills = null);
 
 public record TeamLinkRequest(string? Label, string? Url);
 
@@ -209,6 +212,22 @@ public static class PageEndpoints
             var periods = (await db.EmploymentPeriods.AsNoTracking().Where(p => periodIds.Contains(p.ResourceId)).ToListAsync())
                 .ToLookup(p => p.ResourceId);
 
+            // Kompetenser i teamet: de aktiva medlemmarna som visar sina kompetenser. Vanligast först.
+            List<TeamSkillDto>? skills = null;
+            if (!hidden.Contains(TeamPages.Skills))
+            {
+                var order = members.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
+                var showing = members
+                    .Where(r => !Sections.Parse(r.HiddenSections, PersonPages.Sections).Contains(PersonPages.Skills))
+                    .Select(r => r.Id).ToList();
+                var links = await db.ResourceSkills.AsNoTracking().Include(l => l.Skill)
+                    .Where(l => showing.Contains(l.ResourceId)).ToListAsync();
+                skills = links.GroupBy(l => l.SkillId)
+                    .Select(sk => new TeamSkillDto(sk.Key, sk.First().Skill!.Name, sk.First().Skill!.Category,
+                        sk.Select(l => l.ResourceId).OrderBy(id => order[id]).ToList()))
+                    .OrderByDescending(x => x.Members.Count).ThenBy(x => x.Name, ApplicationViews.Swedish).ToList();
+            }
+
             var today = Lifecycles.Today;
             var tech = (await LifecycleUses.FindAsync(db, team.Id))
                 .Select(u => new TeamTechDto(u.Option.Id, Lifecycles.Label(u.Option), u.Effective, u.Option.SupportEndsOn,
@@ -226,7 +245,7 @@ public static class PageEndpoints
                     Employment.PercentOn(r.EmploymentPercent, periods[r.Id], DateOnly.FromDateTime(DateTime.Now)))).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
-                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech));
+                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech, skills));
         });
 
         // Teamsidan: grunduppgifter, adress, texter, länkar och vad som visas. Planerare och admin.

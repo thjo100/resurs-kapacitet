@@ -158,6 +158,17 @@ public class ResourceSkill
     public int SortOrder { get; set; }
 }
 
+/// <summary>
+/// Två kompetenser som har liknande namn men inte är samma, t.ex. Java och JavaScript (v1.16.1). De föreslås inte för
+/// sammanslagning under Admin › Kompetenser. FirstId är alltid det lägre id:t.
+/// </summary>
+public class SkillDistinctPair
+{
+    public int FirstId { get; set; }
+    public int SecondId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
 public class ProfilePhoto
 {

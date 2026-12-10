@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.16.1",
+    "date": "2026-12-10",
+    "title": "Kompetenser i teamet",
+    "items": [
+      { "type": "new", "text": "Teamsidan har ett nytt kort, Kompetenser i teamet. Det visar vad medlemmarna kan och hur många som kan varje sak, de vanligaste först. Håll muspekaren över en kompetens för att se vilka som har den, eller klicka för att se dem under Utvecklare. Den som döljer sina kompetenser räknas inte. Kortet kan döljas under Redigera sidan." },
+      { "type": "new", "text": "Admin › Kompetenser: under Liknande namn kan du välja Inte samma för två kompetenser som bara liknar varandra, till exempel Java och JavaScript. Paret föreslås då inte igen, för någon. Ångra direkt i meddelandet eller under Markerade som olika." }
+    ]
+  },
+  {
     "version": "1.16.0",
     "date": "2026-12-10",
     "title": "Kompetenskatalog och filter",
