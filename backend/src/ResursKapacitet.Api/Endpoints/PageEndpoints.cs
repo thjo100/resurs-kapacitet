@@ -20,7 +20,7 @@ public record TeamCardDto(
 /// <summary>EmploymentPercent är den ordinarie graden och EmploymentNow graden som gäller i dag (v1.15).</summary>
 public record TeamMemberDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, int EmploymentPercent, bool IsLead,
-    long? PhotoVersion, int[]? Allocated, int[]? Capacity, int? EmploymentNow = null);
+    long? PhotoVersion, int[]? Allocated, int[]? Capacity, int? EmploymentNow = null, List<PersonFocusDto>? FocusAreas = null);
 
 /// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record TeamAssignmentDto(
@@ -65,17 +65,22 @@ public record PersonPageDto(
     List<MonthRef> Months, List<PersonAssignmentDto>? Assignments, int[]? WindowAllocated, int[]? WindowCapacity,
     int Year, int[]? YearAllocated, int[]? YearCapacity, List<PersonAbsenceDto> Absences,
     List<ChangeDto>? RecentChanges, List<string>? SuggestedSkills, LastEditDto? LastEdit,
-    List<TeamLinkDto>? Links = null, int? EmploymentNow = null, List<EmploymentPeriodDto>? EmploymentPeriods = null);
+    List<TeamLinkDto>? Links = null, int? EmploymentNow = null, List<EmploymentPeriodDto>? EmploymentPeriods = null,
+    List<PersonFocusDto>? FocusAreas = null);
 
-/// <summary>Links = null lämnar länkarna orörda (äldre klienter skickar inte med dem).</summary>
+/// <summary>
+/// Links = null lämnar länkarna orörda (äldre klienter skickar inte med dem). FocusAreas (v1.17): fokusområdenas namn,
+/// null lämnar dem orörda. Områdesansvarig påverkas inte.
+/// </summary>
 public record ProfileRequest(
     string? Status, DateTime? StatusUntil, string? AboutHtml, List<string>? Skills, string? CoverColor,
-    string? CoverPattern, List<string>? HiddenSections, List<TeamLinkRequest>? Links = null);
+    string? CoverPattern, List<string>? HiddenSections, List<TeamLinkRequest>? Links = null, List<string>? FocusAreas = null);
 
 /// <summary>En person i listan Utvecklare (/utvecklare).</summary>
 public record PersonCardDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, bool IsActive, TeamRefDto? Team, bool IsTeamLead,
-    string? Status, List<string> Skills, long? PhotoVersion, int[]? Allocated, int[]? Capacity);
+    string? Status, List<string> Skills, long? PhotoVersion, int[]? Allocated, int[]? Capacity,
+    List<PersonFocusDto>? FocusAreas = null);
 
 public record PeopleListDto(List<MonthRef> Months, List<PersonCardDto> People);
 
@@ -209,6 +214,7 @@ public static class PageEndpoints
                 }).ToList();
 
             var periodIds = members.Select(r => r.Id).ToList();
+            var focus = await FocusAreas.ForPeopleAsync(db, periodIds);
             var periods = (await db.EmploymentPeriods.AsNoTracking().Where(p => periodIds.Contains(p.ResourceId)).ToListAsync())
                 .ToLookup(p => p.ResourceId);
 
@@ -242,7 +248,8 @@ public static class PageEndpoints
                 members.Select(r => new TeamMemberDto(r.Id, r.Name, r.Slug ?? "", r.Role, r.Type, r.EmploymentPercent,
                     lead?.Id == r.Id, PhotoOf(photos, r.Id),
                     showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null,
-                    Employment.PercentOn(r.EmploymentPercent, periods[r.Id], DateOnly.FromDateTime(DateTime.Now)))).ToList(),
+                    Employment.PercentOn(r.EmploymentPercent, periods[r.Id], DateOnly.FromDateTime(DateTime.Now)),
+                    focus.GetValueOrDefault(r.Id) ?? [])).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
                 assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech, skills));
@@ -363,6 +370,7 @@ public static class PageEndpoints
             var photos = PhotoVersions(db);
             var leads = (await db.Teams.AsNoTracking().ToListAsync())
                 .Select(t => LeadResource(t, all)?.Id).OfType<int>().ToHashSet();
+            var focus = await FocusAreas.ForPeopleAsync(db);
             var now = DateTime.UtcNow;
 
             return new PeopleListDto(window.Months, people.Select(r =>
@@ -373,7 +381,8 @@ public static class PageEndpoints
                     r.Team is null ? null : new TeamRefDto(r.Team.Id, r.Team.Name, r.Team.Slug ?? "", r.Team.Color),
                     leads.Contains(r.Id), PersonPages.CurrentStatus(r, now),
                     hidden.Contains(PersonPages.Skills) ? [] : PersonPages.SplitSkills(r.Skills), PhotoOf(photos, r.Id),
-                    occupancy ? window.AllocatedOf(r.Id) : null, occupancy ? window.CapacityOf(r.Id) : null);
+                    occupancy ? window.AllocatedOf(r.Id) : null, occupancy ? window.CapacityOf(r.Id) : null,
+                    focus.GetValueOrDefault(r.Id) ?? []);
             }).ToList());
         });
 
@@ -463,13 +472,15 @@ public static class PageEndpoints
                 r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList(),
                 Employment.PercentOn(r.EmploymentPercent, r.EmploymentPeriods, DateOnly.FromDateTime(now)),
                 // Anteckningen (t.ex. föräldraledig) visas bara för personen själv, admin och planerare.
-                Employment.Ordered(r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, canEdit || planner)).ToList()));
+                Employment.Ordered(r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, canEdit || planner)).ToList(),
+                (await FocusAreas.ForPeopleAsync(db, [r.Id])).GetValueOrDefault(r.Id) ?? []));
         });
 
         // Redigera personsidan: personen själv (Teammedlem/Planerare med kopplat konto) eller admin.
         g.MapPut("/{id:int}/profile", async (int id, ProfileRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
-            var r = await db.Resources.Include(x => x.Links).Include(x => x.SkillLinks).FirstOrDefaultAsync(x => x.Id == id);
+            var r = await db.Resources.Include(x => x.Links).Include(x => x.SkillLinks).Include(x => x.FocusLinks)
+                .AsSplitQuery().FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return Results.NotFound();
             if (!await PersonPages.CanEditAsync(db, user, id)) return Results.Forbid();
 
@@ -516,6 +527,21 @@ public static class PageEndpoints
             var added = catalog.All.Skip(known).Select(x => x.Name).ToList();
             if (r.Skills != oldSkills)
                 parts.Add(added.Count == 0 ? "kompetenser" : $"kompetenser, ny i katalogen: {string.Join(", ", added)}");
+            // Fokusområden (v1.17): högst tre. Områden personen är ansvarig för finns kvar.
+            if (req.FocusAreas is not null)
+            {
+                string FocusKey() => string.Join(",", r.FocusLinks.OrderBy(l => l.SortOrder).Select(l => l.FocusAreaId));
+                var before = FocusKey();
+                var areas = await db.FocusAreas.ToListAsync();
+                if (FocusAreas.SetForPerson(db, r, req.FocusAreas, areas) is { } focusError)
+                    return Results.Problem(focusError, statusCode: 400);
+                if (FocusKey() != before)
+                {
+                    var names = r.FocusLinks.OrderBy(l => l.SortOrder)
+                        .Select(l => areas.First(a => a.Id == l.FocusAreaId)).Where(a => a.IsActive).Select(a => a.Name).ToList();
+                    parts.Add(names.Count == 0 ? "fokusområden: inga" : $"fokusområden: {string.Join(", ", names)}");
+                }
+            }
             if (r.CoverColor != cover || (r.CoverPattern ?? PersonPages.DefaultPattern) != (pattern ?? PersonPages.DefaultPattern)) parts.Add("omslag");
             if (r.HiddenSections != hidden) parts.Add("vad som visas");
             var oldLinks = r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => (l.Label, l.Url)).ToList();

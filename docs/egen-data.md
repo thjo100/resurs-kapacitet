@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`, `focusAreas`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -43,6 +43,7 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "statusUntil": "2027-01-31",               // valfritt: när statusen försvinner
       "about": "<p>Hej! Fråga mig om <b>.NET</b>.</p>", // Om mig, rensas till tillåten formatering
       "skills": [".NET", "C#", "Vue"],          // från v1.16 kopplade till kompetenskatalogen
+      "focusAreas": ["Backend", "DevOps och drift"], // v1.17, högst tre, se Fokusområden nedan
       "coverColor": "#4f6bed",
       "coverPattern": "lines",                  // none, lines eller dots
       "hiddenSections": ["andringar"],          // uppdrag, belaggning, kompetenser, andringar
@@ -204,6 +205,28 @@ personerna som har kompetensen får det nya namnet. `aliases` läggs till de and
 stavning som används av en annan kompetens ger ett fel – slå ihop dem i Admin › Kompetenser i stället. Namn och
 stavningar får vara högst 40 tecken och det får vara högst 20 stavningar per kompetens. En kompetens som ingen har
 och som saknar kategori och andra stavningar sparas inte.
+
+## Fokusområden (från v1.17)
+
+Delen `focusAreas` beskriver fokusområdena och vilka som är områdesansvariga. Personernas egna val står i
+`profile.focusAreas`.
+
+```jsonc
+"focusAreas": [
+  { "name": "Frontend", "description": "Webbgränssnitt, komponenter och designsystem.", "responsible": ["Johan Ek"] },
+  { "name": "Arkitektur", "description": "Helheten, riktlinjer och tekniska vägval." },
+  { "name": "Mainframe", "isActive": false }   // finns kvar men kan inte väljas
+]
+```
+
+- Områdena matchas på namnet utan skillnad på versaler. Finns det inte skapas det sist i listan. Namnet får vara
+  högst 40 tecken och beskrivningen högst 200. `description` och `isActive` ändras bara när de finns med.
+- `responsible` ersätter de områdesansvariga när den finns med. Namnen är resursernas namn, också resurser i samma
+  fil. Den som inte längre är ansvarig behåller området som fokusområde. En resurs som inte finns ger ett fel.
+- `profile.focusAreas` sätter personens egna fokusområden, i den ordningen, med namn eller adress (`ux-och-tillganglighet`).
+  Områden personen är ansvarig för behålls och räknas in bland de tre. Okända eller inaktiva områden och fler än
+  tre ger ett fel. Utelämnad lämnar personens fokusområden orörda, och `[]` tar bort de egna.
+- Exporten skriver bara de egna i `profile.focusAreas`. Det personen är ansvarig för står i `focusAreas[].responsible`.
 
 ## Två sätt att använda filen
 

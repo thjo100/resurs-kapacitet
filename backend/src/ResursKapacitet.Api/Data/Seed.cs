@@ -162,6 +162,32 @@ public static class Seed
         mohammed.Skills = ".NET\nIntegrationer\nAzure Service Bus";
         lisa.Skills = "UX\nFigma\nTillgänglighet\nVue\nReact 18";
         johan.Skills = "VueJS\nReact\nNode.js";
+        // Fokusområden (v1.17): admin håller listan, personerna väljer själva och planerare utser områdesansvariga.
+        if (!await db.FocusAreas.AnyAsync())
+        {
+            var areas = FocusAreas.Suggested.Select((a, i) => new FocusArea
+            {
+                Name = a.Name, Slug = Slugs.Slugify(a.Name), Description = a.Description, SortOrder = i + 1,
+            }).ToList();
+            db.FocusAreas.AddRange(areas);
+            void Focus(Resource r, params (string Area, bool Responsible)[] chosen)
+            {
+                var order = 1;
+                foreach (var (name, responsible) in chosen)
+                    r.FocusLinks.Add(new ResourceFocusArea
+                    {
+                        FocusArea = areas.First(a => a.Name == name), IsResponsible = responsible, SortOrder = order++,
+                    });
+            }
+            Focus(kalle, ("Backend", false), ("DevOps och drift", false));
+            Focus(anna, ("Arkitektur", true), ("Backend", false));
+            Focus(erik, ("Frontend", false));
+            Focus(joe, ("Backend", false), ("Integration", false));
+            Focus(sara, ("Test", true));
+            Focus(mohammed, ("Integration", true), ("Backend", false));
+            Focus(lisa, ("UX och tillgänglighet", true), ("Frontend", false));
+            Focus(johan, ("Frontend", true));
+        }
         lisa.CoverColor = "#be185d";
         lisa.CoverPattern = "dots";
         kalle.Links =

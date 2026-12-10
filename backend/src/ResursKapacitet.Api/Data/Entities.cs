@@ -109,6 +109,8 @@ public class Resource
     public string? Skills { get; set; }
     /// <summary>Kopplingarna till kompetenskatalogen (v1.16), i samma ordning som Skills.</summary>
     public List<ResourceSkill> SkillLinks { get; set; } = [];
+    /// <summary>Fokusområden (v1.17): de personen valt och de den är områdesansvarig för.</summary>
+    public List<ResourceFocusArea> FocusLinks { get; set; } = [];
     /// <summary>Omslagets färg (#rrggbb). Null = teamets färg.</summary>
     public string? CoverColor { get; set; }
     /// <summary>Omslagets mönster: none, lines eller dots. Null = lines.</summary>
@@ -167,6 +169,34 @@ public class SkillDistinctPair
     public int FirstId { get; set; }
     public int SecondId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Fokusområde (v1.17): ett brett område som Frontend eller Arkitektur. Admin håller listan. Personerna väljer själva
+/// 0–3 fokusområden, och planerare och admin utser områdesansvariga.
+/// </summary>
+public class FocusArea
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>Adressen i filtret, t.ex. /utvecklare?fokus=frontend.</summary>
+    public string Slug { get; set; } = "";
+    public string? Description { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<ResourceFocusArea> Resources { get; set; } = [];
+}
+
+/// <summary>En persons fokusområde. IsResponsible: personen är områdesansvarig, vilket bara planerare och admin sätter.</summary>
+public class ResourceFocusArea
+{
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int FocusAreaId { get; set; }
+    public FocusArea? FocusArea { get; set; }
+    public bool IsResponsible { get; set; }
+    public int SortOrder { get; set; }
 }
 
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>

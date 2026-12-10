@@ -14,6 +14,7 @@ import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import ContactsAdmin from '../components/ContactsAdmin.vue'
 import SkillsAdmin from '../components/SkillsAdmin.vue'
+import FocusAreasAdmin from '../components/FocusAreasAdmin.vue'
 import ContactName from '../components/ContactName.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
@@ -29,6 +30,7 @@ const tabs = computed(() =>
     canEdit.value && { id: 'uppdrag', label: 'Uppdrag', icon: 'briefcase' },
     canEdit.value && { id: 'kontaktpersoner', label: 'Kontaktpersoner', icon: 'contact' },
     canEdit.value && { id: 'kompetenser', label: 'Kompetenser', icon: 'tag' },
+    canEdit.value && { id: 'fokusomraden', label: 'Fokusområden', icon: 'target' },
     isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
     isAdmin.value && { id: 'forslag', label: 'Förslag', icon: 'lightbulb', count: store.feedbackNew },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
@@ -264,7 +266,7 @@ async function copyYear() {
     <div class="page-head">
       <div>
         <h1>Admin</h1>
-        <p class="sub">Hantera resurser, team, objekt, uppdrag, kontaktpersoner, kompetenser och användare.</p>
+        <p class="sub">Hantera resurser, team, objekt, uppdrag, kontaktpersoner, kompetenser, fokusområden och användare.</p>
       </div>
     </div>
 
@@ -322,6 +324,7 @@ async function copyYear() {
       </CrudSection>
       <ContactsAdmin v-else-if="tab === 'kontaktpersoner'" />
       <SkillsAdmin v-else-if="tab === 'kompetenser'" />
+      <FocusAreasAdmin v-else-if="tab === 'fokusomraden'" />
       <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
       <FeedbackAdmin v-else-if="tab === 'forslag'" />

@@ -1,5 +1,6 @@
 <script setup>
-// Redigera personsidan: bild och omslag, "Just nu", Om mig, kompetenser, egna länkar och vad som visas.
+// Redigera personsidan: bild och omslag, "Just nu", Om mig, kompetenser, fokusområden, egna länkar och vad som visas.
+// Fokusområden (v1.17): personen väljer själv upp till tre. Områdesansvar sätts av en planerare och är låst här.
 // Personen själv (Teammedlem eller Planerare med kopplat konto) eller admin.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -21,12 +22,15 @@ const router = useRouter()
 const person = ref(null)
 const error = ref(null)
 const busy = ref(false)
-const form = reactive({ status: '', until: '', aboutHtml: '', skills: [], links: [], coverColor: null, coverPattern: 'lines', hidden: [] })
+const form = reactive({ status: '', until: '', aboutHtml: '', skills: [], focus: [], links: [], coverColor: null, coverPattern: 'lines', hidden: [] })
 const photo = reactive({ blob: null, url: null, remove: false, dragging: false })
 const fileInput = ref(null)
 // Kompetenskatalogen (v1.16): väljaren föreslår kompetenser som andra har skrivit.
 const catalog = ref([])
 const skillPicker = ref(null)
+// Fokusområdena att välja bland (bara aktiva). Samma gräns som i API:et.
+const focusAreas = ref([])
+const MAX_FOCUS = 3
 
 const STATUS_MAX = 80
 const MAX_LINKS = 10
@@ -42,6 +46,10 @@ async function load(slug) {
     .get('/api/skills')
     .then((list) => (catalog.value = list))
     .catch(() => (catalog.value = []))
+  api
+    .get('/api/focus-areas')
+    .then((list) => (focusAreas.value = list.filter((a) => a.isActive)))
+    .catch(() => (focusAreas.value = []))
   try {
     const p = await api.get(`/api/people/${encodeURIComponent(slug)}`)
     if (!p.canEdit) return router.replace(`/person/${p.slug}`)
@@ -51,6 +59,7 @@ async function load(slug) {
       until: p.statusUntil ? 'keep' : '',
       aboutHtml: p.aboutHtml ?? '',
       skills: [...p.skills],
+      focus: (p.focusAreas ?? []).filter((f) => !f.isResponsible).map((f) => f.name),
       links: editableLinks(p.links),
       coverColor: p.coverColor,
       coverPattern: p.coverPattern ?? 'lines',
@@ -119,6 +128,20 @@ function statusUntil() {
   return d.toISOString()
 }
 
+// Områden personen är ansvarig för räknas in i de tre men kan inte väljas bort här.
+const responsible = computed(() => (person.value?.focusAreas ?? []).filter((f) => f.isResponsible).map((f) => f.name))
+const isResponsible = (a) => responsible.value.includes(a.name)
+const isChosen = (a) => isResponsible(a) || form.focus.includes(a.name)
+const focusCount = computed(() => responsible.value.length + form.focus.length)
+const focusFull = computed(() => focusCount.value >= MAX_FOCUS)
+function toggleFocus(a) {
+  if (isResponsible(a)) return
+  if (form.focus.includes(a.name)) form.focus = form.focus.filter((n) => n !== a.name)
+  else if (!focusFull.value) form.focus = [...form.focus, a.name]
+}
+// Förhandsvisningen: områdesansvar först, sedan i den ordning de valdes.
+const focusPreview = computed(() => [...responsible.value, ...form.focus])
+
 async function save() {
   skillPicker.value?.commit()
   if (form.links.some(linkError)) return toast('Rätta länken som är markerad först.', { type: 'error' })
@@ -130,6 +153,7 @@ async function save() {
       statusUntil: statusUntil(),
       aboutHtml: sanitizeHtml(form.aboutHtml),
       skills: form.skills,
+      focusAreas: form.focus,
       links: cleanLinks(form.links),
       coverColor: form.coverColor,
       coverPattern: form.coverPattern,
@@ -285,6 +309,38 @@ async function save() {
           </div>
         </section>
 
+        <section v-if="focusAreas.length" class="card">
+          <header class="card-head">
+            <h2>Fokusområden</h2>
+            <span class="spacer" />
+            <span class="faint small num" aria-live="polite">{{ focusCount }} av {{ Math.max(MAX_FOCUS, responsible.length) }}</span>
+          </header>
+          <div class="card-body stack tight">
+            <p class="muted small">
+              Var har {{ person.isSelf ? 'du' : person.name.split(' ')[0] }} sin tyngdpunkt? Välj upp till tre. De visas under namnet och går att filtrera på i Utvecklare.
+            </p>
+            <div class="focus-pick" role="group" aria-label="Fokusområden">
+              <button
+                v-for="a in focusAreas"
+                :key="a.id"
+                type="button"
+                class="focus-btn"
+                :class="{ locked: isResponsible(a) }"
+                :aria-pressed="isChosen(a)"
+                :disabled="isResponsible(a) || (!isChosen(a) && focusFull)"
+                :title="isResponsible(a) ? `Områdesansvarig för ${a.name} – ändras av en planerare` : (a.description ?? a.name)"
+                @click="toggleFocus(a)"
+              >
+                <Icon :name="isResponsible(a) ? 'target' : isChosen(a) ? 'check' : 'plus'" :size="12" />{{ a.name }}
+              </button>
+            </div>
+            <small v-if="responsible.length" class="faint">
+              <Icon name="target" :size="11" /> = områdesansvarig. Det sätts av en planerare och räknas in bland de tre.
+            </small>
+            <small v-else-if="focusFull" class="faint">Tre är valda. Välj bort ett för att välja ett annat.</small>
+          </div>
+        </section>
+
         <LinksEditor v-model="form.links" :max="MAX_LINKS" placeholder="Min kalender" hint="Till exempel din GitHub, kalender, blogg eller ett sätt att boka tid med dig." />
 
         <section class="card">
@@ -294,7 +350,7 @@ async function save() {
               <input type="checkbox" :checked="!form.hidden.includes(s.key)" @change="toggleSection(s.key, $event.target.checked)" />
               {{ s.label }}
             </label>
-            <p class="faint small">Namn, bild, team, roll, Om mig och länkar visas alltid. Det som döljs syns inte heller i sökningen.</p>
+            <p class="faint small">Namn, bild, team, roll, fokusområden, Om mig och länkar visas alltid. Det som döljs syns inte heller i sökningen.</p>
           </div>
         </section>
 
@@ -310,7 +366,7 @@ async function save() {
           <div class="pv-body">
             <PersonPhoto class="pv-photo" :id="photo.remove ? null : person.id" :name="person.name" :version="person.photoVersion" :src="photo.url" :size="72" />
             <strong>{{ person.name }}</strong>
-            <span class="muted small">{{ person.role }}{{ person.team ? ` · ${person.team.name}` : '' }}</span>
+            <span class="muted small">{{ [person.role, focusPreview.join(', '), person.team?.name].filter(Boolean).join(' · ') }}</span>
             <span v-if="form.status.trim()" class="status-bubble">{{ form.status }}</span>
             <!-- eslint-disable-next-line vue/no-v-html -- sanerad -->
             <div v-if="sanitizeHtml(form.aboutHtml)" class="rich pv-about" v-html="sanitizeHtml(form.aboutHtml)" />
@@ -371,6 +427,48 @@ async function save() {
 }
 .stack.tight {
   gap: var(--sp-2);
+}
+.focus-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background var(--dur-1),
+    border-color var(--dur-1),
+    color var(--dur-1);
+}
+.focus-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.focus-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.focus-btn:disabled {
+  cursor: default;
+}
+.focus-btn:disabled:not([aria-pressed='true']) {
+  opacity: 0.5;
+}
+.focus-btn.locked {
+  border-style: dashed;
 }
 .actions {
   position: sticky;

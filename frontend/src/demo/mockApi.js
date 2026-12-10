@@ -882,6 +882,8 @@ function migrate(d) {
   if (!d.skillCatalog) seedSkills(d)
   // Par med liknande namn som markerats som olika (v1.16.1).
   d.skillDistinct ??= []
+  // Demodata från före v1.17 saknar fokusområden.
+  if (!d.focusAreas) seedFocus(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1053,7 +1055,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
     members: members.map((r) => ({
       id: r.id, name: r.name, slug: r.slug, role: r.role ?? null, type: r.type, employmentPercent: r.employmentPercent, isLead: lead?.id === r.id,
       photoVersion: photoVersion(r.id), allocated: show ? w.allocatedOf(r.id) : null, capacity: show ? w.capacityOf(r.id) : null,
-      employmentNow: currentPercent(r.employmentPercent, r.employmentPeriods ?? []),
+      employmentNow: currentPercent(r.employmentPercent, r.employmentPeriods ?? []), focusAreas: focusOf(r),
     })),
     totalAllocated: show ? sumRows(members.map((r) => w.allocatedOf(r.id)), 3) : null,
     totalCapacity: show ? sumRows(members.map((r) => w.capacityOf(r.id)), 3) : null,
@@ -1134,7 +1136,7 @@ on('GET', '/api/people', () => {
         id: r.id, name: r.name, slug: r.slug, role: r.role ?? null, type: r.type, isActive: r.isActive,
         team: team ? { id: team.id, name: team.name, slug: team.slug, color: team.color } : null, isTeamLead: leads.has(r.id),
         status: currentStatus(r), skills: hidden.includes('kompetenser') ? [] : splitSkills(r.skills), photoVersion: photoVersion(r.id),
-        allocated: occ ? w.allocatedOf(r.id) : null, capacity: occ ? w.capacityOf(r.id) : null,
+        allocated: occ ? w.allocatedOf(r.id) : null, capacity: occ ? w.capacityOf(r.id) : null, focusAreas: focusOf(r),
       }
     }),
   }
@@ -1199,6 +1201,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
     recentChanges: show('andringar') ? [...db.changes].reverse().filter((c) => c.resourceId === r.id).slice(0, 6) : null,
     suggestedSkills: suggested, lastEdit: lastEdit('Personsida', r.id), links: linkDtos(r.links),
     employmentNow: currentPercent(r.employmentPercent, r.employmentPeriods ?? []), employmentPeriods: periodDtos(r, canEdit || isPlanner()),
+    focusAreas: focusOf(r),
   }
 })
 
@@ -1232,12 +1235,20 @@ on('PUT', '/api/people/:id/profile', (_, b, id) => {
   // links saknas = lämna länkarna orörda (som backend).
   const links = b.links ? parseLinks(b.links, 10) : null
   // Kompetenserna kopplas till katalogen (v1.16): en annan stavning blir kompetensen som finns, nya läggs till.
+  // Fokusområden (v1.17): saknas de lämnas de orörda. Felet kommer före alla ändringar.
+  const oldFocus = focusOf(r).map((f) => f.name).join(', ')
+  if (b.focusAreas) {
+    const error = setFocus(r, b.focusAreas)
+    if (error) fail(error)
+  }
+  const newFocus = focusOf(r).map((f) => f.name).join(', ')
   const oldSkills = r.skills ?? null
   const added = setSkills(r, skills)
   const parts = []
   if ((r.status ?? null) !== status || (status && (r.statusUntil ?? null) !== until)) parts.push('Just nu')
   if ((r.aboutHtml ?? null) !== about) parts.push('Om mig')
   if (oldSkills !== (r.skills ?? null)) parts.push(added.length ? `kompetenser, ny i katalogen: ${added.join(', ')}` : 'kompetenser')
+  if (oldFocus !== newFocus) parts.push(`fokusområden: ${newFocus || 'inga'}`)
   if ((r.coverColor ?? null) !== cover || (r.coverPattern ?? 'lines') !== (pattern ?? 'lines')) parts.push('omslag')
   if ((r.hiddenSections ?? null) !== hidden) parts.push('vad som visas')
   const linksChanged = links && JSON.stringify(r.links ?? []) !== JSON.stringify(links)
@@ -1412,6 +1423,154 @@ on('DELETE', '/api/skills/:id/distinct/(\\d+)', (_, __, id, otherId) => {
   return null
 })
 
+// ---------- Fokusområden (v1.17), som Services/FocusAreas.cs och Endpoints/FocusAreaEndpoints.cs ----------
+const FOCUS = 'Fokusområde'
+const FOCUS_MAX = 3
+const focusName = (s) => (typeof s === 'string' ? s.split(/\s+/).filter(Boolean).join(' ') : '') || null
+const sameFocus = (a, b) => a.toLocaleLowerCase('sv') === b.toLocaleLowerCase('sv')
+const focusById = (id) => db.focusAreas.find((a) => a.id === id)
+const linksOf = (r) => (r.focusLinks ??= [])
+function findFocus(list, raw) {
+  const n = focusName(raw)
+  if (!n) return null
+  return list.find((a) => sameFocus(a.name, n)) ?? list.find((a) => a.slug === slugify(n)) ?? null
+}
+// Personens aktiva fokusområden: de personen är ansvarig för först, sedan i personens ordning.
+function focusOf(r) {
+  return linksOf(r)
+    .map((l) => ({ l, a: focusById(l.areaId) }))
+    .filter((x) => x.a?.isActive)
+    .sort((x, y) => y.l.isResponsible - x.l.isResponsible || x.l.sortOrder - y.l.sortOrder || x.a.sortOrder - y.a.sortOrder)
+    .map(({ l, a }) => ({ id: a.id, name: a.name, slug: a.slug, isResponsible: l.isResponsible }))
+}
+// Som FocusAreas.SetForPerson: ansvariga områden och inaktiva lämnas kvar. Returnerar ett fel eller null.
+function setFocus(r, names) {
+  const chosen = []
+  for (const raw of names) {
+    const n = focusName(raw)
+    if (!n) continue
+    const a = findFocus(db.focusAreas.filter((x) => x.isActive), n)
+    if (!a) return `Fokusområdet ${n} finns inte.`
+    if (!chosen.includes(a)) chosen.push(a)
+  }
+  const active = (l) => focusById(l.areaId)?.isActive ?? true
+  const isChosen = (l) => chosen.some((a) => a.id === l.areaId)
+  const responsible = linksOf(r).filter((l) => l.isResponsible && active(l))
+  const count = chosen.length + responsible.filter((l) => !isChosen(l)).length
+  if (count > Math.max(FOCUS_MAX, responsible.length)) return `Högst ${FOCUS_MAX} fokusområden.`
+  r.focusLinks = linksOf(r).filter((l) => l.isResponsible || !active(l) || isChosen(l))
+  let order = 1
+  const placed = new Set()
+  for (const a of chosen) {
+    let l = r.focusLinks.find((x) => x.areaId === a.id)
+    if (!l) r.focusLinks.push((l = { areaId: a.id, isResponsible: false, sortOrder: 0 }))
+    l.sortOrder = order++
+    placed.add(l)
+  }
+  for (const l of r.focusLinks.filter((x) => !placed.has(x)).sort((x, y) => x.sortOrder - y.sortOrder)) l.sortOrder = order++
+  return null
+}
+const focusHolders = (a) => db.resources.filter((r) => linksOf(r).some((l) => l.areaId === a.id))
+const responsibleOf = (a) => db.resources.filter((r) => linksOf(r).some((l) => l.areaId === a.id && l.isResponsible))
+function focusDto(a, planner = isPlanner()) {
+  return {
+    id: a.id, name: a.name, slug: a.slug, description: a.description ?? null, sortOrder: a.sortOrder, isActive: a.isActive,
+    responsible: responsibleOf(a).filter((r) => planner || r.isActive).sort((x, y) => x.name.localeCompare(y.name, 'sv')).map((r) => ({ id: r.id, name: r.name, slug: r.slug })),
+    people: focusHolders(a).filter((r) => r.isActive).length,
+  }
+}
+function focusDtos(planner = isPlanner()) {
+  return db.focusAreas
+    .filter((a) => planner || a.isActive)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'sv'))
+    .map((a) => focusDto(a, planner))
+}
+function validFocus(rawName, rawDescription, self) {
+  const name = focusName(rawName) ?? fail('Fokusområdet måste ha ett namn.')
+  const description = clean(rawDescription)
+  if (name.length > 40) fail('Namnet får vara högst 40 tecken.')
+  if (description?.length > 200) fail('Beskrivningen får vara högst 200 tecken.')
+  const other = db.focusAreas.find((a) => a !== self && sameFocus(a.name, name))
+  if (other) fail(`Det finns redan ett fokusområde som heter ${other.name}.`, 409)
+  return { name, description }
+}
+const focusSlug = (name, self = null) => uniqueFrom(new Set(db.focusAreas.filter((a) => a !== self).map((a) => a.slug)), slugify(name), 'omrade')
+const nextFocusOrder = () => Math.max(0, ...db.focusAreas.map((a) => a.sortOrder)) + 1
+
+on('GET', '/api/focus-areas', () => focusDtos())
+on('POST', '/api/focus-areas', (_, b) => {
+  admin()
+  const { name, description } = validFocus(b.name, b.description, null)
+  const a = { id: nextId('focusAreas'), name, slug: focusSlug(name), description, sortOrder: nextFocusOrder(), isActive: b.isActive ?? true, createdAt: nowIso() }
+  db.focusAreas.push(a)
+  log(FOCUS, a.id, 'Skapad', `Fokusområdet ${a.name} lades till`)
+  return focusDto(a, true)
+})
+on('POST', '/api/focus-areas/suggested', () => {
+  admin()
+  const added = []
+  for (const [name, description] of focusSuggestions().filter(([n]) => !db.focusAreas.some((a) => sameFocus(a.name, n)))) {
+    const a = { id: nextId('focusAreas'), name, slug: focusSlug(name), description, sortOrder: nextFocusOrder(), isActive: true, createdAt: nowIso() }
+    db.focusAreas.push(a)
+    added.push(a.name)
+  }
+  if (added.length) log(FOCUS, null, 'Skapad', `Fokusområdena lades till: ${added.join(', ')}`)
+  return focusDtos(true)
+})
+on('PUT', '/api/focus-areas/order', (_, b) => {
+  admin()
+  const ids = [...new Set(b.ids ?? [])]
+  if (ids.length !== db.focusAreas.length || ids.some((id) => !focusById(id))) fail('Skicka med alla fokusområden i den nya ordningen.')
+  let changed = false
+  ids.forEach((id, i) => {
+    const a = focusById(id)
+    if (a.sortOrder !== i + 1) changed = true
+    a.sortOrder = i + 1
+  })
+  if (changed) log(FOCUS, null, 'Ändrad', `Fokusområdena sorterades: ${ids.map((id) => focusById(id).name).join(', ')}`)
+  return focusDtos(true)
+})
+on('PUT', '/api/focus-areas/:id', (_, b, id) => {
+  admin()
+  const a = focusById(id) ?? fail('Hittades inte.', 404)
+  const { name, description } = validFocus(b.name ?? a.name, b.description ?? a.description ?? '', a)
+  const isActive = b.isActive ?? a.isActive
+  const d = diff(['Namn', a.name, name], ['Beskrivning', a.description, description], ['Aktivt', a.isActive, isActive])
+  if (name !== a.name) a.slug = focusSlug(name, a)
+  Object.assign(a, { name, description, isActive })
+  if (d) log(FOCUS, id, 'Ändrad', `Fokusområdet ${a.name} ändrades: ${d}`)
+  return focusDto(a, true)
+})
+// Områdesansvariga: ersätter listan. Den som inte längre är ansvarig behåller området som fokusområde.
+on('PUT', '/api/focus-areas/:id/responsible', (_, b, id) => {
+  planner()
+  const a = focusById(id) ?? fail('Hittades inte.', 404)
+  const ids = [...new Set(b.resourceIds ?? [])]
+  const people = ids.map((rid) => db.resources.find((r) => r.id === rid))
+  if (people.some((r) => !r)) fail('En av personerna finns inte.')
+  const names = (list) => list.map((r) => r.name).sort((x, y) => x.localeCompare(y, 'sv'))
+  const before = names(responsibleOf(a))
+  for (const r of db.resources) for (const l of linksOf(r)) if (l.areaId === id && !ids.includes(r.id)) l.isResponsible = false
+  for (const r of people) {
+    let l = linksOf(r).find((x) => x.areaId === id)
+    if (!l) r.focusLinks.push((l = { areaId: id, isResponsible: true, sortOrder: Math.max(0, ...r.focusLinks.map((x) => x.sortOrder)) + 1 }))
+    l.isResponsible = true
+  }
+  const after = names(people)
+  if (before.join('\n') !== after.join('\n'))
+    log(FOCUS, id, 'Ändrad', `Områdesansvariga för ${a.name}: ${after.length ? after.join(', ') : 'ingen'}${before.length ? ` (tidigare ${before.join(', ')})` : ''}`, { resourceId: ids.length === 1 ? ids[0] : null })
+  return focusDto(a, true)
+})
+on('DELETE', '/api/focus-areas/:id', (_, __, id) => {
+  admin()
+  const a = focusById(id) ?? fail('Hittades inte.', 404)
+  const n = focusHolders(a).length
+  for (const r of db.resources) r.focusLinks = linksOf(r).filter((l) => l.areaId !== id)
+  db.focusAreas = db.focusAreas.filter((x) => x !== a)
+  log(FOCUS, id, 'Borttagen', `Fokusområdet ${a.name} togs bort${n ? ` från ${peopleText(n)}` : ''}`)
+  return null
+})
+
 on('PUT', '/api/people/:id/photo', async (_, blob, id) => {
   const r = editablePerson(id)
   if (!(blob instanceof Blob)) fail('Bilden saknas.')
@@ -1485,7 +1644,7 @@ on('GET', '/api/search', (q) => {
     const role = (r.role ?? '') + (r.type === 'Konsult' ? ', konsult' : r.type === 'Praktikant' ? ', praktikant' : '')
     cands.push({
       type: 'person', id: r.id, title: r.name, sub: [role, team?.name].filter(Boolean).join(' · '), href: `/person/${r.slug}`,
-      fields: [['roll', r.role, 12], ['kompetenser', hidden.includes('kompetenser') ? null : splitSkills(r.skills).join(', '), 15], ['uppdrag', asgNames, 10], ['kontaktperson för', contactOf(r.name), 8], ['ersättare', substituteOf(inRegistry(r.name)), 4], ['team', team?.name, 5], ['just nu', currentStatus(r), 2], ['om mig', plainText(r.aboutHtml), 0]],
+      fields: [['roll', r.role, 12], ['kompetenser', hidden.includes('kompetenser') ? null : splitSkills(r.skills).join(', '), 15], ['fokusområden', focusOf(r).map((f) => f.name).join(', '), 14], ['uppdrag', asgNames, 10], ['kontaktperson för', contactOf(r.name), 8], ['ersättare', substituteOf(inRegistry(r.name)), 4], ['team', team?.name, 5], ['just nu', currentStatus(r), 2], ['om mig', plainText(r.aboutHtml), 0]],
       badge: r.isActive ? null : 'Inaktiv', badgeKind: 'chip', photoVersion: photoVersion(r.id), color: team?.color ?? null,
     })
   }
@@ -1574,6 +1733,15 @@ on('GET', '/api/search', (q) => {
       href: `/utvecklare?kompetens=${encodeURIComponent(sk.name)}`, fields: [['andra stavningar', sk.aliases.join(', '), 12], ['kategori', sk.category, 5]],
     })
   }
+  // Fokusområden (v1.17): leder till Utvecklare med filtret. Bara aktiva.
+  for (const a of focusDtos(planner).filter((x) => x.isActive)) {
+    const resp = a.responsible.map((r) => r.name)
+    cands.push({
+      type: 'fokus', id: a.id, title: a.name,
+      sub: [resp.length ? `${resp.length === 1 ? 'områdesansvarig' : 'områdesansvariga'} ${resp.join(', ')}` : null, peopleText(a.people)].filter(Boolean).join(' · '),
+      href: `/utvecklare?fokus=${a.slug}`, fields: [['områdesansvarig', resp.join(', '), 8], ['beskrivning', a.description, 4]],
+    })
+  }
   const snippet = (value, needle) => {
     const flat = value.split(/\s+/).filter(Boolean).join(' ')
     const i = flat.toLowerCase().indexOf(needle)
@@ -1607,7 +1775,7 @@ on('GET', '/api/search', (q) => {
     const { fields: _f, ...rest } = c
     hits.push({ badge: null, badgeKind: null, photoVersion: null, color: null, ...rest, field, snippet: snip, score, timeCode })
   }
-  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt'], ['kompetens', 'Kompetenser']]
+  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt'], ['kompetens', 'Kompetenser'], ['fokus', 'Fokusområden']]
   const groups = labels
     .map(([key, label]) => ({ key, label, items: hits.filter((h) => h.type === key).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'sv')) }))
     .filter((g) => g.items.length)
@@ -2792,6 +2960,40 @@ function seedSkills(d) {
   }
 }
 
+// Fokusområden (v1.17), som demodatan i Seed.cs: förslagen och vilka som valt vad. Kopplingarna ligger på resursen
+// (r.focusLinks: { areaId, isResponsible, sortOrder }). Körs också för demodata från före v1.17.
+function focusSuggestions() {
+  return [
+    ['Frontend', 'Webbgränssnitt, komponenter och designsystem.'], ['Backend', 'API:er, tjänster och databaser.'],
+    ['Integration', 'Kopplingar mellan system, meddelanden och API-hantering.'],
+    ['Arkitektur', 'Helheten, riktlinjer och tekniska vägval.'], ['Säkerhet', 'Inloggning, behörigheter och säker kod.'],
+    ['Test', 'Testautomation, testmiljöer och kvalitet.'], ['Data', 'Rapporter, dataflöden och databaser.'],
+    ['DevOps och drift', 'Bygge, driftsättning och övervakning.'],
+    ['UX och tillgänglighet', 'Användarupplevelse, design och tillgänglighet.'],
+  ]
+}
+function seedFocus(d) {
+  const created = new Date().toISOString()
+  d.focusAreas = focusSuggestions().map(([name, description], i) => ({
+    id: i + 1, name, slug: slugify(name), description, sortOrder: i + 1, isActive: true, createdAt: created,
+  }))
+  d.seq.focusAreas = d.focusAreas.length
+  const chosen = {
+    'Kalle Anka': [['Backend'], ['DevOps och drift']],
+    'Anna Svensson': [['Arkitektur', true], ['Backend']],
+    'Erik Lindqvist': [['Frontend']],
+    'Joe Doe': [['Backend'], ['Integration']],
+    'Sara Nilsson': [['Test', true]],
+    'Mohammed Ali': [['Integration', true], ['Backend']],
+    'Lisa Berg': [['UX och tillgänglighet', true], ['Frontend']],
+    'Johan Ek': [['Frontend', true]],
+  }
+  for (const r of d.resources)
+    r.focusLinks = (chosen[r.name] ?? []).map(([name, responsible = false], i) => ({
+      areaId: d.focusAreas.find((a) => a.name === name).id, isResponsible: responsible, sortOrder: i + 1,
+    }))
+}
+
 function seedContacts(d) {
   const t = new Date().toISOString()
   const c = (id, name, role, organization, email, phone = null, substituteId = null) => ({ id, name, role, organization, email, phone, substituteId, createdAt: t })
@@ -2995,6 +3197,7 @@ function seed(year) {
   d.feedback = seedFeedback(d)
   d.contacts = seedContacts(d)
   seedSkills(d)
+  seedFocus(d)
   return d
 }
 

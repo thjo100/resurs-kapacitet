@@ -63,6 +63,20 @@ const skillTitle = (s) => {
   return `${s.name}: ${names.join(', ')}`
 }
 const skillLink = (s) => ({ path: '/utvecklare', query: { team: String(team.value.id), kompetens: s.name } })
+// Roll, teamledare, konsult, sysselsättning och fokusområden (v1.17) på en rad.
+const memberLine = (m) => {
+  const pctNow = m.employmentNow ?? m.employmentPercent
+  return [
+    m.role,
+    m.isLead ? 'Teamledare' : null,
+    m.type === 'Konsult' ? 'konsult' : null,
+    pctNow < 100 ? `${pctNow} %` : null,
+    (m.focusAreas ?? []).map((f) => f.name).join(', '),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+const responsibleFor = (m) => (m.focusAreas ?? []).filter((f) => f.isResponsible).map((f) => f.name)
 const memberPct = (m) => {
   const p = pct(sumArr(m.allocated), sumArr(m.capacity))
   return Number.isFinite(p) ? `${Math.round(p)} %` : '–'
@@ -132,10 +146,13 @@ const memberPct = (m) => {
                 <RouterLink :to="`/person/${m.slug}`" class="person-link">
                   <PersonPhoto :id="m.id" :name="m.name" :version="m.photoVersion" :size="32" />
                   <span class="m-name">
-                    <span class="pl-name">{{ m.name }}</span>
-                    <span class="muted small ellipsis">
-                      {{ m.role ?? '' }}{{ m.isLead ? (m.role ? ' · ' : '') + 'Teamledare' : '' }}{{ m.type === 'Konsult' ? ' · konsult' : '' }}{{ (m.employmentNow ?? m.employmentPercent) < 100 ? ` · ${m.employmentNow ?? m.employmentPercent} %` : '' }}
+                    <span class="pl-name">
+                      {{ m.name }}
+                      <span v-if="responsibleFor(m).length" class="resp" :title="`Områdesansvarig för ${responsibleFor(m).join(', ')}`">
+                        <Icon name="target" :size="12" /><span class="sr-only">Områdesansvarig för {{ responsibleFor(m).join(', ') }}</span>
+                      </span>
                     </span>
+                    <span class="muted small ellipsis" :title="memberLine(m)">{{ memberLine(m) }}</span>
                   </span>
                 </RouterLink>
                 <template v-if="showOccupancy">
@@ -424,6 +441,12 @@ const memberPct = (m) => {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.m-name .resp {
+  display: inline-flex;
+  vertical-align: -1px;
+  margin-left: 2px;
+  color: var(--accent);
 }
 .m-cell {
   display: flex;

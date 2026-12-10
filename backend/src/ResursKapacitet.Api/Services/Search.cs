@@ -12,7 +12,7 @@ public record SearchGroup(string Key, string Label, int Total, List<SearchHit> I
 public record SearchResult(string Query, int Total, List<SearchGroup> Groups);
 
 /// <summary>
-/// Sök i allt: personer, kontaktpersoner, team, applikationer, uppdrag, objekt och kompetenser (v1.16). Tidkoder hittas på uppdrag
+/// Sök i allt: personer, kontaktpersoner, team, applikationer, uppdrag, objekt, kompetenser (v1.16) och fokusområden (v1.17). Tidkoder hittas på uppdrag
 /// och applikationer, och tekniken (applikationsfälten) på applikationerna.
 /// Ordning: träff i namnet först (exakt, början, ord, del), sedan fält som koder och kompetenser, sist fritext.
 /// Datamängden är liten (hundratals poster) så sökningen görs i minnet.
@@ -24,7 +24,7 @@ public static class Search
     private static readonly (string Key, string Label)[] GroupLabels =
     [
         ("person", "Personer"), ("team", "Team"), ("applikation", "Applikationer"), ("uppdrag", "Uppdrag"), ("objekt", "Objekt"),
-        ("kompetens", "Kompetenser"),
+        ("kompetens", "Kompetenser"), ("fokus", "Fokusområden"),
     ];
 
     private record Candidate(string Type, int? Id, string Title, string? Sub, string Href,
@@ -44,6 +44,7 @@ public static class Search
             .Include(a => a.Contacts).Include(a => a.Assignments).AsSplitQuery().ToListAsync(ct);
         var allocations = await db.Allocations.AsNoTracking().Select(a => new { a.ResourceId, a.AssignmentId }).ToListAsync(ct);
         var photos = await db.ProfilePhotos.AsNoTracking().Select(p => new { p.ResourceId, p.UpdatedAt }).ToListAsync(ct);
+        var focus = await FocusAreas.ForPeopleAsync(db, null, ct);
         // Kontaktregistret (v1.14): roll, organisation och ersättare för namnen.
         var registry = await db.Contacts.AsNoTracking().ToListAsync(ct);
         var registryById = registry.ToDictionary(c => c.Id);
@@ -82,6 +83,7 @@ public static class Search
             [
                 ("roll", r.Role, 12),
                 ("kompetenser", hidden.Contains(PersonPages.Skills) ? null : string.Join(", ", PersonPages.SplitSkills(r.Skills)), 15),
+                ("fokusområden", focus.TryGetValue(r.Id, out var fa) ? string.Join(", ", fa.Select(f => f.Name)) : null, 14),
                 ("uppdrag", asgNames, 10),
                 ("kontaktperson för", string.Join(", ", contactOf[Contacts.Key(r.Name)].Distinct()), 8),
                 ("ersättare", SubstituteOf(InRegistry(r.Name)), 4),
@@ -238,6 +240,23 @@ public static class Search
             [
                 ("andra stavningar", string.Join(", ", sk.Aliases), 12),
                 ("kategori", sk.Category, 5),
+            ]));
+        }
+
+        // ---- Fokusområden (v1.17): leder till Utvecklare med filtret, de områdesansvariga först. ----
+        foreach (var area in await FocusAreas.ListAsync(db, planner, ct))
+        {
+            if (!area.IsActive) continue;
+            var responsible = area.Responsible.Select(p => p.Name).ToList();
+            var sub = string.Join(" · ", new[]
+            {
+                responsible.Count == 0 ? null : (responsible.Count == 1 ? "områdesansvarig " : "områdesansvariga ") + string.Join(", ", responsible),
+                FocusAreas.People(area.People),
+            }.OfType<string>());
+            candidates.Add(new Candidate("fokus", area.Id, area.Name, sub, $"/utvecklare?fokus={area.Slug}",
+            [
+                ("områdesansvarig", string.Join(", ", responsible), 8),
+                ("beskrivning", area.Description, 4),
             ]));
         }
 

@@ -1,5 +1,6 @@
 <script setup>
 // Personsida (/person/:slug): bild och omslag, status, om mig, uppdrag, beläggning, kompetenser och fakta.
+// Fokusområden (v1.17) står i Fakta, och den som är områdesansvarig får en märkning under namnet.
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
@@ -75,6 +76,9 @@ const availability = computed(() => {
 })
 // Perioder med annan grad som pågår eller kommer. Anteckningen finns bara med för den som får se den.
 const periods = computed(() => (person.value?.employmentPeriods ?? []).filter((x) => !x.endDate || x.endDate >= todayIso()))
+// Fokusområden (v1.17): de personen är områdesansvarig för först.
+const focusAreas = computed(() => person.value?.focusAreas ?? [])
+const responsibleFor = computed(() => focusAreas.value.filter((f) => f.isResponsible))
 const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : 'Redigera sidan'))
 </script>
 
@@ -106,6 +110,11 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
               <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
             </p>
             <span v-if="person.status" class="status-bubble"><span class="sr-only">Just nu:</span>{{ person.status }}</span>
+            <span v-if="responsibleFor.length" class="row wrap resp-row">
+              <RouterLink v-for="f in responsibleFor" :key="f.id" class="badge resp" :to="{ path: '/utvecklare', query: { fokus: f.slug } }" :title="`Alla med fokus på ${f.name}`">
+                <Icon name="target" :size="13" /> Områdesansvarig {{ f.name }}
+              </RouterLink>
+            </span>
           </div>
           <div class="row wrap ph-actions">
             <RouterLink v-if="person.canEdit" class="btn primary" :to="`/person/${person.slug}/redigera`"><Icon name="edit" :size="16" /> {{ editLabel }}</RouterLink>
@@ -223,6 +232,14 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
               </dd>
               <dt>Roll</dt>
               <dd>{{ person.role ?? '–' }}{{ person.type !== 'Intern' ? ` (${person.type.toLowerCase()})` : '' }}</dd>
+              <template v-if="focusAreas.length">
+                <dt>{{ focusAreas.length === 1 ? 'Fokusområde' : 'Fokusområden' }}</dt>
+                <dd class="tags focus-tags">
+                  <RouterLink v-for="f in focusAreas" :key="f.id" class="tag" :class="{ on: f.isResponsible }" :to="{ path: '/utvecklare', query: { fokus: f.slug } }" :title="f.isResponsible ? `Områdesansvarig för ${f.name}` : `Fler med fokus på ${f.name}`">
+                    <Icon v-if="f.isResponsible" name="target" :size="11" />{{ f.name }}
+                  </RouterLink>
+                </dd>
+              </template>
               <dt>Tillgänglighet</dt>
               <dd>{{ availability }}</dd>
               <template v-if="periods.length">
@@ -335,6 +352,26 @@ tfoot th {
 }
 .abs {
   display: block;
+}
+.resp-row {
+  gap: 6px;
+}
+.badge.resp {
+  gap: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
+}
+.badge.resp:hover {
+  text-decoration: underline;
+}
+.focus-tags {
+  gap: 4px;
+}
+.focus-tags .tag.on {
+  gap: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .badge.role {
   background: var(--accent-soft);

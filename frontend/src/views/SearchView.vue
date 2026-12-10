@@ -81,7 +81,7 @@ const examples = computed(() => {
     <div class="page-head">
       <div>
         <h1>Sök</h1>
-        <p class="sub">Personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder, objekt och kompetenser.</p>
+        <p class="sub">Personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder, objekt, kompetenser och fokusområden.</p>
       </div>
     </div>
 
@@ -129,10 +129,10 @@ const examples = computed(() => {
         <section class="card">
           <header class="card-head"><h2>Så fungerar sökningen</h2></header>
           <div class="card-body stack help">
-            <p>Du hittar personer, kontaktpersoner (objektägare, beställare och applikationernas kontakter), team, applikationer, uppdrag, objekt och kompetenser. En kompetens leder till Utvecklare med alla som har den.</p>
+            <p>Du hittar personer, kontaktpersoner (objektägare, beställare och applikationernas kontakter), team, applikationer, uppdrag, objekt, kompetenser och fokusområden. En kompetens eller ett fokusområde leder till Utvecklare med alla som har det.</p>
             <ol>
               <li><strong>Namn först.</strong> Exakt namn, sedan början av namnet och sist en del av det.</li>
-              <li><strong>Sedan fält.</strong> Tidkoder, teknik, kompetenser, roller, objekt, beställare och teamets adress.</li>
+              <li><strong>Sedan fält.</strong> Tidkoder, teknik, kompetenser, fokusområden, roller, objekt, beställare och teamets adress.</li>
               <li><strong>Sist fritext.</strong> Om mig, Om oss och beskrivningar.</li>
             </ol>
             <p class="muted small">Du ser bara det du har behörighet till. Det en person har dolt på sin sida söks inte.</p>
