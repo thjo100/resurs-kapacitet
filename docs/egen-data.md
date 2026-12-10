@@ -162,6 +162,28 @@ och ersättaren ska också finnas bland kontaktpersonerna, i filen eller redan i
 Fält som saknas lämnas orörda och tom text tar bort värdet. En kontaktperson kan inte vara sin egen ersättare, och
 ersättarna får inte gå i ring (A ersätts av B som ersätts av A).
 
+## Sysselsättning i perioder (från v1.15)
+
+En resurs kan ha `employmentPeriods`: perioder med en annan sysselsättningsgrad än `employmentPercent`, som är den
+ordinarie graden. Finns listan med ersätter den resursens alla perioder, en tom lista tar bort dem och saknas den
+lämnas perioderna orörda.
+
+```jsonc
+"resources": [
+  {
+    "name": "Kalle Anka",
+    "employmentPercent": 100,                 // ordinarie grad, gäller utanför perioderna
+    "employmentPeriods": [
+      { "startDate": "2027-03-15", "endDate": "2027-08-31", "percent": 75, "note": "Föräldraledig 25 %" },
+      { "startDate": "2028-01-01", "percent": 80 }  // utan endDate: tills vidare
+    ]
+  }
+]
+```
+
+`startDate` och `percent` (0–100) krävs. `endDate` får inte vara före `startDate`. Perioderna får inte överlappa och
+det får vara högst 20. `note` är valfri, högst 100 tecken, och syns bara för planerare, admin och personen själv.
+
 ## Två sätt att använda filen
 
 **A. Fyll en befintlig installation (rekommenderas när du itererar).** Appen ska köra. Torrkörning först:

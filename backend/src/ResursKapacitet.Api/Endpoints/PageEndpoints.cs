@@ -17,9 +17,10 @@ public record TeamCardDto(
     int Id, string Name, string Slug, string? Lead, PersonRefDto? LeadPerson, string? Description, string Color,
     bool IsActive, int SortOrder, int People, int Assignments, List<MonthRef> Months, int[]? Allocated, int[]? Capacity);
 
+/// <summary>EmploymentPercent är den ordinarie graden och EmploymentNow graden som gäller i dag (v1.15).</summary>
 public record TeamMemberDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, int EmploymentPercent, bool IsLead,
-    long? PhotoVersion, int[]? Allocated, int[]? Capacity);
+    long? PhotoVersion, int[]? Allocated, int[]? Capacity, int? EmploymentNow = null);
 
 /// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record TeamAssignmentDto(
@@ -61,7 +62,7 @@ public record PersonPageDto(
     List<MonthRef> Months, List<PersonAssignmentDto>? Assignments, int[]? WindowAllocated, int[]? WindowCapacity,
     int Year, int[]? YearAllocated, int[]? YearCapacity, List<PersonAbsenceDto> Absences,
     List<ChangeDto>? RecentChanges, List<string>? SuggestedSkills, LastEditDto? LastEdit,
-    List<TeamLinkDto>? Links = null);
+    List<TeamLinkDto>? Links = null, int? EmploymentNow = null, List<EmploymentPeriodDto>? EmploymentPeriods = null);
 
 /// <summary>Links = null lämnar länkarna orörda (äldre klienter skickar inte med dem).</summary>
 public record ProfileRequest(
@@ -204,6 +205,10 @@ public static class PageEndpoints
                         Math.Max(0, codes.Count - 1), a.Assignments.Count);
                 }).ToList();
 
+            var periodIds = members.Select(r => r.Id).ToList();
+            var periods = (await db.EmploymentPeriods.AsNoTracking().Where(p => periodIds.Contains(p.ResourceId)).ToListAsync())
+                .ToLookup(p => p.ResourceId);
+
             var today = Lifecycles.Today;
             var tech = (await LifecycleUses.FindAsync(db, team.Id))
                 .Select(u => new TeamTechDto(u.Option.Id, Lifecycles.Label(u.Option), u.Effective, u.Option.SupportEndsOn,
@@ -217,7 +222,8 @@ public static class PageEndpoints
                 hidden, window.Months,
                 members.Select(r => new TeamMemberDto(r.Id, r.Name, r.Slug ?? "", r.Role, r.Type, r.EmploymentPercent,
                     lead?.Id == r.Id, PhotoOf(photos, r.Id),
-                    showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null)).ToList(),
+                    showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null,
+                    Employment.PercentOn(r.EmploymentPercent, periods[r.Id], DateOnly.FromDateTime(DateTime.Now)))).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
                 assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech));
@@ -355,7 +361,7 @@ public static class PageEndpoints
         g.MapGet("/{slug}", async (string slug, int? year, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
         {
             var resourceId = await ResolveSlugAsync(db, Slugs.PersonKind, slug);
-            var r = await db.Resources.AsNoTracking().Include(x => x.Team).Include(x => x.Links)
+            var r = await db.Resources.AsNoTracking().Include(x => x.Team).Include(x => x.Links).Include(x => x.EmploymentPeriods)
                 .FirstOrDefaultAsync(x => x.Id == resourceId);
             var planner = IsPlanner(user);
             if (r is null || (!r.IsActive && !planner)) return Results.NotFound();
@@ -435,7 +441,10 @@ public static class PageEndpoints
                 Show(PersonPages.Occupancy) ? yearLoad.CapacityOf(r.Id) : null,
                 Show(PersonPages.Occupancy) ? absences : [],
                 changes, suggested, await LastEditAsync(db, "Personsida", r.Id),
-                r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList()));
+                r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList(),
+                Employment.PercentOn(r.EmploymentPercent, r.EmploymentPeriods, DateOnly.FromDateTime(now)),
+                // Anteckningen (t.ex. föräldraledig) visas bara för personen själv, admin och planerare.
+                Employment.Ordered(r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, canEdit || planner)).ToList()));
         });
 
         // Redigera personsidan: personen själv (Teammedlem/Planerare med kopplat konto) eller admin.

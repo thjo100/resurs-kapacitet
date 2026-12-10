@@ -21,7 +21,10 @@
       "role": "Systemutvecklare",
       "type": "Intern",              // Intern | Konsult | Praktikant
       "capacityPerMonth": 160,       // utelämna = standardkapacitet
-      "employmentPercent": 100,
+      "employmentPercent": 100,      // ordinarie sysselsättningsgrad
+      "employmentPeriods": [         // valfritt (v1.15): perioder med annan grad, ersätter alla perioder
+        { "startDate": "2027-03-01", "endDate": "2027-05-31", "percent": 50, "note": "Studier" }
+      ],
       "startDate": "2020-01-01",
       "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ]   // kapacitet i timmar den månaden
     }

@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Resource> Resources => Set<Resource>();
     public DbSet<CapacityOverride> CapacityOverrides => Set<CapacityOverride>();
+    public DbSet<EmploymentPeriod> EmploymentPeriods => Set<EmploymentPeriod>();
     public DbSet<WorkObject> Objects => Set<WorkObject>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Allocation> Allocations => Set<Allocation>();
@@ -119,6 +120,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => new { x.ResourceId, x.Year, x.Month }).IsUnique();
             e.HasOne(x => x.Resource).WithMany(r => r.CapacityOverrides).HasForeignKey(x => x.ResourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<EmploymentPeriod>(e =>
+        {
+            e.Property(x => x.Note).HasMaxLength(Services.Employment.NoteMaxLength);
+            e.HasIndex(x => new { x.ResourceId, x.StartDate });
+            e.HasOne(x => x.Resource).WithMany(r => r.EmploymentPeriods).HasForeignKey(x => x.ResourceId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

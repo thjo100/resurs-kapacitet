@@ -123,7 +123,7 @@ const memberPct = (m) => {
                   <span class="m-name">
                     <span class="pl-name">{{ m.name }}</span>
                     <span class="muted small ellipsis">
-                      {{ m.role ?? '' }}{{ m.isLead ? (m.role ? ' · ' : '') + 'Teamledare' : '' }}{{ m.type === 'Konsult' ? ' · konsult' : '' }}{{ m.employmentPercent < 100 ? ` · ${m.employmentPercent} %` : '' }}
+                      {{ m.role ?? '' }}{{ m.isLead ? (m.role ? ' · ' : '') + 'Teamledare' : '' }}{{ m.type === 'Konsult' ? ' · konsult' : '' }}{{ (m.employmentNow ?? m.employmentPercent) < 100 ? ` · ${m.employmentNow ?? m.employmentPercent} %` : '' }}
                     </span>
                   </span>
                 </RouterLink>

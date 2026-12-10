@@ -5,6 +5,7 @@ import { compareVersions } from './utils/format.js'
 import { applyCellChanges, createHistory, mergeCellChanges } from './utils/history.js'
 import { buildContactIndex, findContact, substituteFor } from './utils/contacts.js'
 import { createPrefs } from './utils/prefs.js'
+import { cleanPeriods } from './utils/employment.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -453,6 +454,34 @@ export async function setCapacity(resource, monthIndex, value) {
     label: `Kapacitet ${MONTHS[monthIndex]} för ${resource.name}`,
     undo: () => apply(value, before),
     redo: () => apply(before, value),
+  })
+}
+
+// ---------- Sysselsättning i perioder (v1.15, sparas direkt, kan ångras) ----------
+const periodKey = (list) => JSON.stringify(cleanPeriods(list))
+
+async function putEmployment(resourceId, year, periods) {
+  await api.put(`/api/resources/${resourceId}/employment?year=${year}`, { periods: cleanPeriods(periods) })
+  await loadPlanning(year, { silent: true })
+}
+
+/** Ersätt resursens sysselsättningsperioder. Returnerar ett ångra-steg, eller null om inget ändrades. */
+export async function setEmployment(resource, periods) {
+  const year = store.planningYear
+  const before = cleanPeriods(resource.employmentPeriods)
+  const after = cleanPeriods(periods)
+  if (periodKey(before) === periodKey(after)) return null
+  await putEmployment(resource.id, year, after)
+  const apply = async (expect, next) => {
+    const r = store.planning?.resources.find((x) => x.id === resource.id)
+    if (!r || periodKey(r.employmentPeriods) !== periodKey(expect)) return { applied: 0, skipped: 1 }
+    await putEmployment(resource.id, store.planningYear, next)
+    return { applied: 1, skipped: 0 }
+  }
+  return pushStep({
+    label: `Sysselsättning för ${resource.name}`,
+    undo: () => apply(after, before),
+    redo: () => apply(before, after),
   })
 }
 

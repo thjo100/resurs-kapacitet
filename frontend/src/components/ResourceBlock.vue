@@ -15,6 +15,7 @@ import {
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, parseHours, parseClipboard, fillRight, initials } from '../utils/calc.js'
 import { fmt } from '../utils/format.js'
+import { monthPercents, periodText } from '../utils/employment.js'
 import { move, caretAtStart, caretAtEnd, pasteTargets } from '../utils/gridNav.js'
 import { vDropTarget } from '../utils/dnd.js'
 import OccCell from './OccCell.vue'
@@ -46,6 +47,38 @@ const yearAllocated = computed(() => sum(allocated.value))
 const yearCapacity = computed(() => sum(capacity.value))
 const team = computed(() => (props.resource.teamId ? index.value?.teams.get(props.resource.teamId) : null))
 const absenceBy = computed(() => new Map(props.resource.absences.map((a) => [a.month - 1, a])))
+
+// Sysselsättning i perioder (v1.15): graden per månad det år som visas.
+const planYear = computed(() => store.planningYear ?? store.year)
+const periods = computed(() => props.resource.employmentPeriods ?? [])
+const percents = computed(() => monthPercents(props.resource.employmentPercent, periods.value, planYear.value))
+const empLabel = computed(() => {
+  const min = Math.min(...percents.value)
+  const max = Math.max(...percents.value)
+  return min === max ? (min < 100 ? `${min} %` : '') : `${min}–${max} %`
+})
+const empTitle = computed(() =>
+  [`Ordinarie sysselsättning ${props.resource.employmentPercent} %`, ...periods.value.map((p) => periodText(p) + (p.note ? ` (${p.note})` : ''))].join('\n'),
+)
+// Perioder som gäller någon dag i månaden m (0–11), för verktygstipset.
+function periodsIn(m) {
+  const y = planYear.value
+  const first = `${y}-${String(m + 1).padStart(2, '0')}-01`
+  const last = `${y}-${String(m + 1).padStart(2, '0')}-31`
+  return periods.value.filter((p) => p.startDate <= last && (!p.endDate || p.endDate >= first))
+}
+const empDiff = (m) => percents.value[m] !== props.resource.employmentPercent
+function capTitle(m, c) {
+  const parts = []
+  const a = absenceBy.value.get(m)
+  if (a) parts.push(`${a.reason || 'Avvikande kapacitet'}: ${c} h`)
+  if (empDiff(m) || periodsIn(m).length) {
+    const notes = periodsIn(m).map((p) => p.note).filter(Boolean)
+    parts.push(`Sysselsättning ${percents.value[m]} %${notes.length ? ` (${notes.join(', ')})` : ''}`)
+  }
+  if (!parts.length) return props.editable ? 'Klicka för att ange frånvaro/avvikande kapacitet' : ''
+  return parts.join(' · ')
+}
 const regionId = computed(() => `res-${props.resource.id}-rows`)
 
 const asg = (a) => index.value?.assignments.get(a.assignmentId)
@@ -200,7 +233,7 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
           <span class="nm">
             <strong class="ellipsis">{{ resource.name }}</strong>
             <span class="sub ellipsis">
-              {{ resource.role || 'Resurs' }}<template v-if="resource.employmentPercent < 100"> · {{ resource.employmentPercent }} %</template>
+              {{ resource.role || 'Resurs' }}<template v-if="empLabel"> · <span :title="empTitle">{{ empLabel }}</span></template>
               · {{ rows.length }} {{ rows.length === 1 ? 'uppdrag' : 'uppdrag' }}
             </span>
           </span>
@@ -304,13 +337,13 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
         <div v-for="(c, m) in capacity" :key="m" class="c-cell">
           <button
             class="cap-cell num"
-            :class="{ abs: absenceBy.has(m) }"
+            :class="{ abs: absenceBy.has(m), emp: empDiff(m) }"
             :disabled="!editable"
-            :title="absenceBy.get(m) ? `${absenceBy.get(m).reason || 'Avvikande kapacitet'}: ${c} h` : editable ? 'Klicka för att ange frånvaro/avvikande kapacitet' : ''"
-            :aria-label="`Kapacitet ${MONTH_NAMES[m]}: ${c} timmar${absenceBy.get(m) ? `, ${absenceBy.get(m).reason || 'avvikelse'}` : ''}`"
+            :title="capTitle(m, c)"
+            :aria-label="`Kapacitet ${MONTH_NAMES[m]}: ${c} timmar${absenceBy.get(m) ? `, ${absenceBy.get(m).reason || 'avvikelse'}` : ''}${empDiff(m) ? `, sysselsättning ${percents[m]} %` : ''}`"
             @click="emit('absence', m)"
           >
-            {{ c }}<span v-if="absenceBy.has(m)" class="abs-dot" aria-hidden="true" />
+            {{ c }}<span v-if="absenceBy.has(m)" class="abs-dot" aria-hidden="true" /><span v-if="empDiff(m)" class="emp-bar" aria-hidden="true" />
           </button>
         </div>
         <div class="c-year num muted">{{ fmt(yearCapacity) }}</div>
@@ -543,6 +576,19 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
 .cap-cell.abs {
   color: var(--occ-near-fg);
   font-weight: 650;
+}
+.cap-cell.emp:not(.abs) {
+  color: var(--accent);
+}
+/* Annan sysselsättningsgrad än den ordinarie (v1.15): ett streck under talet, skilt från frånvarons prick. */
+.emp-bar {
+  position: absolute;
+  bottom: 3px;
+  left: 30%;
+  right: 30%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
 }
 .abs-dot {
   position: absolute;

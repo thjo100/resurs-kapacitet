@@ -6,24 +6,28 @@ public static class CapacityCalculator
 {
     /// <summary>
     /// Planeringsbar kapacitet per månad (JAN..DEC) för en resurs ett visst år.
-    /// Kapacitet = (egen kapacitet ?? standard) × sysselsättningsgrad × månadsfaktor × planeringstak.
-    /// En kapacitetsavvikelse ersätter det beräknade värdet. Utanför anställningsperioden är kapaciteten 0.
+    /// Kapacitet = (egen kapacitet ?? standard) × sysselsättning × planeringstak × månadsfaktor.
+    /// Sysselsättningen är medelvärdet av graden över månadens vardagar: ordinarie grad, eller periodens grad där en
+    /// period gäller (v1.15), och 0 utanför anställningen. En kapacitetsavvikelse ersätter det beräknade värdet, men
+    /// bara en månad då resursen är anställd. Utan perioder och med hela månaden anställd blir det som före v1.15.
     /// </summary>
+    /// <param name="overrides">Avvikelser. Null = resursens egna (CapacityOverrides).</param>
+    /// <param name="periods">Sysselsättningsperioder för flera resurser. Null = resursens egna (EmploymentPeriods).</param>
     public static int[] ForYear(Resource resource, AppSettings settings, int year,
-        IEnumerable<CapacityOverride>? overrides = null)
+        IEnumerable<CapacityOverride>? overrides = null, IEnumerable<EmploymentPeriod>? periods = null)
     {
         var factors = settings.GetMonthFactors();
-        var baseCapacity = (resource.CapacityPerMonth ?? settings.StandardCapacity)
-                           * (resource.EmploymentPercent / 100.0)
-                           * (settings.PlanningCeilingPercent / 100.0);
+        var full = (double)(resource.CapacityPerMonth ?? settings.StandardCapacity);
+        var ceiling = settings.PlanningCeilingPercent / 100.0;
         var result = new int[12];
         var ovr = (overrides ?? resource.CapacityOverrides)
             .Where(o => o.ResourceId == resource.Id && o.Year == year)
             .ToDictionary(o => o.Month, o => o.Hours);
+        var own = periods is null ? resource.EmploymentPeriods : periods.Where(p => p.ResourceId == resource.Id).ToList();
 
         for (var m = 1; m <= 12; m++)
         {
-            if (!IsEmployed(resource, year, m))
+            if (!Employment.IsEmployedInMonth(resource, year, m))
             {
                 result[m - 1] = 0;
                 continue;
@@ -31,19 +35,11 @@ public static class CapacityCalculator
 
             result[m - 1] = ovr.TryGetValue(m, out var h)
                 ? h
-                : (int)Math.Round(baseCapacity * factors[m - 1], MidpointRounding.AwayFromZero);
+                : (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * factors[m - 1],
+                    MidpointRounding.AwayFromZero);
         }
 
         return result;
-    }
-
-    public static bool IsEmployed(Resource resource, int year, int month)
-    {
-        var first = new DateOnly(year, month, 1);
-        var last = first.AddMonths(1).AddDays(-1);
-        if (resource.StartDate is { } start && start > last) return false;
-        if (resource.EndDate is { } end && end < first) return false;
-        return true;
     }
 
     public static int UtilizationPercent(int allocated, int capacity) =>

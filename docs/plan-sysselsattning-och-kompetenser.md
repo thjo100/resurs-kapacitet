@@ -70,7 +70,7 @@ Innehåll:
   - Planeringen: i resursens rubrik står "75 %", eller "75–100 %" om graden varierar under året. Ett verktygstips listar perioderna. Kapacitetsceller med annan grad än den ordinarie får en egen markering, skild från frånvarons prick, och ett verktygstips: "Sysselsättning 75 % (föräldraledig)".
   - Admin › Resurser: kolumnen Syss. visar graden i dag och har en ikon med verktygstips när det finns perioder.
   - Personsidan (Fakta) och teamsidan visar graden i dag och nästa ändring.
-- Ändringar loggas med typen Kapacitet och resursens id, så att de syns på personsidan, t.ex. "Kalle Anka: sysselsättning 75 % 15 mars 2027 – tills vidare lades till (föräldraledig)". Ändringar och borttagningar loggas med före och efter.
+- Ändringar loggas med typen Kapacitet och resursens id, så att de syns på personsidan, t.ex. "Kalle Anka: sysselsättning 75 % 2027-03-15 – tills vidare lades till". Anteckningen tas inte med i loggen. Ändringar och borttagningar loggas med före och efter.
 - En ändring i planeringen kan ångras som en ändring av frånvaron (steg i `utils/history.js`).
 
 Datamodell, bara tillägg:
@@ -94,7 +94,7 @@ API:
 
 Import och export:
 
-- JSON: valfri `employmentPeriods` på resurser, t.ex. `[{ "from": "2027-03-15", "to": "2027-08-31", "percent": 75, "note": "Föräldraledig" }]`. Finns den ersätter den personens perioder. Saknas den lämnas perioderna orörda. Den finns med i exporten.
+- JSON: valfri `employmentPeriods` på resurser, t.ex. `[{ "startDate": "2027-03-15", "endDate": "2027-08-31", "percent": 75, "note": "Föräldraledig" }]`. Finns den ersätter den personens perioder. Saknas den lämnas perioderna orörda. Den finns med i exporten.
 - Excel: oförändrat. Kapaciteten är redan omräknad.
 - Demodata: en person med en period, så att det syns i demoläget.
 
@@ -113,6 +113,22 @@ Att besluta:
 - Ska anställningens start- och slutdatum också viktas på vardagar? I dag räknas hela månaden. Förslaget är ja, i samma release, eftersom det är samma beräkning och annars blir det olika regler för perioder och anställning. Det ändrar kapaciteten för personer som börjar eller slutar mitt i en månad, så det ska stå i Nyheter.
 - Vem får ändra? Förslaget är planerare och admin, som för frånvaron. I dag får bara admin ändra sysselsättningsgraden.
 - Vem får se anteckningen? Förslaget är planerare, admin och personen själv.
+
+#### Så blev det i v1.15
+
+Byggt enligt planen, med förslagen i Att besluta som beslut tills teamledarna har svarat på frågorna nedan:
+
+- Datum som viktas på vardagar. Anställningens start- och slutdatum viktas också på vardagar, och det står i Nyheter. En person som börjar söndag 15 mars 2026 får 12 av 22 vardagar av marskapaciteten, i stället för hela månaden.
+- Planerare och admin får ändra perioderna. Den ordinarie graden ändras bara av admin, under Admin › Resurser.
+- Anteckningen visas för planerare, admin och personen själv. Den tas aldrig med i ändringsloggen, eftersom loggen kan läsas av fler.
+- En avvikelse gäller bara en månad då personen är anställd någon vardag. Förut kunde en avvikelse ge kapacitet utanför anställningen.
+
+Avvikelser från planen:
+
+- JSON använder `startDate` och `endDate` i stället för `from` och `to`, som resursens egna datumfält.
+- `ResourceDto` har ingen `EmploymentByMonth`. Webbläsaren räknar graden per månad med `utils/employment.js` från `EmploymentPeriods`, och kapaciteten kommer som förut från backend.
+- `TeamMemberDto` fick bara `EmploymentNow`. Perioderna finns på personsidan (`PersonPageDto.EmploymentPeriods`).
+- Högst 20 perioder per resurs.
 
 ### v1.16 · Kompetenskatalog och filter (storlek: medel)
 

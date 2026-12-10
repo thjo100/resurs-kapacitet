@@ -15,6 +15,8 @@ import TimeCode from '../components/TimeCode.vue'
 import LinkList from '../components/LinkList.vue'
 import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { defaultCode } from '../utils/timecode.js'
+import { dateText, nextChange, periodText } from '../utils/employment.js'
+import { todayIso } from '../utils/lifecycle.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,13 +63,18 @@ const windowPct = computed(() => {
   return Number.isFinite(v) ? Math.round(v) : null
 })
 const yearSum = computed(() => ({ a: sumArr(person.value?.yearAllocated), c: sumArr(person.value?.yearCapacity) }))
+// Graden i dag och nästa ändring (v1.15), sedan anställningens start och slut.
 const availability = computed(() => {
   const p = person.value
-  const parts = [`${p.employmentPercent} %`]
-  if (p.startDate) parts.push(`från ${fmtDate(p.startDate)}`)
-  if (p.endDate) parts.push(`till ${fmtDate(p.endDate)}`)
-  return parts.join(' ')
+  const parts = [`${p.employmentNow ?? p.employmentPercent} %`]
+  const next = nextChange(p.employmentPercent, p.employmentPeriods ?? [])
+  if (next) parts.push(`${next.percent} % från ${dateText(next.date)}`)
+  const employed = [p.startDate && `från ${fmtDate(p.startDate)}`, p.endDate && `till ${fmtDate(p.endDate)}`].filter(Boolean)
+  if (employed.length) parts.push(`anställd ${employed.join(' ')}`)
+  return parts.join(' · ')
 })
+// Perioder med annan grad som pågår eller kommer. Anteckningen finns bara med för den som får se den.
+const periods = computed(() => (person.value?.employmentPeriods ?? []).filter((x) => !x.endDate || x.endDate >= todayIso()))
 const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : 'Redigera sidan'))
 </script>
 
@@ -218,6 +225,12 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
               <dd>{{ person.role ?? '–' }}{{ person.type !== 'Intern' ? ` (${person.type.toLowerCase()})` : '' }}</dd>
               <dt>Tillgänglighet</dt>
               <dd>{{ availability }}</dd>
+              <template v-if="periods.length">
+                <dt>Sysselsättning</dt>
+                <dd>
+                  <span v-for="x in periods" :key="x.id" class="abs">{{ periodText(x) }}{{ x.note ? ` (${x.note})` : '' }}</span>
+                </dd>
+              </template>
               <template v-if="shows('belaggning') && person.absences.length">
                 <dt>Frånvaro</dt>
                 <dd>
