@@ -12,7 +12,7 @@ public record SearchGroup(string Key, string Label, int Total, List<SearchHit> I
 public record SearchResult(string Query, int Total, List<SearchGroup> Groups);
 
 /// <summary>
-/// Sök i allt: personer, kontaktpersoner, team, applikationer, uppdrag och objekt. Tidkoder hittas på uppdrag
+/// Sök i allt: personer, kontaktpersoner, team, applikationer, uppdrag, objekt och kompetenser (v1.16). Tidkoder hittas på uppdrag
 /// och applikationer, och tekniken (applikationsfälten) på applikationerna.
 /// Ordning: träff i namnet först (exakt, början, ord, del), sedan fält som koder och kompetenser, sist fritext.
 /// Datamängden är liten (hundratals poster) så sökningen görs i minnet.
@@ -24,6 +24,7 @@ public static class Search
     private static readonly (string Key, string Label)[] GroupLabels =
     [
         ("person", "Personer"), ("team", "Team"), ("applikation", "Applikationer"), ("uppdrag", "Uppdrag"), ("objekt", "Objekt"),
+        ("kompetens", "Kompetenser"),
     ];
 
     private record Candidate(string Type, int? Id, string Title, string? Sub, string Href,
@@ -225,6 +226,19 @@ public static class Search
                 ("beskrivning", o.Description, 0),
                 ("anteckning om grund-tidkoden", o.CodeDescription, 0),
             ], o.IsActive ? null : "Inaktivt", "chip", null, o.Color, TimeCodes.BaseText(o)));
+        }
+
+        // ---- Kompetenser (v1.16): leder till Utvecklare med filtret. Bara de som syns hos någon. ----
+        foreach (var sk in await SkillCatalog.ListAsync(db, planner, ct))
+        {
+            if (sk.People == 0) continue;
+            candidates.Add(new Candidate("kompetens", sk.Id, sk.Name,
+                string.Join(" · ", new[] { SkillCatalog.People(sk.People), sk.Category }.OfType<string>()),
+                $"/utvecklare?kompetens={Uri.EscapeDataString(sk.Name)}",
+            [
+                ("andra stavningar", string.Join(", ", sk.Aliases), 12),
+                ("kategori", sk.Category, 5),
+            ]));
         }
 
         var hits = candidates.Select(c => Score(c, q, CodeQuery(q))).OfType<SearchHit>().ToList();

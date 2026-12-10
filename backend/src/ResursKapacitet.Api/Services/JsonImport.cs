@@ -73,13 +73,18 @@ public record DatasetApplication(
 public record DatasetContactPerson(string Name, string? Role = null, string? Organization = null, string? Email = null,
     string? Phone = null, string? Substitute = null);
 public record DatasetAllocation(string Resource, string Assignment, string? Object, int? Year, int[] Hours, string? Note);
+/// <summary>
+/// En kompetens i katalogen (v1.16). Matchas på nyckeln (se SkillCatalog.Key) eller en annan stavning. Category: tom
+/// text tar bort kategorin. Aliases läggs till de stavningar som finns. Inget tas bort.
+/// </summary>
+public record DatasetSkill(string Name, string? Category = null, List<string>? Aliases = null);
 
 /// <summary>Hela verksamhetsdatan i ett JSON-dokument. Alla delar är valfria.</summary>
 public record Dataset(
     int? Year, DatasetSettings? Settings, List<DatasetTeam>? Teams, List<DatasetResource>? Resources,
     List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations,
     List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null,
-    List<DatasetContactPerson>? Contacts = null);
+    List<DatasetContactPerson>? Contacts = null, List<DatasetSkill>? Skills = null);
 
 public record DatasetImportResult(
     bool Applied, int Teams, int Resources, int Objects, int Assignments, int Allocations,
@@ -125,7 +130,11 @@ public static class JsonImport
         if (ds.Contacts is { Count: > 0 }) nContacts = await ApplyContactsAsync(db, ds.Contacts, errors);
 
         var teams = await db.Teams.ToListAsync();
-        var resources = await db.Resources.Include(r => r.CapacityOverrides).Include(r => r.EmploymentPeriods).AsSplitQuery().ToListAsync();
+        var resources = await db.Resources.Include(r => r.CapacityOverrides).Include(r => r.EmploymentPeriods)
+            .Include(r => r.SkillLinks).AsSplitQuery().ToListAsync();
+        // ---- Kompetenskatalogen (v1.16), före personerna så att deras kompetenser kopplas till den ----
+        var catalog = await SkillCatalog.Index.LoadAsync(db);
+        var nSkills = ds.Skills is { Count: > 0 } ? ApplySkills(db, ds.Skills, catalog, resources, errors) : 0;
         var objects = await db.Objects.ToListAsync();
         var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.Include(a => a.Months).ToListAsync();
@@ -205,7 +214,7 @@ public static class JsonImport
             if (ParseDate(r.EndDate, errors, $"resurs '{r.Name}' endDate") is { } ed) res.EndDate = ed;
             if (r.Notes is not null) res.Notes = r.Notes;
             if (r.IsActive is { } ra) res.IsActive = ra;
-            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, errors);
+            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, catalog, errors);
             if (r.EmploymentPeriods is { } dp)
             {
                 var label = $"resurs '{r.Name}' employmentPeriods";
@@ -361,9 +370,11 @@ public static class JsonImport
                 Summary = $"JSON-import {year}: {nTeams} nya team, {nRes} nya resurser, {nObj} nya objekt, " +
                           $"{nAsg} nya uppdrag, {ds.Allocations?.Count ?? 0} fördelningar, {hours} h" +
                           (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : "") +
-                          (ds.Contacts is { Count: > 0 } ? $", {ds.Contacts.Count} kontaktpersoner ({nContacts} nya)" : ""),
+                          (ds.Contacts is { Count: > 0 } ? $", {ds.Contacts.Count} kontaktpersoner ({nContacts} nya)" : "") +
+                          (ds.Skills is { Count: > 0 } ? $", {ds.Skills.Count} kompetenser ({nSkills} nya)" : ""),
             });
             await db.SaveChangesAsync();
+            await SkillCatalog.PruneAsync(db);
             await tx.CommitAsync();
         }
         else
@@ -647,7 +658,57 @@ public static class JsonImport
         return result[..max];
     }
 
-    private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources, List<string> errors)
+    /// <summary>
+    /// Kompetenskatalogen (v1.16): lägger till kompetenser, sätter kategori och lägger till andra stavningar.
+    /// En kompetens med samma nyckel får filens stavning, och personerna som har den får det nya namnet. Returnerar antalet nya.
+    /// </summary>
+    private static int ApplySkills(AppDbContext db, List<DatasetSkill> list, SkillCatalog.Index catalog, List<Resource> resources,
+        List<string> errors)
+    {
+        var added = 0;
+        var renamed = new HashSet<Skill>();
+        foreach (var d in list)
+        {
+            var label = $"kompetens '{d.Name}'";
+            if (SkillCatalog.CleanName(d.Name) is not { } name) { errors.Add("skills: en kompetens saknar namn."); continue; }
+            if (name.Length > SkillCatalog.NameMaxLength) { errors.Add($"{label}: namnet får vara högst {SkillCatalog.NameMaxLength} tecken."); continue; }
+            var skill = catalog.Find(name);
+            if (skill is null)
+            {
+                skill = catalog.Resolve(name);
+                added++;
+            }
+            else if (skill.Key == SkillCatalog.Key(name) && skill.Name != name)
+            {
+                skill.Name = name;
+                renamed.Add(skill);
+            }
+            if (d.Category is not null)
+            {
+                var category = SkillCatalog.CleanCategory(d.Category, out var categoryError);
+                if (categoryError is not null) errors.Add($"{label}: {categoryError}");
+                else skill.Category = category;
+            }
+            if (d.Aliases is { Count: > 0 })
+            {
+                var (aliasError, aliases) = SkillCatalog.CleanAliases(skill, skill.Key,
+                    skill.Aliases.Select(a => a.Name).Concat(d.Aliases), catalog);
+                if (aliasError is not null) errors.Add($"{label}: {aliasError}");
+                else
+                {
+                    SkillCatalog.SetAliases(db, skill, aliases);
+                    catalog.Rebuild();
+                }
+            }
+        }
+        // Personerna har katalogens namn i texten.
+        foreach (var r in resources.Where(r => r.SkillLinks.Any(l => l.Skill is { } s && renamed.Contains(s))))
+            SkillCatalog.RewriteText(r);
+        return added;
+    }
+
+    private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources,
+        SkillCatalog.Index catalog, List<string> errors)
     {
         var label = $"resurs '{res.Name}' profile";
         if (!string.IsNullOrWhiteSpace(p.Slug))
@@ -689,7 +750,9 @@ public static class JsonImport
         {
             var skills = PersonPages.CleanSkills(p.Skills);
             if (skills.Count > PersonPages.MaxSkills) errors.Add($"{label}.skills: högst {PersonPages.MaxSkills} kompetenser.");
-            res.Skills = skills.Count == 0 ? null : string.Join('\n', skills.Select(x => x.Length > PersonPages.SkillMaxLength ? x[..PersonPages.SkillMaxLength] : x));
+            // Kopplas till katalogen (v1.16): en annan stavning blir kompetensen som finns, nya läggs till.
+            SkillCatalog.SetSkills(db, res,
+                skills.Select(x => x.Length > PersonPages.SkillMaxLength ? x[..PersonPages.SkillMaxLength].TrimEnd() : x), catalog);
         }
         if (p.CoverColor is not null)
         {
@@ -735,6 +798,7 @@ public static class JsonImport
         var allocations = await db.Allocations.AsNoTracking().Include(a => a.Resource).Include(a => a.Assignment)
             .ThenInclude(a => a!.Object).Include(a => a.Months).ToListAsync();
         var registry = await db.Contacts.AsNoTracking().Include(c => c.Substitute).ToListAsync();
+        var skills = await db.Skills.AsNoTracking().Include(s => s.Aliases).ToListAsync();
 
         static string? D(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -785,7 +849,10 @@ public static class JsonImport
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
                 Contacts(a, ContactKind.It), Contacts(a, ContactKind.Verksamhet), a.ProjKod, a.ProjKodDescription)).ToList(),
             registry.Count == 0 ? null : registry.OrderBy(c => c.Name, ApplicationViews.Swedish)
-                .Select(c => new DatasetContactPerson(c.Name, c.Role, c.Organization, c.Email, c.Phone, c.Substitute?.Name)).ToList());
+                .Select(c => new DatasetContactPerson(c.Name, c.Role, c.Organization, c.Email, c.Phone, c.Substitute?.Name)).ToList(),
+            skills.Count == 0 ? null : skills.OrderBy(s => s.Name, ApplicationViews.Swedish)
+                .Select(s => new DatasetSkill(s.Name, s.Category,
+                    s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList())).ToList());
     }
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)

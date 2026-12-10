@@ -111,6 +111,8 @@ await using (var scope = app.Services.CreateAsyncScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
     await DatabaseMaintenance.MigrateWithBackupAsync(db, dataDir, logger);
     await Seed.RunAsync(db, config, logger);
+    // Kompetenskatalogen (v1.16) byggs från texten där kopplingarna saknas eller skiljer sig.
+    await SkillCatalog.SyncAsync(db, logger);
 }
 
 app.UseForwardedHeaders();
@@ -187,6 +189,7 @@ app.MapApplicationEndpoints();
 app.MapLifecycleEndpoints();
 app.MapFeedbackEndpoints();
 app.MapContactEndpoints();
+app.MapSkillEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

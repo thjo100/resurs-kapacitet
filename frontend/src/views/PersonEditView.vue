@@ -13,6 +13,7 @@ import { cleanLinks, editableLinks, linkError } from '../utils/links.js'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import LinksEditor from '../components/LinksEditor.vue'
 import RichEditor from '../components/RichEditor.vue'
+import SkillPicker from '../components/SkillPicker.vue'
 import Icon from '../components/Icon.vue'
 
 const route = useRoute()
@@ -22,11 +23,12 @@ const error = ref(null)
 const busy = ref(false)
 const form = reactive({ status: '', until: '', aboutHtml: '', skills: [], links: [], coverColor: null, coverPattern: 'lines', hidden: [] })
 const photo = reactive({ blob: null, url: null, remove: false, dragging: false })
-const newSkill = ref('')
 const fileInput = ref(null)
+// Kompetenskatalogen (v1.16): väljaren föreslår kompetenser som andra har skrivit.
+const catalog = ref([])
+const skillPicker = ref(null)
 
 const STATUS_MAX = 80
-const MAX_SKILLS = 30
 const MAX_LINKS = 10
 const untilOptions = [
   { value: '1d', label: 'Efter 1 dag', days: 1 },
@@ -36,6 +38,10 @@ const untilOptions = [
 ]
 
 async function load(slug) {
+  api
+    .get('/api/skills')
+    .then((list) => (catalog.value = list))
+    .catch(() => (catalog.value = []))
   try {
     const p = await api.get(`/api/people/${encodeURIComponent(slug)}`)
     if (!p.canEdit) return router.replace(`/person/${p.slug}`)
@@ -68,9 +74,6 @@ const coverStyle = computed(() => {
   return c ? { '--cover': c } : null
 })
 const firstName = computed(() => person.value?.name.split(' ')[0] ?? '')
-const suggestions = computed(() =>
-  (person.value?.suggestedSkills ?? []).filter((s) => !form.skills.some((x) => x.toLowerCase() === s.toLowerCase())),
-)
 const isAdminEditingOther = computed(() => person.value && !person.value.isSelf)
 
 // ---------- Bild ----------
@@ -93,29 +96,6 @@ function removePhoto() {
   Object.assign(photo, { blob: null, url: null, remove: true })
 }
 const hasPhoto = computed(() => !!photo.url || (!photo.remove && !!person.value?.photoVersion))
-
-// ---------- Kompetenser ----------
-function addSkill(text = newSkill.value) {
-  const parts = String(text)
-    .split(/[,;\n]/)
-    .map((s) => s.trim().replace(/\s+/g, ' '))
-    .filter(Boolean)
-  for (const s of parts) {
-    if (form.skills.length >= MAX_SKILLS) return toast(`Högst ${MAX_SKILLS} kompetenser.`, { type: 'error' })
-    if (s.length > 40) {
-      toast(`"${s}" är för lång (högst 40 tecken).`, { type: 'error' })
-      continue
-    }
-    if (!form.skills.some((x) => x.toLowerCase() === s.toLowerCase())) form.skills.push(s)
-  }
-  newSkill.value = ''
-}
-function onSkillKey(e) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault()
-    addSkill()
-  } else if (e.key === 'Backspace' && !newSkill.value && form.skills.length) form.skills.pop()
-}
 
 // ---------- Vad visas ----------
 const sections = [
@@ -140,7 +120,7 @@ function statusUntil() {
 }
 
 async function save() {
-  if (newSkill.value.trim()) addSkill()
+  skillPicker.value?.commit()
   if (form.links.some(linkError)) return toast('Rätta länken som är markerad först.', { type: 'error' })
   busy.value = true
   const p = person.value
@@ -292,24 +272,16 @@ async function save() {
         <section class="card">
           <header class="card-head"><h2>Kompetenser</h2></header>
           <div class="card-body stack">
-            <div class="tags">
-              <span v-for="(s, i) in form.skills" :key="s" class="tag removable">
-                {{ s }}
-                <button type="button" :aria-label="`Ta bort ${s}`" @click="form.skills.splice(i, 1)"><Icon name="x" :size="12" /></button>
-              </span>
-              <span v-if="!form.skills.length" class="muted small">Inga kompetenser ännu.</span>
-            </div>
-            <div class="row">
-              <label class="sr-only" for="new-skill">Ny kompetens</label>
-              <input id="new-skill" v-model="newSkill" class="input" maxlength="200" placeholder="Skriv och tryck Enter, t.ex. Vue" @keydown="onSkillKey" />
-              <button type="button" class="btn" :disabled="!newSkill.trim()" @click="addSkill()">Lägg till</button>
-            </div>
-            <div v-if="suggestions.length" class="stack tight">
-              <span class="muted small">Vanliga i {{ person.team ? 'teamet' : 'organisationen' }}</span>
-              <div class="tags">
-                <button v-for="s in suggestions" :key="s" type="button" class="tag suggest" @click="addSkill(s)"><Icon name="plus" :size="12" /> {{ s }}</button>
-              </div>
-            </div>
+            <SkillPicker
+              ref="skillPicker"
+              v-model="form.skills"
+              :catalog="catalog"
+              :suggestions="person.suggestedSkills ?? []"
+              :suggestions-label="`Vanliga i ${person.team ? 'teamet' : 'organisationen'}`"
+              label="Lägg till kompetens"
+              placeholder="Skriv och välj, t.ex. Vue"
+              empty-text="Inga kompetenser ännu. Skriv några, eller klistra in flera med komma emellan."
+            />
           </div>
         </section>
 

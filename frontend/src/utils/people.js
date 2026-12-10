@@ -1,22 +1,31 @@
 // Utvecklare (/utvecklare): filtrera och sortera personerna. Rena funktioner så att de kan testas.
 import { sum } from './calc.js'
+import { skillKey } from './skills.js'
 
 /** Text som sökningen matchar mot: namn, roll, team, status och kompetenser. */
 function haystack(p) {
   return [p.name, p.role, p.team?.name, p.status, p.type === 'Intern' ? '' : p.type, ...(p.skills ?? [])].join(' ').toLowerCase()
 }
 
+/** Har personen alla kompetenserna? Jämförs på katalogens nyckel (v1.16), så "vuejs" hittar Vue.js. */
+export function hasSkills(p, skills = []) {
+  if (!skills.length) return true
+  const own = new Set((p.skills ?? []).map(skillKey))
+  return skills.every((s) => own.has(skillKey(s)))
+}
+
 /**
- * Filtrerar på fritext (alla ord måste finnas, t.ex. "vue team 3"), team och typ.
+ * Filtrerar på fritext (alla ord måste finnas, t.ex. "vue team 3"), team, typ och kompetenser (v1.16, alla måste finnas).
  * team: '' = alla, 'inget' = utan team, annars teamets id. Inaktiva visas bara när inactive är sant.
  */
-export function filterPeople(people, { q = '', team = '', type = '', inactive = false } = {}) {
+export function filterPeople(people, { q = '', team = '', type = '', skills = [], inactive = false } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   return (people ?? []).filter(
     (p) =>
       (inactive || p.isActive) &&
       (!team || (team === 'inget' ? !p.team : String(p.team?.id) === String(team))) &&
       (!type || p.type === type) &&
+      hasSkills(p, skills) &&
       (!words.length || words.every((w) => haystack(p).includes(w))),
   )
 }

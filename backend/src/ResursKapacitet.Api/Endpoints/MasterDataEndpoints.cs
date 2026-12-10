@@ -209,6 +209,8 @@ public static class MasterDataEndpoints
                 $"Resurs {r.Name} togs bort" + (allocations > 0 ? $" ({allocations} uppdragsrader togs också bort)" : ""),
                 resourceId: id);
             await db.SaveChangesAsync();
+            // Kompetenser som bara personen hade tas bort ur katalogen (v1.16).
+            if (r.Skills is not null) await SkillCatalog.PruneAsync(db);
             return Results.NoContent();
         }).RequireAuthorization("Admin");
 

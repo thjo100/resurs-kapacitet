@@ -102,8 +102,13 @@ public class Resource
     public DateTime? StatusUntil { get; set; }
     /// <summary>"Om mig" som sanerad HTML (se RichText).</summary>
     public string? AboutHtml { get; set; }
-    /// <summary>Kompetenser, en per rad.</summary>
+    /// <summary>
+    /// Kompetenser, en per rad, med katalogens namn (v1.16). Skrivs alltid tillsammans med SkillLinks, så att en äldre
+    /// version kan läsa dem efter en rollback. Vid start byggs SkillLinks om där texten skiljer sig.
+    /// </summary>
     public string? Skills { get; set; }
+    /// <summary>Kopplingarna till kompetenskatalogen (v1.16), i samma ordning som Skills.</summary>
+    public List<ResourceSkill> SkillLinks { get; set; } = [];
     /// <summary>Omslagets färg (#rrggbb). Null = teamets färg.</summary>
     public string? CoverColor { get; set; }
     /// <summary>Omslagets mönster: none, lines eller dots. Null = lines.</summary>
@@ -116,6 +121,41 @@ public class Resource
     /// <summary>Perioder med annan sysselsättningsgrad än EmploymentPercent (v1.15).</summary>
     public List<EmploymentPeriod> EmploymentPeriods { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
+}
+
+/// <summary>
+/// En kompetens i den gemensamma katalogen (v1.16). Key är nyckeln som namn jämförs på (se SkillCatalog.Key).
+/// En kompetens som ingen har, och som saknar kategori och andra stavningar, tas bort automatiskt.
+/// </summary>
+public class Skill
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string? Category { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<SkillAlias> Aliases { get; set; } = [];
+    public List<ResourceSkill> Resources { get; set; } = [];
+}
+
+/// <summary>En annan stavning av en kompetens, t.ex. VueJS för Vue. Den som skriver stavningen får kompetensen.</summary>
+public class SkillAlias
+{
+    public int Id { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+    public string Name { get; set; } = "";
+    public string Key { get; set; } = "";
+}
+
+/// <summary>En persons kompetens. SortOrder är ordningen på personsidan.</summary>
+public class ResourceSkill
+{
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+    public int SortOrder { get; set; }
 }
 
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>

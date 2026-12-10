@@ -7,8 +7,9 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 | Entitet | Fält |
 |---|---|
-| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), ordinarie sysselsättningsgrad %, sysselsättningsperioder (v1.15), start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
+| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), ordinarie sysselsättningsgrad %, sysselsättningsperioder (v1.15), start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser (från katalogen, v1.16), omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
 | **Sysselsättningsperiod** (v1.15) | resurs, från-datum, till-datum (tomt = tills vidare), grad 0–100 %, anteckning (högst 100 tecken). Perioderna får inte överlappa, högst 20 per resurs. Utanför perioderna gäller den ordinarie graden |
+| **Kompetens** (v1.16) | namn (högst 40 tecken), nyckel (gemener utan mellanslag, punkt, bindestreck och understreck – unik), kategori (valfri), andra stavningar (egen tabell, unika nycklar, högst 20). Kopplas till resurser i en egen tabell med ordning. Resursens kompetenser finns också kvar som text, så att förra versionen fungerar |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
 | **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
@@ -200,3 +201,15 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Planeringen visar spannet (t.ex. 75–100 %) vid namnet och stryker under månader med annan grad. Personsidan visar graden i dag, nästa ändring och kommande perioder. Teamsidan visar graden i dag.
     - Anteckningen visas bara för planerare och admin och för personen själv, och skrivs aldrig i ändringsloggen. Loggraden beskriver perioden, t.ex. "Kalle Anka: sysselsättning 75 % 2027-03-15 – tills vidare lades till".
     - JSON: `employmentPeriods` på resursen, se [egen-data.md](egen-data.md).
+
+### Kompetenskatalog och filter (v1.16)
+
+40. ✅ **Kompetenser ur en gemensam katalog**
+    - Personsidans kompetenser väljs i en kombinationsruta som föreslår katalogens kompetenser med antal personer och kategori. En annan stavning sparas som katalogens namn ("Sparas som Vue"). Ny kompetens läggs till när någon skriver en som inte finns – katalogen är öppen och städas av planerare. Bläddra bland alla visar katalogen per kategori.
+    - Matchning på nyckeln (gemener, utan mellanslag, punkt, bindestreck och understreck) och på andra stavningar. Samma logik i `Services/SkillCatalog.cs` och `frontend/src/utils/skills.js`.
+    - Utvecklare filtreras på en eller flera kompetenser (`?kompetens=Vue&kompetens=.NET`). Personen måste ha alla valda. Valda kompetenser står först på korten, och de vanligaste i urvalet föreslås.
+    - Kompetenserna på personsidan länkar till filtret. Sökningen har gruppen Kompetenser och hittar även på andra stavningar och kategori.
+    - Admin › Kompetenser (Planerare): byt namn, kategori, andra stavningar, slå ihop, ta bort, och förslag på liknande namn (t.ex. React 18 och React). `GET /api/skills`, `PUT /api/skills/{id}`, `POST /api/skills/{id}/merge`, `DELETE /api/skills/{id}`. Varje ändring loggas.
+    - Antal personer räknar aktiva som inte döljer sina kompetenser. Planerare ser också totalen. Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort automatiskt.
+    - Vid start kopplas resursernas kompetenstext till katalogen (texten vinner om de skiljer sig, så att det går att gå tillbaka till förra versionen och sedan uppgradera igen).
+    - JSON: `skills` i filen, se [egen-data.md](egen-data.md).

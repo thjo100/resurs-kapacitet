@@ -450,7 +450,7 @@ public static class PageEndpoints
         // Redigera personsidan: personen själv (Teammedlem/Planerare med kopplat konto) eller admin.
         g.MapPut("/{id:int}/profile", async (int id, ProfileRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
-            var r = await db.Resources.Include(x => x.Links).FirstOrDefaultAsync(x => x.Id == id);
+            var r = await db.Resources.Include(x => x.Links).Include(x => x.SkillLinks).FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return Results.NotFound();
             if (!await PersonPages.CanEditAsync(db, user, id)) return Results.Forbid();
 
@@ -488,8 +488,15 @@ public static class PageEndpoints
             var parts = new List<string>();
             if (r.Status != status || (status is not null && r.StatusUntil != until)) parts.Add("Just nu");
             if (r.AboutHtml != about) parts.Add("Om mig");
-            var newSkills = skills.Count == 0 ? null : string.Join('\n', skills);
-            if (r.Skills != newSkills) parts.Add("kompetenser");
+            // Kompetenserna kopplas till katalogen (v1.16): en annan stavning av en kompetens som finns blir den, och nya
+            // kompetenser läggs till i katalogen.
+            var oldSkills = r.Skills;
+            var catalog = await SkillCatalog.Index.LoadAsync(db);
+            var known = catalog.All.Count;
+            SkillCatalog.SetSkills(db, r, skills, catalog);
+            var added = catalog.All.Skip(known).Select(x => x.Name).ToList();
+            if (r.Skills != oldSkills)
+                parts.Add(added.Count == 0 ? "kompetenser" : $"kompetenser, ny i katalogen: {string.Join(", ", added)}");
             if (r.CoverColor != cover || (r.CoverPattern ?? PersonPages.DefaultPattern) != (pattern ?? PersonPages.DefaultPattern)) parts.Add("omslag");
             if (r.HiddenSections != hidden) parts.Add("vad som visas");
             var oldLinks = r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => (l.Label, l.Url)).ToList();
@@ -499,7 +506,6 @@ public static class PageEndpoints
             r.Status = status;
             r.StatusUntil = until;
             r.AboutHtml = about;
-            r.Skills = newSkills;
             r.CoverColor = cover;
             r.CoverPattern = pattern;
             r.HiddenSections = hidden;
@@ -517,6 +523,7 @@ public static class PageEndpoints
                     resourceId: id);
             }
             await db.SaveChangesAsync();
+            if (r.Skills != oldSkills) await SkillCatalog.PruneAsync(db);
             return Results.NoContent();
         }).RequireAuthorization();
 

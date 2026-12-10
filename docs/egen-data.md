@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -42,7 +42,7 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "status": "Release av UppdragY i januari.", // Just nu
       "statusUntil": "2027-01-31",               // valfritt: när statusen försvinner
       "about": "<p>Hej! Fråga mig om <b>.NET</b>.</p>", // Om mig, rensas till tillåten formatering
-      "skills": [".NET", "C#", "Vue"],
+      "skills": [".NET", "C#", "Vue"],          // från v1.16 kopplade till kompetenskatalogen
       "coverColor": "#4f6bed",
       "coverPattern": "lines",                  // none, lines eller dots
       "hiddenSections": ["andringar"],          // uppdrag, belaggning, kompetenser, andringar
@@ -183,6 +183,27 @@ lämnas perioderna orörda.
 
 `startDate` och `percent` (0–100) krävs. `endDate` får inte vara före `startDate`. Perioderna får inte överlappa och
 det får vara högst 20. `note` är valfri, högst 100 tecken, och syns bara för planerare, admin och personen själv.
+
+## Kompetenskatalog (från v1.16)
+
+Kompetenserna i `profile.skills` kopplas till kompetenskatalogen (Admin › Kompetenser). En annan stavning sparas
+med katalogens namn, och en kompetens som inte finns läggs till. Delen `skills` beskriver själva katalogen: kategori
+och andra stavningar.
+
+```jsonc
+"skills": [
+  { "name": "Vue", "category": "Ramverk", "aliases": ["Vue.js"] },
+  { "name": "SQL Server", "category": "Data", "aliases": ["MSSQL"] },
+  { "name": "Kubernetes", "category": "" }   // "" tar bort kategorin
+]
+```
+
+Kompetenserna matchas på namnet utan skillnad på versaler, mellanslag, punkt, bindestreck och understreck, och på
+andra stavningar, så `Vue.js` och `VueJS` räknas som samma stavning. Skiljer sig bara skrivsättet, till exempel `vue` mot `Vue`, får katalogen filens skrivsätt och
+personerna som har kompetensen får det nya namnet. `aliases` läggs till de andra stavningar som redan finns. En
+stavning som används av en annan kompetens ger ett fel – slå ihop dem i Admin › Kompetenser i stället. Namn och
+stavningar får vara högst 40 tecken och det får vara högst 20 stavningar per kompetens. En kompetens som ingen har
+och som saknar kategori och andra stavningar sparas inte.
 
 ## Två sätt att använda filen
 

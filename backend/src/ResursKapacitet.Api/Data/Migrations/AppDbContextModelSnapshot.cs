@@ -772,6 +772,84 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("Resources");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
+                {
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ResourceId", "SkillId");
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("ResourceSkills");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Skill", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("Skills");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("SkillAliases");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.SlugAlias", b =>
                 {
                     b.Property<int>("Id")
@@ -1202,6 +1280,36 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("SkillLinks")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany("Resources")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Resource");
+
+                    b.Navigation("Skill");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillAlias", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany("Aliases")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Skill");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.TeamLink", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Team", "Team")
@@ -1262,6 +1370,15 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Links");
 
                     b.Navigation("Photo");
+
+                    b.Navigation("SkillLinks");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Skill", b =>
+                {
+                    b.Navigation("Aliases");
+
+                    b.Navigation("Resources");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.Team", b =>

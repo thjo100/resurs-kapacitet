@@ -10,6 +10,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Resource> Resources => Set<Resource>();
     public DbSet<CapacityOverride> CapacityOverrides => Set<CapacityOverride>();
     public DbSet<EmploymentPeriod> EmploymentPeriods => Set<EmploymentPeriod>();
+    public DbSet<Skill> Skills => Set<Skill>();
+    public DbSet<SkillAlias> SkillAliases => Set<SkillAlias>();
+    public DbSet<ResourceSkill> ResourceSkills => Set<ResourceSkill>();
     public DbSet<WorkObject> Objects => Set<WorkObject>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Allocation> Allocations => Set<Allocation>();
@@ -129,6 +132,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.ResourceId, x.StartDate });
             e.HasOne(x => x.Resource).WithMany(r => r.EmploymentPeriods).HasForeignKey(x => x.ResourceId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Kompetenskatalogen (v1.16).
+        b.Entity<Skill>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.Property(x => x.Key).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Key).IsUnique();
+            e.Property(x => x.Category).HasMaxLength(Services.SkillCatalog.CategoryMaxLength);
+        });
+        b.Entity<SkillAlias>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.Property(x => x.Key).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Key).IsUnique();
+            e.HasOne(x => x.Skill).WithMany(s => s.Aliases).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ResourceSkill>(e =>
+        {
+            e.HasKey(x => new { x.ResourceId, x.SkillId });
+            e.HasIndex(x => x.SkillId);
+            e.HasOne(x => x.Resource).WithMany(r => r.SkillLinks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Skill).WithMany(s => s.Resources).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<WorkObject>(e =>
