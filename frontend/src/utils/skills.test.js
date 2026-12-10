@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  distinctPairs,
   buildSkillIndex,
   cleanSkillName,
   findSkill,
@@ -84,5 +85,16 @@ describe('Kompetenskatalogen', () => {
     expect(isSimilarKey('c#', 'c++')).toBe(false)
     const pairs = similarSkills(catalog).map((p) => `${p.merge.name} → ${p.keep.name}`)
     expect(pairs).toEqual(['Agnular → Angular', 'TypeScript 5 → TypeScript'])
+  })
+
+  it('hoppar över par som markerats som olika och listar dem', () => {
+    const marked = catalog.map((s) => (s.id === 2 ? { ...s, distinct: [3] } : s.id === 3 ? { ...s, distinct: [2] } : s))
+    expect(similarSkills(marked).map((p) => p.merge.name)).toEqual(['Agnular'])
+    expect(distinctPairs(marked).map((p) => `${p.a.name} | ${p.b.name}`)).toEqual(['TypeScript | TypeScript 5'])
+    // Räcker att den ena har paret, och kompetenser som inte finns i listan hoppas över.
+    const oneSided = catalog.map((s) => (s.id === 7 ? { ...s, distinct: [6, 99] } : s))
+    expect(similarSkills(oneSided).map((p) => p.merge.name)).toEqual(['TypeScript 5'])
+    expect(distinctPairs(oneSided).map((p) => `${p.a.name} | ${p.b.name}`)).toEqual(['Agnular | Angular'])
+    expect(distinctPairs(null)).toEqual([])
   })
 })

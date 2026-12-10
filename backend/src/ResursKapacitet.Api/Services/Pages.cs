@@ -12,7 +12,8 @@ public static class TeamPages
 {
     public const string Occupancy = "belaggning";
     public const string Assignments = "uppdrag";
-    public static readonly string[] Sections = [Occupancy, Assignments];
+    public const string Skills = "kompetenser";
+    public static readonly string[] Sections = [Occupancy, Assignments, Skills];
     public const int MaxLinks = 20;
 }
 

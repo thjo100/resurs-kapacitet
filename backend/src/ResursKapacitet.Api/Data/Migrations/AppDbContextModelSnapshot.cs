@@ -850,6 +850,24 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("SkillAliases");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillDistinctPair", b =>
+                {
+                    b.Property<int>("FirstId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SecondId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FirstId", "SecondId");
+
+                    b.HasIndex("SecondId");
+
+                    b.ToTable("SkillDistinctPairs");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.SlugAlias", b =>
                 {
                     b.Property<int>("Id")
@@ -1308,6 +1326,21 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Skill");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillDistinctPair", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("FirstId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("SecondId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.TeamLink", b =>

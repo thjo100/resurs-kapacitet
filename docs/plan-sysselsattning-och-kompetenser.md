@@ -209,7 +209,9 @@ Avvikelser från planen:
 - Vid sammanslagning sparas den sammanslagna kompetensens namn som en annan stavning, så att den som skriver det gamla namnet hamnar rätt.
 - Loggraden vid start är "Kompetenskatalogen skapades: …" när ingen person ännu är kopplad, och "Kompetenserna kopplades till katalogen igen för …" när texten har ändrats i en äldre version.
 - `Vue.js` och `VueJS` har samma nyckel och är alltså samma stavning. Exemplet i JSON har därför bara `Vue.js`.
-- Inte byggt: teamsidans kort *Kompetenser i teamet* (KAN) och att kunna avfärda ett par i *Liknande namn*.
+- Inte byggt i v1.16.0: teamsidans kort *Kompetenser i teamet* (KAN) och att kunna avfärda ett par i *Liknande namn*. Båda kom i v1.16.1:
+  - Kortet visar medlemmarnas kompetenser med antal, vanligast först, och länkar till Utvecklare med teamet och kompetensen. Teamet kan dölja kortet.
+  - *Inte samma* sparar paret i en egen tabell (`SkillDistinctPairs`, migrering `OlikaKompetenser`), så att det inte föreslås igen för någon. Det går att ångra. Paren följer med vid sammanslagning men inte i JSON.
 
 ### v1.17 · Fokusområden och områdesansvar (storlek: liten)
 

@@ -7,7 +7,7 @@ namespace ResursKapacitet.Api.Endpoints;
 
 /// <summary>
 /// Kompetenskatalogen: /api/skills (v1.16). Läsning som övriga läs-API:er. Byta namn, sätta kategori och andra
-/// stavningar, slå ihop och ta bort kräver Planner. Nya kompetenser kommer från personsidorna (och JSON-importen).
+/// stavningar, slå ihop, markera liknande namn som olika och ta bort kräver Planner. Nya kompetenser kommer från personsidorna (och JSON-importen).
 /// </summary>
 public static class SkillEndpoints
 {
@@ -108,6 +108,16 @@ public static class SkillEndpoints
             if (from.Key != into.Key && !into.Aliases.Any(a => a.Key == from.Key))
                 into.Aliases.Add(new SkillAlias { Name = from.Name, Key = from.Key });
             into.Category ??= from.Category;
+            // Kompetenser som markerats som olika från from är också olika från into.
+            var pairs = await db.SkillDistinctPairs
+                .Where(p => p.FirstId == id || p.SecondId == id || p.FirstId == intoId || p.SecondId == intoId).ToListAsync();
+            var intoOthers = pairs.Where(p => p.FirstId == intoId || p.SecondId == intoId).Select(p => Other(p, intoId)).ToHashSet();
+            foreach (var p in pairs.Where(p => p.FirstId == id || p.SecondId == id))
+            {
+                db.SkillDistinctPairs.Remove(p);
+                var other = Other(p, id);
+                if (other != intoId && intoOthers.Add(other)) db.SkillDistinctPairs.Add(Pair(intoId, other));
+            }
             // Stavningarna har flyttats till into innan from tas bort, så att de inte tas bort med den.
             db.ChangeTracker.DetectChanges();
             db.Skills.Remove(from);
@@ -118,6 +128,39 @@ public static class SkillEndpoints
             var dto = (await SkillCatalog.ListAsync(db, true)).FirstOrDefault(s => s.Id == intoId);
             return Results.Ok(new SkillSavedDto(dto, resources.Count,
                 $"{from.Name} slogs ihop med {into.Name}. {Capitalize(SkillCatalog.People(resources.Count))} berördes, och {from.Name} sparades som en annan stavning."));
+        }).RequireAuthorization("Planner");
+
+        // Liknande namn som inte är samma, t.ex. Java och JavaScript: paret föreslås inte för sammanslagning (v1.16.1).
+        g.MapPost("/{id:int}/distinct", async (int id, SkillDistinctRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            if (req.OtherId is not { } otherId || otherId == id) return Bad("Välj två olika kompetenser.");
+            if (await db.Skills.FindAsync(id) is not { } a || await db.Skills.FindAsync(otherId) is not { } b)
+                return Results.NotFound();
+            var pair = Pair(id, otherId);
+            if (await db.SkillDistinctPairs.FindAsync(pair.FirstId, pair.SecondId) is null)
+            {
+                db.SkillDistinctPairs.Add(pair);
+                db.Log(user, SkillCatalog.EntityType, id, "Ändrad",
+                    $"Kompetenserna {a.Name} och {b.Name} markerades som olika och föreslås inte för sammanslagning");
+                await db.SaveChangesAsync();
+            }
+            var dto = (await SkillCatalog.ListAsync(db, true)).FirstOrDefault(s => s.Id == id);
+            return Results.Ok(new SkillSavedDto(dto, 0, $"{a.Name} och {b.Name} föreslås inte längre för sammanslagning."));
+        }).RequireAuthorization("Planner");
+
+        g.MapDelete("/{id:int}/distinct/{otherId:int}", async (int id, int otherId, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            if (await db.Skills.FindAsync(id) is not { } a || await db.Skills.FindAsync(otherId) is not { } b)
+                return Results.NotFound();
+            var key = Pair(id, otherId);
+            if (await db.SkillDistinctPairs.FindAsync(key.FirstId, key.SecondId) is { } pair)
+            {
+                db.SkillDistinctPairs.Remove(pair);
+                db.Log(user, SkillCatalog.EntityType, id, "Ändrad",
+                    $"Kompetenserna {a.Name} och {b.Name} kan föreslås för sammanslagning igen");
+                await db.SaveChangesAsync();
+            }
+            return Results.NoContent();
         }).RequireAuthorization("Planner");
 
         // Ta bort: kompetensen försvinner från alla personer som har den.
@@ -144,6 +187,10 @@ public static class SkillEndpoints
     }
 
     private static IResult Bad(string message, int status = 400) => Results.Problem(message, statusCode: status);
+
+    private static SkillDistinctPair Pair(int a, int b) => new() { FirstId = Math.Min(a, b), SecondId = Math.Max(a, b) };
+
+    private static int Other(SkillDistinctPair p, int id) => p.FirstId == id ? p.SecondId : p.FirstId;
 
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 

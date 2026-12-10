@@ -136,9 +136,30 @@ export function similarSkills(catalog) {
   for (let i = 0; i < list.length; i++)
     for (let j = i + 1; j < list.length; j++) {
       const [a, b] = [list[i], list[j]]
+      if (a.distinct?.includes(b.id) || b.distinct?.includes(a.id)) continue
       if (!isSimilarKey(skillKey(a.name), skillKey(b.name))) continue
       const aFirst = count(a) > count(b) || (count(a) === count(b) && a.name.length <= b.name.length)
       pairs.push(aFirst ? { keep: a, merge: b } : { keep: b, merge: a })
     }
   return pairs.sort((x, y) => x.keep.name.localeCompare(y.keep.name, 'sv'))
+}
+
+/**
+ * Par som markerats som olika under Liknande namn (v1.16.1), t.ex. Java och JavaScript. Varje par en gång,
+ * sorterat på namnen: [{ a, b }].
+ */
+export function distinctPairs(catalog) {
+  const list = catalog ?? []
+  const byId = new Map(list.map((s) => [s.id, s]))
+  const pairs = []
+  const seen = new Set()
+  for (const a of list)
+    for (const id of a.distinct ?? []) {
+      const b = byId.get(id)
+      const key = `${Math.min(a.id, id)}-${Math.max(a.id, id)}`
+      if (!b || b === a || seen.has(key)) continue
+      seen.add(key)
+      pairs.push(a.name.localeCompare(b.name, 'sv') <= 0 ? { a, b } : { a: b, b: a })
+    }
+  return pairs.sort((x, y) => x.a.name.localeCompare(y.a.name, 'sv') || x.b.name.localeCompare(y.b.name, 'sv'))
 }

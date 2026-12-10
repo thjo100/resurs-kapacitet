@@ -1,15 +1,17 @@
 <script setup>
 // Admin › Kompetenser (v1.16): katalogen som alla väljer ur på sina sidor. Planerare och admin byter namn, sätter
 // kategori och andra stavningar, slår ihop och tar bort. Överst: kompetenser med nästan samma namn, som kan slås ihop
-// med ett klick. Antalet räknar alla som har kompetensen, även inaktiva och de som döljer sina kompetenser.
+// med ett klick, eller markeras som olika (v1.16.1) så att de inte föreslås igen. Antalet räknar alla som har
+// kompetensen, även inaktiva och de som döljer sina kompetenser.
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
-import { SKILL_CATEGORIES, SKILL_MAX_LENGTH, cleanSkillName, peopleText, similarSkills, skillKey, splitSkills } from '../utils/skills.js'
+import { SKILL_CATEGORIES, SKILL_MAX_LENGTH, cleanSkillName, distinctPairs, peopleText, similarSkills, skillKey, splitSkills } from '../utils/skills.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
+import Expander from './Expander.vue'
 
 const route = useRoute()
 const skills = ref(null)
@@ -43,6 +45,8 @@ const shown = computed(() => {
   )
 })
 const similar = computed(() => similarSkills(list.value))
+const dismissed = computed(() => distinctPairs(list.value))
+const showDismissed = ref(false)
 const hiddenText = (s) => (s.total != null && s.total !== s.people ? `${s.total - s.people} av dem syns inte för andra (inaktiva eller döljer sina kompetenser)` : '')
 
 // ---------- Ändra ----------
@@ -113,6 +117,27 @@ async function quickMerge(pair) {
 const mergeText = (from, into) =>
   `${total(from) ? `${peopleText(total(from))} får ${into.name} i stället för ${from.name}. ` : ''}${from.name} sparas som en annan stavning av ${into.name}, så den som skriver det får ${into.name}.`
 
+// ---------- Inte samma ----------
+// Paret föreslås inte igen, för någon. Det går att ångra direkt i meddelandet eller i listan under förslagen.
+async function notSame(pair) {
+  try {
+    const res = await api.post(`/api/skills/${pair.merge.id}/distinct`, { otherId: pair.keep.id })
+    toast(res.message, { type: 'success', action: { label: 'Ångra', fn: () => sameAgain({ a: pair.merge, b: pair.keep }) } })
+    await load()
+  } catch (e) {
+    toastError(e)
+  }
+}
+async function sameAgain(pair) {
+  try {
+    await api.del(`/api/skills/${pair.a.id}/distinct/${pair.b.id}`)
+    toast(`${pair.a.name} och ${pair.b.name} kan föreslås igen.`)
+    await load()
+  } catch (e) {
+    toastError(e)
+  }
+}
+
 // ---------- Ta bort ----------
 async function remove(s) {
   const n = total(s)
@@ -138,14 +163,17 @@ async function remove(s) {
 
 <template>
   <div class="stack">
-    <section v-if="similar.length" class="card similar">
+    <section v-if="similar.length || dismissed.length" class="card similar">
       <header class="card-head">
         <div>
-          <h3>Liknande namn <span class="chip">{{ similar.length }}</span></h3>
-          <p class="muted small">Kompetenser med nästan samma namn. Slå ihop dem, så hittar filtret alla som kan samma sak.</p>
+          <h3>Liknande namn <span v-if="similar.length" class="chip">{{ similar.length }}</span></h3>
+          <p class="muted small">
+            Kompetenser med nästan samma namn. Slå ihop dem, så hittar filtret alla som kan samma sak. Är de olika saker, som Java och JavaScript,
+            väljer du Inte samma.
+          </p>
         </div>
       </header>
-      <ul class="pairs" role="list">
+      <ul v-if="similar.length" class="pairs" role="list">
         <li v-for="p in similar" :key="`${p.merge.id}-${p.keep.id}`">
           <span class="pair">
             <span class="tag plain">{{ p.merge.name }} <span class="cnt">{{ total(p.merge) }}</span></span>
@@ -153,12 +181,36 @@ async function remove(s) {
             <span class="tag plain">{{ p.keep.name }} <span class="cnt">{{ total(p.keep) }}</span></span>
           </span>
           <span class="spacer" />
-          <button class="btn sm" type="button" @click="quickMerge(p)"><Icon name="merge" :size="14" /> Slå ihop</button>
-          <button class="btn ghost icon sm" type="button" :aria-label="`Slå ihop åt andra hållet: ${p.keep.name} med ${p.merge.name}`" title="Åt andra hållet" @click="quickMerge({ keep: p.merge, merge: p.keep })">
-            <Icon name="swap" :size="14" />
-          </button>
+          <span class="pair-actions">
+            <button class="btn ghost sm" type="button" :title="`${p.merge.name} och ${p.keep.name} föreslås inte igen`" @click="notSame(p)">Inte samma</button>
+            <button class="btn sm" type="button" @click="quickMerge(p)"><Icon name="merge" :size="14" /> Slå ihop</button>
+            <button class="btn ghost icon sm" type="button" :aria-label="`Slå ihop åt andra hållet: ${p.keep.name} med ${p.merge.name}`" title="Åt andra hållet" @click="quickMerge({ keep: p.merge, merge: p.keep })">
+              <Icon name="swap" :size="14" />
+            </button>
+          </span>
         </li>
       </ul>
+      <p v-else class="muted small no-pairs">Inga fler förslag.</p>
+      <div v-if="dismissed.length" class="dismissed">
+        <button type="button" class="link-btn small" :aria-expanded="showDismissed" aria-controls="skills-dismissed" @click="showDismissed = !showDismissed">
+          <Icon :name="showDismissed ? 'chevron-up' : 'chevron-down'" :size="13" /> Markerade som olika ({{ dismissed.length }})
+        </button>
+        <Expander id="skills-dismissed" :open="showDismissed">
+          <ul class="pairs inner" role="list">
+            <li v-for="p in dismissed" :key="`${p.a.id}-${p.b.id}`">
+              <span class="pair">
+                <span class="tag plain">{{ p.a.name }}</span>
+                <Icon name="x" :size="12" class="faint" />
+                <span class="tag plain">{{ p.b.name }}</span>
+              </span>
+              <span class="spacer" />
+              <button class="btn ghost sm" type="button" :aria-label="`Ångra: föreslå ${p.a.name} och ${p.b.name} igen`" @click="sameAgain(p)">
+                <Icon name="undo" :size="14" /> Ångra
+              </button>
+            </li>
+          </ul>
+        </Expander>
+      </div>
     </section>
 
     <section class="card">
@@ -343,6 +395,25 @@ h3 {
 }
 .pairs li:first-child {
   border-top: 0;
+}
+.pairs li {
+  flex-wrap: wrap;
+}
+.pair-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.no-pairs {
+  padding: var(--sp-3) var(--sp-4);
+  margin: 0;
+}
+.dismissed {
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.pairs.inner {
+  padding: var(--sp-2) 0 0;
 }
 .pair {
   display: flex;

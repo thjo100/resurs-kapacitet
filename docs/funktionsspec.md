@@ -10,8 +10,9 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 | **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), ordinarie sysselsättningsgrad %, sysselsättningsperioder (v1.15), start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser (från katalogen, v1.16), omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
 | **Sysselsättningsperiod** (v1.15) | resurs, från-datum, till-datum (tomt = tills vidare), grad 0–100 %, anteckning (högst 100 tecken). Perioderna får inte överlappa, högst 20 per resurs. Utanför perioderna gäller den ordinarie graden |
 | **Kompetens** (v1.16) | namn (högst 40 tecken), nyckel (gemener utan mellanslag, punkt, bindestreck och understreck – unik), kategori (valfri), andra stavningar (egen tabell, unika nycklar, högst 20). Kopplas till resurser i en egen tabell med ordning. Resursens kompetenser finns också kvar som text, så att förra versionen fungerar |
+| **Olika kompetenser** (v1.16.1) | två kompetenser med liknande namn som inte är samma (t.ex. Java och JavaScript), så att de inte föreslås för sammanslagning. Försvinner med kompetenserna och följer med vid sammanslagning |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
-| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
+| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar (beläggning, uppdrag, kompetenser från v1.16.1) |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
 | **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, grund-tidkod med beskrivning (valfria, v1.12), färg, aktiv |
 | **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8). Värdet som uppdraget uppgraderar från (v1.9) |
@@ -213,3 +214,8 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Antal personer räknar aktiva som inte döljer sina kompetenser. Planerare ser också totalen. Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort automatiskt.
     - Vid start kopplas resursernas kompetenstext till katalogen (texten vinner om de skiljer sig, så att det går att gå tillbaka till förra versionen och sedan uppgradera igen).
     - JSON: `skills` i filen, se [egen-data.md](egen-data.md).
+
+41. ✅ **Kompetenser i teamet och liknande namn som inte är samma (v1.16.1)**
+    - Teamsidan visar kortet Kompetenser i teamet: de aktiva medlemmarnas kompetenser med antal, vanligast först (`TeamPageDto.Skills`). Den som döljer sina kompetenser räknas inte. Tolv visas direkt och resten fälls ut. Varje kompetens länkar till Utvecklare filtrerat på teamet och kompetensen (`/utvecklare?team=1&kompetens=.NET`), och verktygstipset visar vilka som har den. Teamet kan dölja kortet (dold del `kompetenser`).
+    - Admin › Kompetenser: Inte samma under Liknande namn sparar paret, så att det inte föreslås igen för någon planerare (`POST /api/skills/{id}/distinct` med `{ otherId }`, ångras med `DELETE /api/skills/{id}/distinct/{otherId}`, Planerare). Planerare får paren i `GET /api/skills` (`distinct`). Ångra finns i meddelandet och i listan Markerade som olika. Båda loggas.
+    - Slås en kompetens ihop följer dess par med till den andra. Tas en kompetens bort försvinner dess par. Paren följer inte med i JSON.

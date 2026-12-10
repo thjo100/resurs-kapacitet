@@ -832,7 +832,7 @@ on('POST', '/api/import/planning', (_, b) => {
 })
 
 // ---------- Teamsidor, personsidor och sök (samma regler som PageEndpoints.cs och Search.cs) ----------
-const TEAM_SECTIONS = ['belaggning', 'uppdrag']
+const TEAM_SECTIONS = ['belaggning', 'uppdrag', 'kompetenser']
 const PERSON_SECTIONS = ['uppdrag', 'belaggning', 'kompetenser', 'andringar']
 const isSlug = (s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s ?? '') && s.length <= 60
 const isLinkUrl = (u) => /^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u ?? '') && u.length <= 500
@@ -880,6 +880,8 @@ function migrate(d) {
   d.contacts ??= seedContacts(d)
   // Demodata från före v1.16 saknar kompetenskatalogen.
   if (!d.skillCatalog) seedSkills(d)
+  // Par med liknande namn som markerats som olika (v1.16.1).
+  d.skillDistinct ??= []
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1069,8 +1071,25 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
       optionId: u.o.id, label: lcLabel(u.f, u.o), lifecycle: u.effective, supportEndsOn: u.o.supportEndsOn ?? null,
       text: describeLifecycle(u.effective, u.o.supportEndsOn ?? null), applications: u.apps.map((a) => a.name),
     })),
+    skills: hidden.includes('kompetenser') ? null : teamSkills(members),
   }
 })
+
+// Kompetenser i teamet (v1.16.1): medlemmarna som visar sina kompetenser, vanligast först.
+function teamSkills(members) {
+  const bySkill = new Map()
+  for (const r of members) {
+    if (parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser')) continue
+    for (const n of splitSkills(r.skills)) {
+      const s = findSkill(n)
+      if (!s) continue
+      if (!bySkill.has(s.id)) bySkill.set(s.id, { id: s.id, name: s.name, category: s.category ?? null, members: [] })
+      const x = bySkill.get(s.id)
+      if (!x.members.includes(r.id)) x.members.push(r.id)
+    }
+  }
+  return [...bySkill.values()].sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name, 'sv'))
+}
 
 on('PUT', '/api/teams/:id/page', (_, b, id) => {
   planner()
@@ -1275,6 +1294,14 @@ function renameInPeople(from, to) {
 // Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort.
 function pruneSkills() {
   db.skillCatalog = db.skillCatalog.filter((s) => s.category || s.aliases.length || holders(s).length)
+  dropPairs()
+}
+// Par med liknande namn som markerats som olika: [lägre id, högre id]. Paren försvinner med kompetenserna.
+const pairOf = (a, b) => [Math.min(a, b), Math.max(a, b)]
+const hasPair = (a, b) => db.skillDistinct.some(([x, y]) => x === Math.min(a, b) && y === Math.max(a, b))
+function dropPairs() {
+  const ids = new Set(db.skillCatalog.map((s) => s.id))
+  db.skillDistinct = db.skillDistinct.filter(([a, b]) => ids.has(a) && ids.has(b))
 }
 function skillDtos() {
   const planner = isPlanner()
@@ -1282,7 +1309,8 @@ function skillDtos() {
     .map((s) => {
       const all = holders(s)
       const people = all.filter((r) => r.isActive && !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser')).length
-      return { id: s.id, name: s.name, category: s.category, aliases: [...s.aliases].sort((a, b) => a.localeCompare(b, 'sv')), people, total: planner ? all.length : null }
+      const distinct = db.skillDistinct.flatMap(([a, b]) => (a === s.id ? [b] : b === s.id ? [a] : [])).sort((a, b) => a - b)
+      return { id: s.id, name: s.name, category: s.category, aliases: [...s.aliases].sort((a, b) => a.localeCompare(b, 'sv')), people, total: planner ? all.length : null, distinct: planner ? distinct : null }
     })
     .filter((s) => planner || s.people > 0 || s.category || s.aliases.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
@@ -1336,7 +1364,13 @@ on('POST', '/api/skills/:id/merge', (_, b, id) => {
   for (const a of [from.name, ...from.aliases])
     if (skillKey(a) !== skillKey(into.name) && !into.aliases.some((x) => skillKey(x) === skillKey(a))) into.aliases.push(a)
   into.category ??= from.category
+  // Kompetenser som markerats som olika från from är också olika från into.
+  for (const [a, b] of db.skillDistinct.filter(([a, b]) => a === from.id || b === from.id)) {
+    const other = a === from.id ? b : a
+    if (other !== into.id && !hasPair(into.id, other)) db.skillDistinct.push(pairOf(into.id, other))
+  }
   db.skillCatalog = db.skillCatalog.filter((s) => s !== from)
+  dropPairs()
   log(SKILL, into.id, 'Ändrad', `Kompetensen ${from.name} slogs ihop med ${into.name} (${peopleText(n)})`)
   return {
     skill: skillDto(into.id),
@@ -1350,7 +1384,31 @@ on('DELETE', '/api/skills/:id', (_, __, id) => {
   const n = holders(skill).length
   renameInPeople(skill.name, null)
   db.skillCatalog = db.skillCatalog.filter((s) => s !== skill)
+  dropPairs()
   log(SKILL, id, 'Borttagen', `Kompetensen ${skill.name} togs bort${n ? ` från ${peopleText(n)}` : ''}`)
+  return null
+})
+// Liknande namn som inte är samma, t.ex. Java och JavaScript (v1.16.1).
+on('POST', '/api/skills/:id/distinct', (_, b, id) => {
+  planner()
+  if (!b.otherId || b.otherId === id) fail('Välj två olika kompetenser.')
+  const a = skillById(id)
+  const other = skillById(b.otherId)
+  if (!hasPair(id, other.id)) {
+    db.skillDistinct.push(pairOf(id, other.id))
+    log(SKILL, id, 'Ändrad', `Kompetenserna ${a.name} och ${other.name} markerades som olika och föreslås inte för sammanslagning`)
+  }
+  return { skill: skillDto(id), people: 0, message: `${a.name} och ${other.name} föreslås inte längre för sammanslagning.` }
+})
+on('DELETE', '/api/skills/:id/distinct/(\\d+)', (_, __, id, otherId) => {
+  planner()
+  const a = skillById(id)
+  const other = skillById(otherId)
+  if (hasPair(id, otherId)) {
+    const [x, y] = pairOf(id, otherId)
+    db.skillDistinct = db.skillDistinct.filter(([p, q]) => p !== x || q !== y)
+    log(SKILL, id, 'Ändrad', `Kompetenserna ${a.name} och ${other.name} kan föreslås för sammanslagning igen`)
+  }
   return null
 })
 
@@ -2693,8 +2751,8 @@ export async function mockRequest(method, url, body) {
     if (isRead && db.settings.requireLoginToView && !me()) fail('Du behöver logga in.', 401)
     const before = JSON.stringify(db)
     try {
-      const arg = m[1] === undefined ? undefined : /^\d+$/.test(m[1]) ? Number(m[1]) : decodeURIComponent(m[1])
-      const result = await route.fn(u.searchParams, body ?? {}, arg)
+      const args = m.slice(1).map((v) => (v === undefined ? undefined : /^\d+$/.test(v) ? Number(v) : decodeURIComponent(v)))
+      const result = await route.fn(u.searchParams, body ?? {}, ...args)
       if (method !== 'GET') save()
       return result === undefined ? null : JSON.parse(JSON.stringify(result))
     } catch (e) {
@@ -2718,6 +2776,7 @@ function seedSkills(d) {
     ['Integrationer', 'Plattform och moln'], ['Azure Service Bus', 'Plattform och moln'], ['UX', 'Metod'], ['Figma', 'Övrigt'], ['React', 'Ramverk'],
   ]
   d.skillCatalog = list.map(([name, category, aliases = []], i) => ({ id: i + 1, name, category, aliases }))
+  d.skillDistinct = []
   d.seq.skills = d.skillCatalog.length
   const find = (n) => d.skillCatalog.find((s) => skillKey(s.name) === skillKey(n) || s.aliases.some((a) => skillKey(a) === skillKey(n)))
   for (const r of d.resources) {

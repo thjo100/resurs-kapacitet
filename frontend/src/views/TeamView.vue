@@ -1,5 +1,5 @@
 <script setup>
-// Teamsida (/team/:slug): om teamet, medlemmar och beläggning, uppdrag, länkar och hur man beställer.
+// Teamsida (/team/:slug): om teamet, medlemmar och beläggning, uppdrag, kompetenser, länkar och hur man beställer.
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
@@ -15,6 +15,7 @@ import TimeCode from '../components/TimeCode.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import LinkList from '../components/LinkList.vue'
 import SubstituteBadge from '../components/SubstituteBadge.vue'
+import Expander from '../components/Expander.vue'
 import { defaultCode } from '../utils/timecode.js'
 
 const route = useRoute()
@@ -52,6 +53,16 @@ const orderSteps = computed(() =>
 )
 // Applikationerna i "Teknik att uppgradera" länkas via teamets lista.
 const appSlug = (name) => team.value?.applications?.find((a) => a.name === name)?.slug
+// Kompetenser i teamet (v1.16.1): de vanligaste syns direkt, resten fälls ut.
+const SKILL_LIMIT = 12
+const allSkills = ref(false)
+const skillsFirst = computed(() => (team.value?.skills ?? []).slice(0, SKILL_LIMIT))
+const skillsMore = computed(() => (team.value?.skills ?? []).slice(SKILL_LIMIT))
+const skillTitle = (s) => {
+  const names = s.members.map((id) => team.value.members.find((m) => m.id === id)?.name).filter(Boolean)
+  return `${s.name}: ${names.join(', ')}`
+}
+const skillLink = (s) => ({ path: '/utvecklare', query: { team: String(team.value.id), kompetens: s.name } })
 const memberPct = (m) => {
   const p = pct(sumArr(m.allocated), sumArr(m.capacity))
   return Number.isFinite(p) ? `${Math.round(p)} %` : '–'
@@ -264,6 +275,32 @@ const memberPct = (m) => {
         </div>
 
         <aside class="col">
+          <section v-if="team.skills && (team.skills.length || team.canEdit)" class="card">
+            <header class="card-head">
+              <h2>Kompetenser i teamet</h2>
+              <span v-if="team.skills.length" class="chip">{{ team.skills.length }}</span>
+            </header>
+            <div v-if="!team.skills.length" class="card-body muted small">Ingen i teamet visar sina kompetenser ännu. De skrivs på personsidorna.</div>
+            <div v-else class="card-body team-skills">
+              <div class="tags">
+                <RouterLink v-for="s in skillsFirst" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
+                  {{ s.name }}<span class="cnt">{{ s.members.length }}</span>
+                </RouterLink>
+              </div>
+              <Expander v-if="skillsMore.length" id="team-skills-more" :open="allSkills">
+                <div class="tags more">
+                  <RouterLink v-for="s in skillsMore" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
+                    {{ s.name }}<span class="cnt">{{ s.members.length }}</span>
+                  </RouterLink>
+                </div>
+              </Expander>
+              <button v-if="skillsMore.length" type="button" class="link-btn small" :aria-expanded="allSkills" aria-controls="team-skills-more" @click="allSkills = !allSkills">
+                <Icon :name="allSkills ? 'chevron-up' : 'chevron-down'" :size="13" /> {{ allSkills ? 'Visa färre' : `Visa alla (${team.skills.length})` }}
+              </button>
+              <p class="faint xs">Siffran är hur många i teamet som har kompetensen. Klicka för att se vilka.</p>
+            </div>
+          </section>
+
           <section v-if="team.links.length" class="card">
             <header class="card-head"><h2>Länkar</h2></header>
             <LinkList :links="team.links" />
@@ -300,6 +337,27 @@ const memberPct = (m) => {
 </template>
 
 <style scoped>
+.team-skills {
+  display: flex;
+  flex-direction: column;
+}
+/* De utfällda fortsätter raderna ovanför, med samma avstånd. */
+.team-skills .tags.more {
+  padding-top: 6px;
+}
+.team-skills .cnt {
+  margin-left: 2px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.team-skills .link-btn {
+  align-self: flex-start;
+  margin-top: var(--sp-2);
+}
+.team-skills p {
+  margin: var(--sp-2) 0 0;
+}
 .tech-apps {
   display: flex;
   flex-wrap: wrap;
