@@ -14,6 +14,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SkillAlias> SkillAliases => Set<SkillAlias>();
     public DbSet<ResourceSkill> ResourceSkills => Set<ResourceSkill>();
     public DbSet<SkillDistinctPair> SkillDistinctPairs => Set<SkillDistinctPair>();
+    public DbSet<FocusArea> FocusAreas => Set<FocusArea>();
+    public DbSet<ResourceFocusArea> ResourceFocusAreas => Set<ResourceFocusArea>();
     public DbSet<WorkObject> Objects => Set<WorkObject>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Allocation> Allocations => Set<Allocation>();
@@ -164,6 +166,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.SecondId);
             e.HasOne<Skill>().WithMany().HasForeignKey(x => x.FirstId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Skill>().WithMany().HasForeignKey(x => x.SecondId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<FocusArea>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Slug).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.Property(x => x.Description).HasMaxLength(200);
+        });
+
+        b.Entity<ResourceFocusArea>(e =>
+        {
+            e.HasKey(x => new { x.ResourceId, x.FocusAreaId });
+            e.HasIndex(x => x.FocusAreaId);
+            e.HasOne(x => x.Resource).WithMany(r => r.FocusLinks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.FocusArea).WithMany(f => f.Resources).HasForeignKey(x => x.FocusAreaId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<WorkObject>(e =>

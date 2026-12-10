@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.17.0",
+    "date": "2026-12-10",
+    "title": "Fokusområden och områdesansvar",
+    "items": [
+      { "type": "new", "text": "Fokusområden: välj upp till tre områden där du har din tyngdpunkt, till exempel Frontend, Integration eller Arkitektur, under Redigera min sida. De visas under namnet i Utvecklare, på teamsidan och på personsidan." },
+      { "type": "new", "text": "Utvecklare: filtrera på fokusområde. Beskrivningen och områdesansvariga visas ovanför träffarna, och de områdesansvariga står först. Filtret står i adressen, till exempel /utvecklare?fokus=frontend." },
+      { "type": "new", "text": "Områdesansvarig: planerare utser en eller flera områdesansvariga under Admin › Fokusområden. Den som är områdesansvarig märks på sin sida och i listorna, och området räknas in bland personens tre. Personen kan inte välja bort det själv, och den som slutar vara ansvarig behåller området som fokusområde." },
+      { "type": "new", "text": "Admin › Fokusområden: admin lägger till, ändrar, sorterar, gör inaktiva och tar bort fokusområden. Listan är tom från början. Lägg till förslagen lägger in nio vanliga områden som du sedan kan ändra. Alla ändringar skrivs i ändringsloggen." },
+      { "type": "improved", "text": "Sökningen har en ny grupp, Fokusområden, och hittar personer på deras fokusområden. JSON-exporten och -importen tar med fokusområdena i focusAreas och personernas val i profile.focusAreas." }
+    ]
+  },
+  {
     "version": "1.16.1",
     "date": "2026-12-10",
     "title": "Kompetenser i teamet",

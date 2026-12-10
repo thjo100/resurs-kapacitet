@@ -255,6 +255,24 @@ Att besluta:
 - Högst tre per person?
 - Vilka områden ska finnas från start?
 
+#### Så blev det i v1.17
+
+Byggt enligt planen, med förslagen i Att besluta som beslut tills teamledarna har svarat på frågorna nedan:
+
+- Namnen är **Fokusområde** och **Områdesansvarig**. I API:t och JSON heter fälten `focusAreas` och `isResponsible`.
+- Personen väljer själv sina fokusområden, högst tre. Planerare och admin utser områdesansvariga.
+- Inga fokusområden från start i drift. Demodatan har de nio förslagen, och admin kan lägga till dem med knappen Lägg till förslagen (`POST /api/focus-areas/suggested`, lägger bara till de som saknas).
+
+Avvikelser från planen:
+
+- Fokusområdena har en egen flik, Admin › Fokusområden, i stället för en del under Kompetenser. Planerare ser fliken och kan bara utse ansvariga. Admin lägger till, ändrar, sorterar (pilar upp och ned, `PUT /api/focus-areas/order`), gör inaktiva och tar bort.
+- Ett område personen är ansvarig för räknas in bland de tre, men gränsen blir antalet ansvarsområden om de är fler. Den som slutar vara ansvarig behåller området som vanligt fokusområde.
+- Ett inaktivt område syns inte för andra än planerare och admin och går inte att välja. Personernas kopplingar finns kvar och syns igen om området blir aktivt.
+- Byter man namn får området en ny adress (`?fokus=`). Gamla adresser sparas inte, eftersom de bara används i filtret.
+- Exporten skriver bara personens egna områden i `profile.focusAreas`. De områdesansvariga står i `focusAreas[].responsible`, så att en import av exporten ger samma resultat.
+- Teamsidan märker områdesansvariga med en ikon efter namnet, och Utvecklare visar ansvarsområdet som ett märke på kortet.
+- Migreringen heter `Fokusomraden` och lägger bara till tabellerna `FocusAreas` och `ResourceFocusAreas`.
+
 ## Idéer för senare (ingår inte)
 
 - Sortera eller filtrera resurserna på kompetens när man bemannar ett uppdrag (`AllocationDialog.vue`).

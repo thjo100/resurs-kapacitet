@@ -190,6 +190,7 @@ app.MapLifecycleEndpoints();
 app.MapFeedbackEndpoints();
 app.MapContactEndpoints();
 app.MapSkillEndpoints();
+app.MapFocusAreaEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

@@ -25,4 +25,4 @@ export function topHits(result, n = 5) {
   return out.sort((a, b) => b.score - a.score).slice(0, n)
 }
 
-export const TYPE_LABELS = { person: 'Person', team: 'Team', applikation: 'Applikation', uppdrag: 'Uppdrag', objekt: 'Objekt', kompetens: 'Kompetens' }
+export const TYPE_LABELS = { person: 'Person', team: 'Team', applikation: 'Applikation', uppdrag: 'Uppdrag', objekt: 'Objekt', kompetens: 'Kompetens', fokus: 'Fokusområde' }

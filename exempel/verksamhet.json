@@ -27,7 +27,10 @@
       ],
       "startDate": "2020-01-01",
       "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ],  // kapacitet i timmar den månaden
-      "profile": { "skills": ["C#", "Vue.js", "SQL Server"] }             // valfritt: personsidan, Vue.js sparas som Vue
+      "profile": {                                                         // valfritt: personsidan
+        "skills": ["C#", "Vue.js", "SQL Server"],                          // Vue.js sparas som Vue
+        "focusAreas": ["Backend"]                                          // v1.17: högst tre, se focusAreas nedan
+      }
     }
   ],
 
@@ -35,6 +38,12 @@
   "skills": [
     { "name": "Vue", "category": "Ramverk", "aliases": ["Vue.js"] },
     { "name": "SQL Server", "category": "Data", "aliases": ["MSSQL"] }
+  ],
+
+  // Fokusområden (v1.17) och områdesansvariga. Personernas egna val står i profile.focusAreas.
+  "focusAreas": [
+    { "name": "Backend", "description": "API:er, tjänster och databaser." },
+    { "name": "Arkitektur", "description": "Helheten, riktlinjer och tekniska vägval.", "responsible": ["Anna Andersson"] }
   ],
 
   "objects": [

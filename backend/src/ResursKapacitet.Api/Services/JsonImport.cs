@@ -18,7 +18,8 @@ public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
 /// Egna länkar (v1.10) ersätter personens länkar när de finns med.
 /// </summary>
 public record DatasetProfile(string? Slug, string? Status, string? StatusUntil, string? About, List<string>? Skills,
-    string? CoverColor, string? CoverPattern, List<string>? HiddenSections, List<DatasetLink>? Links = null);
+    string? CoverColor, string? CoverPattern, List<string>? HiddenSections, List<DatasetLink>? Links = null,
+    List<string>? FocusAreas = null);
 /// <summary>Period med annan sysselsättningsgrad (v1.15). EndDate saknas = tills vidare.</summary>
 public record DatasetEmploymentPeriod(string? StartDate, string? EndDate, int? Percent, string? Note = null);
 /// <summary>EmploymentPeriods (v1.15) ersätter resursens perioder när den finns med; saknas den lämnas de orörda.</summary>
@@ -79,12 +80,18 @@ public record DatasetAllocation(string Resource, string Assignment, string? Obje
 /// </summary>
 public record DatasetSkill(string Name, string? Category = null, List<string>? Aliases = null);
 
+/// <summary>
+/// Fokusområde (v1.17). Matchas på namnet. Responsible ersätter de områdesansvariga när den finns med (resursernas namn,
+/// i filen eller redan i appen). Personernas egna fokusområden står i profile.focusAreas.
+/// </summary>
+public record DatasetFocusArea(string Name, string? Description = null, bool? IsActive = null, List<string>? Responsible = null);
+
 /// <summary>Hela verksamhetsdatan i ett JSON-dokument. Alla delar är valfria.</summary>
 public record Dataset(
     int? Year, DatasetSettings? Settings, List<DatasetTeam>? Teams, List<DatasetResource>? Resources,
     List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations,
     List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null,
-    List<DatasetContactPerson>? Contacts = null, List<DatasetSkill>? Skills = null);
+    List<DatasetContactPerson>? Contacts = null, List<DatasetSkill>? Skills = null, List<DatasetFocusArea>? FocusAreas = null);
 
 public record DatasetImportResult(
     bool Applied, int Teams, int Resources, int Objects, int Assignments, int Allocations,
@@ -131,10 +138,13 @@ public static class JsonImport
 
         var teams = await db.Teams.ToListAsync();
         var resources = await db.Resources.Include(r => r.CapacityOverrides).Include(r => r.EmploymentPeriods)
-            .Include(r => r.SkillLinks).AsSplitQuery().ToListAsync();
+            .Include(r => r.SkillLinks).Include(r => r.FocusLinks).AsSplitQuery().ToListAsync();
         // ---- Kompetenskatalogen (v1.16), före personerna så att deras kompetenser kopplas till den ----
         var catalog = await SkillCatalog.Index.LoadAsync(db);
         var nSkills = ds.Skills is { Count: > 0 } ? ApplySkills(db, ds.Skills, catalog, resources, errors) : 0;
+        // ---- Fokusområden (v1.17), före personerna. De områdesansvariga sätts efter personerna. ----
+        var focusAreas = await db.FocusAreas.Include(a => a.Resources).ThenInclude(l => l.Resource).AsSplitQuery().ToListAsync();
+        var nFocus = ds.FocusAreas is { Count: > 0 } ? ApplyFocusAreas(db, ds.FocusAreas, focusAreas, errors) : 0;
         var objects = await db.Objects.ToListAsync();
         var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.Include(a => a.Months).ToListAsync();
@@ -214,7 +224,7 @@ public static class JsonImport
             if (ParseDate(r.EndDate, errors, $"resurs '{r.Name}' endDate") is { } ed) res.EndDate = ed;
             if (r.Notes is not null) res.Notes = r.Notes;
             if (r.IsActive is { } ra) res.IsActive = ra;
-            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, catalog, errors);
+            if (r.Profile is { } profile) await ApplyProfile(db, res, profile, resources, catalog, focusAreas, errors);
             if (r.EmploymentPeriods is { } dp)
             {
                 var label = $"resurs '{r.Name}' employmentPeriods";
@@ -237,6 +247,19 @@ public static class JsonImport
                 o.Hours = Math.Max(0, a.Hours);
                 if (a.Reason is not null) o.Reason = a.Reason;
             }
+        }
+
+        // ---- Områdesansvariga (v1.17): personerna finns nu, i filen eller i appen ----
+        foreach (var d in ds.FocusAreas ?? [])
+        {
+            if (d.Responsible is null || FocusAreas.Find(focusAreas, d.Name) is not { } area) continue;
+            var people = new List<Resource>();
+            foreach (var name in d.Responsible.Where(n => !string.IsNullOrWhiteSpace(n)))
+            {
+                if (resources.FirstOrDefault(x => Same(x.Name, name)) is { } person) { if (!people.Contains(person)) people.Add(person); }
+                else errors.Add($"fokusområde '{d.Name}' responsible: resursen '{name}' finns inte.");
+            }
+            FocusAreas.SetResponsible(db, area, people);
         }
 
         // ---- Applikationsfält och applikationer (v1.8) ----
@@ -371,7 +394,8 @@ public static class JsonImport
                           $"{nAsg} nya uppdrag, {ds.Allocations?.Count ?? 0} fördelningar, {hours} h" +
                           (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : "") +
                           (ds.Contacts is { Count: > 0 } ? $", {ds.Contacts.Count} kontaktpersoner ({nContacts} nya)" : "") +
-                          (ds.Skills is { Count: > 0 } ? $", {ds.Skills.Count} kompetenser ({nSkills} nya)" : ""),
+                          (ds.Skills is { Count: > 0 } ? $", {ds.Skills.Count} kompetenser ({nSkills} nya)" : "") +
+                          (ds.FocusAreas is { Count: > 0 } ? $", {ds.FocusAreas.Count} fokusområden ({nFocus} nya)" : ""),
             });
             await db.SaveChangesAsync();
             await SkillCatalog.PruneAsync(db);
@@ -707,8 +731,41 @@ public static class JsonImport
         return added;
     }
 
+    /// <summary>Lägger till och ändrar fokusområden (namn, beskrivning, aktiv). Returnerar antalet nya.</summary>
+    private static int ApplyFocusAreas(AppDbContext db, List<DatasetFocusArea> list, List<FocusArea> areas, List<string> errors)
+    {
+        var added = 0;
+        foreach (var d in list)
+        {
+            var label = $"fokusområde '{d.Name}'";
+            if (FocusAreas.CleanName(d.Name) is not { } name) { errors.Add("focusAreas: ett fokusområde saknar namn."); continue; }
+            if (name.Length > FocusAreas.NameMaxLength) { errors.Add($"{label}: namnet får vara högst {FocusAreas.NameMaxLength} tecken."); continue; }
+            var area = areas.FirstOrDefault(a => FocusAreas.SameName(a.Name, name));
+            if (area is null)
+            {
+                area = new FocusArea
+                {
+                    Name = name, Slug = FocusAreas.SlugFor(name, areas),
+                    SortOrder = areas.Count == 0 ? 1 : areas.Max(a => a.SortOrder) + 1,
+                };
+                areas.Add(area);
+                db.FocusAreas.Add(area);
+                added++;
+            }
+            if (d.Description is not null)
+            {
+                var description = FocusAreas.CleanDescription(d.Description);
+                if (description?.Length > FocusAreas.DescriptionMaxLength)
+                    errors.Add($"{label}: beskrivningen får vara högst {FocusAreas.DescriptionMaxLength} tecken.");
+                else area.Description = description;
+            }
+            if (d.IsActive is { } active) area.IsActive = active;
+        }
+        return added;
+    }
+
     private static async Task ApplyProfile(AppDbContext db, Resource res, DatasetProfile p, List<Resource> resources,
-        SkillCatalog.Index catalog, List<string> errors)
+        SkillCatalog.Index catalog, List<FocusArea> focusAreas, List<string> errors)
     {
         var label = $"resurs '{res.Name}' profile";
         if (!string.IsNullOrWhiteSpace(p.Slug))
@@ -754,6 +811,8 @@ public static class JsonImport
             SkillCatalog.SetSkills(db, res,
                 skills.Select(x => x.Length > PersonPages.SkillMaxLength ? x[..PersonPages.SkillMaxLength].TrimEnd() : x), catalog);
         }
+        if (p.FocusAreas is not null && FocusAreas.SetForPerson(db, res, p.FocusAreas, focusAreas) is { } focusError)
+            errors.Add($"{label}.focusAreas: {focusError}");
         if (p.CoverColor is not null)
         {
             if (p.CoverColor.Length > 0 && !PersonPages.HexColor().IsMatch(p.CoverColor)) errors.Add($"{label}.coverColor: använd #rrggbb.");
@@ -799,6 +858,15 @@ public static class JsonImport
             .ThenInclude(a => a!.Object).Include(a => a.Months).ToListAsync();
         var registry = await db.Contacts.AsNoTracking().Include(c => c.Substitute).ToListAsync();
         var skills = await db.Skills.AsNoTracking().Include(s => s.Aliases).ToListAsync();
+        var focusAreas = await db.FocusAreas.AsNoTracking().Include(a => a.Resources).ThenInclude(l => l.Resource)
+            .AsSplitQuery().OrderBy(a => a.SortOrder).ThenBy(a => a.Name).ToListAsync();
+        // Personens egna fokusområden. De den är ansvarig för står under focusAreas.responsible.
+        List<string>? FocusOf(Resource r)
+        {
+            var links = focusAreas.SelectMany(a => a.Resources.Where(l => l.ResourceId == r.Id).Select(l => (a, l))).ToList();
+            return links.Count == 0 ? null : links.Where(x => !x.l.IsResponsible && x.a.IsActive)
+                .OrderBy(x => x.l.SortOrder).Select(x => x.a.Name).ToList();
+        }
 
         static string? D(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -829,7 +897,8 @@ public static class JsonImport
                     r.StatusUntil?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), r.AboutHtml,
                     r.Skills is null ? null : PersonPages.SplitSkills(r.Skills), r.CoverColor, r.CoverPattern,
                     r.HiddenSections is null ? null : Sections.Parse(r.HiddenSections, PersonPages.Sections),
-                    r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList()),
+                    r.Links.Count == 0 ? null : r.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList(),
+                    FocusOf(r)),
                 r.EmploymentPeriods.Count == 0 ? null : Employment.Ordered(r.EmploymentPeriods)
                     .Select(p => new DatasetEmploymentPeriod(D(p.StartDate), D(p.EndDate), p.Percent, p.Note)).ToList())).ToList(),
             objects.Select(o => new DatasetObject(o.Name, o.Type.ToString(), o.Owner, o.BudgetHoursPerYear, o.Description, o.Color, o.IsActive,
@@ -852,7 +921,10 @@ public static class JsonImport
                 .Select(c => new DatasetContactPerson(c.Name, c.Role, c.Organization, c.Email, c.Phone, c.Substitute?.Name)).ToList(),
             skills.Count == 0 ? null : skills.OrderBy(s => s.Name, ApplicationViews.Swedish)
                 .Select(s => new DatasetSkill(s.Name, s.Category,
-                    s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList())).ToList());
+                    s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList())).ToList(),
+            focusAreas.Count == 0 ? null : focusAreas.Select(a => new DatasetFocusArea(a.Name, a.Description, a.IsActive ? null : false,
+                a.Resources.Where(l => l.IsResponsible).Select(l => l.Resource!.Name).Order(ApplicationViews.Swedish).ToList() is { Count: > 0 } rs
+                    ? rs : null)).ToList());
     }
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)

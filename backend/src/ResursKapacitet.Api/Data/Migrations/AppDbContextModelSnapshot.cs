@@ -637,6 +637,46 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("Feedback", (string)null);
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.FocusArea", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("FocusAreas");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.PersonLink", b =>
                 {
                     b.Property<int>("Id")
@@ -770,6 +810,27 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("TeamId");
 
                     b.ToTable("Resources");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceFocusArea", b =>
+                {
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FocusAreaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsResponsible")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ResourceId", "FocusAreaId");
+
+                    b.HasIndex("FocusAreaId");
+
+                    b.ToTable("ResourceFocusAreas");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
@@ -1298,6 +1359,25 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceFocusArea", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.FocusArea", "FocusArea")
+                        .WithMany("Resources")
+                        .HasForeignKey("FocusAreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("FocusLinks")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FocusArea");
+
+                    b.Navigation("Resource");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
@@ -1392,6 +1472,11 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("TimeCodes");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.FocusArea", b =>
+                {
+                    b.Navigation("Resources");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Resource", b =>
                 {
                     b.Navigation("Allocations");
@@ -1399,6 +1484,8 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("CapacityOverrides");
 
                     b.Navigation("EmploymentPeriods");
+
+                    b.Navigation("FocusLinks");
 
                     b.Navigation("Links");
 
