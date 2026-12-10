@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.16.0",
+    "date": "2026-12-10",
+    "title": "Kompetenskatalog och filter",
+    "items": [
+      { "type": "new", "text": "Kompetenserna på personsidorna samlas i en gemensam katalog. När du skriver in dina kompetenser föreslås de som redan finns, med hur många som har dem och kategorin. Skriver du en annan stavning, till exempel VueJS, sparas den som Vue. Finns kompetensen inte läggs den till som ny. Under Bläddra bland alla ser du hela katalogen grupperad per kategori." },
+      { "type": "new", "text": "Utvecklare: filtrera på en eller flera kompetenser. Bara de som har alla valda kompetenser visas, och de valda står först på korten. Under fältet visas de vanligaste kompetenserna i urvalet. Filtret står i adressen, så att du kan dela länken." },
+      { "type": "new", "text": "Admin › Kompetenser för planerare: byt namn, välj kategori, lägg till andra stavningar, slå ihop och ta bort kompetenser. Liknande namn, till exempel React 18 och React, föreslås för sammanslagning. Ändringarna slår igenom på allas personsidor och skrivs i ändringsloggen." },
+      { "type": "improved", "text": "Kompetenserna på en personsida är länkar till alla som kan samma sak. Sökningen har en ny grupp, Kompetenser, som också hittar på andra stavningar, till exempel MSSQL för SQL Server." },
+      { "type": "improved", "text": "Den som döljer sina kompetenser räknas inte i antalen som andra ser och hittas inte via kompetensfiltret. Befintliga kompetenser kopplas till katalogen när den nya versionen startar. Kompetenser som ingen har tas bort automatiskt, utom de som har en kategori eller andra stavningar. JSON-exporten och -importen tar med katalogen i fältet skills." }
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-12-10",
     "title": "Sysselsättning i perioder",

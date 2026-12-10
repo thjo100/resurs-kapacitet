@@ -136,14 +136,32 @@ public static class Seed
                           "<h3>Fråga mig gärna om</h3><ul><li>Backend i .NET och Entity Framework</li>" +
                           "<li>Hur vi bygger och driftsätter i Azure DevOps</li></ul>" +
                           "<blockquote>Bästa sättet att nå mig är i Teams.</blockquote>";
+        // Kompetenskatalogen (v1.16): kategorier och andra stavningar. Personernas kompetenser kopplas till den vid start
+        // (SkillCatalog.SyncAsync), så Johans "VueJS" och "Node.js" blir Vue och Node. "React 18" visas som ett liknande namn.
+        (string Name, string Category, string[] Aliases)[] catalog =
+        [
+            (".NET", "Ramverk", []), ("C#", "Språk", []), ("Entity Framework", "Ramverk", ["EF Core"]),
+            ("Vue", "Ramverk", ["Vue.js"]), ("SQL Server", "Data", ["MSSQL"]), ("Azure DevOps", "Plattform och moln", []),
+            ("Azure", "Plattform och moln", []), ("Arkitektur", "Metod", []), ("Scrum", "Metod", []), ("Angular", "Ramverk", []),
+            ("TypeScript", "Språk", []), ("Node", "Plattform och moln", ["Node.js"]), ("Java", "Språk", []),
+            ("Spring Boot", "Ramverk", []), ("Kafka", "Data", []), ("Testautomation", "Test", []), ("Playwright", "Test", []),
+            ("Tillgänglighet", "Metod", []), ("Integrationer", "Plattform och moln", []), ("Azure Service Bus", "Plattform och moln", []),
+            ("UX", "Metod", []), ("Figma", "Övrigt", []), ("React", "Ramverk", []),
+        ];
+        if (!await db.Skills.AnyAsync())
+            db.Skills.AddRange(catalog.Select(c => new Skill
+            {
+                Name = c.Name, Key = SkillCatalog.Key(c.Name), Category = c.Category,
+                Aliases = c.Aliases.Select(a => new SkillAlias { Name = a, Key = SkillCatalog.Key(a) }).ToList(),
+            }));
         kalle.Skills = ".NET\nC#\nEntity Framework\nVue\nSQL Server\nAzure DevOps";
         anna.Skills = "Arkitektur\n.NET\nAzure\nScrum";
         erik.Skills = "Angular\nTypeScript\nNode";
         joe.Skills = "Java\nSpring Boot\nKafka";
         sara.Skills = "Testautomation\nPlaywright\nTillgänglighet";
         mohammed.Skills = ".NET\nIntegrationer\nAzure Service Bus";
-        lisa.Skills = "UX\nFigma\nTillgänglighet\nVue";
-        johan.Skills = "Vue\nReact\nNode";
+        lisa.Skills = "UX\nFigma\nTillgänglighet\nVue\nReact 18";
+        johan.Skills = "VueJS\nReact\nNode.js";
         lisa.CoverColor = "#be185d";
         lisa.CoverPattern = "dots";
         kalle.Links =

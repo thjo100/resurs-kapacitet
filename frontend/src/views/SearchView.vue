@@ -81,7 +81,7 @@ const examples = computed(() => {
     <div class="page-head">
       <div>
         <h1>Sök</h1>
-        <p class="sub">Personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder och objekt.</p>
+        <p class="sub">Personer, kontaktpersoner, team, applikationer, uppdrag, tidkoder, objekt och kompetenser.</p>
       </div>
     </div>
 
@@ -129,7 +129,7 @@ const examples = computed(() => {
         <section class="card">
           <header class="card-head"><h2>Så fungerar sökningen</h2></header>
           <div class="card-body stack help">
-            <p>Du hittar personer, kontaktpersoner (objektägare, beställare och applikationernas kontakter), team, applikationer, uppdrag och objekt.</p>
+            <p>Du hittar personer, kontaktpersoner (objektägare, beställare och applikationernas kontakter), team, applikationer, uppdrag, objekt och kompetenser. En kompetens leder till Utvecklare med alla som har den.</p>
             <ol>
               <li><strong>Namn först.</strong> Exakt namn, sedan början av namnet och sist en del av det.</li>
               <li><strong>Sedan fält.</strong> Tidkoder, teknik, kompetenser, roller, objekt, beställare och teamets adress.</li>

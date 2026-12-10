@@ -359,8 +359,13 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var obj = await Get(c, "/api/search?q=Område B");
         Assert.Equal("objekt", obj.GetProperty("groups")[0].GetProperty("key").GetString());
 
+        // Kompetensen själv kommer först (v1.16) och leder till Utvecklare med filtret. Personen hittas på kompetensen.
         var fritext = await Get(c, "/api/search?q=Entity Framework");
-        var hit = fritext.GetProperty("groups")[0].GetProperty("items")[0];
+        var skill = fritext.GetProperty("groups")[0];
+        Assert.Equal("kompetens", skill.GetProperty("key").GetString());
+        Assert.Equal("/utvecklare?kompetens=Entity%20Framework", skill.GetProperty("items")[0].GetProperty("href").GetString());
+        var hit = fritext.GetProperty("groups").EnumerateArray().First(g => g.GetProperty("key").GetString() == "person")
+            .GetProperty("items")[0];
         Assert.Equal("kompetenser", hit.GetProperty("field").GetString());
 
         Assert.Equal(0, (await Get(c, "/api/search?q=k")).GetProperty("total").GetInt32());

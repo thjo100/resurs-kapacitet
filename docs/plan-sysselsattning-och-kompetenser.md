@@ -192,6 +192,25 @@ Att besluta:
 - Vilka kategorier ska finnas från start? Förslag: Språk, Ramverk, Plattform och moln, Data, Test, Metod, Verksamhet och Övrigt.
 - Behövs en nivå per kompetens, t.ex. Grund, Erfaren och Expert? Förslaget är inte nu. Den kan läggas till senare som en valfri kolumn i `ResourceSkills`.
 
+#### Så blev det i v1.16
+
+Byggt enligt planen, med förslagen i Att besluta som beslut tills teamledarna har svarat på frågorna nedan:
+
+- En öppen lista. Den som skriver en kompetens som inte finns lägger till den, och planerare städar under Admin › Kompetenser.
+- Filtret i Utvecklare kräver alla valda kompetenser.
+- Kategorierna från start är förslaget: Språk, Ramverk, Plattform och moln, Data, Test, Metod, Verksamhet och Övrigt. Andra kategorier går att skriva in.
+- Ingen nivå per kompetens.
+
+Avvikelser från planen:
+
+- Ingen endpoint för att skapa en kompetens under Admin. Kompetenser kommer från personsidorna och JSON-importen, och en kompetens som ingen har tas bort automatiskt, utom om den har en kategori eller andra stavningar.
+- `GET /api/skills` ger `people`, aktiva som inte döljer sina kompetenser, till alla. Planerare får också `total`, alla som har kompetensen. Kompetenser utan personer, kategori och stavningar visas bara för planerare.
+- Byter man namn så att bara skrivsättet ändras (`Typescript` till `TypeScript`) får alla personer det nya namnet. Det gäller också JSON-importen, där filens skrivsätt vinner. När nyckeln ändras kan det gamla namnet sparas som en annan stavning.
+- Vid sammanslagning sparas den sammanslagna kompetensens namn som en annan stavning, så att den som skriver det gamla namnet hamnar rätt.
+- Loggraden vid start är "Kompetenskatalogen skapades: …" när ingen person ännu är kopplad, och "Kompetenserna kopplades till katalogen igen för …" när texten har ändrats i en äldre version.
+- `Vue.js` och `VueJS` har samma nyckel och är alltså samma stavning. Exemplet i JSON har därför bara `Vue.js`.
+- Inte byggt: teamsidans kort *Kompetenser i teamet* (KAN) och att kunna avfärda ett par i *Liknande namn*.
+
 ### v1.17 · Fokusområden och områdesansvar (storlek: liten)
 
 Innehåll:

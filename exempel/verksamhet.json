@@ -26,8 +26,15 @@
         { "startDate": "2027-03-01", "endDate": "2027-05-31", "percent": 50, "note": "Studier" }
       ],
       "startDate": "2020-01-01",
-      "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ]   // kapacitet i timmar den månaden
+      "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ],  // kapacitet i timmar den månaden
+      "profile": { "skills": ["C#", "Vue.js", "SQL Server"] }             // valfritt: personsidan, Vue.js sparas som Vue
     }
+  ],
+
+  // Kompetenskatalogen (v1.16): kategori och andra stavningar. Personernas kompetenser står i profile.skills.
+  "skills": [
+    { "name": "Vue", "category": "Ramverk", "aliases": ["Vue.js"] },
+    { "name": "SQL Server", "category": "Data", "aliases": ["MSSQL"] }
   ],
 
   "objects": [

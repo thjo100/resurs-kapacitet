@@ -5,6 +5,7 @@ import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
 import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
 import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
+import { cleanSkillName, skillKey } from '../utils/skills.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -877,6 +878,8 @@ function migrate(d) {
   d.feedback ??= seedFeedback(d)
   // Demodata från före v1.14 saknar kontaktregistret.
   d.contacts ??= seedContacts(d)
+  // Demodata från före v1.16 saknar kompetenskatalogen.
+  if (!d.skillCatalog) seedSkills(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1195,8 +1198,8 @@ on('PUT', '/api/people/:id/profile', (_, b, id) => {
   if (about?.length > 20000) fail('Texten är för lång.')
   const skills = []
   for (const s of b.skills ?? []) {
-    const v = String(s ?? '').trim().replace(/\s+/g, ' ')
-    if (v && !skills.some((x) => x.toLowerCase() === v.toLowerCase())) skills.push(v)
+    const v = cleanSkillName(s)
+    if (v && !skills.some((x) => skillKey(x) === skillKey(v))) skills.push(v)
   }
   if (skills.length > 30) fail('Högst 30 kompetenser.')
   const long = skills.find((s) => s.length > 40)
@@ -1209,21 +1212,145 @@ on('PUT', '/api/people/:id/profile', (_, b, id) => {
   const until = status && b.statusUntil ? new Date(b.statusUntil).toISOString() : null
   // links saknas = lämna länkarna orörda (som backend).
   const links = b.links ? parseLinks(b.links, 10) : null
-  const newSkills = skills.length ? skills.join('\n') : null
+  // Kompetenserna kopplas till katalogen (v1.16): en annan stavning blir kompetensen som finns, nya läggs till.
+  const oldSkills = r.skills ?? null
+  const added = setSkills(r, skills)
   const parts = []
   if ((r.status ?? null) !== status || (status && (r.statusUntil ?? null) !== until)) parts.push('Just nu')
   if ((r.aboutHtml ?? null) !== about) parts.push('Om mig')
-  if ((r.skills ?? null) !== newSkills) parts.push('kompetenser')
+  if (oldSkills !== (r.skills ?? null)) parts.push(added.length ? `kompetenser, ny i katalogen: ${added.join(', ')}` : 'kompetenser')
   if ((r.coverColor ?? null) !== cover || (r.coverPattern ?? 'lines') !== (pattern ?? 'lines')) parts.push('omslag')
   if ((r.hiddenSections ?? null) !== hidden) parts.push('vad som visas')
   const linksChanged = links && JSON.stringify(r.links ?? []) !== JSON.stringify(links)
   if (linksChanged) parts.push(`länkar (${links.length})`)
-  Object.assign(r, { status, statusUntil: until, aboutHtml: about, skills: newSkills, coverColor: cover, coverPattern: pattern, hiddenSections: hidden })
+  Object.assign(r, { status, statusUntil: until, aboutHtml: about, coverColor: cover, coverPattern: pattern, hiddenSections: hidden })
   if (linksChanged) r.links = links
   if (parts.length) {
     const self = me()?.resourceId === id
     log('Personsida', id, 'Ändrad', `${self ? `${r.name} uppdaterade sin sida` : `Personsidan för ${r.name} ändrades`} (${parts.join(', ')})`, { resourceId: id })
   }
+  pruneSkills()
+  return null
+})
+
+// ---------- Kompetenskatalogen (v1.16), som Services/SkillCatalog.cs och Endpoints/SkillEndpoints.cs ----------
+// Personernas kompetenser är text med katalogens namn, så kopplingen är namnet.
+const SKILL = 'Kompetens'
+const peopleText = (n) => (n === 1 ? '1 person' : `${n} personer`)
+const findSkill = (name) => {
+  const key = skillKey(name)
+  return db.skillCatalog.find((s) => skillKey(s.name) === key || s.aliases.some((a) => skillKey(a) === key)) ?? null
+}
+const holders = (s) => db.resources.filter((r) => splitSkills(r.skills).some((n) => skillKey(n) === skillKey(s.name)))
+// Sätter personens kompetenser med katalogens namn. Nya läggs till i katalogen. Returnerar de nya.
+function setSkills(r, names) {
+  const out = []
+  const added = []
+  for (const n of names) {
+    let s = findSkill(n)
+    if (!s) {
+      s = { id: nextId('skills'), name: n.slice(0, 40), category: null, aliases: [] }
+      db.skillCatalog.push(s)
+      added.push(s.name)
+    }
+    if (!out.includes(s.name)) out.push(s.name)
+  }
+  r.skills = out.length ? out.join('\n') : null
+  return added
+}
+// Byter namn i personernas text: from → to (null tar bort). Har personen redan to behålls den första platsen.
+function renameInPeople(from, to) {
+  for (const r of db.resources) {
+    const list = splitSkills(r.skills)
+    const i = list.findIndex((n) => skillKey(n) === skillKey(from))
+    if (i < 0) continue
+    const next = []
+    list.forEach((n, j) => {
+      const name = j === i ? to : n
+      if (name && !next.some((x) => skillKey(x) === skillKey(name))) next.push(name)
+    })
+    r.skills = next.length ? next.join('\n') : null
+  }
+}
+// Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort.
+function pruneSkills() {
+  db.skillCatalog = db.skillCatalog.filter((s) => s.category || s.aliases.length || holders(s).length)
+}
+function skillDtos() {
+  const planner = isPlanner()
+  return db.skillCatalog
+    .map((s) => {
+      const all = holders(s)
+      const people = all.filter((r) => r.isActive && !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser')).length
+      return { id: s.id, name: s.name, category: s.category, aliases: [...s.aliases].sort((a, b) => a.localeCompare(b, 'sv')), people, total: planner ? all.length : null }
+    })
+    .filter((s) => planner || s.people > 0 || s.category || s.aliases.length)
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+}
+const skillDto = (id) => skillDtos().find((s) => s.id === id) ?? null
+const skillById = (id) => db.skillCatalog.find((s) => s.id === id) ?? fail('Hittades inte.', 404)
+
+on('GET', '/api/skills', () => skillDtos())
+on('PUT', '/api/skills/:id', (_, b, id) => {
+  planner()
+  const skill = skillById(id)
+  const old = { name: skill.name, category: skill.category, aliases: [...skill.aliases].sort().join(', ') }
+  let name = skill.name
+  if (b.name != null) {
+    name = cleanSkillName(b.name) ?? fail('Kompetensen måste ha ett namn.')
+    if (name.length > 40) fail('Namnet får vara högst 40 tecken.')
+    const other = findSkill(name)
+    if (other && other !== skill)
+      fail(skillKey(other.name) === skillKey(name) ? `Det finns redan en kompetens som heter ${other.name}. Slå ihop dem i stället.` : `${name} är en annan stavning av ${other.name}. Slå ihop dem i stället.`, 409)
+  }
+  let category = skill.category
+  if (b.category != null) {
+    category = b.category.trim().split(/\s+/).join(' ') || null
+    if (category?.length > 40) fail('Kategorin får vara högst 40 tecken.')
+  }
+  const aliases = []
+  for (const raw of b.aliases ?? skill.aliases) {
+    const a = cleanSkillName(raw)
+    if (!a || skillKey(a) === skillKey(name) || aliases.some((x) => skillKey(x) === skillKey(a))) continue
+    if (a.length > 40) fail(`Stavningen "${a}" är för lång (högst 40 tecken).`)
+    const other = findSkill(a)
+    if (other && other !== skill) fail(`${a} används redan av kompetensen ${other.name}. Slå ihop dem i stället.`, 409)
+    aliases.push(a)
+  }
+  if (aliases.length > 20) fail('Högst 20 andra stavningar.')
+  const renamed = name !== skill.name ? holders(skill).length : 0
+  if (name !== skill.name) renameInPeople(skill.name, name)
+  Object.assign(skill, { name, category, aliases })
+  const changes = diff(['Namn', old.name, name], ['Kategori', old.category, category], ['Andra stavningar', old.aliases, [...aliases].sort().join(', ')])
+  if (changes) log(SKILL, id, 'Ändrad', `Kompetensen ${name} ändrades: ${changes}${renamed ? ` (namnet ändrades för ${peopleText(renamed)})` : ''}`)
+  pruneSkills()
+  return { skill: skillDto(id), people: renamed, message: renamed ? `Kompetensen sparades. Namnet ändrades för ${peopleText(renamed)}.` : 'Kompetensen sparades.' }
+})
+on('POST', '/api/skills/:id/merge', (_, b, id) => {
+  planner()
+  if (!b.intoId || b.intoId === id) fail('Välj en annan kompetens att slå ihop med.')
+  const from = skillById(id)
+  const into = skillById(b.intoId)
+  const n = holders(from).length
+  renameInPeople(from.name, into.name)
+  for (const a of [from.name, ...from.aliases])
+    if (skillKey(a) !== skillKey(into.name) && !into.aliases.some((x) => skillKey(x) === skillKey(a))) into.aliases.push(a)
+  into.category ??= from.category
+  db.skillCatalog = db.skillCatalog.filter((s) => s !== from)
+  log(SKILL, into.id, 'Ändrad', `Kompetensen ${from.name} slogs ihop med ${into.name} (${peopleText(n)})`)
+  return {
+    skill: skillDto(into.id),
+    people: n,
+    message: `${from.name} slogs ihop med ${into.name}. ${peopleText(n).replace(/^./, (c) => c.toUpperCase())} berördes, och ${from.name} sparades som en annan stavning.`,
+  }
+})
+on('DELETE', '/api/skills/:id', (_, __, id) => {
+  planner()
+  const skill = skillById(id)
+  const n = holders(skill).length
+  renameInPeople(skill.name, null)
+  db.skillCatalog = db.skillCatalog.filter((s) => s !== skill)
+  log(SKILL, id, 'Borttagen', `Kompetensen ${skill.name} togs bort${n ? ` från ${peopleText(n)}` : ''}`)
   return null
 })
 
@@ -1382,6 +1509,13 @@ on('GET', '/api/search', (q) => {
       href: `/uppdrag?q=${encodeURIComponent(o.name)}`, fields: [['tidkod', o.timeCode?.text, 14], ['ägare', o.owner, 10], ['beskrivning', o.description, 0], ['anteckning om grund-tidkoden', o.timeCode?.description, 0]], badge: o.isActive ? null : 'Inaktivt', badgeKind: 'chip', color: o.color, timeCode: o.timeCode?.text ?? null,
     })
   }
+  // Kompetenser (v1.16): leder till Utvecklare med filtret. Bara de som syns hos någon.
+  for (const sk of skillDtos().filter((x) => x.people > 0)) {
+    cands.push({
+      type: 'kompetens', id: sk.id, title: sk.name, sub: [peopleText(sk.people), sk.category].filter(Boolean).join(' · '),
+      href: `/utvecklare?kompetens=${encodeURIComponent(sk.name)}`, fields: [['andra stavningar', sk.aliases.join(', '), 12], ['kategori', sk.category, 5]],
+    })
+  }
   const snippet = (value, needle) => {
     const flat = value.split(/\s+/).filter(Boolean).join(' ')
     const i = flat.toLowerCase().indexOf(needle)
@@ -1415,7 +1549,7 @@ on('GET', '/api/search', (q) => {
     const { fields: _f, ...rest } = c
     hits.push({ badge: null, badgeKind: null, photoVersion: null, color: null, ...rest, field, snippet: snip, score, timeCode })
   }
-  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt']]
+  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt'], ['kompetens', 'Kompetenser']]
   const groups = labels
     .map(([key, label]) => ({ key, label, items: hits.filter((h) => h.type === key).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'sv')) }))
     .filter((g) => g.items.length)
@@ -2573,6 +2707,32 @@ export async function mockRequest(method, url, body) {
 
 // Kontaktregistret i demodatan (samma som Seed.cs, v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
 // Körs också för demodata från före v1.14, innan resten av modulen har lästs in.
+// Kompetenskatalogen (v1.16) med kategorier och andra stavningar, som demodatan i Seed.cs. Personernas text kopplas till
+// den som SkillCatalog.SyncAsync gör vid start: Johans "VueJS" och "Node.js" blir Vue och Node, och nya läggs till.
+function seedSkills(d) {
+  const list = [
+    ['.NET', 'Ramverk'], ['C#', 'Språk'], ['Entity Framework', 'Ramverk', ['EF Core']], ['Vue', 'Ramverk', ['Vue.js']],
+    ['SQL Server', 'Data', ['MSSQL']], ['Azure DevOps', 'Plattform och moln'], ['Azure', 'Plattform och moln'], ['Arkitektur', 'Metod'],
+    ['Scrum', 'Metod'], ['Angular', 'Ramverk'], ['TypeScript', 'Språk'], ['Node', 'Plattform och moln', ['Node.js']], ['Java', 'Språk'],
+    ['Spring Boot', 'Ramverk'], ['Kafka', 'Data'], ['Testautomation', 'Test'], ['Playwright', 'Test'], ['Tillgänglighet', 'Metod'],
+    ['Integrationer', 'Plattform och moln'], ['Azure Service Bus', 'Plattform och moln'], ['UX', 'Metod'], ['Figma', 'Övrigt'], ['React', 'Ramverk'],
+  ]
+  d.skillCatalog = list.map(([name, category, aliases = []], i) => ({ id: i + 1, name, category, aliases }))
+  d.seq.skills = d.skillCatalog.length
+  const find = (n) => d.skillCatalog.find((s) => skillKey(s.name) === skillKey(n) || s.aliases.some((a) => skillKey(a) === skillKey(n)))
+  for (const r of d.resources) {
+    const out = []
+    for (const raw of (r.skills ?? '').split('\n')) {
+      const n = cleanSkillName(raw)
+      if (!n) continue
+      let sk = find(n)
+      if (!sk) d.skillCatalog.push((sk = { id: ++d.seq.skills, name: n.slice(0, 40), category: null, aliases: [] }))
+      if (!out.includes(sk.name)) out.push(sk.name)
+    }
+    r.skills = out.length ? out.join('\n') : null
+  }
+}
+
 function seedContacts(d) {
   const t = new Date().toISOString()
   const c = (id, name, role, organization, email, phone = null, substituteId = null) => ({ id, name, role, organization, email, phone, substituteId, createdAt: t })
@@ -2711,8 +2871,8 @@ function seed(year) {
   const joe = res('Joe Doe', t2, 'Systemutvecklare', 'Intern', 100, 'Java\nSpring Boot\nKafka')
   const sara = res('Sara Nilsson', t2, 'Testledare', 'Intern', 100, 'Testautomation\nPlaywright\nTillgänglighet')
   const mohammed = res('Mohammed Ali', t2, 'Systemutvecklare', 'Intern', 100, '.NET\nIntegrationer\nAzure Service Bus')
-  const lisa = res('Lisa Berg', t3, 'UX-designer', 'Intern', 100, 'UX\nFigma\nTillgänglighet\nVue')
-  const johan = res('Johan Ek', t3, 'Systemutvecklare', 'Intern', 80, 'Vue\nReact\nNode')
+  const lisa = res('Lisa Berg', t3, 'UX-designer', 'Intern', 100, 'UX\nFigma\nTillgänglighet\nVue\nReact 18')
+  const johan = res('Johan Ek', t3, 'Systemutvecklare', 'Intern', 80, 'VueJS\nReact\nNode.js')
   // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
   d.seq.employmentPeriods = 2
   mohammed.employmentPeriods = [{ id: 1, startDate: `${year}-03-15`, endDate: `${year}-08-31`, percent: 75, note: 'Föräldraledig 25 %' }]
@@ -2775,6 +2935,7 @@ function seed(year) {
   d.changes.push({ id: id('changes'), timestamp: t, user: 'System', entityType: 'System', entityId: null, action: 'Skapad', summary: `Demodata skapades för ${year} (3 team, 8 resurser, 10 uppdrag, 10 applikationer)`, resourceId: null, assignmentId: null })
   d.feedback = seedFeedback(d)
   d.contacts = seedContacts(d)
+  seedSkills(d)
   return d
 }
 

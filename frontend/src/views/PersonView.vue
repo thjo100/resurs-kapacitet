@@ -200,7 +200,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
           <section v-if="person.skills.length && shows('kompetenser')" class="card">
             <header class="card-head"><h2>Kompetenser</h2></header>
             <div class="card-body tags">
-              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/sok', query: { q: s } }" :title="`Sök fler med ${s}`">{{ s }}</RouterLink>
+              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/utvecklare', query: { kompetens: s } }" :title="`Fler som kan ${s}`">{{ s }}</RouterLink>
             </div>
           </section>
 

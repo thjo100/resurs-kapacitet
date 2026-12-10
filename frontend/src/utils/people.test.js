@@ -19,6 +19,14 @@ describe('Utvecklare', () => {
     expect(names(filterPeople(people, { q: 'jul' }))).toEqual(['Erik Lindqvist'])
   })
 
+  it('filtrerar på kompetenser: alla valda måste finnas, och andra stavningar räknas lika (v1.16)', () => {
+    expect(names(filterPeople(people, { skills: ['Vue'] }))).toEqual(['Kalle Anka', 'Lisa Berg'])
+    expect(names(filterPeople(people, { skills: ['vue', 'Figma'] }))).toEqual(['Lisa Berg'])
+    expect(names(filterPeople(people, { skills: ['.net', 'VUE'] }))).toEqual(['Kalle Anka'])
+    expect(names(filterPeople(people, { skills: ['Vue', 'Angular'] }))).toEqual([])
+    expect(names(filterPeople(people, { skills: ['Vue'], team: 1 }))).toEqual(['Kalle Anka'])
+  })
+
   it('filtrerar på team, typ och inaktiva', () => {
     expect(names(filterPeople(people, { team: 3 }))).toEqual(['Lisa Berg'])
     expect(names(filterPeople(people, { team: 'inget' }))).toEqual([])
