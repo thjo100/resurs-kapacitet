@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.17.1",
+    "date": "2026-12-11",
+    "title": "Bredare uppdragskolumn",
+    "items": [
+      { "type": "improved", "text": "Uppdrag: dra i kanten på rubriken Uppdrag för att göra kolumnen bredare eller smalare. Bredden sparas till nästa gång. Dubbelklicka på kanten för standardbredd. Med tangentbordet: markera kanten med Tab och använd piltangenterna." },
+      { "type": "improved", "text": "Uppdrag: det som inte får plats i uppdragskolumnen ritas inte längre över Estimat och Fördelat. Tidkodens beskrivning kortas först, och hela texten syns när du håller muspekaren över den." },
+      { "type": "new", "text": "Uppdrag per objekt: knappen Fäll ihop fäller ihop alla objekt, så att bara summaraderna syns. Expandera fäller ut alla igen. Vilka objekt som är ihopfällda sparas tills du kommer tillbaka." }
+    ]
+  },
+  {
     "version": "1.17.0",
     "date": "2026-12-10",
     "title": "Fokusområden och områdesansvar",

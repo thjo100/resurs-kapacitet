@@ -1,7 +1,7 @@
 <script setup>
 // Uppdragssammanställning: per förvaltningsobjekt/projekt eller som platt lista,
 // med estimat, fördelat, kvar och timmar per månad.
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { store, index, canEdit, assignmentAllocatedTotal, assignmentYearByMonth, usePref } from '../store.js'
 import { MONTHS, sum, sumMonths } from '../utils/calc.js'
@@ -34,7 +34,25 @@ const view = usePref('uppdrag.visning', 'objekt', (v) => ['objekt', 'lista'].inc
 const sortBy = usePref('uppdrag.sortering', 'prio', (v) => SORTS.some((x) => x.id === v))
 const flat = computed(() => view.value === 'lista')
 
-const openObjects = ref(new Set(['all']))
+// Ihopfällda objekt sparas i webbläsaren, så att vyn ser likadan ut när man kommer tillbaka från ett uppdrag.
+// Nya objekt är utfällda. Id 0 = Utan objekt.
+const COLLAPSED_KEY = 'rk-asg-collapsed'
+const readCollapsed = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter(Number.isInteger) : []
+  } catch {
+    return []
+  }
+}
+const collapsedObjects = ref(new Set(readCollapsed()))
+watch(collapsedObjects, (v) => {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...v]))
+  } catch {
+    /* privat läge m.m. */
+  }
+})
 const openAsg = ref(new Set())
 const asgDlg = reactive({ open: false, assignment: null })
 
@@ -117,15 +135,54 @@ const initials = (name) =>
     .map((x) => x[0])
     .join('')
     .slice(0, 2)
-const isOpen = (id) => flat.value || openObjects.value.has('all') || openObjects.value.has(id)
+const isOpen = (id) => flat.value || !collapsedObjects.value.has(id)
 function toggleObject(id) {
-  const s = new Set(openObjects.value)
-  if (s.has('all')) {
-    s.delete('all')
-    groups.value.forEach((g) => g.o.id !== id && s.add(g.o.id))
-  } else s.has(id) ? s.delete(id) : s.add(id)
-  openObjects.value = s
+  const s = new Set(collapsedObjects.value)
+  s.has(id) ? s.delete(id) : s.add(id)
+  collapsedObjects.value = s
 }
+// En knapp för alla objekt: visar "Fäll ihop" när alla som syns är utfällda, annars "Expandera".
+const allOpen = computed(() => groups.value.every((g) => !collapsedObjects.value.has(g.o.id)))
+function expandAll(open) {
+  collapsedObjects.value = open ? new Set() : new Set([...(store.planning?.objects ?? []).map((o) => o.id), 0])
+}
+
+// Uppdragskolumnens bredd: dra i kanten på rubriken (eller piltangenter), dubbelklicka för standardbredd.
+// Sparas som visningsval. På smala skärmar har kolumnen fast bredd.
+const NAME_W = { min: 200, max: 800, fallback: 340 }
+const clampW = (w) => Math.round(Math.min(NAME_W.max, Math.max(NAME_W.min, w)))
+const savedNameW = usePref('uppdrag.namnbredd', NAME_W.fallback, (v) => Number.isInteger(v) && v >= NAME_W.min && v <= NAME_W.max)
+// Under dragningen ändras bara den lokala bredden; valet sparas när man släpper.
+const dragW = ref(null)
+const nameW = computed(() => dragW.value ?? savedNameW.value)
+let drag = null
+function startResize(e) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  e.currentTarget.setPointerCapture?.(e.pointerId)
+  drag = { x: e.clientX, w: nameW.value }
+  dragW.value = nameW.value
+  document.body.classList.add('col-resizing')
+}
+function moveResize(e) {
+  if (drag) dragW.value = clampW(drag.w + e.clientX - drag.x)
+}
+function endResize() {
+  if (!drag) return
+  drag = null
+  document.body.classList.remove('col-resizing')
+  if (dragW.value !== savedNameW.value) savedNameW.value = dragW.value
+  dragW.value = null
+}
+function keyResize(e) {
+  const step = e.shiftKey ? 80 : 20
+  const next = { ArrowLeft: nameW.value - step, ArrowRight: nameW.value + step, Home: NAME_W.min, End: NAME_W.max }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  savedNameW.value = clampW(next)
+}
+const resetNameW = () => (savedNameW.value = null)
+onBeforeUnmount(() => document.body.classList.remove('col-resizing'))
 const progress = (r) => (r.a.estimatedHours ? Math.min(100, (r.allocated / r.a.estimatedHours) * 100) : r.allocated ? 100 : 0)
 const state = (rem) => (rem < 0 ? 'over' : rem === 0 ? 'done' : '')
 const kvarClass = (rem) => (rem < 0 ? 'neg' : rem === 0 ? 'zero' : 'pos')
@@ -173,6 +230,17 @@ function toggleStatus(s) {
           <option v-for="o in SORTS" :key="o.id" :value="o.id">{{ o.label }}</option>
         </select>
       </label>
+      <button
+        v-else
+        class="btn sm"
+        type="button"
+        :disabled="!groups.length"
+        :title="allOpen ? 'Fäll ihop alla objekt' : 'Expandera alla objekt'"
+        :aria-label="allOpen ? 'Fäll ihop alla objekt' : 'Expandera alla objekt'"
+        @click="expandAll(!allOpen)"
+      >
+        <Icon :name="allOpen ? 'collapse' : 'expand'" :size="14" />{{ allOpen ? 'Fäll ihop' : 'Expandera' }}
+      </button>
       <div class="segmented" role="group" aria-label="Visa uppdragen">
         <button :aria-pressed="!flat" @click="view = 'objekt'"><Icon name="layers" :size="13" /> Per objekt</button>
         <button :aria-pressed="flat" @click="view = 'lista'"><Icon name="list" :size="13" /> Lista</button>
@@ -180,9 +248,30 @@ function toggleStatus(s) {
     </div>
 
     <div class="grid-wrap">
-      <div class="grid asg-grid">
+      <div class="grid asg-grid" :class="{ resizing: dragW !== null }" :style="{ '--asg-name-w': `${nameW}px` }">
         <div class="g-row g-head">
-          <div class="c-name">Uppdrag</div>
+          <div class="c-name">
+            Uppdrag
+            <span
+              class="col-resize"
+              role="separator"
+              tabindex="0"
+              aria-orientation="vertical"
+              aria-label="Bredd på kolumnen Uppdrag"
+              :aria-valuenow="nameW"
+              :aria-valuemin="NAME_W.min"
+              :aria-valuemax="NAME_W.max"
+              :aria-valuetext="`${nameW} pixlar`"
+              title="Dra för att ändra bredden. Dubbelklicka för standardbredd."
+              @pointerdown="startResize"
+              @pointermove="moveResize"
+              @pointerup="endResize"
+              @pointercancel="endResize"
+              @lostpointercapture="endResize"
+              @dblclick="resetNameW"
+              @keydown="keyResize"
+            />
+          </div>
           <div class="mh">Estimat</div>
           <div class="mh">Fördelat</div>
           <div class="mh">Kvar</div>
@@ -300,13 +389,22 @@ function toggleStatus(s) {
   max-height: calc(100dvh - var(--topbar-h) - var(--bottomnav-h) - 190px);
   min-height: 300px;
 }
+/* Bredden på uppdragskolumnen går att dra (--asg-name-w sätts från visningsvalet). */
 .asg-grid {
-  --name-w: 340px;
+  --name-w: var(--asg-name-w, 340px);
   --cell-w: 56px;
   min-width: calc(var(--name-w) + 15 * var(--cell-w) + 60px);
 }
 .asg-grid .g-row {
   grid-template-columns: var(--name-w) 70px 86px 76px repeat(12, minmax(var(--cell-w), 1fr));
+}
+/* Det som inte får plats i uppdragskolumnen klipps vid kanten i stället för att ritas över nästa kolumn.
+   clip (inte hidden), så att kolumnen aldrig scrollar i sidled när något i den får fokus. */
+.asg-grid .g-row:not(.g-head) > .c-name {
+  overflow: clip;
+}
+.asg-grid.resizing .c-name {
+  border-right-color: var(--accent);
 }
 .v {
   display: flex;
@@ -421,6 +519,14 @@ function toggleStatus(s) {
   gap: 6px;
   min-width: 0;
 }
+/* I en smal kolumn kortas tidkodens beskrivning först (hela texten finns i tooltip); status och personer behåller sin plats. */
+.a-meta > .badge,
+.a-meta > .people {
+  flex: none;
+}
+.a-meta > .tc {
+  min-width: 0;
+}
 .a-line {
   display: flex;
   align-items: baseline;
@@ -513,6 +619,9 @@ button.pp {
 @media (max-width: 767px) {
   .asg-grid {
     --name-w: 170px;
+  }
+  .col-resize {
+    display: none;
   }
   .search {
     width: 100%;
