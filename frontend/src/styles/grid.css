@@ -121,6 +121,49 @@
   padding: 5px 2px;
 }
 
+/* Dragbar kolumnkant i rubriken: linjen syns när man pekar på rubriken, och blir accentfärgad på kanten och vid dragning. */
+.col-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -5px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.col-resize::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 3px;
+  width: 3px;
+  border-radius: var(--r-full);
+  background: var(--border-strong);
+  opacity: 0;
+  transition:
+    opacity var(--dur-1),
+    background var(--dur-1);
+}
+.g-head .c-name:hover .col-resize::after {
+  opacity: 1;
+}
+.col-resize:hover::after,
+.col-resize:focus-visible::after,
+.resizing .col-resize::after {
+  opacity: 1;
+  background: var(--accent);
+}
+.col-resize:focus-visible {
+  outline: none;
+}
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
 /* Drop-mål: kortet som dras in göms, raden markeras. */
 .res-row > .bl-card {
   position: absolute !important;
