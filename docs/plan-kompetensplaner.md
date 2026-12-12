@@ -1,6 +1,8 @@
 # Plan: kompetensmatris, kompetensplaner och utbildningssamordnare
 
-Status 2026-12-12: **förslag, inget är byggt.** Punkterna under Att besluta ska stämmas av med arkitekten, utbildningssamordnarna och teamledarna innan bygget börjar.
+Status 2026-12-12: **förslag, inget är byggt.** Följdfrågorna längst ned ska besvaras innan bygget börjar. Svara med nummer och bokstav. En fråga utan svar gäller som förslaget.
+
+Beslutat 2026-12-12: **ingen import från Excel.** Den första omgången i appen börjar från noll.
 
 Senaste release när planen skrevs: v1.17.1. Planen ger fem releaser, v1.18–v1.22, och **inga breaking changes**. Medarbetarsamtal och rollen Funktionschef är en vision för senare och beskrivs sist.
 
@@ -159,10 +161,10 @@ Källor:
 ### Prioritet och förväntad nivå
 
 - **En prioritet per område:** Hög, Medel, Låg, Ingen eller inte satt. Den ersätter den gamla appens 1/2/3.
-- Vid importen blir 1 Hög, 2 Medel och 3 Låg. Det måste bekräftas (se Att besluta).
+- Vid importen blir 1 Hög, 2 Medel och 3 Låg. Det måste bekräftas (fråga 3).
 - Förväntad nivå räknas som i Excel: Hög 4–5, Medel 3, Låg 1–2, Ingen 0.
 - Färgerna i Excel (Hög grön, Låg röd) och i den gamla appen (1 röd, 3 grön) säger olika saker. Appen visar prioriteten med text och en skala i accentfärgen, inte rött och grönt. Rött och grönt läses som bra och dåligt och går inte att skilja åt för alla.
-- Prioriteten gäller för alla i trädet. Samordnaren kan ändra den för en person, i den personens plan, om det beslutas (se Att besluta).
+- Prioriteten gäller för alla i trädet. Samordnaren kan ändra den för en person, i den personens plan, om det beslutas (fråga 7).
 
 ### Nivåskalan
 
@@ -202,14 +204,14 @@ En gemensam skala, 0–5. Samordnaren kan ändra texterna:
   - vilka som ingår, från start alla aktiva resurser av typen Intern
 - Den nya planen fylls i så här:
   - **Raderna** kommer från nyckelkompetenserna i trädet.
-  - **Förra målet** kommer från förra omgången. Nu och Mål är tomma.
-  - **Önskemålen** kopieras från förra omgången, med en ruta *Fortfarande aktuellt* på varje.
+  - **Förra målet** kommer från förra omgången i appen. Nu och Mål är tomma.
+  - **Önskemålen** kopieras från förra omgången i appen, med en ruta *Fortfarande aktuellt* på varje.
+- **Första omgången börjar från noll** (beslutat). Excel-arken importeras inte, så det finns inga förra mål och inga önskemål från förra året. "Upp till bevis" börjar i den andra omgången i appen.
 - När personen fyller i Nu visas om förra målet nåddes: **Uppnått** (Nu är minst förra målet), **Delvis** (Nu är högre än förra årets Nu) eller **Inte uppnått**. Därför sparas också förra årets Nu på raden.
   - Om målet inte nåddes frågar planen *Vad hindrade?* med snabbval (Tiden räckte inte, Uppdragen gav inget tillfälle, Ingen passande kurs, Ändrade prioriteringar, Annat) och fritext.
   - Svaren sammanställs för samordnaren. Till exempel: "6 av 14 hann inte på grund av uppdragen" är en signal till planeringen.
 - Status för planen: **Utkast**, **Inlämnad** (klar för avstämning) och **Avstämd** (samordnaren markerar efter samtalet, med datum).
   - Planen kan ändras även efter avstämningen. Ändringar därefter märks för samordnaren som *Ändrad efter avstämningen*.
-- **Klistra in från Excel:** personen eller samordnaren kan klistra in rader från dagens ark. Kolumnerna är nyckelkompetens, självskattning, vill till nivå och kommentar. Raderna matchas på namnet. Då kan förra årets Excel-ark bli Förra målet i den första omgången i appen.
 
 ### Önskemål (frågorna a–h)
 
@@ -234,6 +236,7 @@ En gemensam skala, 0–5. Samordnaren kan ändra texterna:
 - Nya **tilläggsroller** läggs i en ny kolumn, `User.ExtraRoles`, som text, t.ex. `Utbildningssamordnare`. Senare kommer `Funktionschef`.
   - De läggs inte i enumen `UserRole`. Då kan en äldre version läsa alla konton efter en rollback. Teammedlem i v1.7 krävde ett manuellt steg vid rollback, och det undviks här.
   - Exempel: Planerare + Utbildningssamordnare, eller Teammedlem + Utbildningssamordnare.
+  - Tilläggsrollen kräver ingen viss grundroll.
 - Varje roll blir en egen claim. Nya policyer:
   - `Utbildning`: Utbildningssamordnare. Läser och kommenterar kompetensplaner.
   - `Kompetensmodell`: Utbildningssamordnare eller Admin. Ändrar trädet, kurserna och nivåtexterna.
@@ -268,9 +271,9 @@ En gemensam skala, 0–5. Samordnaren kan ändra texterna:
 ### Steg 0 · Förankra (december)
 
 - Gå igenom skisserna med arkitekten, de två som tar fram kurserna och teamledarna.
-- Hämta den gamla kompetensmatrisens export (`GET /api/data`) och två eller tre riktiga Excel-ark, med personernas tillstånd, eller avidentifierade.
+- Hämta den gamla kompetensmatrisens export (`GET /api/data`) och ett tomt Excel-ark (mallen), så att nyckelkompetenserna och avsnitten kan läggas in i trädet. Personernas ifyllda ark behövs inte.
 - Fråga HR om information, facklig samverkan och gallring.
-- Bestäm om januariomgången ska köras i appen. I så fall måste v1.18–v1.20 vara testade i början av januari. Annars körs omgången i Excel och klistras in i appen efteråt, så att Förra målet finns till nästa omgång.
+- Bestäm när den första omgången körs i appen (fråga 23). I januari måste v1.18–v1.20 vara testade i början av januari. Annars körs januari i Excel en sista gång, och appen börjar från noll med nästa omgång.
 - Ingen kod ändras.
 
 ### v1.18 · Tilläggsroller och Utbildningssamordnare (storlek: liten)
@@ -309,10 +312,7 @@ Tester:
 
 Rollback till v1.17 går bra. Den äldre versionen läser inte `ExtraRoles`, och kontona har kvar sin grundroll.
 
-Att besluta:
-
-- Ska Admin automatiskt få ändra trädet? Förslaget är ja, men inte läsa planerna.
-- Ska en Läsare kunna vara utbildningssamordnare? Förslaget är ja. Tilläggsrollen kräver ingen viss grundroll.
+Att besluta: följdfrågorna 5, 17 och 20.
 
 ### v1.19 · Kompetensmatrisen flyttar in (storlek: stor)
 
@@ -375,12 +375,7 @@ Tester:
 
 Rollback till v1.18 går bra. Tabellerna läses inte av den äldre versionen. Den gamla appen ska inte stängas förrän v1.19 har körts en tid.
 
-Att besluta:
-
-- Ska prioritet 1, 2 och 3 i den gamla appen bli Hög, Medel och Låg?
-- Ska den gamla appen stängas direkt efter importen, eller visas skrivskyddad en tid?
-- Vad ska menyvalet heta: Kompetensmatris (förslaget, det namn alla känner) eller Kompetensmodell?
-- Ska Planerare få ändra trädet? Förslaget är nej, bara Utbildningssamordnare och Admin.
+Att besluta: följdfrågorna 1–6.
 
 ### v1.20 · Min kompetensplan (storlek: stor)
 
@@ -388,7 +383,7 @@ Innehåll:
 
 - **Omgångar** under Kompetensplaner › Omgångar (Utbildning): skapa, ändra och stänga, med fälten under Beslut.
 - **Personsidan** får delen *Kompetensplan*. Den syns bara för personen själv och för samordnare. Planen redigeras på `/person/:slug/kompetensplan`:
-  - **Huvudet** visar omgång, status, sista dag, hur många rader som är ifyllda, antal förflyttningar mot det rekommenderade, och knapparna *Lämna in*, *Skriv ut* och *Klistra in från Excel*.
+  - **Huvudet** visar omgång, status, sista dag, hur många rader som är ifyllda, antal förflyttningar mot det rekommenderade, och knapparna *Lämna in* och *Skriv ut*.
   - **Raderna**, grupperade på avsnitt, har kolumnerna nyckelkompetens, Vår prioritet, förväntad nivå, Förra målet med Uppnått/Delvis/Inte, Nu (0–5), Mål (0–5), Förändring, Hur når jag dit och Uppföljning.
     - Nu och Mål väljs med knappar, och texten för nivån visas under.
     - En rad som fälls ut visar nivåtexterna, *Så kan du lära dig* (underområden och kurser), uppföljningsloggen och *Vad hindrade?* om förra målet inte nåddes.
@@ -423,7 +418,6 @@ API:
 - `PUT /api/people/{id}/competency-plan` (personen själv eller Utbildning) sparar rader och önskemål.
 - `POST …/submit` (personen själv eller Utbildning) och `POST …/review` (Utbildning).
 - `POST /api/competency/rows/{id}/follow-ups` (personen själv eller Utbildning).
-- `POST /api/people/{id}/competency-plan/paste` tolkar inklistrade rader och svarar med en förhandsvisning.
 - `GET`, `POST`, `PUT`, `DELETE /api/me/notes`: bara den egna resursen. Det finns ingen adress med någon annans id.
 - `GET /api/competency/plans?round=` (Utbildning): listan.
 
@@ -439,23 +433,14 @@ Tester:
   - Planerare får bara önskemålen.
   - Anteckningar kan bara läsas av personen själv.
 - Beräkningarna: förändring, förväntad nivå, Uppnått/Delvis/Inte och antal förflyttningar.
-- Ny omgång: Förra målet och önskemålen följer med, Nu och Mål är tomma.
-- Klistra in: kolumner, matchning på namn och okända rader.
+- Ny omgång: Förra målet och önskemålen följer med, Nu och Mål är tomma. Den första omgången har inga förra mål.
 - Loggraderna innehåller inget innehåll och visas bara för rätt personer.
 - Vitest för `utils/competency.js` med samma fall som backend.
 - Demoläget: `mockApi.js` har en plan för Kalle Anka, och demoanvändaren är samordnare.
 
 Rollback till v1.19 går bra. Tabellerna läses inte av den äldre versionen.
 
-Att besluta:
-
-- Ska januariomgången 2027 köras i appen?
-- Sätts Vår prioritet för alla, eller kan samordnaren ändra den per person?
-- Vilka ingår i en omgång från start? Förslaget är alla aktiva interna, och inte konsulter.
-- Texten för nivå 5.
-- Gränserna för Liten, Medel och Stor förändring.
-- Ska samordnaren få ändra Nu och Mål, eller bara kommentera? Förslaget är att samordnaren får ändra, så att planen kan fyllas i under avstämningen, och att det syns vem som ändrade.
-- Hur många omgångar ska sparas?
+Att besluta: följdfrågorna 7–16, 18, 21 och 23.
 
 ### v1.21 · Uppföljning och översikt för utbildningssamordnaren (storlek: medel)
 
@@ -492,6 +477,8 @@ Tester:
 
 Rollback till v1.20 går bra.
 
+Att besluta: följdfrågorna 19 och 24.
+
 ### v1.22 · Önskemål i planeringen (storlek: liten)
 
 Innehåll:
@@ -508,6 +495,8 @@ API: `GET /api/people/wishes?team=` (Planner).
 Tester: matchningen och att önskemål inte syns för Läsare och Teammedlem.
 
 Rollback till v1.21 går bra.
+
+Att besluta: följdfråga 25.
 
 ## Vision: medarbetarsamtal och funktionschef
 
@@ -526,6 +515,8 @@ Ingår inte i v1.18–v1.22, men datamodellen ovan ska inte stänga dörren:
 - Lönesamtal hålls utanför appen.
 - Samma regler gäller för gallring, logg och export som för kompetensplanerna.
 
+Att besluta: följdfråga 26.
+
 ## Idéer för senare (ingår inte)
 
 - Egna nivåtexter per nyckelkompetens, som i karriärstegar.
@@ -543,17 +534,104 @@ Ingår inte i v1.18–v1.22, men datamodellen ovan ska inte stänga dörren:
 - **Excel:** samma kolumner.
 - **Den gamla kompetensmatrisen** fortsätter att fungera tills den stängs, och importen kan köras igen.
 
-## Öppna frågor till arkitekten, utbildningssamordnarna och teamledarna
+## Följdfrågor
 
-1. Ska trädet bara finnas i Resurs & Kapacitet, utan synk med den gamla appen? Förslaget är ja.
-2. Betyder 1, 2 och 3 i den gamla appen Hög, Medel och Låg?
-3. Är Prioritet LST samma för alla utvecklare, eller sätts den per person?
-4. Vad betyder nivå 5? Stämmer gränserna för Liten, Medel och Stor förändring?
-5. Vilka nyckelkompetenser och avsnitt finns i dagens ark, och var i trädet hör de hemma?
-6. Ska januariomgången köras i appen?
-7. Ska planerare se sammanställda nivåer (minst 3 personer), eller bara önskemålen?
-8. Hur länge ska planerna sparas, och vad säger HR om information och samverkan?
-9. Vilka ska vara utbildningssamordnare från start?
+Svara med nummer och bokstav, t.ex. "1a, 3b, 8: Expert …". En fråga utan svar gäller som **förslaget**.
+
+### Kompetensmatrisen
+
+1. Var ska trädet ändras?
+   - a) Bara i Resurs & Kapacitet. Den gamla appen importeras en gång och stängs sedan. **Förslag**
+   - b) I den gamla appen, och synkas hit.
+2. När stängs den gamla appen?
+   - a) Direkt efter importen, och adressen pekar hit.
+   - b) När v1.19 har fungerat några veckor. Till dess ändras trädet bara här. **Förslag**
+3. Vad betyder prioritet 1, 2 och 3 i den gamla appen?
+   - a) Hög, Medel och Låg. **Förslag**
+   - b) Något annat, t.ex. i vilken ordning man lär sig. Då behålls siffrorna som en egen uppgift.
+4. Vad ska menyvalet heta?
+   - a) Kompetensmatris. **Förslag**
+   - b) Kompetensmodell.
+   - c) Annat: …
+5. Vem får ändra trädet och kurserna?
+   - a) Utbildningssamordnare och admin. **Förslag**
+   - b) Bara utbildningssamordnare.
+   - c) Också planerare.
+6. Vem lägger in nyckelkompetenserna (Utvecklingsmodell, Arbetssätt, Utvecklarhandbok …) i trädet?
+   - a) Utbildningssamordnaren, i appen när v1.19 är klar. **Förslag**
+   - b) Du skickar listan (kolumn A och B i ett tomt ark), så finns de från start.
+
+### Kompetensplanen
+
+7. Är Prioritet LST samma för alla utvecklare?
+   - a) Ja, den sätts i trädet. **Förslag**
+   - b) Nej, samordnaren kan ändra den per person.
+8. Vad betyder nivå 5?
+   - a) "Expert, kan stötta och lära ut till andra". **Förslag**
+   - b) Annan text: …
+9. Hur stor är en förändring?
+   - a) 1 steg Liten, 2 steg Medel, 3 eller fler Stor, både uppåt och nedåt. **Förslag**
+   - b) Annat: …
+10. Vilka avsnitt finns i planen?
+    - a) Bas och Bredda min bas. **Förslag**
+    - b) Fler: …
+11. Hur många förflyttningar rekommenderas?
+    - a) 1–3. **Förslag**
+    - b) Annat: …
+12. Hur sätts uppföljningsdatumet?
+    - a) Omgången föreslår ett datum, t.ex. 1 juni, som kan ändras per rad. **Förslag**
+    - b) Personen väljer alltid själv.
+13. Får man lägga till egna rader som inte finns i trädet?
+    - a) Ja, högst fem. Samordnaren kan flytta in dem i trädet. **Förslag**
+    - b) Nej, bara rader från trädet.
+14. Hur skrivs önskemålen (vill inte, mindre, mer, bygga upp)?
+    - a) Märken från matrisen, kompetenserna och applikationerna, och fritext. **Förslag**
+    - b) Bara fritext, som i Excel.
+15. Vilka ingår i en omgång?
+    - a) Alla aktiva interna, inte konsulter. **Förslag**
+    - b) Alla, även konsulter.
+    - c) Samordnaren väljer för varje omgång.
+16. Får samordnaren ändra Nu och Mål i någon annans plan?
+    - a) Ja, t.ex. under avstämningen. Det syns vem som ändrade. **Förslag**
+    - b) Nej, bara kommentera.
+
+### Roller och vem ser vad
+
+17. Vilka är utbildningssamordnare från start?
+    - a) Arkitekten och de två som tar fram kurserna. **Förslag**
+    - b) Andra: …
+18. Vem ser önskemålen (frågorna a–h)?
+    - a) Alla planerare, som mejlet säger. **Förslag**
+    - b) Bara personens egen teamledare.
+19. Får planerare se sammanställda nivåer, t.ex. "4 vill höja sig i Säker utveckling", när minst 3 har svarat?
+    - a) Ja. **Förslag**
+    - b) Nej, bara önskemålen.
+20. Får admin läsa planerna?
+    - a) Nej, bara den som också är utbildningssamordnare. **Förslag**
+    - b) Ja.
+21. Hur länge sparas planerna?
+    - a) Innevarande och förra omgången. **Förslag**
+    - b) Alla omgångar.
+    - c) Annat: …
+22. HR: information till medarbetarna och eventuell facklig samverkan före första omgången.
+    - a) Du frågar HR. **Förslag**
+    - b) Behövs inte hos er.
+
+### Tidplan och senare delar
+
+23. När körs den första omgången i appen? Den börjar från noll i båda fallen.
+    - a) Redan i januari 2027. Då måste v1.18–v1.20 vara klara och testade i början av januari.
+    - b) Januari körs i Excel en sista gång, och appen används från nästa omgång. **Förslag**, eftersom det ger tid för HR-frågan och test.
+24. Ska man kunna anmäla intresse för en kurs ("Jag är intresserad")?
+    - a) Ja, i v1.21. **Förslag**
+    - b) Inte nu.
+25. Ska önskemålen synas när en planerare bemannar ett uppdrag?
+    - a) Ja, i bemanningsdialogen, i v1.22. **Förslag**
+    - b) Bara på personsidan.
+26. Vision: hur kopplas en medarbetare till sin funktionschef?
+    - a) En funktionschef för hela funktionen.
+    - b) En chef per team.
+    - c) Chefen sätts per person. **Förslag**, eftersom det fungerar i alla fall.
 
 ## Fortsätta i en ny session
 
