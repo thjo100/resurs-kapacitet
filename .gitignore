@@ -9,6 +9,7 @@ TestResults/
 node_modules/
 frontend/dist/
 frontend/dist-demo/
+docs/teamledare/.bygg/
 
 # Genererat vid lokal körning
 backend/src/ResursKapacitet.Api/wwwroot/
