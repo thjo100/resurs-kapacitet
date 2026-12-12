@@ -21,6 +21,7 @@ import {
 } from './store.js'
 import { api } from './api.js'
 import { ROLES, fmtTime } from './utils/format.js'
+import { roleLabel } from './utils/roles.js'
 import { confirmState, closeConfirm } from './components/dialogs.js'
 import Icon from './components/Icon.vue'
 import Toasts from './components/Toasts.vue'
@@ -217,7 +218,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
           <div v-if="userMenu" class="menu" @mouseleave="userMenu = false">
             <div class="menu-head">
               <strong>{{ store.me.displayName }}</strong>
-              <span class="muted small">{{ store.me.userName }} · {{ ROLES[store.me.role] ?? store.me.role }}</span>
+              <span class="muted small">{{ store.me.userName }} · {{ roleLabel(store.me, ROLES) }}</span>
             </div>
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="userMenu = false">
               <Icon name="user" :size="16" /> Min sida

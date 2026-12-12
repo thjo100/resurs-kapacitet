@@ -67,7 +67,12 @@ public static class Seed
     {
         if (!await db.Users.AnyAsync(u => u.UserName == "planerare"))
         {
-            var planner = new User { UserName = "planerare", DisplayName = "Pia Planerare", Role = UserRole.Planerare };
+            // Planerare och utbildningssamordnare: visar att roller kan kombineras (v1.18).
+            var planner = new User
+            {
+                UserName = "planerare", DisplayName = "Pia Planerare", Role = UserRole.Planerare,
+                ExtraRoles = Roles.Utbildningssamordnare,
+            };
             planner.PasswordHash = Passwords.Hash(planner, "planerare");
             db.Users.Add(planner);
         }

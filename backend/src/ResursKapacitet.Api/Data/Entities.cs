@@ -502,6 +502,8 @@ public class User
     public Resource? Resource { get; set; }
     /// <summary>Visningsval som sortering och gruppering, som JSON-objekt (v1.13). Se Services/UserPreferences.cs.</summary>
     public string? Preferences { get; set; }
+    /// <summary>Tilläggsroller ovanpå grundrollen, kommaseparerade, t.ex. "Utbildningssamordnare" (v1.18). Se Services/Roles.cs.</summary>
+    public string? ExtraRoles { get; set; }
 }
 
 public class AppSettings

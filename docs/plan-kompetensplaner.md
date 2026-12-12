@@ -1,6 +1,6 @@
 # Plan: kompetensmatris, kompetensplaner och utbildningssamordnare
 
-Status 2026-12-12: **beslutad, inget är byggt.** Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
+Status 2026-12-12: **beslutad. v1.18 (tilläggsroller) är byggd, resten återstår.** Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
 
 - **Ingen import från Excel.** Den första planperioden i appen börjar från noll.
 - **Första planperioden körs i appen i januari 2027.** v1.18–v1.20 ska vara klara och testade i början av januari. Se [Tidplan mot januari](#tidplan-mot-januari-2027).
@@ -405,6 +405,17 @@ Tester:
 - Okänd roll stoppas.
 
 Rollback till v1.17 går bra. Den äldre versionen läser inte `ExtraRoles`, och kontona har kvar sin grundroll.
+
+**Så blev det (v1.18.0, 2026-12-12):**
+
+- Som planerat: `User.ExtraRoles`, migreringen `Tillaggsroller`, en claim per roll, policyerna `Utbildning` och `Kompetensmodell` med Admin, `ExtraRoles` sist i `UserDto`, `MeDto` och `UserRequest`, och loggraderna.
+- Logiken ligger i `Services/Roles.cs` och `frontend/src/utils/roles.js`. Admin › Användare och demoläget använder dem.
+- **Rollen gäller från nästa anrop.** Tidigare gällde en ändrad roll först från nästa inloggning, eftersom rollen bara låg i cookien. Nu läser servern kontot vid varje anrop (`OnValidatePrincipal`) och byter claims när rollen eller namnet har ändrats. Ett konto som görs inaktivt eller tas bort loggas ut direkt. Det kostar en enkel uppslagning per anrop.
+- Roller som versionen inte känner till (t.ex. Funktionschef från en senare version) ger ingen behörighet men behålls när admin sparar kontot. Då går det att gå tillbaka en version utan att roller försvinner.
+- Rollmatrisen har en kolumn **+ Samordnare** för vad tilläggsrollen lägger till. Raderna för kompetensmatris och kompetensplaner är märkta *Kommer*.
+- Användarmenyn visar alla roller, t.ex. "Planerare + Utbildningssamordnare".
+- Demokontot `planerare` är också utbildningssamordnare.
+- Inga endpoints använder de nya policyerna än. Menyn Kompetensplaner kommer med v1.20.
 
 ### v1.19 · Kompetensmatrisen flyttar in (storlek: stor)
 

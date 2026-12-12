@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.18.0",
+    "date": "2026-12-12",
+    "title": "Tilläggsroller och Utbildningssamordnare",
+    "items": [
+      { "type": "new", "text": "Tilläggsroller: ett konto kan ha flera roller. Grundrollen är som förut Läsare, Teammedlem, Planerare eller Admin, och ovanpå den kan admin ge tilläggsroller under Admin › Användare. Den första är Utbildningssamordnare, som ska se allas kompetensplaner och ändra kompetensmatrisen när de delarna kommer. Admin har samma åtkomst." },
+      { "type": "new", "text": "Admin › Användare: listan har kolumnen Tilläggsroller och kan filtreras på både grundroll och tilläggsroll. Formuläret har kryssrutor för tilläggsrollerna med en rad om vad rollen får. Rollmatrisen visar vad Utbildningssamordnare lägger till. Ändringarna skrivs i ändringsloggen, till exempel \"Anna Svensson fick tilläggsrollen Utbildningssamordnare\"." },
+      { "type": "improved", "text": "En ändrad roll gäller direkt, från nästa anrop. Den som är inloggad behöver inte logga ut och in igen, men ser ändringen i menyn när sidan laddas om. Ett konto som görs inaktivt eller tas bort loggas ut direkt." },
+      { "type": "improved", "text": "Användarmenyn visar alla dina roller, till exempel Planerare + Utbildningssamordnare." }
+    ]
+  },
+  {
     "version": "1.17.1",
     "date": "2026-12-11",
     "title": "Bredare uppdragskolumn",

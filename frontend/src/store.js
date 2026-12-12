@@ -6,6 +6,7 @@ import { applyCellChanges, createHistory, mergeCellChanges } from './utils/histo
 import { buildContactIndex, findContact, substituteFor } from './utils/contacts.js'
 import { createPrefs } from './utils/prefs.js'
 import { cleanPeriods } from './utils/employment.js'
+import { userHasRole, userIsCoordinator } from './utils/roles.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -73,6 +74,10 @@ const syncPrefs = () => prefs.sync(store.me ? (store.me.preferences ?? {}) : nul
 
 export const canEdit = computed(() => store.me?.role === 'Planerare' || store.me?.role === 'Admin')
 export const isAdmin = computed(() => store.me?.role === 'Admin')
+/** Har den inloggade rollen, som grundroll eller tilläggsroll (v1.18)? T.ex. hasRole('Utbildningssamordnare'). */
+export const hasRole = (role) => userHasRole(store.me, role)
+/** Utbildningssamordnare eller admin: ser allas kompetensplaner och ändrar kompetensmatrisen. */
+export const isCoordinator = computed(() => userIsCoordinator(store.me))
 
 // ---------- Toasts ----------
 let toastId = 0

@@ -6,6 +6,7 @@ import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lif
 import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
+import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -194,9 +195,10 @@ const meDto = (u) =>
         resourceSlug: db.resources.find((r) => r.id === u.resourceId)?.slug ?? null,
         photoVersion: u.resourceId ? photoVersion(u.resourceId) : null,
         preferences: u.preferences ?? {},
+        extraRoles: extraRolesOf(u),
       }
     : null
-const userDto = (u) => ({ id: u.id, userName: u.userName, displayName: u.displayName, role: u.role, isActive: u.isActive, mustChangePassword: u.mustChangePassword, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, resourceId: u.resourceId ?? null })
+const userDto = (u) => ({ id: u.id, userName: u.userName, displayName: u.displayName, role: u.role, isActive: u.isActive, mustChangePassword: u.mustChangePassword, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, resourceId: u.resourceId ?? null, extraRoles: extraRolesOf(u) })
 
 // ---------- Hjälpare för celler ----------
 function cell(allocationId, year, month) {
@@ -742,12 +744,14 @@ on('POST', '/api/users', (_, b) => {
   if ((b.password ?? '').length < 6) fail('Lösenordet måste vara minst 6 tecken.')
   if (db.users.some((u) => u.userName === userName)) fail(`Användarnamnet ${userName} är upptaget.`, 409)
   const role = b.role ?? 'Lasare'
+  const { roles: extraRoles, error } = validateExtraRoles(b.extraRoles)
+  if (error) fail(error)
   const resourceId = b.resourceId > 0 ? b.resourceId : null
   validateResourceLink(null, resourceId, role)
-  const u = { id: nextId('users'), userName, displayName: clean(b.displayName) ?? userName, role, isActive: b.isActive ?? true, mustChangePassword: b.mustChangePassword ?? true, password: b.password, createdAt: nowIso(), lastLoginAt: null, resourceId }
+  const u = { id: nextId('users'), userName, displayName: clean(b.displayName) ?? userName, role, extraRoles, isActive: b.isActive ?? true, mustChangePassword: b.mustChangePassword ?? true, password: b.password, createdAt: nowIso(), lastLoginAt: null, resourceId }
   db.users.push(u)
   const rn = nameOf(db.resources, resourceId)
-  log('Användare', u.id, 'Skapad', `Användare ${u.displayName} (${ROLES[u.role]}) skapades${rn ? `, kopplad till ${rn}` : ''}`, { resourceId })
+  log('Användare', u.id, 'Skapad', `Användare ${u.displayName} (${roleLabel(u, ROLES)}) skapades${rn ? `, kopplad till ${rn}` : ''}`, { resourceId })
   return userDto(u)
 })
 on('PUT', '/api/users/:id', (_, b, id) => {
@@ -758,6 +762,14 @@ on('PUT', '/api/users/:id', (_, b, id) => {
   if (u.role === 'Admin' && (role !== 'Admin' || !active) && db.users.filter((x) => x.role === 'Admin' && x.isActive).length <= 1)
     fail('Det måste finnas minst en aktiv admin.')
   if (b.password && b.password.length < 6) fail('Lösenordet måste vara minst 6 tecken.')
+  // Tilläggsroller: null eller utelämnat = oförändrade, [] = inga.
+  const oldExtra = extraRolesOf(u)
+  let newExtra = oldExtra
+  if (b.extraRoles != null) {
+    const { roles, error } = validateExtraRoles(b.extraRoles)
+    if (error) fail(error)
+    newExtra = roles
+  }
   const resourceId = b.resourceId === undefined || b.resourceId === null ? (u.resourceId ?? null) : b.resourceId === 0 ? null : b.resourceId
   validateResourceLink(u.id, resourceId, role)
   const d = diff(
@@ -766,9 +778,12 @@ on('PUT', '/api/users/:id', (_, b, id) => {
     ['Aktiv', u.isActive, active],
     ['Kopplad resurs', nameOf(db.resources, u.resourceId), nameOf(db.resources, resourceId)],
   )
-  Object.assign(u, { displayName: clean(b.displayName) ?? u.displayName, role, isActive: active, mustChangePassword: b.mustChangePassword ?? u.mustChangePassword, resourceId })
+  const roleChanges = extraRoleChanges(oldExtra, newExtra)
+  Object.assign(u, { displayName: clean(b.displayName) ?? u.displayName, role, extraRoles: newExtra, isActive: active, mustChangePassword: b.mustChangePassword ?? u.mustChangePassword, resourceId })
   if (b.password) u.password = b.password
-  log('Användare', id, 'Ändrad', withDiff(`Användare ${u.displayName} ändrades`, d + (b.password ? `${d ? ', ' : ''}lösenord återställt` : '')))
+  const changes = [d + (b.password ? `${d ? ', ' : ''}lösenord återställt` : ''), ...roleChanges].filter(Boolean).join(', ')
+  // Bara tilläggsroller: "Anna Svensson fick tilläggsrollen Utbildningssamordnare".
+  log('Användare', id, 'Ändrad', !d && !b.password && roleChanges.length ? `${u.displayName} ${roleChanges.join(' och ')}` : withDiff(`Användare ${u.displayName} ändrades`, changes))
   return userDto(u)
 })
 on('DELETE', '/api/users/:id', (_, __, id) => {
@@ -3063,7 +3078,7 @@ function seed(year) {
   const t = nowIso()
   d.users.push(
     { id: id('users'), userName: 'admin', displayName: 'Administratör', role: 'Admin', isActive: true, mustChangePassword: false, password: 'admin', createdAt: t, lastLoginAt: null },
-    { id: id('users'), userName: 'planerare', displayName: 'Pia Planerare', role: 'Planerare', isActive: true, mustChangePassword: false, password: 'planerare', createdAt: t, lastLoginAt: null },
+    { id: id('users'), userName: 'planerare', displayName: 'Pia Planerare', role: 'Planerare', extraRoles: ['Utbildningssamordnare'], isActive: true, mustChangePassword: false, password: 'planerare', createdAt: t, lastLoginAt: null },
   )
   const team = (name, lead, color, description, slug, about, orderInfo = null, links = []) => {
     const x = { id: id('teams'), name, lead, color, description, sortOrder: d.teams.length + 1, isActive: true, slug, about, orderInfo, links, hiddenSections: null }
