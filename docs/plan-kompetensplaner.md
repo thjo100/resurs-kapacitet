@@ -284,7 +284,7 @@ Planen ska fungera även för individuella planer, t.ex. för den som vill bli t
 - Varje roll blir en egen claim. Nya policyer:
   - `Utbildning`: Utbildningssamordnare **eller Admin** (20b). Läser, kommenterar och stämmer av kompetensplaner. Admin ingår på samma sätt som Admin ingår i `Planner`.
   - `Kompetensmodell`: Utbildningssamordnare eller Admin (5a). Ändrar trädet, kurserna, nivåtexterna och kompetenstyperna.
-- **Vilka som blir utbildningssamordnare** är inte bestämt än (17b). Admin ger rollen under Admin › Användare när v1.18 är ute. Det måste vara klart innan planperioden öppnar, men det stoppar inte bygget.
+- **Vilka som blir utbildningssamordnare** (17): admin ger rollen själv under Admin › Användare. Det går sedan v1.18 och gäller direkt. Ingen behöver bestämmas i förväg. Rollen ska bara vara utdelad innan planperioden öppnar.
 
 ### Vem ser vad
 
@@ -292,14 +292,15 @@ Planen ska fungera även för individuella planer, t.ex. för den som vill bli t
 |---|---|---|---|---|---|---|
 | Kompetensmatrisen: träd, prioritet och kurser | läsa | ändra | ändra | läsa | läsa | läsa |
 | Behov och täckning från katalogen | läsa | läsa | läsa | läsa | läsa | läsa |
-| Nivåer sammanställda (linsen Nivåer, matrisen) | – | läsa | läsa | – | – | – |
+| Nivåer sammanställda (linsen Nivåer) | – | läsa | läsa | läsa, minst 3 svar | – | – |
+| Nivåer per person (matrisen, Excel) | – | läsa | läsa | – | – | – |
 | Nu, Mål, Hur, förflyttningar, Förra målet | ändra | ändra | ändra | – | läsa, egna medarbetare | – |
 | Önskemål (a–h) | ändra | läsa | läsa | läsa | läsa, egna medarbetare | – |
 | Anteckningar från avstämningen | läsa | ändra | ändra | – | – | – |
 | Planen som Excel | sin egen | alla | alla | – | egna medarbetare | – |
 | Mina anteckningar | ändra | – | – | – | – | – |
 
-- **Planerare ser inte nivåerna**, inte heller sammanställda. De ser bara önskemålen (19b).
+- **Planerare ser sammanställda nivåer när minst 3 har svarat** (19a), till exempel "Säkerhet: 2 på nivå 1, 4 på nivå 2, 1 på nivå 3, 3 vill höja sig". De ser aldrig en enskild persons nivå. Gränsen gäller per nyckelkompetens och per urval: filtrerar planeraren på ett team där färre än 3 har svarat syns inga siffror. Önskemålen ser planerare som förut.
 - "Läsare" och "Teammedlem" ser bara sin egen plan.
 - Läs-API:erna för matrisen är öppna som de andra, om inte "Kräv inloggning" är på.
 - Planer kräver alltid inloggning.
@@ -366,7 +367,7 @@ Det som kan vänta till februari om tiden inte räcker, i den här ordningen:
 ### Steg 0 · Förbered (december)
 
 - Gå igenom skisserna med arkitekten, de två som tar fram kurserna och teamledarna.
-- Bestäm vilka som blir utbildningssamordnare (17b).
+- Admin ger rollen Utbildningssamordnare under Admin › Användare (17). Det går sedan v1.18.
 - Hämta den gamla kompetensmatrisens export (`GET /api/data`) och ett tomt Excel-ark (mallen), så att nyckelkompetenserna och kompetenstyperna kan läggas in i trädet. Personernas ifyllda ark behövs inte.
 - Bestäm var den gamla appens adress ska peka när den stängs.
 - Ingen kod ändras.
@@ -577,7 +578,7 @@ Innehåll:
   - *Planer:* en rad per person och nyckelkompetens med alla kolumner, med filter, så att den går att använda i en pivottabell
   - *Uppföljningar:* alla förflyttningar med uppföljningsdatum, sorterade på datum
 - **Översikt:** kortet *Att hålla koll på* får raderna för samordnaren, t.ex. "3 uppföljningar har passerat", "5 planer är inte inlämnade, sista dag 31 januari" och "Säkerhet: 4 vill höja sig".
-- **Kompetensmatrisen, linsen Nivåer:** bara för samordnare och admin. Varje nyckelkompetens visar fördelningen av Nu och hur många som vill höja sig. Planerare ser inte linsen (19b).
+- **Kompetensmatrisen, linsen Nivåer:** varje nyckelkompetens visar fördelningen av Nu och hur många som vill höja sig. Samordnare och admin ser alltid siffrorna och kan klicka sig vidare till vilka det är. Planerare ser bara siffrorna, och bara när minst 3 har svarat på nyckelkompetensen i urvalet. Annars står det "Färre än 3 svar" (19a).
 - **Kurser:** knappen *Jag är intresserad* i kurspopupen, för den som är inloggad med en resurs (24a). Samordnaren ser de intresserade. En kurs på ett område visas också i planen, på raden för området: "Kursen passar din förflyttning".
 - **Från v1.19:** linsen Behov och täckning, sökgrupperna och kortet Kommande kurser.
 
@@ -590,13 +591,14 @@ Datamodell, bara tillägg:
 API:
 
 - `GET /api/competency/overview?period=` (Utbildning): status, uppföljningar, kurskandidater, sårbarheter och hinder.
+- `GET /api/competency/levels?period=&team=` (Planner eller Utbildning): fördelningen av Nu och antalet som vill höja sig, per nyckelkompetens. Utan namn. För planerare är siffrorna null när färre än 3 har svarat.
 - `GET /api/competency/matrix?period=&team=` (Utbildning) och `GET /api/competency/matrix.xlsx?period=&team=` (Utbildning).
 - `POST` och `DELETE /api/competency/courses/{id}/interest`.
 
 Tester:
 
 - Signalerna: datumfönstret, tröskeln och Sårbarheter efter planerade förflyttningar.
-- Planerare får inga nivåer, varken i linsen eller i API:t.
+- Planerare får sammanställda nivåer först vid 3 svar per nyckelkompetens och urval, aldrig namn och aldrig matrisen eller Excel-exporten. Samordnare och admin får alltid siffrorna.
 - Excel-exporten av matrisen: flikar, filter och behörighet.
 - Behörigheter.
 
@@ -676,9 +678,9 @@ Besvarade 2026-12-12.
 | 14 | Önskemålens form? | a | Märken (taggar) och fritext. |
 | 15 | Vilka ingår? | a, med branschens ord | Alla aktiva interna, inte konsulter. Omgång heter planperiod. |
 | 16 | Får samordnaren ändra Nu och Mål? | a | Ja, och det syns vem som ändrade. |
-| 17 | Vilka är samordnare från start? | b, inte bestämt | Bestäms före planperioden. Admin ger rollen. |
+| 17 | Vilka är samordnare från start? | Admin tilldelar | Admin ger rollen själv under Admin › Användare, när det behövs. |
 | 18 | Vem ser önskemålen? | a, utökat | Alla planerare, samordnare, admin och funktionschef. |
-| 19 | Får planerare se sammanställda nivåer? | b | Nej, bara önskemålen. |
+| 19 | Får planerare se sammanställda nivåer? | a | Ja, när minst 3 har svarat. Aldrig en enskild persons nivå. |
 | 20 | Får admin läsa planerna? | b | Ja. Admin ingår i policyn `Utbildning`. |
 | 21 | Hur länge sparas planerna? | a | Innevarande och förra planperioden. |
 | 22 | HR före första planperioden? | b | Behövs inte. |
