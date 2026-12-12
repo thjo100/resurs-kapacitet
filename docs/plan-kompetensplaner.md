@@ -7,7 +7,9 @@ Senaste release när planen skrevs: v1.17.1. Planen ger fem releaser, v1.18–v1
 ## Prototyp
 
 UX-skisserna ligger i en Design canvas-artefakt (privat, dela via Dela-menyn):
-**LÄNK-TILL-SKISSERNA**
+**https://claude.ai/artifact/CRCrpWG8Vcfuc5VVLJQ8bQ**
+
+Tryck Play på skiss 1–3 för att klicka runt: byt lins och välj område i matrisen, ändra Nu och Mål i planen och se hur förändring, antal förflyttningar och Förra målet räknas om. All data i skisserna är påhittad.
 
 | Skiss | Fil | Innehåll |
 |---|---|---|
@@ -202,7 +204,7 @@ En gemensam skala, 0–5. Samordnaren kan ändra texterna:
   - **Raderna** kommer från nyckelkompetenserna i trädet.
   - **Förra målet** kommer från förra omgången. Nu och Mål är tomma.
   - **Önskemålen** kopieras från förra omgången, med en ruta *Fortfarande aktuellt* på varje.
-- När personen fyller i Nu visas om förra målet nåddes: Uppnått, Delvis eller Inte uppnått.
+- När personen fyller i Nu visas om förra målet nåddes: **Uppnått** (Nu är minst förra målet), **Delvis** (Nu är högre än förra årets Nu) eller **Inte uppnått**. Därför sparas också förra årets Nu på raden.
   - Om målet inte nåddes frågar planen *Vad hindrade?* med snabbval (Tiden räckte inte, Uppdragen gav inget tillfälle, Ingen passande kurs, Ändrade prioriteringar, Annat) och fritext.
   - Svaren sammanställs för samordnaren. Till exempel: "6 av 14 hann inte på grund av uppdragen" är en signal till planeringen.
 - Status för planen: **Utkast**, **Inlämnad** (klar för avstämning) och **Avstämd** (samordnaren markerar efter samtalet, med datum).
@@ -404,7 +406,7 @@ Datamodell, bara tillägg:
 
 - `CompetencyRound`: `Id`, `Name`, `OpensOn`, `DueOn`, `ClosedAt`, `InstructionsHtml`, `RecommendedMoves`, `DefaultFollowUpOn`, `ResourceTypes`, `TeamIds`, `CreatedAt`.
 - `CompetencyPlan`: `Id`, `ResourceId`, `RoundId` (unik tillsammans), `TreeId`, `Status` (Utkast, Inlamnad, Avstamd), `SubmittedAt`, `ReviewedAt`, `ReviewedBy`, `ReviewNotesHtml`, `GoalNow`, `GoalTomorrow`, `GoalFuture`, `TeachWillingness`, `TeachComment`, `UpdatedAt`, `UpdatedBy`.
-- `CompetencyPlanRow`: `Id`, `PlanId`, `NodeId` (valfri, null = egen rad), `Title` (sparat namn), `Section`, `Current`, `Target`, `PreviousTarget`, `HowText`, `Hindrance`, `HindranceText`, `FollowUpOn`, `MoveStatus`, `PriorityOverride`, `SortOrder`.
+- `CompetencyPlanRow`: `Id`, `PlanId`, `NodeId` (valfri, null = egen rad), `Title` (sparat namn), `Section`, `Current`, `Target`, `PreviousCurrent`, `PreviousTarget`, `HowText`, `Hindrance`, `HindranceText`, `FollowUpOn`, `MoveStatus`, `PriorityOverride`, `SortOrder`.
 - `CompetencyPlanWish`: `Id`, `PlanId`, `Kind` (VillInte, Mindre, Mer, ByggaUpp, HallaKurs), `NodeId`, `SkillId`, `ApplicationId` (alla valfria), `Text`, `StillRelevant`, `SortOrder`.
 - `CompetencyFollowUp`: `Id`, `RowId`, `Date`, `AuthorName`, `Text`, `StatusAfter`.
 - `PrivateNote`: `Id`, `ResourceId`, `RowId` (valfri), `Text`, `CreatedAt`, `UpdatedAt`.
