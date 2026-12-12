@@ -67,6 +67,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.SlidingExpiration = true;
+        // Kontot läses vid varje anrop: en ändrad roll gäller från nästa anrop (se Services/Roles.cs).
+        o.Events.OnValidatePrincipal = Roles.RefreshPrincipal;
         o.Events.OnRedirectToLogin = ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -81,7 +83,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Planner", p => p.RequireRole(nameof(UserRole.Planerare), nameof(UserRole.Admin)))
-    .AddPolicy("Admin", p => p.RequireRole(nameof(UserRole.Admin)));
+    .AddPolicy("Admin", p => p.RequireRole(nameof(UserRole.Admin)))
+    // Tilläggsrollen Utbildningssamordnare (v1.18). Admin har samma åtkomst.
+    // Utbildning: andras kompetensplaner och planperioderna. Kompetensmodell: kompetensmatrisen och kurserna.
+    .AddPolicy("Utbildning", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)))
+    .AddPolicy("Kompetensmodell", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)));
 
 builder.Services.AddRateLimiter(o =>
 {

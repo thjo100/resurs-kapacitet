@@ -1,9 +1,10 @@
 <script setup>
-// Användare: roller, koppling till resurs (för Teammedlem) och konton för flera resurser på en gång.
+// Användare: grundroll och tilläggsroller, koppling till resurs (för Teammedlem) och konton för flera resurser på en gång.
 import { computed, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { store, toast, toastError } from '../store.js'
 import { ROLES, ROLE_DESCRIPTIONS, fmtDateTime } from '../utils/format.js'
+import { EXTRA_ROLES, FUTURE_ROLES, ROLE_ORDER, extraRolesOf, matchesRole } from '../utils/roles.js'
 import { slugify } from '../utils/richtext.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
@@ -12,7 +13,6 @@ import Icon from './Icon.vue'
 const props = defineProps({ users: { type: Array, required: true } })
 const emit = defineEmits(['changed'])
 
-const ROLE_ORDER = ['Lasare', 'Teammedlem', 'Planerare', 'Admin']
 const q = ref('')
 const roleFilter = ref('')
 
@@ -25,11 +25,11 @@ const filtered = computed(() => {
   const t = q.value.trim().toLowerCase()
   return props.users.filter(
     (u) =>
-      (!roleFilter.value || u.role === roleFilter.value) &&
+      matchesRole(u, roleFilter.value) &&
       (!t || `${u.displayName} ${u.userName} ${resourceById.value.get(u.resourceId)?.name ?? ''}`.toLowerCase().includes(t)),
   )
 })
-const roleCount = (r) => props.users.filter((u) => u.role === r).length
+const roleCount = (r) => props.users.filter((u) => matchesRole(u, r)).length
 
 // Engångslösenord som är lätt att läsa av (samma format som servern).
 function oneTimePassword() {
@@ -63,8 +63,8 @@ function openForm(user = null) {
     busy: false,
     resetPassword: false,
     data: user
-      ? { displayName: user.displayName, userName: user.userName, role: user.role, resourceId: user.resourceId ?? 0, password: '', mustChangePassword: user.mustChangePassword, isActive: user.isActive }
-      : { displayName: '', userName: '', role: 'Teammedlem', resourceId: 0, password: oneTimePassword(), mustChangePassword: true, isActive: true },
+      ? { displayName: user.displayName, userName: user.userName, role: user.role, extraRoles: extraRolesOf(user), resourceId: user.resourceId ?? 0, password: '', mustChangePassword: user.mustChangePassword, isActive: user.isActive }
+      : { displayName: '', userName: '', role: 'Teammedlem', extraRoles: [], resourceId: 0, password: oneTimePassword(), mustChangePassword: true, isActive: true },
   })
 }
 // Välj resurs för ett nytt konto: namn och användarnamn fylls i.
@@ -82,6 +82,11 @@ const resourceOptions = computed(() =>
   resources.value.filter((r) => !linkedIds.value.has(r.id) || r.id === form.user?.resourceId),
 )
 const needsResource = computed(() => form.data.role === 'Teammedlem' && !form.data.resourceId)
+function toggleExtra(key, on) {
+  const set = new Set(form.data.extraRoles)
+  on ? set.add(key) : set.delete(key)
+  form.data.extraRoles = EXTRA_ROLES.map((r) => r.key).filter((k) => set.has(k))
+}
 function toggleReset(on) {
   form.resetPassword = on
   form.data.password = on ? oneTimePassword() : ''
@@ -150,15 +155,17 @@ const createdText = computed(() =>
   (bulk.created ?? []).map((c) => `${c.displayName}\t${c.userName}\t${c.password}`).join('\n'),
 )
 
-// Behörigheter per roll (samma som servern).
+// Behörigheter per roll (samma som servern). Sista kolumnen är vad tilläggsrollen lägger till ovanpå grundrollen.
 const matrix = [
-  { label: 'Se allt', v: ['✓', '✓', '✓', '✓'] },
-  { label: 'Söka', v: ['✓', '✓', '✓', '✓'] },
-  { label: 'Exportera Excel', v: ['✓', '✓', '✓', '✓'] },
-  { label: 'Redigera egen personsida', v: ['–', '✓', 'Om kopplad', '✓'] },
-  { label: 'Ändra planering, uppdrag och teamsidor', v: ['–', '–', '✓', '✓'] },
-  { label: 'JSON, planeringsimport och backup', v: ['–', '–', '–', '✓'] },
-  { label: 'Användare, roller, inställningar', v: ['–', '–', '–', '✓'] },
+  { label: 'Se allt', v: ['✓', '✓', '✓', '✓', '–'] },
+  { label: 'Söka', v: ['✓', '✓', '✓', '✓', '–'] },
+  { label: 'Exportera Excel', v: ['✓', '✓', '✓', '✓', '–'] },
+  { label: 'Redigera egen personsida', v: ['–', '✓', 'Om kopplad', '✓', '–'] },
+  { label: 'Ändra planering, uppdrag och teamsidor', v: ['–', '–', '✓', '✓', '–'] },
+  { label: 'Kompetensmatris och kurser: ändra', v: ['–', '–', '–', '✓', '✓'], soon: true },
+  { label: 'Andras kompetensplaner och planperioder', v: ['–', '–', '–', '✓', '✓'], soon: true },
+  { label: 'JSON, planeringsimport och backup', v: ['–', '–', '–', '✓', '–'] },
+  { label: 'Användare, roller, inställningar', v: ['–', '–', '–', '✓', '–'] },
 ]
 </script>
 
@@ -172,7 +179,12 @@ const matrix = [
           <label class="sr-only" for="user-role-filter">Visa roll</label>
           <select id="user-role-filter" v-model="roleFilter" class="input sm-input">
             <option value="">Alla roller</option>
-            <option v-for="r in ROLE_ORDER" :key="r" :value="r">{{ ROLES[r] }} ({{ roleCount(r) }})</option>
+            <optgroup label="Grundroll">
+              <option v-for="r in ROLE_ORDER" :key="r" :value="r">{{ ROLES[r] }} ({{ roleCount(r) }})</option>
+            </optgroup>
+            <optgroup label="Tilläggsroll">
+              <option v-for="r in EXTRA_ROLES" :key="r.key" :value="r.key">{{ r.label }} ({{ roleCount(r.key) }})</option>
+            </optgroup>
           </select>
           <div class="search">
             <Icon name="search" :size="14" />
@@ -185,7 +197,8 @@ const matrix = [
             <thead>
               <tr>
                 <th>Användare</th>
-                <th>Roll</th>
+                <th>Grundroll</th>
+                <th>Tilläggsroller</th>
                 <th>Kopplad resurs</th>
                 <th>Senast inloggad</th>
                 <th class="actions"><span class="sr-only">Åtgärder</span></th>
@@ -200,6 +213,10 @@ const matrix = [
                 <td>
                   <span class="badge" :class="`role-${u.role}`">{{ ROLES[u.role] }}</span>
                   <span v-if="!u.isActive" class="chip">Inaktiv</span>
+                </td>
+                <td>
+                  <span v-for="r in extraRolesOf(u)" :key="r" class="badge extra">{{ r }}</span>
+                  <span v-if="!extraRolesOf(u).length" class="faint">–</span>
                 </td>
                 <td>
                   <RouterLink v-if="resourceById.get(u.resourceId)" :to="`/person/${resourceById.get(u.resourceId).slug}`">
@@ -217,7 +234,7 @@ const matrix = [
                 </td>
               </tr>
               <tr v-if="!filtered.length">
-                <td colspan="5" class="muted" style="text-align: center; padding: 24px">Inga användare matchar.</td>
+                <td colspan="6" class="muted" style="text-align: center; padding: 24px">Inga användare matchar.</td>
               </tr>
             </tbody>
           </table>
@@ -232,17 +249,21 @@ const matrix = [
               <tr>
                 <th><span class="sr-only">Behörighet</span></th>
                 <th v-for="r in ROLE_ORDER" :key="r" class="c">{{ ROLES[r] }}</th>
+                <th v-for="r in EXTRA_ROLES" :key="r.key" class="c extra-col" :title="`Tilläggsrollen ${r.label}`">+ {{ r.short }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="m in matrix" :key="m.label">
-                <th scope="row">{{ m.label }}</th>
+                <th scope="row">{{ m.label }} <span v-if="m.soon" class="chip soon">Kommer</span></th>
                 <td v-for="(v, i) in m.v" :key="i" class="c" :class="{ yes: v === '✓', no: v === '–' }">{{ v }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="card-body faint small">Befintliga konton behåller sin roll. En ändrad roll gäller från nästa inloggning.</p>
+        <div class="card-body stack faint small">
+          <p>Grundrollen avgör det mesta. En tilläggsroll lägger till behörigheter ovanpå grundrollen och kan kombineras med vilken grundroll som helst. Kolumnen + Samordnare visar vad tilläggsrollen Utbildningssamordnare lägger till. Kompetensmatrisen och kompetensplanerna kommer i nästa versioner.</p>
+          <p>En ändrad roll gäller direkt. Den som är inloggad ser ändringen i menyn när sidan laddas om.</p>
+        </div>
       </section>
     </div>
 
@@ -295,11 +316,24 @@ const matrix = [
         </div>
 
         <fieldset class="field roles">
-          <legend>Roll</legend>
+          <legend>Grundroll</legend>
           <label v-for="r in ROLE_ORDER" :key="r" class="pick" :class="{ on: form.data.role === r }">
             <input v-model="form.data.role" type="radio" name="role" :value="r" />
             <span><strong>{{ ROLES[r] }}</strong><span class="muted small">{{ ROLE_DESCRIPTIONS[r] }}</span></span>
           </label>
+        </fieldset>
+
+        <fieldset class="field roles">
+          <legend>Tilläggsroller <span class="faint">· kan kombineras med vilken grundroll som helst</span></legend>
+          <label v-for="r in EXTRA_ROLES" :key="r.key" class="pick" :class="{ on: form.data.extraRoles.includes(r.key) }">
+            <input type="checkbox" :checked="form.data.extraRoles.includes(r.key)" @change="toggleExtra(r.key, $event.target.checked)" />
+            <span><strong>{{ r.label }}</strong><span class="muted small">{{ r.description }}</span></span>
+          </label>
+          <label v-for="r in FUTURE_ROLES" :key="r.key" class="pick disabled">
+            <input type="checkbox" disabled />
+            <span><strong>{{ r.label }} <span class="chip soon">Kommer senare</span></strong><span class="muted small">{{ r.description }}</span></span>
+          </label>
+          <small v-if="form.data.role === 'Admin'" class="faint">Admin har redan samma åtkomst som utbildningssamordnaren.</small>
         </fieldset>
 
         <div class="field">
@@ -414,6 +448,20 @@ tr.inactive td {
   background: var(--occ-near-bg);
   color: var(--occ-near-fg);
 }
+/* Tilläggsroll: ram i stället för fyllning, så att den skiljer sig från grundrollen. */
+.badge.extra {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  margin: 1px 4px 1px 0;
+}
+.chip.soon {
+  margin-left: 4px;
+  font-weight: 500;
+}
+.matrix .extra-col {
+  color: var(--accent);
+}
 .res-list {
   display: flex;
   flex-direction: column;
@@ -423,6 +471,7 @@ tr.inactive td {
   padding-left: 2px;
 }
 .matrix th[scope='row'] {
+  white-space: normal;
   font-weight: 500;
   color: var(--text);
   text-transform: none;
@@ -470,6 +519,13 @@ tr.inactive td {
 .pick.on {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+.pick.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pick.disabled:hover {
+  border-color: var(--border);
 }
 .pick input {
   margin-top: 3px;

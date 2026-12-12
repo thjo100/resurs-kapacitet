@@ -23,7 +23,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 | **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden. Livscykel per listvärde: Aktuell / Utgående / Ej supporterad och datum när supporten upphör (v1.9) |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
-| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Teammedlem / Planerare / Admin), kopplad resurs (valfri), aktiv, måste byta lösenord |
+| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), grundroll (Läsare / Teammedlem / Planerare / Admin), tilläggsroller (v1.18, kommaseparerade, t.ex. Utbildningssamordnare), kopplad resurs (valfri), aktiv, måste byta lösenord |
 | **Inställningar** | standardkapacitet, planeringstak, månadsfaktorer, färgtrösklar, kräv inloggning för läsning, lagringstid för logg |
 | **Release notes** | `ReleaseNotes.json` i koden – version, datum, rubrik, punkter (Nytt / Förbättrat / Rättat) |
 
@@ -234,3 +234,16 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Admin › Fokusområden (Planerare ser fliken och utser ansvariga; Admin lägger till, ändrar, sorterar, gör inaktiva och tar bort): `GET /api/focus-areas` (öppen, planerare ser också inaktiva), `POST /api/focus-areas`, `PUT /api/focus-areas/{id}`, `PUT /api/focus-areas/order` (alla id i ny ordning), `DELETE /api/focus-areas/{id}` och `POST /api/focus-areas/suggested`, som lägger till de nio förslagen som saknas. Allt loggas med typen Fokusområde.
     - Antalet personer räknar aktiva som har området. Nytt namn ger ny adress.
     - JSON: `focusAreas` och `profile.focusAreas`, se [egen-data.md](egen-data.md).
+
+### Tilläggsroller och Utbildningssamordnare (v1.18)
+
+43. ✅ **Tilläggsroller**
+    - Varje konto har en grundroll (Läsare, Teammedlem, Planerare eller Admin) och kan ha tilläggsroller ovanpå den. Den enda tilläggsrollen än så länge är Utbildningssamordnare. Funktionschef visas avstängd som "kommer senare".
+    - Sparas i `User.ExtraRoles` (text, kommaseparerad). Kolumnen är ett tillägg, så en äldre version kan köras mot samma databas. Roller som versionen inte känner till ger ingen behörighet men behålls när rollerna sparas.
+    - Inloggningen ger en Role-claim per roll. Kontot läses vid varje anrop (`Services/Roles.cs`, `OnValidatePrincipal`): en ändrad roll eller ett nytt namn gäller från nästa anrop, och ett konto som görs inaktivt eller tas bort loggas ut direkt.
+    - Policyer: `Utbildning` (andras kompetensplaner och planperioder) och `Kompetensmodell` (kompetensmatrisen och kurserna). Båda släpper in Utbildningssamordnare och Admin. Tilläggsrollen ger inte `Planner` eller `Admin`. Inga endpoints använder policyerna än; de kommer med kompetensmatrisen (v1.19) och kompetensplanerna (v1.20).
+    - API: `UserDto.ExtraRoles` och `MeDto.ExtraRoles` (listor). `UserRequest.ExtraRoles`: null lämnar rollerna orörda, `[]` tar bort alla. Stavningen rättas. En okänd roll ger 400 "Okänd tilläggsroll: X. Det går att ge Utbildningssamordnare.".
+    - Loggas: "Anna Svensson fick tilläggsrollen Utbildningssamordnare", "… har inte längre tilläggsrollen …". Tillsammans med andra ändringar blir det en rad ("Användare X ändrades: Roll: Läsare → Planerare, fick tilläggsrollen …"). Ett nytt konto loggas som "(Planerare + Utbildningssamordnare) skapades".
+    - Admin › Användare: formuläret har Grundroll och Tilläggsroller (kryssrutor med vad rollen får). Listan har kolumnen Tilläggsroller med märken och kan filtreras på grundroll eller tilläggsroll. Rollmatrisen har kolumnen + Samordnare och raderna Kompetensmatris och kurser och Andras kompetensplaner och planperioder (märkta Kommer).
+    - Användarmenyn visar alla roller, t.ex. "planerare · Planerare + Utbildningssamordnare". Frontend har `hasRole(roll)` och `isCoordinator` i `store.js` (`utils/roles.js`).
+    - Demokontot `planerare` är också utbildningssamordnare. Import och export av JSON är oförändrade, eftersom användare inte finns i JSON.
