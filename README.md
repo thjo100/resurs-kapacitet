@@ -164,7 +164,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Uppdragssammanställning** per förvaltningsobjekt/projekt.
 - **Ändringslogg.** Visar vem som ändrade vad och när. Den är sökbar, och ändringar från andra syns direkt.
 - **Frånvaro och semester** per resurs och månad, månadsfaktorer (t.ex. juli 25 %) och ett planeringstak.
-- **Admin.** Resurser, team, objekt, uppdrag, användare och inställningar.
+- **Admin.** Resurser, team, objekt, uppdrag, kontaktpersoner, användare och inställningar.
+  - Kontaktpersoner med ersättare. Ersättaren visas med en ikon överallt där kontaktpersonen står.
   - Import och export (Excel och JSON).
   - Nedladdning av databasen som säkerhetskopia.
   - Kopiera ett års plan till ett annat år.
@@ -179,11 +180,16 @@ Planerat (förslag): teamsidor, personsidor, sök, applikationsregister och tidk
 
 Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas av under *Admin → Inställningar*.
 
-| Roll | Kan |
+Varje konto har en grundroll:
+
+| Grundroll | Kan |
 |---|---|
 | Läsare | se allt (när inloggning krävs för läsning) |
+| Teammedlem | som Läsare, och redigera sin egen personsida |
 | Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro |
 | Admin | allt ovan, plus resurser, team, objekt, användare, inställningar och import |
+
+Ett konto kan också ha tilläggsroller ovanpå grundrollen (v1.18). Den första är **Utbildningssamordnare**, som ser allas kompetensplaner och ändrar kompetensmatrisen när de delarna kommer. Admin har samma åtkomst. Roller ges under *Admin → Användare*, och en ändrad roll gäller från nästa anrop.
 
 Inloggningen är medvetet enkel (en användartabell) eftersom appen ligger på intranätet. Säkerheten ser ut så här:
 

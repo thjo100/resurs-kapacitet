@@ -3,14 +3,17 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { loadPlanning, store, isAdmin, toast, toastError } from '../store.js'
+import { loadPlanning, store, isAdmin, toast, toastError, contactFor } from '../store.js'
+import { contactDetails } from '../utils/contacts.js'
 import { isValidSlug, slugify } from '../utils/richtext.js'
 import { STATUS } from '../utils/format.js'
-import { defaultCode } from '../utils/timecode.js'
+import { appProjKodError, defaultCode, DESCRIPTION_MAX } from '../utils/timecode.js'
 import { confirmDialog } from '../components/dialogs.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import ContactInput from '../components/ContactInput.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,6 +31,8 @@ const form = reactive({
   objectId: null,
   devOpsUrl: '',
   description: '',
+  projKod: '',
+  projKodDescription: '',
   isActive: true,
   values: {},
   contacts: { It: [], Verksamhet: [] },
@@ -41,7 +46,7 @@ async function load() {
     fields.value = await api.get('/api/applications/fields')
     if (isNew.value) {
       app.value = null
-      Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', isActive: true })
+      Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', projKod: '', projKodDescription: '', isActive: true })
       form.values = {}
       form.contacts = { It: [], Verksamhet: [] }
       form.assignmentIds = []
@@ -56,6 +61,8 @@ async function load() {
         objectId: a.object?.id ?? null,
         devOpsUrl: a.devOpsUrl ?? '',
         description: a.description ?? '',
+        projKod: a.projKod ?? '',
+        projKodDescription: a.projKodDescription ?? '',
         isActive: a.isActive,
       })
       form.values = Object.fromEntries(a.fields.map((f) => [f.fieldId, f.value ?? '']))
@@ -91,6 +98,7 @@ function linkAssignment() {
 }
 
 const slugError = computed(() => (form.slug && !isValidSlug(form.slug) ? 'Små bokstäver a–z, siffror och bindestreck.' : ''))
+const projKodError = computed(() => appProjKodError(form.projKod, form.projKodDescription))
 const urlError = computed(() => (form.devOpsUrl.trim() && !/^https?:\/\/\S+$/i.test(form.devOpsUrl.trim()) ? 'Länken ska börja med https://' : ''))
 const fieldError = (f) => {
   const v = (form.values[f.id] ?? '').trim()
@@ -106,7 +114,7 @@ const addContact = (kind) => form.contacts[kind].push({ key: ++keySeq, name: '',
 
 async function save() {
   if (!form.name.trim()) return toast('Ange ett namn.', { type: 'error' })
-  const anyError = slugError.value || urlError.value || fields.value.some(fieldError) || [...form.contacts.It, ...form.contacts.Verksamhet].some(emailError)
+  const anyError = slugError.value || urlError.value || projKodError.value || fields.value.some(fieldError) || [...form.contacts.It, ...form.contacts.Verksamhet].some(emailError)
   if (anyError) return toast('Rätta det som är markerat först.', { type: 'error' })
   busy.value = true
   try {
@@ -118,6 +126,8 @@ async function save() {
       objectId: form.objectId ?? 0,
       devOpsUrl: form.devOpsUrl,
       description: form.description,
+      projKod: form.projKod,
+      projKodDescription: form.projKodDescription,
       isActive: form.isActive,
       fields: Object.fromEntries(fields.value.map((f) => [f.id, (form.values[f.id] ?? '').trim() || null])),
       contacts: ['It', 'Verksamhet'].flatMap((kind) =>
@@ -211,6 +221,25 @@ function onAssignmentSaved(saved) {
             <input v-model.trim="form.devOpsUrl" class="input" type="url" maxlength="500" placeholder="https://dev.azure.com/…" :aria-invalid="!!urlError" />
             <small v-if="urlError" class="danger-text">{{ urlError }}</small>
           </label>
+          <label class="field">
+            <span>Projektkod, valfri</span>
+            <input
+              v-model.trim="form.projKod"
+              class="input code-input"
+              maxlength="12"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="t.ex. 994144IT"
+              :aria-invalid="!!projKodError"
+              aria-describedby="projkod-hint"
+            />
+            <small v-if="projKodError" id="projkod-hint" class="danger-text">{{ projKodError }}</small>
+            <small v-else id="projkod-hint" class="faint">Visas också på uppdragen som gäller applikationen.</small>
+          </label>
+          <label class="field">
+            <span>Beskrivning av projektkoden, valfri</span>
+            <textarea v-model="form.projKodDescription" class="input" rows="2" :maxlength="DESCRIPTION_MAX" placeholder="Behövs sällan. T.ex. vad som bokas på koden." />
+          </label>
           <label class="field full">
             <span>Adress</span>
             <span class="prefix">
@@ -257,7 +286,6 @@ function onAssignmentSaved(saved) {
       <section class="card">
         <header class="card-head"><h2>Kontaktpersoner</h2></header>
         <div class="card-body stack">
-          <datalist id="app-contact-people"><option v-for="n in people" :key="n" :value="n" /></datalist>
           <div v-for="(label, kind) in { It: 'IT (utanför teamet)', Verksamhet: 'Verksamheten' }" :key="kind" class="stack tight">
             <div class="row">
               <h3 class="sub-head">{{ label }}</h3>
@@ -266,14 +294,20 @@ function onAssignmentSaved(saved) {
             </div>
             <p v-if="!form.contacts[kind].length" class="faint small">Ingen angiven.</p>
             <div v-for="(c, i) in form.contacts[kind]" :key="c.key" class="contact-row">
-              <label class="field"><span>Namn</span><input v-model="c.name" class="input" maxlength="120" list="app-contact-people" /></label>
-              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" placeholder="t.ex. Objektägare" /></label>
+              <label class="field"><span>Namn</span><ContactInput v-model="c.name" :extra="people" :hint="false" /></label>
+              <!-- Tomma fält visar uppgifterna ur kontaktregistret (v1.14). -->
+              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" :placeholder="contactFor(c.name)?.role ?? 't.ex. Objektägare'" /></label>
               <label class="field">
                 <span>E-post</span>
-                <input v-model.trim="c.email" class="input" type="email" maxlength="200" :aria-invalid="!!emailError(c)" />
+                <input v-model.trim="c.email" class="input" type="email" maxlength="200" :placeholder="contactFor(c.name)?.email ?? ''" :aria-invalid="!!emailError(c)" />
                 <small v-if="emailError(c)" class="danger-text">{{ emailError(c) }}</small>
               </label>
               <button type="button" class="btn ghost icon sm danger" :aria-label="`Ta bort ${c.name || 'kontaktpersonen'}`" @click="form.contacts[kind].splice(i, 1)"><Icon name="trash" :size="15" /></button>
+              <small v-if="contactFor(c.name)" class="row-hint muted">
+                <Icon name="contact" :size="12" />
+                <span>Kontaktperson{{ contactDetails(contactFor(c.name)) ? `: ${contactDetails(contactFor(c.name))}` : '' }}. Tomma fält visar uppgifterna ur kontaktregistret.</span>
+                <SubstituteBadge :name="c.name" />
+              </small>
             </div>
           </div>
         </div>
@@ -345,6 +379,14 @@ function onAssignmentSaved(saved) {
   font-family: var(--mono);
   font-size: var(--fs-table);
 }
+.code-input {
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+.code-input::placeholder {
+  font-family: var(--font);
+  text-transform: none;
+}
 .sub-head {
   margin: 0;
   font-size: var(--fs-sm);
@@ -361,6 +403,14 @@ function onAssignmentSaved(saved) {
 }
 .contact-row > .btn {
   margin-bottom: 3px;
+}
+.row-hint {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -2px;
 }
 .asg-row {
   display: flex;

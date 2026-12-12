@@ -1,17 +1,21 @@
 <script setup>
-// Utvecklare (/utvecklare): alla personer som en resultatlista med sök, team- och typfilter.
+// Utvecklare (/utvecklare): alla personer som en resultatlista med sök, team-, typ- och kompetensfilter.
 // Varje kort leder till personsidan. Det personen valt att dölja visas inte här heller.
+// Kompetensfiltret (v1.16) väljer ur katalogen och kräver alla valda: /utvecklare?kompetens=Vue&kompetens=.NET.
+// Fokusområdet (v1.17) väljs i en lista: /utvecklare?fokus=frontend. Områdesansvariga visas då först.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, toastError } from '../store.js'
+import { store, toastError, usePref } from '../store.js'
 import { monthLabel } from '../utils/pages.js'
 import { highlight } from '../utils/search.js'
-import { filterPeople, freeHours, sortPeople, PEOPLE_SORTS } from '../utils/people.js'
+import { filterPeople, focusNames, freeHours, sortPeople, PEOPLE_SORTS } from '../utils/people.js'
+import { skillKey, topSkills } from '../utils/skills.js'
 import { fmt } from '../utils/format.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
+import SkillPicker from '../components/SkillPicker.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,16 +26,47 @@ const MAX_SKILLS = 6
 const q = ref(String(route.query.q ?? ''))
 const team = ref(String(route.query.team ?? ''))
 const type = ref(String(route.query.typ ?? ''))
-const sortBy = ref(PEOPLE_SORTS.some((s) => s.id === route.query.sort) ? String(route.query.sort) : 'namn')
+// Sorteringen man valt sparas och gäller nästa gång. En länk med ?sort= går före.
+const validSort = (v) => PEOPLE_SORTS.some((s) => s.id === v)
+const sortPref = usePref('utvecklare.sortering', 'namn', validSort)
+const sortBy = ref(validSort(route.query.sort) ? String(route.query.sort) : sortPref.value)
+watch(sortBy, (v) => (sortPref.value = v))
 const inactive = ref(route.query.inaktiva === '1')
-watch([q, team, type, sortBy, inactive], () => {
-  const query = { q: q.value.trim() || undefined, team: team.value || undefined, typ: type.value || undefined }
+const focus = ref(String(route.query.fokus ?? ''))
+// En länk till ett fokusområde när sidan redan är öppen, t.ex. från sökningen.
+watch(
+  () => route.query.fokus,
+  (v) => (focus.value = String(v ?? '')),
+)
+const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String)
+const skills = ref(asList(route.query.kompetens))
+// En länk till en kompetens när sidan redan är öppen, t.ex. från sökningen.
+watch(
+  () => route.query.kompetens,
+  (v) => {
+    const next = asList(v)
+    if (next.join('\n') !== skills.value.join('\n')) skills.value = next
+  },
+)
+watch([q, team, type, sortBy, inactive, skills, focus], () => {
+  const query = { q: q.value.trim() || undefined, team: team.value || undefined, typ: type.value || undefined, fokus: focus.value || undefined }
+  if (skills.value.length) query.kompetens = skills.value
   if (sortBy.value !== 'namn') query.sort = sortBy.value
   if (inactive.value) query.inaktiva = '1'
   router.replace({ query })
 })
 
+const catalog = ref([])
+const focusAreas = ref([])
 onMounted(async () => {
+  api
+    .get('/api/skills')
+    .then((list) => (catalog.value = list))
+    .catch(() => (catalog.value = []))
+  api
+    .get('/api/focus-areas')
+    .then((list) => (focusAreas.value = list.filter((a) => a.isActive)))
+    .catch(() => (focusAreas.value = []))
   try {
     data.value = await api.get('/api/people')
   } catch (e) {
@@ -50,23 +85,49 @@ const hasNoTeam = computed(() => people.value.some((p) => !p.team))
 const types = computed(() => [...new Set(people.value.map((p) => p.type))])
 const inactiveCount = computed(() => people.value.filter((p) => !p.isActive).length)
 const shown = computed(() =>
-  sortPeople(filterPeople(people.value, { q: q.value, team: team.value, type: type.value, inactive: inactive.value }), sortBy.value),
+  sortPeople(
+    filterPeople(people.value, {
+      q: q.value,
+      team: team.value,
+      type: type.value,
+      skills: skills.value,
+      focus: focus.value,
+      inactive: inactive.value,
+    }),
+    sortBy.value,
+    focus.value,
+  ),
 )
-const filtered = computed(() => !!(q.value.trim() || team.value || type.value))
+const filtered = computed(() => !!(q.value.trim() || team.value || type.value || skills.value.length || focus.value))
 function clearFilters() {
   q.value = ''
   team.value = ''
   type.value = ''
+  skills.value = []
+  focus.value = ''
 }
+// Det valda fokusområdet: beskrivningen visas ovanför träffarna.
+const focusArea = computed(() => focusAreas.value.find((a) => a.slug === focus.value) ?? null)
+// Fokusområden personen är områdesansvarig för.
+const responsibleFor = (p) => (p.focusAreas ?? []).filter((f) => f.isResponsible).map((f) => f.name)
+// De tolv vanligaste kompetenserna bland dem som visas. Ett klick lägger till kompetensen i filtret.
+const common = computed(() => (shown.value.length > 1 ? topSkills(shown.value, 12, skills.value) : []))
+const selected = computed(() => new Set(skills.value.map(skillKey)))
+const isSelected = (s) => selected.value.has(skillKey(s))
 
 const TYPE_LABELS = { Intern: 'Interna', Konsult: 'Konsulter', Praktikant: 'Praktikanter' }
 const thresholds = computed(() => store.planning?.settings)
 // Det första ordet i sökningen markeras i namn och kompetenser.
 const term = computed(() => q.value.trim().split(/\s+/)[0] ?? '')
 const matches = (s) => !!term.value && s.toLowerCase().includes(term.value.toLowerCase())
-// Kompetenser som matchar sökningen visas först.
-const skillsOf = (p) => [...p.skills].sort((a, b) => matches(b) - matches(a))
-const subtitle = (p) => [p.role, p.type !== 'Intern' ? p.type.toLowerCase() : null].filter(Boolean).join(', ')
+// Valda kompetenser och de som matchar sökningen visas först.
+const rank = (s) => (isSelected(s) ? 2 : matches(s) ? 1 : 0)
+const skillsOf = (p) => [...p.skills].sort((a, b) => rank(b) - rank(a))
+// Roll, typ och fokusområden: "Systemutvecklare, konsult · Frontend, Backend".
+const subtitle = (p) =>
+  [[p.role, p.type !== 'Intern' ? p.type.toLowerCase() : null].filter(Boolean).join(', '), focusNames(p).join(', ')]
+    .filter(Boolean)
+    .join(' · ')
 const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'Fullt belagd')
 </script>
 
@@ -100,6 +161,13 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
           <option v-for="t in types" :key="t" :value="t">{{ TYPE_LABELS[t] ?? t }}</option>
         </select>
       </label>
+      <label v-if="focusAreas.length" class="sel">
+        <span class="sr-only">Fokusområde</span>
+        <select v-model="focus" class="input">
+          <option value="">Alla fokusområden</option>
+          <option v-for="a in focusAreas" :key="a.id" :value="a.slug">{{ a.name }}</option>
+        </select>
+      </label>
       <label v-if="inactiveCount" class="checkbox small">
         <input v-model="inactive" type="checkbox" />
         Visa inaktiva ({{ inactiveCount }})
@@ -111,6 +179,30 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
           <option v-for="s in PEOPLE_SORTS" :key="s.id" :value="s.id">{{ s.label }}</option>
         </select>
       </label>
+    </div>
+    <div v-if="catalog.length" class="skill-filter">
+      <SkillPicker
+        v-model="skills"
+        :catalog="catalog"
+        :allow-new="false"
+        :browse="false"
+        :max="10"
+        :suggestions="common"
+        suggestions-label="Vanligast i urvalet"
+        label="Filtrera på kompetens"
+        placeholder="Filtrera på kompetens, t.ex. Vue"
+      />
+    </div>
+
+    <div v-if="focusArea" class="focus-info small">
+      <Icon name="target" :size="16" />
+      <span>
+        <strong>{{ focusArea.name }}</strong><template v-if="focusArea.description"> – {{ focusArea.description }}</template>
+        <span class="muted">
+          · {{ focusArea.responsible.length === 1 ? 'Områdesansvarig' : 'Områdesansvariga' }}:
+          {{ focusArea.responsible.length ? focusArea.responsible.map((r) => r.name).join(', ') : 'ingen ännu' }}
+        </span>
+      </span>
     </div>
 
     <p v-if="data" class="count muted small" aria-live="polite">
@@ -141,13 +233,16 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
                 <span v-if="p.team" class="chip dot" :style="{ '--chip-color': p.team.color }">{{ p.team.name }}</span>
                 <span v-else class="chip">Utan team</span>
                 <span v-if="p.isTeamLead" class="chip">Teamledare</span>
+                <span v-for="a in responsibleFor(p)" :key="a" class="chip resp" :title="`Områdesansvarig för ${a}`"><Icon name="target" :size="11" />{{ a }}</span>
                 <span v-if="!p.isActive" class="chip">Inaktiv</span>
               </span>
             </div>
           </div>
           <span v-if="p.status" class="status-bubble small"><span class="sr-only">Just nu:</span><span class="ellipsis">{{ p.status }}</span></span>
           <div v-if="p.skills.length" class="tags">
-            <span v-for="s in skillsOf(p).slice(0, MAX_SKILLS)" :key="s" class="tag" :class="{ hit: matches(s) }">{{ s }}</span>
+            <span v-for="s in skillsOf(p).slice(0, MAX_SKILLS)" :key="s" class="tag" :class="{ hit: matches(s), on: isSelected(s) }">
+              <Icon v-if="isSelected(s)" name="check" :size="11" />{{ s }}
+            </span>
             <span v-if="p.skills.length > MAX_SKILLS" class="tag more">+{{ p.skills.length - MAX_SKILLS }}</span>
           </div>
           <div v-if="p.capacity" class="pc-occ">
@@ -290,9 +385,37 @@ mark {
   background: var(--surface-2);
   color: var(--text-muted);
 }
-.tag.hit {
+.tag.hit,
+.tag.on {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.tag.on {
+  border-color: var(--accent);
+}
+.chip.resp {
+  gap: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.focus-info {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  max-width: 760px;
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.focus-info > .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.skill-filter {
+  max-width: 640px;
+  margin-bottom: var(--sp-3);
 }
 .tag.more {
   background: transparent;

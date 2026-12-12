@@ -1,5 +1,6 @@
 <script setup>
 // Personsida (/person/:slug): bild och omslag, status, om mig, uppdrag, beläggning, kompetenser och fakta.
+// Fokusområden (v1.17) står i Fakta, och den som är områdesansvarig får en märkning under namnet.
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
@@ -13,7 +14,10 @@ import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LinkList from '../components/LinkList.vue'
+import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { defaultCode } from '../utils/timecode.js'
+import { dateText, nextChange, periodText } from '../utils/employment.js'
+import { todayIso } from '../utils/lifecycle.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -60,13 +64,21 @@ const windowPct = computed(() => {
   return Number.isFinite(v) ? Math.round(v) : null
 })
 const yearSum = computed(() => ({ a: sumArr(person.value?.yearAllocated), c: sumArr(person.value?.yearCapacity) }))
+// Graden i dag och nästa ändring (v1.15), sedan anställningens start och slut.
 const availability = computed(() => {
   const p = person.value
-  const parts = [`${p.employmentPercent} %`]
-  if (p.startDate) parts.push(`från ${fmtDate(p.startDate)}`)
-  if (p.endDate) parts.push(`till ${fmtDate(p.endDate)}`)
-  return parts.join(' ')
+  const parts = [`${p.employmentNow ?? p.employmentPercent} %`]
+  const next = nextChange(p.employmentPercent, p.employmentPeriods ?? [])
+  if (next) parts.push(`${next.percent} % från ${dateText(next.date)}`)
+  const employed = [p.startDate && `från ${fmtDate(p.startDate)}`, p.endDate && `till ${fmtDate(p.endDate)}`].filter(Boolean)
+  if (employed.length) parts.push(`anställd ${employed.join(' ')}`)
+  return parts.join(' · ')
 })
+// Perioder med annan grad som pågår eller kommer. Anteckningen finns bara med för den som får se den.
+const periods = computed(() => (person.value?.employmentPeriods ?? []).filter((x) => !x.endDate || x.endDate >= todayIso()))
+// Fokusområden (v1.17): de personen är områdesansvarig för först.
+const focusAreas = computed(() => person.value?.focusAreas ?? [])
+const responsibleFor = computed(() => focusAreas.value.filter((f) => f.isResponsible))
 const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : 'Redigera sidan'))
 </script>
 
@@ -92,12 +104,17 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
         <div class="profile-head">
           <PersonPhoto class="photo" :id="person.id" :name="person.name" :version="person.photoVersion" :size="116" />
           <div class="ph-text">
-            <h1>{{ person.name }} <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
+            <h1>{{ person.name }}<SubstituteBadge :name="person.name" /> <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
             <p class="muted">
               {{ subtitle }}<template v-if="subtitle && person.team"> · </template>
               <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
             </p>
             <span v-if="person.status" class="status-bubble"><span class="sr-only">Just nu:</span>{{ person.status }}</span>
+            <span v-if="responsibleFor.length" class="row wrap resp-row">
+              <RouterLink v-for="f in responsibleFor" :key="f.id" class="badge resp" :to="{ path: '/utvecklare', query: { fokus: f.slug } }" :title="`Alla med fokus på ${f.name}`">
+                <Icon name="target" :size="13" /> Områdesansvarig {{ f.name }}
+              </RouterLink>
+            </span>
           </div>
           <div class="row wrap ph-actions">
             <RouterLink v-if="person.canEdit" class="btn primary" :to="`/person/${person.slug}/redigera`"><Icon name="edit" :size="16" /> {{ editLabel }}</RouterLink>
@@ -139,11 +156,13 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
                 <tbody>
                   <tr v-for="a in person.assignments" :key="a.id">
                     <td>
-                      <RouterLink :to="{ path: '/uppdrag', query: { q: a.name } }">{{ a.name }}</RouterLink>
+                      <RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink>
                       <span v-if="a.objectName" class="chip dot obj" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
                     </td>
                     <td>
                       <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
+                      <!-- Utan egen tidkod: grund-tidkoden från objektet (v1.12). -->
+                      <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
                       <span v-else class="faint">–</span>
                     </td>
                     <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
@@ -190,7 +209,7 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
           <section v-if="person.skills.length && shows('kompetenser')" class="card">
             <header class="card-head"><h2>Kompetenser</h2></header>
             <div class="card-body tags">
-              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/sok', query: { q: s } }" :title="`Sök fler med ${s}`">{{ s }}</RouterLink>
+              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/utvecklare', query: { kompetens: s } }" :title="`Fler som kan ${s}`">{{ s }}</RouterLink>
             </div>
           </section>
 
@@ -213,8 +232,22 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
               </dd>
               <dt>Roll</dt>
               <dd>{{ person.role ?? '–' }}{{ person.type !== 'Intern' ? ` (${person.type.toLowerCase()})` : '' }}</dd>
+              <template v-if="focusAreas.length">
+                <dt>{{ focusAreas.length === 1 ? 'Fokusområde' : 'Fokusområden' }}</dt>
+                <dd class="tags focus-tags">
+                  <RouterLink v-for="f in focusAreas" :key="f.id" class="tag" :class="{ on: f.isResponsible }" :to="{ path: '/utvecklare', query: { fokus: f.slug } }" :title="f.isResponsible ? `Områdesansvarig för ${f.name}` : `Fler med fokus på ${f.name}`">
+                    <Icon v-if="f.isResponsible" name="target" :size="11" />{{ f.name }}
+                  </RouterLink>
+                </dd>
+              </template>
               <dt>Tillgänglighet</dt>
               <dd>{{ availability }}</dd>
+              <template v-if="periods.length">
+                <dt>Sysselsättning</dt>
+                <dd>
+                  <span v-for="x in periods" :key="x.id" class="abs">{{ periodText(x) }}{{ x.note ? ` (${x.note})` : '' }}</span>
+                </dd>
+              </template>
               <template v-if="shows('belaggning') && person.absences.length">
                 <dt>Frånvaro</dt>
                 <dd>
@@ -319,6 +352,26 @@ tfoot th {
 }
 .abs {
   display: block;
+}
+.resp-row {
+  gap: 6px;
+}
+.badge.resp {
+  gap: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
+}
+.badge.resp:hover {
+  text-decoration: underline;
+}
+.focus-tags {
+  gap: 4px;
+}
+.focus-tags .tag.on {
+  gap: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .badge.role {
   background: var(--accent-soft);

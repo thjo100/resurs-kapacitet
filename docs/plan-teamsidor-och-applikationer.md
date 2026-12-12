@@ -47,7 +47,7 @@ Teamen har uppdragsmatriser med kolumnerna Applikation(Namn), Ramverk, JS-ramver
 ## Beslut och tolkningar
 
 - **Tidkod** = ProjKod + VHTKod + SpecKod. Visas som `71420 · 3120 · 0418`.
-- Tidkoden sitter på **uppdraget**, inte på applikationen. Ett uppdrag har oftast en tidkod, i sällsynta fall flera. En av dem är standard och visas först. Varje tidkod kan ha en valfri benämning, t.ex. "Utveckling". Koderna sparas som text så att nollor först behålls.
+- Tidkoden sitter på **uppdraget**, inte på applikationen. Ett uppdrag har oftast en tidkod, i sällsynta fall flera. En av dem är standard och visas först. Varje tidkod kan ha en valfri beskrivning, t.ex. "Utveckling" (hette benämning före v1.14.2). Koderna sparas som text så att nollor först behålls.
 - En liten **kopieringsknapp** finns överallt där en tidkod visas. Förslag på kopierat format: `71420 3120 0418`. Formatet ska bekräftas.
 - Uppdrag och applikationer kopplas **många-till-många**. Oftast har en applikation ett uppdrag, men det kan vara flera (t.ex. förvaltning och vidareutveckling). Ett uppdrag kan gälla flera applikationer (t.ex. Kundportal 2.0 för Mina sidor och Bokning).
 - **Teammedlem** = Läsare plus att redigera sin egen personsida. Kontot kopplas till en resurs. Admin skapar kontot, även för flera resurser på en gång. Rollen läggs sist i `UserRole`.
@@ -167,6 +167,48 @@ Så blev det i v1.10:
 - Vyn Uppdrag kan visa en platt lista (Per objekt eller Lista, sparas i webbläsaren) med summa och sortering. Personerna i ett utfällt uppdrag och initialerna länkar till personsidan.
 - Rollback till v1.9 går bra: `PersonLinks` är en ny tabell som den äldre versionen inte läser.
 
+### v1.11 · Förslag och uppdragssidan (storlek: liten)
+
+Så blev det i v1.11:
+
+- Knappen Ge förslag i toppen (och i Mer-menyn på mobilen). Alla kan lämna ett förslag, även utan inloggning; typ (Ny funktion, Förbättring, Fel), rubrik, beskrivning, sidan och versionen sparas. Inloggade ser sina förslag med status och svar under Mina förslag. Tabellen `Feedback`, API:t `/api/feedback` (`POST` för alla med en egen gräns på 20 per kvart, `GET /mine` för inloggade, resten bara Admin).
+- Admin › Förslag: status Ny → Planerad → Pågår → Klar/Avvisad, svar, Klar i version, ta bort. Kopiera som uppgift ger Markdown som kan klistras in i Claude Code (eller ett ärende) och implementeras direkt; alla öppna kan kopieras eller laddas ned som Markdown. Varje ändring loggas i ändringsloggen (typ Förslag).
+- Uppdragssidan `/uppdrag/{id}` (`GET /api/assignments/{id}/page?year=`): nyckeltal, bemanning per månad, fakta, kopplingar (applikationer, team, förvaltningsobjekt), tidkoder och de senaste ändringarna. Visa är standard när man klickar på ett uppdrag; pennan eller Redigera öppnar formuläret.
+- Tolkning: "alla tidrapporter som ska kunna kopieras" är uppdragets tidkoder, eftersom tidrapportering inte ingår (se Beslut). Hela koden kopieras som `71420 3120 0418`, Kopiera alla som tabb-separerad text med rubrikrad, så att den kan klistras in i Excel.
+- Förslagen ingår inte i JSON-exporten; de följer med i databasbackupen.
+- Rollback till v1.10 går bra: `Feedback` är en ny tabell som den äldre versionen inte läser.
+
+### v1.12 · Projektkod på applikationer, grund-tidkod på objekt och projekt (storlek: liten)
+
+Från förslag #1 och önskemål efter det. Så blev det i v1.12:
+
+- ProjKod får ha bokstäver A–Z (`994144IT`) och sparas med versaler, i formuläret, i matrisimporten, i JSON och i sökningen. VHTKod och SpecKod är fortfarande bara siffror, så att ett O i stället för en nolla upptäcks där.
+- En applikation kan ha en egen projektkod (`Application.ProjKod`) och en beskrivning av den (`ProjKodDescription`). Tolkning: tidkoden sitter fortfarande på uppdraget (se Beslut). Applikationens projektkod är en egen uppgift som inte kopplar till något uppdrag och inte behöver vara unik. Den visas på applikationssidan och på uppdragssidan under Kopplingar, bredvid förvaltande team.
+- En tidkod kan ha en beskrivning (`AssignmentTimeCode.Description`, fritext, högst 500 tecken). Den behövs sällan, så i formuläret klickas den fram med pennan på raden. Ändringsloggen säger bara att en beskrivning ändrats.
+- Förvaltningsobjekt och projekt kan ha en grund-tidkod: ProjKod, VHTKod, SpecKod och beskrivning (`WorkObject.ProjKod`, `VhtKod`, `SpecKod` och `CodeDescription`, som ligger i kolumnen `ProjKodDescription`). Samma regler som uppdragens tidkoder, men den behöver inte vara unik. Tolkning: den ärvs bara vid visning. Ett uppdrag utan egen tidkod visar objektets kod märkt "från projektet" eller "från objektet" (`InheritedCode` i sidornas svar). Inget kopieras till uppdraget, så en ändrad grund-tidkod slår igenom direkt, och en egen tidkod på uppdraget gäller alltid före. Kopiera tidkoder tar med den. Excel-exporten och matrisimporten använder bara uppdragens egna tidkoder, eftersom matrisimporten kopplar en tidkod till uppdraget som har den.
+- Rubrikerna för sifferkolumner står till höger, ovanför siffrorna.
+- Excel-exporten och matrisimporten är oförändrade: kolumnen ProjKod i matrisen är fortfarande tidkoden på uppdraget.
+- Rollback till v1.11 går bra: migreringarna (`ProjektkodOchBeskrivning`, `GrundProjektkod`, `GrundTidkod`) lägger bara till valfria kolumner som den äldre versionen inte läser.
+
+**v1.12.1 (rättning):** VHTKod och SpecKod får också ha bokstäver A–Z och sparas med versaler, precis som ProjKod. Beslutet i v1.12 att hålla dem till siffror (för att upptäcka O i stället för 0) ändrades efter återkoppling: koderna är fritext i tidrapporteringen. Gäller formuläret, grund-tidkoden, matrisimporten, JSON-importen och sökningen. Ingen migrering (kolumnerna är redan text), så rollback till v1.12.0 går bra, men en kod med bokstäver i VHTKod eller SpecKod går då inte att spara om utan att ändras.
+
+### v1.14 · Kontaktpersoner med ersättare (storlek: liten)
+
+Önskemål: kontaktpersoner som hanteras på ett ställe, med ersättare som syns överallt. Så blev det i v1.14:
+
+- Ny flik Admin › Kontaktpersoner (planerare och admin) med ett kontaktregister: namn, roll, organisation, e-post och telefon (`Contact`). Kryssrutan Har ersättare visar en lista där ersättaren väljs bland de andra kontaktpersonerna (`Contact.SubstituteId`). En person kan inte vara sin egen ersättare, och ersättarna kan inte gå i ring (A → B → A).
+- Tolkning: teamledare, objektägare, beställare, ansvarig och applikationernas kontaktpersoner är fortfarande text och kopplas till registret på namnet (stora och små bokstäver och extra mellanslag räknas lika, `Contacts.Key` och `contactKey`). Inga nya kolumner på de befintliga tabellerna, inga namn behöver rättas först, och man kan fortfarande skriva ett namn som inte finns i registret. Byter man namn i registret ändras namnet överallt där det används.
+- Fälten för namnen föreslår kontaktpersonerna (`ContactInput.vue`) och visar roll, organisation och ersättare under fältet. Teamledare och applikationernas kontaktpersoner föreslår också resurserna.
+- Har kontaktpersonen en ersättare visas ersättningsikonen och ersättarens namn bredvid namnet (`SubstituteBadge.vue`, `ContactName.vue`): på team-, person-, uppdrags- och applikationssidorna, i tabellerna under Admin, i uppdragsformuläret och i sökningen. Registret skickas med i planeringen (`PlanningDto.Contacts`), så alla vyer kan slå upp ersättaren utan fler anrop.
+- Applikationssidan hämtar e-post, telefon och roll från registret när de saknas på applikationen.
+- Under registret listas namn som används men saknas bland kontaktpersonerna (`/api/contacts/usage`). De kan läggas till ett och ett eller alla på en gång (`/api/contacts/bulk`). Tas en kontaktperson bort står namnet kvar där det används, men utan ersättare.
+- Sökningen hittar kontaktpersonerna i registret, även de som inte används någonstans, på roll, organisation, e-post, telefon och ersättare. JSON-exporten och -importen har en ny del `contacts` (se `docs/egen-data.md`).
+- Rollback till v1.13 går bra: migreringen `Kontaktpersoner` lägger bara till tabellen `Contacts`, som den äldre versionen inte läser. Registret finns kvar i databasen och syns igen efter uppgradering.
+
+**v1.14.1:** Samma tidkod kan finnas flera gånger på ett uppdrag om benämningen skiljer (t.ex. Del1 och Del2). Samma kod och samma benämning (utan hänsyn till versaler), eller två rader utan benämning, stoppas fortfarande, och en tidkod hör fortfarande bara till ett uppdrag. Indexet på ProjKod, VHTKod och SpecKod är därför inte unikt längre (migreringen `TidkodFleraGanger`); reglerna kontrolleras i `Services/TimeCodes.cs`. Rader som sparas om behåller sitt id: först paras samma kod och benämning ihop, sedan samma kod. Benämningen visas efter SpecKod på uppdragssidan, i verktygstipset och i Kopiera alla (kolumnerna Uppdrag, ProjKod, VHTKod, SpecKod, Benämning). Rollback till v1.14.0 går bra, den äldre versionen behöver inte det unika indexet, men ett uppdrag med samma kod två gånger går då inte att spara om utan att en rad tas bort.
+
+**v1.14.2:** Benämningen heter **Beskrivning** och är en del av tidkoden, som i tidrapporten där man filtrerar på den. Den står inne i tidkodens ruta efter SpecKod (`TimeCode.vue`, `descriptionPart` i `utils/timecode.js`) och kopieras med ett klick som ProjKod, VHTKod och SpecKod. Den är tom om man inte fyller i den: inget exempel i fältet, och grund-tidkodens rad i Kopiera alla har en tom Beskrivning. Standardkoden märks med en egen Standard-etikett när uppdraget har flera koder. Den längre texten från v1.12 heter nu **Anteckning**. Bara texter i gränssnittet och meddelanden ändras; fälten heter fortfarande `label` och `description` i API:t och i JSON, och sökningen hittar beskrivningen. Ingen migrering, rollback till v1.14.1 går bra.
+
 ## Därför blir det inga breaking changes
 
 - **Databasen:** bara nya tabeller och valfria kolumner. Inget byter namn eller tas bort. Migreringen körs med backup först, som i dag.
@@ -174,7 +216,7 @@ Så blev det i v1.10:
 - **JSON:** gamla filer importeras som förut, och delar som saknas lämnas orörda. Äldre versioner hoppar över okända delar (`JsonImport.Options` använder standardinställningen som ignorerar okända fält). Import tar aldrig bort något.
 - **Excel:** planeringen har samma kolumner. Nya kolumner i uppdragsexporten läggs sist.
 - **Roller:** alla behåller sin roll. Teammedlem är ny.
-- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…`, `/sok` och `/utvecklare` (v1.10).
+- **Adresser:** alla sidor finns kvar. Nytt: `/team/…`, `/person/…`, `/sok`, `/utvecklare` (v1.10) och `/uppdrag/{id}` (v1.11).
 
 ## Öppna frågor till teamledarna
 

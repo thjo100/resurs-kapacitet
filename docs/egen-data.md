@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`, `focusAreas`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -30,7 +30,7 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "about": "Vi förvaltar kärnsystemen.", // Om oss, vanlig text med radbrytningar
       "orderInfo": "Beskriv behovet i formuläret.\nVi återkommer inom en vecka.",
       "links": [{ "label": "Teamets board", "url": "https://dev.azure.com/exempel/plattform" }], // ersätter alla länkar
-      "hiddenSections": ["belaggning"]      // dölj belaggning och/eller uppdrag
+      "hiddenSections": ["belaggning"]      // dölj belaggning, uppdrag och/eller kompetenser (v1.16.1)
     }
   }
 ],
@@ -42,7 +42,8 @@ Ett team kan ha en valfri del `page` och en resurs en valfri del `profile`. Sakn
       "status": "Release av UppdragY i januari.", // Just nu
       "statusUntil": "2027-01-31",               // valfritt: när statusen försvinner
       "about": "<p>Hej! Fråga mig om <b>.NET</b>.</p>", // Om mig, rensas till tillåten formatering
-      "skills": [".NET", "C#", "Vue"],
+      "skills": [".NET", "C#", "Vue"],          // från v1.16 kopplade till kompetenskatalogen
+      "focusAreas": ["Backend", "DevOps och drift"], // v1.17, högst tre, se Fokusområden nedan
       "coverColor": "#4f6bed",
       "coverPattern": "lines",                  // none, lines eller dots
       "hiddenSections": ["andringar"],          // uppdrag, belaggning, kompetenser, andringar
@@ -72,6 +73,8 @@ applikationer, saknas de lämnas uppdraget orört.
     "object": "Område A",
     "devOpsUrl": "https://dev.azure.com/exempel/arendehantering",
     "description": "Handläggning av ärenden.",
+    "projKod": "994144IT",                    // valfritt (v1.12): applikationens egen projektkod
+    "projKodDescription": "Förvaltningsprojektet.", // valfritt (v1.12): beskrivning av projektkoden
     "fields": { "Ramverk": ".NET 10", "Databas": "SQL Server" }, // fältnamn → värde, tomt värde tar bort
     "contactsIt": [{ "name": "Kalle Anka", "role": "Utvecklare", "email": "kalle@exempel.se" }],
     "contactsBusiness": [{ "name": "Karin Holm" }]  // listorna ersätter kontaktpersonerna när de är med
@@ -81,17 +84,35 @@ applikationer, saknas de lämnas uppdraget orört.
   {
     "name": "UppdragX",
     "timeCodes": [
-      { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true },
-      { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning" }
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0418", "label": "Utveckling", "isDefault": true }, // label: beskrivning, en del av koden
+      { "projKod": "71420", "vhtKod": "3120", "specKod": "0419", "label": "Förvaltning",
+        "description": "Fel och driftstöd." }  // description: valfri anteckning (v1.12)
     ],
     "applications": ["Ärendehantering"]       // applikationerna med namn
   }
 ]
 ```
 
-Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: bara siffror, ProjKod och
-VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
-uppdrag. Värden i listfält som inte finns läggs till i listan.
+Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i appen gäller: siffror och bokstäver
+A–Z i alla delar, till exempel 994144IT IT20, som sparas med versaler (VHTKod och SpecKod från v1.12.1), ProjKod och VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
+uppdrag. På samma uppdrag kan koden finnas flera gånger om `label` skiljer (v1.14.1). Värden i listfält som inte finns läggs till i listan.
+
+Applikationens `projKod` (v1.12) följer samma regler som ProjKod men är inte en tidkod och kopplar inte till något
+uppdrag. Utelämnad lämnas den orörd, tom text tar bort den. `projKodDescription` kräver en `projKod`. Beskrivningarna
+får vara högst 500 tecken.
+
+Förvaltningsobjekt och projekt i `objects` kan ha en grund-tidkod, `timeCode` (v1.12). Den gäller för uppdragen i
+objektet som inte har en egen tidkod. Samma regler som uppdragens tidkoder: `projKod` och `vhtKod` behövs, `specKod`
+och `description` är valfria. Utelämnad lämnas den orörd, en helt tom kod tar bort den.
+
+```jsonc
+"objects": [
+  {
+    "name": "Projekt Nova", "type": "Projekt",
+    "timeCode": { "projKod": "90210", "vhtKod": "4100", "specKod": "", "description": "Uppdrag utan egen tidkod rapporterar här." }
+  }
+]
+```
 
 ## Livscykel och uppgraderingar (från v1.9)
 
@@ -120,6 +141,92 @@ del som saknas lämnar livscykeln orörd. Exporten tar bara med värden som inte
 I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera värden åtskilda av semikolon. Registret
 laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under
 Applikationer → Importera från Excel.
+
+## Kontaktpersoner (från v1.14)
+
+Delen `contacts` är kontaktregistret under Admin › Kontaktpersoner. Kontaktpersonerna kopplas på **namnet** till
+teamledare (`lead`), objektägare (`owner`), beställare (`requester`), ansvariga (`responsible`) och applikationernas
+kontaktpersoner (`contactsIt`, `contactsBusiness`), som fortfarande skrivs som text. `substitute` är ersättarens namn,
+och ersättaren ska också finnas bland kontaktpersonerna, i filen eller redan i appen. Ordningen i filen spelar ingen roll.
+
+```jsonc
+"contacts": [
+  { "name": "Maria Lund", "role": "Förvaltningsledare", "organization": "Verksamhetsstöd", "email": "maria.lund@exempel.se" },
+  {
+    "name": "Karin Holm", "role": "Objektägare", "organization": "Verksamhetsstöd",
+    "email": "karin.holm@exempel.se", "phone": "010-123 45 67",
+    "substitute": "Maria Lund"      // har ersättare; "" tar bort ersättaren
+  }
+]
+```
+
+Fält som saknas lämnas orörda och tom text tar bort värdet. En kontaktperson kan inte vara sin egen ersättare, och
+ersättarna får inte gå i ring (A ersätts av B som ersätts av A).
+
+## Sysselsättning i perioder (från v1.15)
+
+En resurs kan ha `employmentPeriods`: perioder med en annan sysselsättningsgrad än `employmentPercent`, som är den
+ordinarie graden. Finns listan med ersätter den resursens alla perioder, en tom lista tar bort dem och saknas den
+lämnas perioderna orörda.
+
+```jsonc
+"resources": [
+  {
+    "name": "Kalle Anka",
+    "employmentPercent": 100,                 // ordinarie grad, gäller utanför perioderna
+    "employmentPeriods": [
+      { "startDate": "2027-03-15", "endDate": "2027-08-31", "percent": 75, "note": "Föräldraledig 25 %" },
+      { "startDate": "2028-01-01", "percent": 80 }  // utan endDate: tills vidare
+    ]
+  }
+]
+```
+
+`startDate` och `percent` (0–100) krävs. `endDate` får inte vara före `startDate`. Perioderna får inte överlappa och
+det får vara högst 20. `note` är valfri, högst 100 tecken, och syns bara för planerare, admin och personen själv.
+
+## Kompetenskatalog (från v1.16)
+
+Kompetenserna i `profile.skills` kopplas till kompetenskatalogen (Admin › Kompetenser). En annan stavning sparas
+med katalogens namn, och en kompetens som inte finns läggs till. Delen `skills` beskriver själva katalogen: kategori
+och andra stavningar.
+
+```jsonc
+"skills": [
+  { "name": "Vue", "category": "Ramverk", "aliases": ["Vue.js"] },
+  { "name": "SQL Server", "category": "Data", "aliases": ["MSSQL"] },
+  { "name": "Kubernetes", "category": "" }   // "" tar bort kategorin
+]
+```
+
+Kompetenserna matchas på namnet utan skillnad på versaler, mellanslag, punkt, bindestreck och understreck, och på
+andra stavningar, så `Vue.js` och `VueJS` räknas som samma stavning. Skiljer sig bara skrivsättet, till exempel `vue` mot `Vue`, får katalogen filens skrivsätt och
+personerna som har kompetensen får det nya namnet. `aliases` läggs till de andra stavningar som redan finns. En
+stavning som används av en annan kompetens ger ett fel – slå ihop dem i Admin › Kompetenser i stället. Namn och
+stavningar får vara högst 40 tecken och det får vara högst 20 stavningar per kompetens. En kompetens som ingen har
+och som saknar kategori och andra stavningar sparas inte.
+
+## Fokusområden (från v1.17)
+
+Delen `focusAreas` beskriver fokusområdena och vilka som är områdesansvariga. Personernas egna val står i
+`profile.focusAreas`.
+
+```jsonc
+"focusAreas": [
+  { "name": "Frontend", "description": "Webbgränssnitt, komponenter och designsystem.", "responsible": ["Johan Ek"] },
+  { "name": "Arkitektur", "description": "Helheten, riktlinjer och tekniska vägval." },
+  { "name": "Mainframe", "isActive": false }   // finns kvar men kan inte väljas
+]
+```
+
+- Områdena matchas på namnet utan skillnad på versaler. Finns det inte skapas det sist i listan. Namnet får vara
+  högst 40 tecken och beskrivningen högst 200. `description` och `isActive` ändras bara när de finns med.
+- `responsible` ersätter de områdesansvariga när den finns med. Namnen är resursernas namn, också resurser i samma
+  fil. Den som inte längre är ansvarig behåller området som fokusområde. En resurs som inte finns ger ett fel.
+- `profile.focusAreas` sätter personens egna fokusområden, i den ordningen, med namn eller adress (`ux-och-tillganglighet`).
+  Områden personen är ansvarig för behålls och räknas in bland de tre. Okända eller inaktiva områden och fler än
+  tre ger ett fel. Utelämnad lämnar personens fokusområden orörda, och `[]` tar bort de egna.
+- Exporten skriver bara de egna i `profile.focusAreas`. Det personen är ansvarig för står i `focusAreas[].responsible`.
 
 ## Två sätt att använda filen
 

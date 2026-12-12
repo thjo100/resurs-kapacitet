@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
 import { store, toastError } from '../store.js'
+import ContactName from '../components/ContactName.vue'
 import { monthLabel } from '../utils/pages.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
@@ -70,7 +71,7 @@ const thresholds = computed(() => store.planning?.settings)
         <p v-if="t.description" class="muted">{{ t.description }}</p>
         <div v-if="t.lead" class="tc-lead">
           <PersonPhoto :id="t.leadPerson?.id" :name="t.lead" :version="t.leadPerson?.photoVersion" :size="28" />
-          <span><span class="muted small">Teamledare</span><br />{{ t.lead }}</span>
+          <span><span class="muted small">Teamledare</span><br /><ContactName :name="t.lead" /></span>
         </div>
         <div class="stats">
           <div><b class="num">{{ t.people }}</b><span>{{ t.people === 1 ? 'person' : 'personer' }}</span></div>

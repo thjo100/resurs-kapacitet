@@ -3,9 +3,13 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
+import { baseCodeError, baseCodeForm } from '../utils/timecode.js'
+import { cleanPeriods, validatePeriods } from '../utils/employment.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
+import ContactInput from './ContactInput.vue'
+import EmploymentEditor from './EmploymentEditor.vue'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -19,10 +23,12 @@ const props = defineProps({
   deleteMessage: { type: Function, default: null },
   customEdit: { type: Function, default: null },
   description: { type: String, default: '' },
+  // Sökningen när listan öppnas, t.ex. från en länk (?q=).
+  query: { type: String, default: '' },
 })
 const emit = defineEmits(['changed'])
 
-const q = ref('')
+const q = ref(props.query)
 const filtered = computed(() => {
   const t = q.value.trim().toLowerCase()
   if (!t) return props.items
@@ -34,21 +40,34 @@ function openForm(item = null) {
   if (props.customEdit) return props.customEdit(item)
   const data = {}
   for (const f of props.fields) data[f.key] = item ? (item[f.key] ?? f.empty ?? null) : (props.newDefaults[f.key] ?? f.default ?? (f.type === 'checkbox' ? false : f.empty ?? null))
+  // En tidkod (type: 'timecode', v1.12) redigeras som ProjKod, VHTKod, SpecKod och beskrivning.
+  for (const f of props.fields) if (f.type === 'timecode') data[f.key] = baseCodeForm(item?.[f.key])
+  // Sysselsättningsperioder (type: 'employment', v1.15) redigeras som en lista.
+  for (const f of props.fields)
+    if (f.type === 'employment') data[f.key] = (item?.[f.key] ?? []).map((p) => ({ startDate: p.startDate, endDate: p.endDate, percent: p.percent, note: p.note }))
   Object.assign(form, { open: true, item, data, busy: false })
 }
+const codeErrors = computed(() =>
+  Object.fromEntries(props.fields.filter((f) => f.type === 'timecode').map((f) => [f.key, baseCodeError(form.data[f.key])])),
+)
 const visibleFields = computed(() => props.fields.filter((f) => !f.show || f.show(form.item, form.data)))
 
 async function save() {
+  const codeError = Object.values(codeErrors.value).find(Boolean)
+  if (codeError) return toastError(new Error(codeError))
+  const periodError = props.fields.filter((f) => f.type === 'employment').map((f) => validatePeriods(form.data[f.key])).find(Boolean)
+  if (periodError) return toastError(new Error(periodError))
   form.busy = true
   try {
     const body = { ...form.data }
     for (const f of props.fields) {
       if (f.type === 'number') body[f.key] = body[f.key] === '' || body[f.key] === null ? null : Number(body[f.key])
       if (f.type === 'date' && !body[f.key]) body[f.key] = null
+      if (f.type === 'employment') body[f.key] = cleanPeriods(body[f.key])
     }
-    if (form.item) await api.put(`${props.endpoint}/${form.item.id}`, body)
-    else await api.post(props.endpoint, body)
-    toast(`${props.singular} ${form.item ? 'sparad' : 'skapad'}.`, { type: 'success' })
+    const res = form.item ? await api.put(`${props.endpoint}/${form.item.id}`, body) : await api.post(props.endpoint, body)
+    // Servern kan berätta mer, t.ex. att ett nytt namn också ändrades där kontaktpersonen används.
+    toast(res?.message ?? `${props.singular} ${form.item ? 'sparad' : 'skapad'}.`, { type: 'success' })
     form.open = false
     emit('changed')
   } catch (e) {
@@ -122,13 +141,43 @@ async function remove(item) {
       <form id="crud-form" class="stack" @submit.prevent="save">
         <template v-for="f in visibleFields" :key="f.key">
           <label v-if="f.type === 'checkbox'" class="checkbox"><input v-model="form.data[f.key]" type="checkbox" /> {{ f.label }}</label>
+          <!-- Tidkod: ProjKod, VHTKod och SpecKod (siffror och A–Z, sparas med versaler) och en valfri anteckning. -->
+          <fieldset v-else-if="f.type === 'timecode'" class="field tc-field" :class="{ bad: codeErrors[f.key] }">
+            <legend>{{ f.label }}</legend>
+            <div class="tc-parts">
+              <label class="tc-part">
+                <span class="faint xs">ProjKod</span>
+                <input v-model="form.data[f.key].projKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="71420" />
+              </label>
+              <label class="tc-part">
+                <span class="faint xs">VHTKod</span>
+                <input v-model="form.data[f.key].vhtKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="3120" />
+              </label>
+              <label class="tc-part">
+                <span class="faint xs">SpecKod, valfri</span>
+                <input v-model="form.data[f.key].specKod" class="input code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="–" />
+              </label>
+            </div>
+            <label class="tc-part">
+              <span class="faint xs">Anteckning om tidkoden, valfri</span>
+              <textarea v-model="form.data[f.key].description" class="input" rows="2" maxlength="500" />
+            </label>
+            <small v-if="codeErrors[f.key]" class="tc-error" role="alert">{{ codeErrors[f.key] }}</small>
+            <small v-else-if="f.hint" class="faint">{{ f.hint }}</small>
+          </fieldset>
+          <fieldset v-else-if="f.type === 'employment'" class="field emp-field">
+            <legend>{{ f.label }}</legend>
+            <EmploymentEditor v-model="form.data[f.key]" v-bind="f.props ? f.props(form.item, form.data) : {}" />
+          </fieldset>
           <label v-else class="field">
             <span>{{ f.label }}{{ f.required ? ' *' : '' }}</span>
             <select v-if="f.type === 'select'" v-model="form.data[f.key]" class="input">
               <option v-if="f.nullable" :value="null">{{ f.nullLabel ?? '– Inget –' }}</option>
-              <option v-for="o in typeof f.options === 'function' ? f.options() : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+              <option v-for="o in typeof f.options === 'function' ? f.options(form.item, form.data) : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
-            <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" />
+            <!-- Namn som kan vara en kontaktperson (v1.14): förslag ur kontaktregistret och ersättaren under fältet. -->
+            <ContactInput v-else-if="f.type === 'contact'" v-model="form.data[f.key]" :maxlength="f.maxlength ?? 120" :extra="f.extra ? f.extra() : []" />
+            <textarea v-else-if="f.type === 'textarea'" v-model="form.data[f.key]" class="input" rows="3" :maxlength="f.maxlength" />
             <span v-else-if="f.type === 'color'" class="color-row">
               <input v-model="form.data[f.key]" type="color" class="color" />
               <input v-model="form.data[f.key]" class="input" maxlength="16" />
@@ -143,6 +192,7 @@ async function remove(item) {
               :placeholder="f.placeholder"
               :min="f.min"
               :max="f.max"
+              :maxlength="f.maxlength"
               :autocomplete="f.type === 'password' ? 'new-password' : 'off'"
             />
             <small v-if="f.hint" class="faint">{{ f.hint }}</small>
@@ -180,6 +230,47 @@ async function remove(item) {
 .search .input {
   padding-left: 30px;
   height: 30px;
+}
+/* Tidkod i formuläret (v1.12): tre fält på en rad, beskrivningen under. Sysselsättningsperioder (v1.15) likadant. */
+.tc-field,
+.emp-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.tc-field legend,
+.emp-field legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tc-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tc-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 400;
+}
+.tc-field > .tc-part {
+  margin-top: 8px;
+}
+.tc-field.bad .input.code {
+  border-color: var(--danger);
+}
+.tc-error {
+  color: var(--danger);
+}
+/* Tidkodens delar visas med fast bredd, ProjKod med versaler. */
+.input.code {
+  font-family: var(--mono);
+  text-transform: uppercase;
 }
 tr.inactive td {
   color: var(--text-faint);

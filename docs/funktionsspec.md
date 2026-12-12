@@ -7,25 +7,34 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 | Entitet | Fält |
 |---|---|
-| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), sysselsättningsgrad %, start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser, omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
+| **Resurs** | namn, team, roll/kompetens, typ (intern/konsult), kapacitet h/mån vid 100 % (tomt = standard), ordinarie sysselsättningsgrad %, sysselsättningsperioder (v1.15), start- och slutdatum, aktiv, kommentar. Personsida (v1.7): adress, Just nu-status och när den försvinner, Om mig (sanerad HTML), kompetenser (från katalogen, v1.16), omslag (färg, mönster), dolda delar, profilbild (egen tabell). Egna länkar (v1.10, egen tabell, högst 10) |
+| **Sysselsättningsperiod** (v1.15) | resurs, från-datum, till-datum (tomt = tills vidare), grad 0–100 %, anteckning (högst 100 tecken). Perioderna får inte överlappa, högst 20 per resurs. Utanför perioderna gäller den ordinarie graden |
+| **Kompetens** (v1.16) | namn (högst 40 tecken), nyckel (gemener utan mellanslag, punkt, bindestreck och understreck – unik), kategori (valfri), andra stavningar (egen tabell, unika nycklar, högst 20). Kopplas till resurser i en egen tabell med ordning. Resursens kompetenser finns också kvar som text, så att förra versionen fungerar |
+| **Fokusområde** (v1.17) | namn (högst 40 tecken, unikt utan skillnad på versaler), adress (för filtret, t.ex. `frontend`), beskrivning (valfri, högst 200 tecken), ordning, aktiv. Inga från start i drift, utom de som admin lägger till eller tar in med Lägg till förslagen |
+| **Resursens fokusområde** (v1.17) | resurs, fokusområde, områdesansvarig (ja/nej), ordning. Personen väljer själv högst tre. Områden personen är ansvarig för sätts av planerare och räknas in bland de tre |
+| **Olika kompetenser** (v1.16.1) | två kompetenser med liknande namn som inte är samma (t.ex. Java och JavaScript), så att de inte föreslås för sammanslagning. Försvinner med kompetenserna och följer med vid sammanslagning |
 | **Kapacitetsavvikelse** | resurs, år, månad, tillgängliga timmar, orsak (semester, föräldraledighet, utbildning …) – ersätter beräknad kapacitet den månaden |
-| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar |
+| **Team** | namn, teamledare, beskrivning, färg, sortering, aktiv. Teamsida (v1.7): adress, Om oss, Så beställer du, länkar (egen tabell), dolda delar (beläggning, uppdrag, kompetenser från v1.16.1) |
 | **Adressalias** | gamla adresser till team- och personsidor, så att länkar fortsätter att fungera efter namnbyte |
-| **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, färg, aktiv |
+| **Förvaltningsobjekt / projekt** | namn, typ, ägare/förvaltningsledare, budget h/år, grund-tidkod med beskrivning (valfria, v1.12), färg, aktiv |
 | **Uppdrag** | namn, objekt, estimat (timmar att fördela), prioritet (rang i backloggen), status (Backlogg / Planerad / Pågående / Pausad / Klar), start/slut, beställare, ansvarig, beskrivning. Tidkoder (v1.8). Värdet som uppdraget uppgraderar från (v1.9) |
-| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, bara siffror; SpecKod valfri från v1.9), benämning, standard, ordning. Samma tidkod kan bara finnas på ett uppdrag |
-| **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
+| **Tidkod** (v1.8) | uppdrag, ProjKod, VHTKod, SpecKod (text, siffror och bokstäver A–Z som sparas med versaler – ProjKod från v1.12, VHTKod och SpecKod från v1.12.1; SpecKod valfri från v1.9), beskrivning (valfri, en del av koden, hette benämning före v1.14.2), anteckning (fritext, valfri, v1.12, hette beskrivning före v1.14.2), standard, ordning. Samma tidkod kan bara finnas på ett uppdrag, men där flera gånger med olika beskrivning (v1.14.1) |
+| **Applikation** (v1.8) | namn, adress, team, förvaltningsobjekt, DevOps-länk, beskrivning, egen projektkod med beskrivning (valfria, v1.12), aktiv, uppdrag (många till många), kontaktpersoner (IT eller verksamheten: namn, roll, e-post), värden i applikationsfälten |
 | **Applikationsfält** (v1.8) | namn, typ (Lista / Text / Länk), visas som kolumn, ordning, listans värden. Livscykel per listvärde: Aktuell / Utgående / Ej supporterad och datum när supporten upphör (v1.9) |
 | **Allokering** | resurs × uppdrag (en rad i planeringen) + timmar per år och månad, kommentar |
 | **Ändringslogg** | tidpunkt, användare, typ, åtgärd, läsbar sammanfattning (t.ex. "Kalle Anka · UppdragX (2026): JAN 100→80") |
-| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), roll (Läsare / Teammedlem / Planerare / Admin), kopplad resurs (valfri), aktiv, måste byta lösenord |
+| **Användare** | användarnamn, namn, lösenordshash (PBKDF2), grundroll (Läsare / Teammedlem / Planerare / Admin), tilläggsroller (v1.18, kommaseparerade, t.ex. Utbildningssamordnare), kopplad resurs (valfri), aktiv, måste byta lösenord |
 | **Inställningar** | standardkapacitet, planeringstak, månadsfaktorer, färgtrösklar, kräv inloggning för läsning, lagringstid för logg |
 | **Release notes** | `ReleaseNotes.json` i koden – version, datum, rubrik, punkter (Nytt / Förbättrat / Rättat) |
 
 ## Beräkningar
 
-- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsgrad × månadsfaktor × planeringstak (90 %).
-  Finns en avvikelse används den i stället. Utanför anställningsperioden är kapaciteten 0.
+- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsfaktor(r, m) × månadsfaktor × planeringstak (90 %), avrundat till heltal.
+  Finns en avvikelse används den i stället, men bara en månad då personen är anställd någon vardag.
+- **Sysselsättningsfaktor(r, m)** (v1.15) = medelvärdet av graden över månadens vardagar (mån–fre). Graden en dag är
+  perioden som täcker dagen, annars den ordinarie. Dagar utanför anställningen räknas som 0, så en anställning eller
+  period som börjar eller slutar mitt i en månad ger en del av månaden. Utan perioder och med hela månader blir
+  resultatet detsamma som före v1.15. Logik i `Services/Employment.cs` och `frontend/src/utils/employment.js`.
 - **Planerat(r, m)** = summan av resursens allokeringar i månaden.
 - **Beläggning** = planerat / kapacitet. **Ledigt** = kapacitet − planerat (negativt betyder överbelagd).
 - **Kvar att fördela per uppdrag** = estimat − fördelat (alla år). Negativt värde betyder överfördelat.
@@ -65,7 +74,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
      - Celler som någon annan har ändrat efter dig lämnas orörda, och användaren får veta det.
    - Esc avbryter pågående inmatning i en cell.
 2. ✅ **Översikt och heatmap** per resurs, team och månad, med väljare för år.
-3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser, som länkar till personsidan. Kan också visas som en platt lista med summa och sortering (prioritet, namn, objekt, mest kvar, störst estimat); valet sparas i webbläsaren (v1.10).
+3. ✅ **Uppdragssammanställning** per objekt med estimat, fördelat, kvar och timmar per månad. Varje uppdrag kan expanderas till resurser, som länkar till personsidan. Kan också visas som en platt lista med summa och sortering (prioritet, namn, objekt, mest kvar, störst estimat); valet sparas (v1.10, se punkt 38).
 4. ✅ **Backlogg med drag-n-drop**
    - Ändra prioritet genom att dra korten.
    - Dra ett kort till en resurs, eller använd "Tilldela". Det öppnar en dialog med fördelning efter ledig tid, jämnt eller efter kapacitet, och förhandsvisning.
@@ -138,9 +147,13 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 27. ✅ **Applikationssida** (v1.8) på `/applikationer/:slug`
     - Uppdrag och tidkoder med resurser och planerade timmar, grunduppgifter, teknik, kontaktpersoner IT och verksamheten, senaste ändringar.
     - Planerare och admin skapar, ändrar och tar bort applikationer och kopplar uppdrag.
+    - Egen projektkod (v1.12), t.ex. `994144IT`, med samma regler som ProjKod, och en valfri beskrivning. Visas på applikationssidan och på uppdragssidan för uppdragen som gäller applikationen, bredvid förvaltande team.
 28. ✅ **Tidkoder på uppdrag** (v1.8)
     - Visas `71420 · 3120 · 0418` (eller `71420 · 3120` utan SpecKod). Varje fält kopieras för sig med ett klick (v1.9).
-    - Flera tidkoder per uppdrag (högst 10) med benämning och en standardkod. Bara siffror, ProjKod och VHTKod krävs och SpecKod är valfri (v1.9), samma tidkod inte på två uppdrag.
+    - Flera tidkoder per uppdrag (högst 10) med beskrivning och en standardkod. Siffror och bokstäver A–Z, sparas med versaler (ProjKod från v1.12, VHTKod och SpecKod från v1.12.1), ProjKod och VHTKod krävs och SpecKod är valfri (v1.9), samma tidkod inte på två uppdrag. På samma uppdrag kan koden finnas flera gånger med olika beskrivning, t.ex. Del1 och Del2 (v1.14.1).
+    - Beskrivningen (v1.14.2, hette benämning) är en del av tidkoden, som i tidrapporten där man kan filtrera på den. Den står i tidkodens ruta efter SpecKod och kopieras med ett klick som de andra fälten. Den är tom om man inte fyller i den, och Kopiera alla har kolumnen Beskrivning. Standardkoden märks med Standard när uppdraget har flera koder.
+    - Valfri anteckning per tidkod (v1.12, hette beskrivning före v1.14.2), högst 500 tecken. Klickas fram med pennan i formuläret eftersom den behövs sällan.
+    - Grund-tidkod (v1.12): ett förvaltningsobjekt eller projekt kan ha en hel tidkod, ProjKod, VHTKod och valfri SpecKod med samma regler som ovan, och en anteckning (Admin › Objekt & projekt). Grund-tidkoden har ingen beskrivning. Den gäller för uppdragen i objektet som saknar egen tidkod och visas där märkt "från projektet" eller "från objektet": på uppdragssidan, i vyn Uppdrag, på team-, person- och applikationssidorna och i uppdragsformuläret. Uppdragssidan visar den också under Kopplingar. Den kopieras som andra tidkoder och kommer med i Kopiera tidkoder. Sökningen hittar objektet och uppdragen som använder koden. Den behöver inte vara unik.
     - Syns i uppdragslistan, på team- och personsidor och i sökningen.
 29. ✅ **Import av uppdragsmatrisen** (v1.8) på `/applikationer/importera`
     - Klistra in från Excel eller Word, koppla kolumner (gissas från rubrikerna), granska varje rad och provkör innan något sparas.
@@ -171,3 +184,66 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Det personen döljer på sin sida (kompetenser, beläggning) visas inte. Inaktiva visas bara för planerare och admin.
 36. ✅ **Egna länkar på personsidan**: personen själv eller admin, högst 10. Se punkt 23.
 37. ✅ **Uppdrag i en lista**: Per objekt eller Lista i vyn Uppdrag. Se punkt 3.
+
+### Sparade visningsval (v1.13)
+
+38. ✅ **Sortering och gruppering sparas**
+    - Gäller Gruppera på och Kolumner (Applikationer), Sortera (Utvecklare), Per objekt eller Lista och Sortera (Uppdrag) och Visa som (Planering).
+    - Valen sparas alltid i webbläsaren. Den som är inloggad har dem också i sin profil (`User.Preferences`, `PUT /api/auth/preferences`, skickas med i `GET /api/auth/me`), så att de följer med till andra datorer.
+    - Vid inloggning gäller profilens val. Val som bara finns i webbläsaren sparas i profilen. Bara ändrade val skickas, så två flikar skriver inte över varandra.
+    - En länk med `?grupp=` eller `?sort=` styr bara den visningen och ändrar inte det sparade valet.
+    - Valen loggas inte i ändringsloggen: de är personliga och en ny rad där får andras webbläsare att ladda om planeringen.
+    - Logik i `frontend/src/utils/prefs.js` och `backend/.../Services/UserPreferences.cs`.
+
+### Sysselsättning i perioder (v1.15)
+
+39. ✅ **Sysselsättningsgrad som varierar under året**
+    - Ordinarie grad plus perioder med eget datumintervall och egen grad, till exempel föräldraledighet på deltid eller en ny grad från ett visst datum. Se Sysselsättningsperiod och Beräkningar.
+    - Ändras under Admin › Resurser (tillsammans med resursen) och i Planeringen via kapacitetsdialogen (`PUT /api/resources/{id}/employment`, Planerare). Ordinarie grad ändras bara av admin.
+    - Förhandsvisning medan man ändrar: grad, kapacitet och planerat per månad, ändrade och överbelagda månader markeras. Ändringen kan ångras.
+    - Planeringen visar spannet (t.ex. 75–100 %) vid namnet och stryker under månader med annan grad. Personsidan visar graden i dag, nästa ändring och kommande perioder. Teamsidan visar graden i dag.
+    - Anteckningen visas bara för planerare och admin och för personen själv, och skrivs aldrig i ändringsloggen. Loggraden beskriver perioden, t.ex. "Kalle Anka: sysselsättning 75 % 2027-03-15 – tills vidare lades till".
+    - JSON: `employmentPeriods` på resursen, se [egen-data.md](egen-data.md).
+
+### Kompetenskatalog och filter (v1.16)
+
+40. ✅ **Kompetenser ur en gemensam katalog**
+    - Personsidans kompetenser väljs i en kombinationsruta som föreslår katalogens kompetenser med antal personer och kategori. En annan stavning sparas som katalogens namn ("Sparas som Vue"). Ny kompetens läggs till när någon skriver en som inte finns – katalogen är öppen och städas av planerare. Bläddra bland alla visar katalogen per kategori.
+    - Matchning på nyckeln (gemener, utan mellanslag, punkt, bindestreck och understreck) och på andra stavningar. Samma logik i `Services/SkillCatalog.cs` och `frontend/src/utils/skills.js`.
+    - Utvecklare filtreras på en eller flera kompetenser (`?kompetens=Vue&kompetens=.NET`). Personen måste ha alla valda. Valda kompetenser står först på korten, och de vanligaste i urvalet föreslås.
+    - Kompetenserna på personsidan länkar till filtret. Sökningen har gruppen Kompetenser och hittar även på andra stavningar och kategori.
+    - Admin › Kompetenser (Planerare): byt namn, kategori, andra stavningar, slå ihop, ta bort, och förslag på liknande namn (t.ex. React 18 och React). `GET /api/skills`, `PUT /api/skills/{id}`, `POST /api/skills/{id}/merge`, `DELETE /api/skills/{id}`. Varje ändring loggas.
+    - Antal personer räknar aktiva som inte döljer sina kompetenser. Planerare ser också totalen. Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort automatiskt.
+    - Vid start kopplas resursernas kompetenstext till katalogen (texten vinner om de skiljer sig, så att det går att gå tillbaka till förra versionen och sedan uppgradera igen).
+    - JSON: `skills` i filen, se [egen-data.md](egen-data.md).
+
+41. ✅ **Kompetenser i teamet och liknande namn som inte är samma (v1.16.1)**
+    - Teamsidan visar kortet Kompetenser i teamet: de aktiva medlemmarnas kompetenser med antal, vanligast först (`TeamPageDto.Skills`). Den som döljer sina kompetenser räknas inte. Tolv visas direkt och resten fälls ut. Varje kompetens länkar till Utvecklare filtrerat på teamet och kompetensen (`/utvecklare?team=1&kompetens=.NET`), och verktygstipset visar vilka som har den. Teamet kan dölja kortet (dold del `kompetenser`).
+    - Admin › Kompetenser: Inte samma under Liknande namn sparar paret, så att det inte föreslås igen för någon planerare (`POST /api/skills/{id}/distinct` med `{ otherId }`, ångras med `DELETE /api/skills/{id}/distinct/{otherId}`, Planerare). Planerare får paren i `GET /api/skills` (`distinct`). Ångra finns i meddelandet och i listan Markerade som olika. Båda loggas.
+    - Slås en kompetens ihop följer dess par med till den andra. Tas en kompetens bort försvinner dess par. Paren följer inte med i JSON.
+
+### Fokusområden och områdesansvar (v1.17)
+
+42. ✅ **Fokusområden och områdesansvar**
+    - Ett fokusområde är ett brett område där personen har sin tyngdpunkt, t.ex. Frontend eller Arkitektur. Listan är kort och hålls av admin, till skillnad från kompetenserna som är många och specifika.
+    - Redigera min sida: personen väljer 0–3 fokusområden som knappar (`ProfileRequest.FocusAreas`, namn eller adress, null lämnar dem orörda). Okänt eller inaktivt område ger "Fokusområdet X finns inte." och fler än tre ger "Högst 3 fokusområden.". Ändringen loggas på personsidan ("fokusområden: Frontend, Backend").
+    - Områdesansvarig sätts av planerare och admin under Admin › Fokusområden (`PUT /api/focus-areas/{id}/responsible` med `{ resourceIds }`, ersätter listan). Området räknas in bland personens tre och kan inte väljas bort av personen. Har någon fler ansvarsområden än tre gäller det antalet som gräns. Den som slutar vara ansvarig behåller området som fokusområde. Loggas som "Områdesansvariga för X: A, B (tidigare C)".
+    - Visning: fokusområdena står efter rollen på korten i Utvecklare och på teamsidan, områdesansvariga först. Personsidan har raden Fokusområden under Fakta och märket "Områdesansvarig X" under namnet. Inaktiva områden visas inte.
+    - Utvecklare filtreras på ett fokusområde (`?fokus=frontend`). Beskrivningen och områdesansvariga visas ovanför träffarna, och de ansvariga står först. Fritextsökningen hittar också på fokusområdena.
+    - Sökningen har gruppen Fokusområden ("områdesansvarig Lisa Berg · 2 personer", leder till filtret) och hittar personer på deras fokusområden.
+    - Admin › Fokusområden (Planerare ser fliken och utser ansvariga; Admin lägger till, ändrar, sorterar, gör inaktiva och tar bort): `GET /api/focus-areas` (öppen, planerare ser också inaktiva), `POST /api/focus-areas`, `PUT /api/focus-areas/{id}`, `PUT /api/focus-areas/order` (alla id i ny ordning), `DELETE /api/focus-areas/{id}` och `POST /api/focus-areas/suggested`, som lägger till de nio förslagen som saknas. Allt loggas med typen Fokusområde.
+    - Antalet personer räknar aktiva som har området. Nytt namn ger ny adress.
+    - JSON: `focusAreas` och `profile.focusAreas`, se [egen-data.md](egen-data.md).
+
+### Tilläggsroller och Utbildningssamordnare (v1.18)
+
+43. ✅ **Tilläggsroller**
+    - Varje konto har en grundroll (Läsare, Teammedlem, Planerare eller Admin) och kan ha tilläggsroller ovanpå den. Den enda tilläggsrollen än så länge är Utbildningssamordnare. Funktionschef visas avstängd som "kommer senare".
+    - Sparas i `User.ExtraRoles` (text, kommaseparerad). Kolumnen är ett tillägg, så en äldre version kan köras mot samma databas. Roller som versionen inte känner till ger ingen behörighet men behålls när rollerna sparas.
+    - Inloggningen ger en Role-claim per roll. Kontot läses vid varje anrop (`Services/Roles.cs`, `OnValidatePrincipal`): en ändrad roll eller ett nytt namn gäller från nästa anrop, och ett konto som görs inaktivt eller tas bort loggas ut direkt.
+    - Policyer: `Utbildning` (andras kompetensplaner och planperioder) och `Kompetensmodell` (kompetensmatrisen och kurserna). Båda släpper in Utbildningssamordnare och Admin. Tilläggsrollen ger inte `Planner` eller `Admin`. Inga endpoints använder policyerna än; de kommer med kompetensmatrisen (v1.19) och kompetensplanerna (v1.20).
+    - API: `UserDto.ExtraRoles` och `MeDto.ExtraRoles` (listor). `UserRequest.ExtraRoles`: null lämnar rollerna orörda, `[]` tar bort alla. Stavningen rättas. En okänd roll ger 400 "Okänd tilläggsroll: X. Det går att ge Utbildningssamordnare.".
+    - Loggas: "Anna Svensson fick tilläggsrollen Utbildningssamordnare", "… har inte längre tilläggsrollen …". Tillsammans med andra ändringar blir det en rad ("Användare X ändrades: Roll: Läsare → Planerare, fick tilläggsrollen …"). Ett nytt konto loggas som "(Planerare + Utbildningssamordnare) skapades".
+    - Admin › Användare: formuläret har Grundroll och Tilläggsroller (kryssrutor med vad rollen får). Listan har kolumnen Tilläggsroller med märken och kan filtreras på grundroll eller tilläggsroll. Rollmatrisen har kolumnen + Samordnare och raderna Kompetensmatris och kurser och Andras kompetensplaner och planperioder (märkta Kommer).
+    - Användarmenyn visar alla roller, t.ex. "planerare · Planerare + Utbildningssamordnare". Frontend har `hasRole(roll)` och `isCoordinator` i `store.js` (`utils/roles.js`).
+    - Demokontot `planerare` är också utbildningssamordnare. Import och export av JSON är oförändrade, eftersom användare inte finns i JSON.

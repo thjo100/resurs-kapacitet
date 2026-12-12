@@ -9,6 +9,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<Resource> Resources => Set<Resource>();
     public DbSet<CapacityOverride> CapacityOverrides => Set<CapacityOverride>();
+    public DbSet<EmploymentPeriod> EmploymentPeriods => Set<EmploymentPeriod>();
+    public DbSet<Skill> Skills => Set<Skill>();
+    public DbSet<SkillAlias> SkillAliases => Set<SkillAlias>();
+    public DbSet<ResourceSkill> ResourceSkills => Set<ResourceSkill>();
+    public DbSet<SkillDistinctPair> SkillDistinctPairs => Set<SkillDistinctPair>();
+    public DbSet<FocusArea> FocusAreas => Set<FocusArea>();
+    public DbSet<ResourceFocusArea> ResourceFocusAreas => Set<ResourceFocusArea>();
     public DbSet<WorkObject> Objects => Set<WorkObject>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Allocation> Allocations => Set<Allocation>();
@@ -27,6 +34,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApplicationFieldValue> ApplicationFieldValues => Set<ApplicationFieldValue>();
     public DbSet<ApplicationContact> ApplicationContacts => Set<ApplicationContact>();
     public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
+    public DbSet<Feedback> Feedback => Set<Feedback>();
+    public DbSet<Contact> Contacts => Set<Contact>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -120,12 +129,73 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        b.Entity<EmploymentPeriod>(e =>
+        {
+            e.Property(x => x.Note).HasMaxLength(Services.Employment.NoteMaxLength);
+            e.HasIndex(x => new { x.ResourceId, x.StartDate });
+            e.HasOne(x => x.Resource).WithMany(r => r.EmploymentPeriods).HasForeignKey(x => x.ResourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Kompetenskatalogen (v1.16).
+        b.Entity<Skill>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.Property(x => x.Key).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Key).IsUnique();
+            e.Property(x => x.Category).HasMaxLength(Services.SkillCatalog.CategoryMaxLength);
+        });
+        b.Entity<SkillAlias>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.Property(x => x.Key).HasMaxLength(Services.SkillCatalog.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Key).IsUnique();
+            e.HasOne(x => x.Skill).WithMany(s => s.Aliases).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ResourceSkill>(e =>
+        {
+            e.HasKey(x => new { x.ResourceId, x.SkillId });
+            e.HasIndex(x => x.SkillId);
+            e.HasOne(x => x.Resource).WithMany(r => r.SkillLinks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Skill).WithMany(s => s.Resources).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SkillDistinctPair>(e =>
+        {
+            e.HasKey(x => new { x.FirstId, x.SecondId });
+            e.HasIndex(x => x.SecondId);
+            e.HasOne<Skill>().WithMany().HasForeignKey(x => x.FirstId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Skill>().WithMany().HasForeignKey(x => x.SecondId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<FocusArea>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Slug).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.Property(x => x.Description).HasMaxLength(200);
+        });
+
+        b.Entity<ResourceFocusArea>(e =>
+        {
+            e.HasKey(x => new { x.ResourceId, x.FocusAreaId });
+            e.HasIndex(x => x.FocusAreaId);
+            e.HasOne(x => x.Resource).WithMany(r => r.FocusLinks).HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.FocusArea).WithMany(f => f.Resources).HasForeignKey(x => x.FocusAreaId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<WorkObject>(e =>
         {
             e.ToTable("WorkObjects");
             e.Property(x => x.Name).HasMaxLength(120).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.Color).HasMaxLength(16);
+            // Grund-tidkoden (v1.12). Beskrivningen behåller kolumnnamnet från migreringen GrundProjektkod.
+            e.Property(x => x.ProjKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.CodeDescription).HasColumnName("ProjKodDescription").HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
         });
 
         b.Entity<Assignment>(e =>
@@ -168,6 +238,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<User>(e =>
         {
             e.Property(x => x.UserName).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Preferences).HasMaxLength(Services.UserPreferences.MaxLength);
             e.HasIndex(x => x.UserName).IsUnique();
             // Ett konto per resurs. Tas resursen bort finns kontot kvar utan koppling.
             e.HasIndex(x => x.ResourceId).IsUnique();
@@ -181,8 +252,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
             e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
             e.Property(x => x.Label).HasMaxLength(Services.TimeCodes.LabelMaxLength);
-            // En tidkod kan bara höra till ett uppdrag.
-            e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod }).IsUnique();
+            e.Property(x => x.Description).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
+            // En tidkod kan bara höra till ett uppdrag, men kan finnas flera gånger på samma uppdrag med olika
+            // beskrivning (v1.14.1). Det kontrolleras i Services/TimeCodes.cs, så indexet är inte unikt längre.
+            e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod });
             e.HasOne(x => x.Assignment).WithMany(a => a.TimeCodes).HasForeignKey(x => x.AssignmentId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -195,6 +268,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Slug).IsUnique();
             e.Property(x => x.DevOpsUrl).HasMaxLength(500);
             e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.ProjKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
+            e.Property(x => x.ProjKodDescription).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
             e.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Object).WithMany().HasForeignKey(x => x.ObjectId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -240,6 +315,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Assignment).WithMany(a => a.Applications).HasForeignKey(x => x.AssignmentId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Feedback>(e =>
+        {
+            e.ToTable("Feedback");
+            e.Property(x => x.Title).HasMaxLength(Services.FeedbackRules.TitleMaxLength).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(Services.FeedbackRules.DescriptionMaxLength);
+            e.Property(x => x.Page).HasMaxLength(Services.FeedbackRules.PageMaxLength);
+            e.Property(x => x.AppVersion).HasMaxLength(40);
+            e.Property(x => x.SubmittedBy).HasMaxLength(120);
+            e.Property(x => x.Reply).HasMaxLength(Services.FeedbackRules.ReplyMaxLength);
+            e.Property(x => x.DoneInVersion).HasMaxLength(40);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => x.UserId);
+            // Tas kontot bort finns förslaget kvar, med namnet.
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Kontaktregistret (v1.14). Namnet är unikt; att stora och små bokstäver räknas lika kontrolleras i koden.
+        b.Entity<Contact>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.Contacts.NameMaxLength).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Role).HasMaxLength(Services.Contacts.TextMaxLength);
+            e.Property(x => x.Organization).HasMaxLength(Services.Contacts.TextMaxLength);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(Services.Contacts.PhoneMaxLength);
+            // Tas ersättaren bort får personen ingen ersättare.
+            e.HasOne(x => x.Substitute).WithMany().HasForeignKey(x => x.SubstituteId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());

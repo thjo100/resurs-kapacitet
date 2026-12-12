@@ -9,6 +9,7 @@ import { fmt } from '../utils/format.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import LifecycleChip from './LifecycleChip.vue'
+import ContactInput from './ContactInput.vue'
 import { optionLabel } from '../utils/lifecycle.js'
 
 const props = defineProps({
@@ -322,10 +323,7 @@ async function undo(res) {
         </div>
         <label class="field">
           <span>Beställare</span>
-          <input v-model="form.requester" class="input" list="up-requesters" maxlength="120" />
-          <datalist id="up-requesters">
-            <option v-for="r in requesters" :key="r" :value="r" />
-          </datalist>
+          <ContactInput v-model="form.requester" :extra="requesters" extra-label="Tidigare beställare" />
         </label>
       </div>
     </div>

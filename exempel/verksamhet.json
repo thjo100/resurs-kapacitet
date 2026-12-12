@@ -21,10 +21,29 @@
       "role": "Systemutvecklare",
       "type": "Intern",              // Intern | Konsult | Praktikant
       "capacityPerMonth": 160,       // utelämna = standardkapacitet
-      "employmentPercent": 100,
+      "employmentPercent": 100,      // ordinarie sysselsättningsgrad
+      "employmentPeriods": [         // valfritt (v1.15): perioder med annan grad, ersätter alla perioder
+        { "startDate": "2027-03-01", "endDate": "2027-05-31", "percent": 50, "note": "Studier" }
+      ],
       "startDate": "2020-01-01",
-      "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ]   // kapacitet i timmar den månaden
+      "absence": [ { "month": 7, "hours": 40, "reason": "Semester" } ],  // kapacitet i timmar den månaden
+      "profile": {                                                         // valfritt: personsidan
+        "skills": ["C#", "Vue.js", "SQL Server"],                          // Vue.js sparas som Vue
+        "focusAreas": ["Backend"]                                          // v1.17: högst tre, se focusAreas nedan
+      }
     }
+  ],
+
+  // Kompetenskatalogen (v1.16): kategori och andra stavningar. Personernas kompetenser står i profile.skills.
+  "skills": [
+    { "name": "Vue", "category": "Ramverk", "aliases": ["Vue.js"] },
+    { "name": "SQL Server", "category": "Data", "aliases": ["MSSQL"] }
+  ],
+
+  // Fokusområden (v1.17) och områdesansvariga. Personernas egna val står i profile.focusAreas.
+  "focusAreas": [
+    { "name": "Backend", "description": "API:er, tjänster och databaser." },
+    { "name": "Arkitektur", "description": "Helheten, riktlinjer och tekniska vägval.", "responsible": ["Anna Andersson"] }
   ],
 
   "objects": [

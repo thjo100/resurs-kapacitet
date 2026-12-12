@@ -67,6 +67,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.SlidingExpiration = true;
+        // Kontot läses vid varje anrop: en ändrad roll gäller från nästa anrop (se Services/Roles.cs).
+        o.Events.OnValidatePrincipal = Roles.RefreshPrincipal;
         o.Events.OnRedirectToLogin = ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -81,7 +83,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Planner", p => p.RequireRole(nameof(UserRole.Planerare), nameof(UserRole.Admin)))
-    .AddPolicy("Admin", p => p.RequireRole(nameof(UserRole.Admin)));
+    .AddPolicy("Admin", p => p.RequireRole(nameof(UserRole.Admin)))
+    // Tilläggsrollen Utbildningssamordnare (v1.18). Admin har samma åtkomst.
+    // Utbildning: andras kompetensplaner och planperioderna. Kompetensmodell: kompetensmatrisen och kurserna.
+    .AddPolicy("Utbildning", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)))
+    .AddPolicy("Kompetensmodell", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)));
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -89,6 +95,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "okänd",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Förslag kan lämnas utan inloggning: högst 20 per kvart från samma adress.
+    o.AddPolicy("feedback", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "okänd",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(15) }));
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -107,6 +117,8 @@ await using (var scope = app.Services.CreateAsyncScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
     await DatabaseMaintenance.MigrateWithBackupAsync(db, dataDir, logger);
     await Seed.RunAsync(db, config, logger);
+    // Kompetenskatalogen (v1.16) byggs från texten där kopplingarna saknas eller skiljer sig.
+    await SkillCatalog.SyncAsync(db, logger);
 }
 
 app.UseForwardedHeaders();
@@ -181,6 +193,10 @@ app.MapImportExportEndpoints();
 app.MapPageEndpoints();
 app.MapApplicationEndpoints();
 app.MapLifecycleEndpoints();
+app.MapFeedbackEndpoints();
+app.MapContactEndpoints();
+app.MapSkillEndpoints();
+app.MapFocusAreaEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

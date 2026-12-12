@@ -19,6 +19,11 @@ public enum ContactKind { It, Verksamhet }
 // Livscykel för ett tekniskt val (ett värde i ett listfält), v1.9.
 public enum OptionLifecycle { Aktuell, Utgaende, EjSupporterad }
 
+// Förslag från användarna (v1.11): vad det gäller och hur långt det har kommit.
+public enum FeedbackKind { Funktion, Forbattring, Fel }
+
+public enum FeedbackStatus { Ny, Planerad, Pagaende, Klar, Avvisad }
+
 public class Team
 {
     public int Id { get; set; }
@@ -82,6 +87,7 @@ public class Resource
     public ResourceType Type { get; set; } = ResourceType.Intern;
     /// <summary>Kapacitet h/mån vid 100 %. Null = standardkapacitet från inställningar.</summary>
     public int? CapacityPerMonth { get; set; }
+    /// <summary>Ordinarie sysselsättningsgrad. Gäller utanför perioderna i EmploymentPeriods (v1.15).</summary>
     public int EmploymentPercent { get; set; } = 100;
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
@@ -96,8 +102,15 @@ public class Resource
     public DateTime? StatusUntil { get; set; }
     /// <summary>"Om mig" som sanerad HTML (se RichText).</summary>
     public string? AboutHtml { get; set; }
-    /// <summary>Kompetenser, en per rad.</summary>
+    /// <summary>
+    /// Kompetenser, en per rad, med katalogens namn (v1.16). Skrivs alltid tillsammans med SkillLinks, så att en äldre
+    /// version kan läsa dem efter en rollback. Vid start byggs SkillLinks om där texten skiljer sig.
+    /// </summary>
     public string? Skills { get; set; }
+    /// <summary>Kopplingarna till kompetenskatalogen (v1.16), i samma ordning som Skills.</summary>
+    public List<ResourceSkill> SkillLinks { get; set; } = [];
+    /// <summary>Fokusområden (v1.17): de personen valt och de den är områdesansvarig för.</summary>
+    public List<ResourceFocusArea> FocusLinks { get; set; } = [];
     /// <summary>Omslagets färg (#rrggbb). Null = teamets färg.</summary>
     public string? CoverColor { get; set; }
     /// <summary>Omslagets mönster: none, lines eller dots. Null = lines.</summary>
@@ -107,7 +120,83 @@ public class Resource
     public ProfilePhoto? Photo { get; set; }
     public List<PersonLink> Links { get; set; } = [];
     public List<CapacityOverride> CapacityOverrides { get; set; } = [];
+    /// <summary>Perioder med annan sysselsättningsgrad än EmploymentPercent (v1.15).</summary>
+    public List<EmploymentPeriod> EmploymentPeriods { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
+}
+
+/// <summary>
+/// En kompetens i den gemensamma katalogen (v1.16). Key är nyckeln som namn jämförs på (se SkillCatalog.Key).
+/// En kompetens som ingen har, och som saknar kategori och andra stavningar, tas bort automatiskt.
+/// </summary>
+public class Skill
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string? Category { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<SkillAlias> Aliases { get; set; } = [];
+    public List<ResourceSkill> Resources { get; set; } = [];
+}
+
+/// <summary>En annan stavning av en kompetens, t.ex. VueJS för Vue. Den som skriver stavningen får kompetensen.</summary>
+public class SkillAlias
+{
+    public int Id { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+    public string Name { get; set; } = "";
+    public string Key { get; set; } = "";
+}
+
+/// <summary>En persons kompetens. SortOrder är ordningen på personsidan.</summary>
+public class ResourceSkill
+{
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// Två kompetenser som har liknande namn men inte är samma, t.ex. Java och JavaScript (v1.16.1). De föreslås inte för
+/// sammanslagning under Admin › Kompetenser. FirstId är alltid det lägre id:t.
+/// </summary>
+public class SkillDistinctPair
+{
+    public int FirstId { get; set; }
+    public int SecondId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Fokusområde (v1.17): ett brett område som Frontend eller Arkitektur. Admin håller listan. Personerna väljer själva
+/// 0–3 fokusområden, och planerare och admin utser områdesansvariga.
+/// </summary>
+public class FocusArea
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>Adressen i filtret, t.ex. /utvecklare?fokus=frontend.</summary>
+    public string Slug { get; set; } = "";
+    public string? Description { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<ResourceFocusArea> Resources { get; set; } = [];
+}
+
+/// <summary>En persons fokusområde. IsResponsible: personen är områdesansvarig, vilket bara planerare och admin sätter.</summary>
+public class ResourceFocusArea
+{
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int FocusAreaId { get; set; }
+    public FocusArea? FocusArea { get; set; }
+    public bool IsResponsible { get; set; }
+    public int SortOrder { get; set; }
 }
 
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
@@ -132,6 +221,25 @@ public class CapacityOverride
     public string? Reason { get; set; }
 }
 
+/// <summary>
+/// Period med en annan sysselsättningsgrad än den ordinarie (v1.15), t.ex. föräldraledig på deltid eller 80 % tills
+/// vidare. Perioderna för en resurs överlappar inte. Se Services/Employment.cs.
+/// </summary>
+public class EmploymentPeriod
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Första dagen.</summary>
+    public DateOnly StartDate { get; set; }
+    /// <summary>Sista dagen. Null = tills vidare.</summary>
+    public DateOnly? EndDate { get; set; }
+    /// <summary>Sysselsättningsgrad 0–100 under perioden.</summary>
+    public int Percent { get; set; }
+    /// <summary>Valfri anteckning, t.ex. "Föräldraledig". Visas bara för planerare, admin och personen själv.</summary>
+    public string? Note { get; set; }
+}
+
 /// <summary>Förvaltningsobjekt eller projekt.</summary>
 public class WorkObject
 {
@@ -143,6 +251,16 @@ public class WorkObject
     public string? Description { get; set; }
     public string Color { get; set; } = "#0f9d8a";
     public bool IsActive { get; set; } = true;
+    /// <summary>
+    /// Grund-tidkod (v1.12): ProjKod + VHTKod och ibland SpecKod, med samma regler som en tidkod på ett uppdrag.
+    /// Gäller för objektets uppdrag som inte har en egen tidkod, och visas då märkt som hämtad från objektet.
+    /// Null när objektet inte har någon grund-tidkod. SpecKod är tom text när den saknas.
+    /// </summary>
+    public string? ProjKod { get; set; }
+    public string? VhtKod { get; set; }
+    public string? SpecKod { get; set; }
+    /// <summary>Valfri anteckning om grund-tidkoden, fritext (v1.12). Kolumnen heter ProjKodDescription.</summary>
+    public string? CodeDescription { get; set; }
     public List<Assignment> Assignments { get; set; } = [];
 }
 
@@ -184,10 +302,12 @@ public class AssignmentTimeCode
     public string ProjKod { get; set; } = "";
     public string VhtKod { get; set; } = "";
     public string SpecKod { get; set; } = "";
-    /// <summary>Valfri benämning, t.ex. "Utveckling".</summary>
+    /// <summary>Valfri beskrivning, t.ex. "Utveckling". En del av tidkoden, som i tidrapporten (hette benämning före v1.14.2).</summary>
     public string? Label { get; set; }
     public bool IsDefault { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>Valfri anteckning om koden, fritext (v1.12), t.ex. vad som ska rapporteras på den. Behövs sällan.</summary>
+    public string? Description { get; set; }
 }
 
 /// <summary>En applikation i applikationsregistret (uppdragsmatrisen).</summary>
@@ -204,6 +324,13 @@ public class Application
     public WorkObject? Object { get; set; }
     public string? DevOpsUrl { get; set; }
     public string? Description { get; set; }
+    /// <summary>
+    /// Applikationens egen projektkod, t.ex. 994144IT (v1.12). Samma regler som ProjKod i en tidkod. Visas också
+    /// på uppdragen som gäller applikationen.
+    /// </summary>
+    public string? ProjKod { get; set; }
+    /// <summary>Valfri beskrivning av projektkoden, fritext (v1.12).</summary>
+    public string? ProjKodDescription { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public List<ApplicationFieldValue> FieldValues { get; set; } = [];
@@ -262,6 +389,28 @@ public class ApplicationContact
     public int SortOrder { get; set; }
 }
 
+/// <summary>
+/// Kontaktperson i kontaktregistret (v1.14, Admin › Kontaktpersoner). Kopplas på namn till teamledare,
+/// objektägare, beställare, ansvariga och applikationernas kontaktpersoner, som fortfarande sparas som text.
+/// Har personen en ersättare visas ersättaren överallt där personen står.
+/// </summary>
+public class Contact
+{
+    public int Id { get; set; }
+    /// <summary>Unikt namn (stora och små bokstäver räknas som samma).</summary>
+    public string Name { get; set; } = "";
+    /// <summary>Roll eller titel, t.ex. "Förvaltningsledare".</summary>
+    public string? Role { get; set; }
+    /// <summary>Organisation eller enhet, t.ex. "Ekonomi".</summary>
+    public string? Organization { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>Ersättaren, en annan kontaktperson. Null = ingen ersättare.</summary>
+    public int? SubstituteId { get; set; }
+    public Contact? Substitute { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Koppling mellan applikation och uppdrag (många-till-många).</summary>
 public class ApplicationAssignment
 {
@@ -310,6 +459,33 @@ public class ChangeLogEntry
     public int? AssignmentId { get; set; }
 }
 
+/// <summary>
+/// Förslag på en ny funktion, en förbättring eller ett fel, lämnat med knappen Ge förslag (v1.11).
+/// Admin hanterar förslagen under Admin › Förslag: sätter status och svarar.
+/// </summary>
+public class Feedback
+{
+    public int Id { get; set; }
+    public FeedbackKind Kind { get; set; } = FeedbackKind.Funktion;
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>Sidan i appen där förslaget lämnades, t.ex. /uppdrag/12.</summary>
+    public string? Page { get; set; }
+    /// <summary>Appens version när förslaget lämnades.</summary>
+    public string? AppVersion { get; set; }
+    /// <summary>Kontot som lämnade förslaget. Null om det lämnades utan inloggning eller kontot tagits bort.</summary>
+    public int? UserId { get; set; }
+    /// <summary>Namnet på den som lämnade förslaget (kontots namn, eller det namn som angavs).</summary>
+    public string? SubmittedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public FeedbackStatus Status { get; set; } = FeedbackStatus.Ny;
+    /// <summary>Svar till den som lämnade förslaget. Syns under Mina förslag.</summary>
+    public string? Reply { get; set; }
+    /// <summary>Versionen där förslaget blev klart, t.ex. 1.11.0.</summary>
+    public string? DoneInVersion { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
 public class User
 {
     public int Id { get; set; }
@@ -324,6 +500,10 @@ public class User
     /// <summary>Resursen som kontot hör till. Kontot får då redigera resursens personsida (Teammedlem, Planerare, Admin).</summary>
     public int? ResourceId { get; set; }
     public Resource? Resource { get; set; }
+    /// <summary>Visningsval som sortering och gruppering, som JSON-objekt (v1.13). Se Services/UserPreferences.cs.</summary>
+    public string? Preferences { get; set; }
+    /// <summary>Tilläggsroller ovanpå grundrollen, kommaseparerade, t.ex. "Utbildningssamordnare" (v1.18). Se Services/Roles.cs.</summary>
+    public string? ExtraRoles { get; set; }
 }
 
 public class AppSettings

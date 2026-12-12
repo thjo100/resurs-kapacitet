@@ -138,6 +138,21 @@
 .tag button:hover {
   background: var(--surface);
 }
+/* Knapp som ser ut som en länk, t.ex. Visa alla. */
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
 a.tag,
 a.chip {
   text-decoration: none;

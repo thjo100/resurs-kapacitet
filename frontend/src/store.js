@@ -3,6 +3,10 @@ import { api } from './api.js'
 import { MONTHS, sum } from './utils/calc.js'
 import { compareVersions } from './utils/format.js'
 import { applyCellChanges, createHistory, mergeCellChanges } from './utils/history.js'
+import { buildContactIndex, findContact, substituteFor } from './utils/contacts.js'
+import { createPrefs } from './utils/prefs.js'
+import { cleanPeriods } from './utils/employment.js'
+import { userHasRole, userIsCoordinator } from './utils/roles.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -41,10 +45,39 @@ export const store = reactive({
   lastSeenVersion: readLS('rk-last-seen-version', ''),
   focus: null, // { allocationId, month } – aktiv cell i planeringen
   history: { undo: null, redo: null, undoCount: 0, redoCount: 0 }, // ångra/gör om för aktuellt år
+  feedbackNew: 0, // nya förslag (visas för admin vid Admin i menyn)
 })
+
+// ---------- Visningsval ----------
+// Sortering, gruppering, kolumner och visningsläge: sparas i webbläsaren och, för den som är inloggad, i profilen.
+const safeStorage = (() => {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+})()
+export const prefs = createPrefs({
+  storage: safeStorage,
+  // Val som tidigare versioner sparade i webbläsaren följer med.
+  legacy: {
+    'uppdrag.visning': { key: 'rk-asg-view' },
+    'uppdrag.sortering': { key: 'rk-asg-sort' },
+    'applikationer.kolumner': { key: 'rk.appColumns', json: true },
+    'planering.visa': { key: 'rk-mode', json: true },
+  },
+  send: (changes) => api.put('/api/auth/preferences', changes),
+})
+/** Ett visningsval som ref (fungerar med v-model). valid avgör om ett sparat värde fortfarande går att använda. */
+export const usePref = (key, fallback, valid) => prefs.pref(key, fallback, valid)
+const syncPrefs = () => prefs.sync(store.me ? (store.me.preferences ?? {}) : null)
 
 export const canEdit = computed(() => store.me?.role === 'Planerare' || store.me?.role === 'Admin')
 export const isAdmin = computed(() => store.me?.role === 'Admin')
+/** Har den inloggade rollen, som grundroll eller tilläggsroll (v1.18)? T.ex. hasRole('Utbildningssamordnare'). */
+export const hasRole = (role) => userHasRole(store.me, role)
+/** Utbildningssamordnare eller admin: ser allas kompetensplaner och ändrar kompetensmatrisen. */
+export const isCoordinator = computed(() => userIsCoordinator(store.me))
 
 // ---------- Toasts ----------
 let toastId = 0
@@ -66,6 +99,20 @@ export function dismissToast(id) {
 }
 export const toastError = (e) => toast(e?.message || String(e), { type: 'error' })
 
+// ---------- Förslag ----------
+/** Antal nya förslag, för markeringen vid Admin i menyn. Bara admin hanterar förslag. */
+export async function loadFeedbackSummary() {
+  if (store.me?.role !== 'Admin') {
+    store.feedbackNew = 0
+    return
+  }
+  try {
+    store.feedbackNew = (await api.get('/api/feedback/summary')).new
+  } catch {
+    /* ignoreras */
+  }
+}
+
 // ---------- Tema ----------
 export function setTheme(theme) {
   store.theme = theme
@@ -81,16 +128,20 @@ export async function loadMe() {
     store.me = null
   } finally {
     store.meLoaded = true
+    syncPrefs()
   }
 }
 export async function login(userName, password) {
   store.me = await api.post('/api/auth/login', { userName, password })
+  syncPrefs()
   return store.me
 }
 export async function logout() {
   await flushSaves()
+  await prefs.flush()
   await api.post('/api/auth/logout')
   store.me = null
+  syncPrefs()
   history.clear()
   toast('Du är utloggad.')
 }
@@ -174,6 +225,14 @@ export const index = computed(() => {
 })
 
 export const thresholds = computed(() => store.planning?.settings ?? undefined)
+
+// ---------- Kontaktpersoner (v1.14) ----------
+/** Kontaktregistret, uppslag på namn och id. Följer med planeringen. */
+export const contactIndex = computed(() => buildContactIndex(store.planning?.contacts ?? []))
+/** Kontaktpersonen med namnet, eller null. */
+export const contactFor = (name) => findContact(contactIndex.value, name)
+/** Ersättaren för kontaktpersonen med namnet, eller null. */
+export const contactSubstitute = (name) => substituteFor(contactIndex.value, name)
 
 /** Planerade timmar per månad för en resurs (live, inkl. osparade ändringar). */
 export function resourceAllocated(resourceId) {
@@ -403,6 +462,34 @@ export async function setCapacity(resource, monthIndex, value) {
   })
 }
 
+// ---------- Sysselsättning i perioder (v1.15, sparas direkt, kan ångras) ----------
+const periodKey = (list) => JSON.stringify(cleanPeriods(list))
+
+async function putEmployment(resourceId, year, periods) {
+  await api.put(`/api/resources/${resourceId}/employment?year=${year}`, { periods: cleanPeriods(periods) })
+  await loadPlanning(year, { silent: true })
+}
+
+/** Ersätt resursens sysselsättningsperioder. Returnerar ett ångra-steg, eller null om inget ändrades. */
+export async function setEmployment(resource, periods) {
+  const year = store.planningYear
+  const before = cleanPeriods(resource.employmentPeriods)
+  const after = cleanPeriods(periods)
+  if (periodKey(before) === periodKey(after)) return null
+  await putEmployment(resource.id, year, after)
+  const apply = async (expect, next) => {
+    const r = store.planning?.resources.find((x) => x.id === resource.id)
+    if (!r || periodKey(r.employmentPeriods) !== periodKey(expect)) return { applied: 0, skipped: 1 }
+    await putEmployment(resource.id, store.planningYear, next)
+    return { applied: 1, skipped: 0 }
+  }
+  return pushStep({
+    label: `Sysselsättning för ${resource.name}`,
+    undo: () => apply(after, before),
+    redo: () => apply(before, after),
+  })
+}
+
 /** Spara kommentar på en uppdragsrad. Ändringen kan ångras. */
 export async function setNote(allocation, text) {
   const before = allocation.note ?? null
@@ -554,7 +641,11 @@ export function startPolling() {
         const latest = await api.get('/api/changes/latest')
         if (latest && latest.id > store.planning.lastChangeId) {
           const mine = latest.user === store.me?.displayName
-          if (mine) {
+          // Ett nytt förslag ändrar inget i planeringen: ingen omladdning eller notis, men admin ser att det finns nya.
+          if (latest.entityType === 'Förslag' && latest.id === store.planning.lastChangeId + 1) {
+            store.planning.lastChangeId = latest.id
+            loadFeedbackSummary()
+          } else if (mine) {
             store.planning.lastChangeId = latest.id
           } else if (!hasPendingSaves() && !store.focus) {
             await loadPlanning(store.planningYear, { silent: true })

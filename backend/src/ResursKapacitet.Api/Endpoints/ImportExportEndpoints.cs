@@ -79,7 +79,7 @@ public static class ImportExportEndpoints
                     .Concat(months.Select(h => h == 0 ? "" : h.ToString()))
                     .Append(PlanningImport.CsvEscape(a.Requester))
                     .Append(PlanningImport.CsvEscape(a.Responsible))
-                    .Append(PlanningImport.CsvEscape(string.Join("; ", (a.TimeCodes ?? []).Select(c => c.Text))))
+                    .Append(PlanningImport.CsvEscape(string.Join("; ", (a.TimeCodes ?? []).Select(c => c.Text).Distinct())))
                     .Append(PlanningImport.CsvEscape(string.Join("; ", (a.ApplicationIds ?? [])
                         .Select(id => appNames.GetValueOrDefault(id)).OfType<string>().Order(ApplicationViews.Swedish))))));
             }

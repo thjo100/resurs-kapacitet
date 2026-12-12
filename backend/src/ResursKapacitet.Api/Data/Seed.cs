@@ -67,7 +67,12 @@ public static class Seed
     {
         if (!await db.Users.AnyAsync(u => u.UserName == "planerare"))
         {
-            var planner = new User { UserName = "planerare", DisplayName = "Pia Planerare", Role = UserRole.Planerare };
+            // Planerare och utbildningssamordnare: visar att roller kan kombineras (v1.18).
+            var planner = new User
+            {
+                UserName = "planerare", DisplayName = "Pia Planerare", Role = UserRole.Planerare,
+                ExtraRoles = Roles.Utbildningssamordnare,
+            };
             planner.PasswordHash = Passwords.Hash(planner, "planerare");
             db.Users.Add(planner);
         }
@@ -105,6 +110,9 @@ public static class Seed
         var areaB = new WorkObject { Name = "Område B", Type = ObjectType.Forvaltning, Owner = "Per Ström", Color = "#0f9d8a" };
         var areaC = new WorkObject { Name = "Område C", Type = ObjectType.Forvaltning, Owner = "Karin Holm", Color = "#7c3aed" };
         var nova = new WorkObject { Name = "Projekt Nova", Type = ObjectType.Projekt, Owner = "Ola Dahl", Color = "#c2410c", BudgetHoursPerYear = 4000 };
+        // Grund-tidkod (v1.12): gäller för projektets uppdrag som inte har en egen tidkod.
+        (nova.ProjKod, nova.VhtKod, nova.SpecKod) = ("90210", "4100", "");
+        nova.CodeDescription = "Projekt Nova. Uppdrag i projektet utan egen tidkod rapporterar här.";
         db.Objects.AddRange(areaA, areaB, areaC, nova);
 
         Resource R(string name, Team team, string role, ResourceType type = ResourceType.Intern, int employment = 100, int order = 0) =>
@@ -120,20 +128,71 @@ public static class Seed
         var johan = R("Johan Ek", team3, "Systemutvecklare", employment: 80, order: 8);
         db.Resources.AddRange(kalle, anna, erik, joe, sara, mohammed, lisa, johan);
 
+        // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
+        mohammed.EmploymentPeriods =
+        [
+            new EmploymentPeriod { StartDate = new DateOnly(year, 3, 15), EndDate = new DateOnly(year, 8, 31), Percent = 75, Note = "Föräldraledig 25 %" },
+        ];
+        johan.EmploymentPeriods = [new EmploymentPeriod { StartDate = new DateOnly(year + 1, 1, 1), Percent = 100 }];
+
         // Personsidor (exempel)
         kalle.Status = "Release av UppdragY i januari.";
         kalle.AboutHtml = "<p>Hej! Jag är systemutvecklare i Team 1 och jobbar mest med <b>UppdragX</b> och <b>UppdragY</b>.</p>" +
                           "<h3>Fråga mig gärna om</h3><ul><li>Backend i .NET och Entity Framework</li>" +
                           "<li>Hur vi bygger och driftsätter i Azure DevOps</li></ul>" +
                           "<blockquote>Bästa sättet att nå mig är i Teams.</blockquote>";
+        // Kompetenskatalogen (v1.16): kategorier och andra stavningar. Personernas kompetenser kopplas till den vid start
+        // (SkillCatalog.SyncAsync), så Johans "VueJS" och "Node.js" blir Vue och Node. "React 18" visas som ett liknande namn.
+        (string Name, string Category, string[] Aliases)[] catalog =
+        [
+            (".NET", "Ramverk", []), ("C#", "Språk", []), ("Entity Framework", "Ramverk", ["EF Core"]),
+            ("Vue", "Ramverk", ["Vue.js"]), ("SQL Server", "Data", ["MSSQL"]), ("Azure DevOps", "Plattform och moln", []),
+            ("Azure", "Plattform och moln", []), ("Arkitektur", "Metod", []), ("Scrum", "Metod", []), ("Angular", "Ramverk", []),
+            ("TypeScript", "Språk", []), ("Node", "Plattform och moln", ["Node.js"]), ("Java", "Språk", []),
+            ("Spring Boot", "Ramverk", []), ("Kafka", "Data", []), ("Testautomation", "Test", []), ("Playwright", "Test", []),
+            ("Tillgänglighet", "Metod", []), ("Integrationer", "Plattform och moln", []), ("Azure Service Bus", "Plattform och moln", []),
+            ("UX", "Metod", []), ("Figma", "Övrigt", []), ("React", "Ramverk", []),
+        ];
+        if (!await db.Skills.AnyAsync())
+            db.Skills.AddRange(catalog.Select(c => new Skill
+            {
+                Name = c.Name, Key = SkillCatalog.Key(c.Name), Category = c.Category,
+                Aliases = c.Aliases.Select(a => new SkillAlias { Name = a, Key = SkillCatalog.Key(a) }).ToList(),
+            }));
         kalle.Skills = ".NET\nC#\nEntity Framework\nVue\nSQL Server\nAzure DevOps";
         anna.Skills = "Arkitektur\n.NET\nAzure\nScrum";
         erik.Skills = "Angular\nTypeScript\nNode";
         joe.Skills = "Java\nSpring Boot\nKafka";
         sara.Skills = "Testautomation\nPlaywright\nTillgänglighet";
         mohammed.Skills = ".NET\nIntegrationer\nAzure Service Bus";
-        lisa.Skills = "UX\nFigma\nTillgänglighet\nVue";
-        johan.Skills = "Vue\nReact\nNode";
+        lisa.Skills = "UX\nFigma\nTillgänglighet\nVue\nReact 18";
+        johan.Skills = "VueJS\nReact\nNode.js";
+        // Fokusområden (v1.17): admin håller listan, personerna väljer själva och planerare utser områdesansvariga.
+        if (!await db.FocusAreas.AnyAsync())
+        {
+            var areas = FocusAreas.Suggested.Select((a, i) => new FocusArea
+            {
+                Name = a.Name, Slug = Slugs.Slugify(a.Name), Description = a.Description, SortOrder = i + 1,
+            }).ToList();
+            db.FocusAreas.AddRange(areas);
+            void Focus(Resource r, params (string Area, bool Responsible)[] chosen)
+            {
+                var order = 1;
+                foreach (var (name, responsible) in chosen)
+                    r.FocusLinks.Add(new ResourceFocusArea
+                    {
+                        FocusArea = areas.First(a => a.Name == name), IsResponsible = responsible, SortOrder = order++,
+                    });
+            }
+            Focus(kalle, ("Backend", false), ("DevOps och drift", false));
+            Focus(anna, ("Arkitektur", true), ("Backend", false));
+            Focus(erik, ("Frontend", false));
+            Focus(joe, ("Backend", false), ("Integration", false));
+            Focus(sara, ("Test", true));
+            Focus(mohammed, ("Integration", true), ("Backend", false));
+            Focus(lisa, ("UX och tillgänglighet", true), ("Frontend", false));
+            Focus(johan, ("Frontend", true));
+        }
         lisa.CoverColor = "#be185d";
         lisa.CoverPattern = "dots";
         kalle.Links =
@@ -199,6 +258,8 @@ public static class Seed
         AssignmentTimeCode Code(string pk, string vk, string sk, string? label = null, bool isDefault = true, int order = 1) =>
             new() { ProjKod = pk, VhtKod = vk, SpecKod = sk, Label = label, IsDefault = isDefault, SortOrder = order };
         x.TimeCodes = [Code("71420", "3120", "0418", "Utveckling"), Code("71420", "3120", "0419", "Förvaltning", false, 2)];
+        // Beskrivning av en tidkod (v1.12): behövs sällan.
+        x.TimeCodes[1].Description = "Fel och driftstöd i befintliga funktioner. Ny funktionalitet rapporteras på Utveckling.";
         y.TimeCodes = [Code("71420", "3120", "0420")];
         z.TimeCodes = [Code("80115", "3300", "0614")];
         portal.TimeCodes = [Code("90210", "4100", "0101", "Projekt"), Code("90210", "4100", "0102", "Test", false, 2)];
@@ -227,8 +288,11 @@ public static class Seed
             return app;
         }
 
-        App("Ärendehantering", team1, areaA, "Handläggning av ärenden från e-tjänster, e-post och telefon.",
+        // Applikationens egen projektkod (v1.12), med bokstäver och en beskrivning.
+        var arende = App("Ärendehantering", team1, areaA, "Handläggning av ärenden från e-tjänster, e-post och telefon.",
             [".NET 10", "Vue 3", "22", "Ja"], ["Kalle Anka", "Anna Svensson"], ["Karin Holm"], x, y);
+        arende.ProjKod = "994144IT";
+        arende.ProjKodDescription = "Förvaltningsprojektet för ärendehanteringen. Licenser och drift bokas här.";
         App("Rapporttjänst", team1, areaC, "Rapporter och uttag för verksamheten.",
             [".NET 8", "Vue 3", "20", "Ja"], ["Kalle Anka"], ["Karin Holm"], backlog[3]);
         App("Inloggningstjänst", team1, areaA, "Inloggning med e-legitimation för interna och externa tjänster.",
@@ -242,7 +306,7 @@ public static class Seed
         App("Öppna data-API", team2, areaC, "Öppna data för externa utvecklare.",
             [".NET 10", "", "", "Ja"], ["Mohammed Ali"], []);
         App("Mina sidor", team3, nova, "Kundportalen där invånare ser sina ärenden.",
-            [".NET 10", "Vue 3", "22", "Ja"], ["Johan Ek", "Lisa Berg"], ["Ola Dahl"], portal);
+            [".NET 10", "Vue 3", "22", "Ja"], ["Johan Ek", "Lisa Berg"], ["Ola Dahl"], portal).ProjKod = "90200";
         App("Intranät", team3, areaC, "Intern webbplats med nyheter och rutiner.",
             ["", "React 18", "20", "Nej"], ["Johan Ek"], ["Karin Holm"]);
         App("Bokning", team3, nova, "Bokning av tider och lokaler.",
@@ -279,12 +343,56 @@ public static class Seed
         db.CapacityOverrides.Add(new CapacityOverride { Resource = sara, Year = year, Month = 10, Hours = 60, Reason = "Utbildning" });
         db.CapacityOverrides.Add(new CapacityOverride { Resource = lisa, Year = year, Month = 7, Hours = 0, Reason = "Semester" });
 
+        // Kontaktregistret (v1.14). Karin Holm är föräldraledig, så Maria Lund är hennes ersättare.
+        var maria = new Contact
+        {
+            Name = "Maria Lund", Role = "Förvaltningsledare", Organization = "Verksamhetsstöd",
+            Email = "maria.lund@exempel.se", Phone = "010-123 45 68",
+        };
+        db.Contacts.AddRange(maria,
+            new Contact
+            {
+                Name = "Karin Holm", Role = "Objektägare", Organization = "Verksamhetsstöd",
+                Email = "karin.holm@exempel.se", Phone = "010-123 45 67", Substitute = maria,
+            },
+            new Contact { Name = "Per Ström", Role = "Förvaltningsledare", Organization = "Kundtjänst", Email = "per.strom@exempel.se" },
+            new Contact { Name = "Ola Dahl", Role = "Projektägare", Organization = "Digitalisering", Email = "ola.dahl@exempel.se" });
+
         db.ChangeLog.Add(new ChangeLogEntry
         {
             User = "System", EntityType = "System", Action = "Skapad",
             Summary = $"Demodata skapades för {year} (3 team, 8 resurser, 10 uppdrag, 10 applikationer)",
         });
 
+        await db.SaveChangesAsync();
+
+        // Förslag (v1.11), så att Admin › Förslag och Mina förslag har något att visa.
+        var users = await db.Users.Where(u => u.UserName == "kalle" || u.UserName == "planerare")
+            .ToDictionaryAsync(u => u.UserName, u => u.Id);
+        int? UserId(string userName) => users.TryGetValue(userName, out var id) ? id : null;
+        var now = DateTime.UtcNow;
+        db.Feedback.AddRange(
+            new Feedback
+            {
+                Kind = FeedbackKind.Funktion, Title = "Se min beläggning per vecka",
+                Description = "Månaderna är bra för planeringen, men jag vill också se ungefär hur mycket jag är bokad vecka för vecka den närmaste månaden.",
+                Page = "/person/kalle-anka", AppVersion = "1.10.0", UserId = UserId("kalle"),
+                SubmittedBy = "Kalle Anka", CreatedAt = now.AddDays(-1),
+            },
+            new Feedback
+            {
+                Kind = FeedbackKind.Forbattring, Title = "Kopiera ett uppdrag",
+                Description = "Vi skapar liknande uppdrag varje år. Det vore smidigt att kunna kopiera ett uppdrag med tidkoder och applikationer.",
+                Page = "/backlogg", AppVersion = "1.10.0", UserId = UserId("planerare"),
+                SubmittedBy = "Pia Planerare", CreatedAt = now.AddDays(-3), Status = FeedbackStatus.Planerad,
+                Reply = "Bra idé! Vi tittar på det till nästa version.", UpdatedAt = now.AddDays(-2),
+            },
+            new Feedback
+            {
+                Kind = FeedbackKind.Fel, Title = "Långa uppdragsnamn klipps på mobilen", Page = "/uppdrag",
+                AppVersion = "1.9.0", SubmittedBy = "Besökare", CreatedAt = now.AddDays(-9), Status = FeedbackStatus.Klar,
+                Reply = "Rättat. Tack för tipset!", DoneInVersion = "1.10.0", UpdatedAt = now.AddDays(-6),
+            });
         await db.SaveChangesAsync();
     }
 }

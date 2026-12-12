@@ -9,6 +9,7 @@ import { PAGE_COLORS } from '../utils/pages.js'
 import { cleanLinks, editableLinks, linkError } from '../utils/links.js'
 import Icon from '../components/Icon.vue'
 import LinksEditor from '../components/LinksEditor.vue'
+import ContactInput from '../components/ContactInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,6 +57,7 @@ const colors = computed(() => (PAGE_COLORS.includes(form.color) ? PAGE_COLORS : 
 const sections = [
   { key: 'belaggning', label: 'Beläggning de kommande månaderna' },
   { key: 'uppdrag', label: 'Uppdrag vi arbetar med' },
+  { key: 'kompetenser', label: 'Kompetenser i teamet' },
 ]
 function toggleSection(key, show) {
   form.hidden = show ? form.hidden.filter((h) => h !== key) : [...new Set([...form.hidden, key])]
@@ -117,8 +119,7 @@ async function save() {
           <label class="field"><span>Namn *</span><input v-model="form.name" class="input" required maxlength="100" /></label>
           <label class="field">
             <span>Teamledare</span>
-            <input v-model="form.lead" class="input" list="team-lead-people" maxlength="100" />
-            <datalist id="team-lead-people"><option v-for="n in people" :key="n" :value="n" /></datalist>
+            <ContactInput v-model="form.lead" :extra="people" :maxlength="100" />
           </label>
           <label class="field full">
             <span>Adress</span>

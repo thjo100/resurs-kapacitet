@@ -12,7 +12,8 @@ public static class TeamPages
 {
     public const string Occupancy = "belaggning";
     public const string Assignments = "uppdrag";
-    public static readonly string[] Sections = [Occupancy, Assignments];
+    public const string Skills = "kompetenser";
+    public static readonly string[] Sections = [Occupancy, Assignments, Skills];
     public const int MaxLinks = 20;
 }
 
@@ -50,12 +51,14 @@ public static partial class PersonPages
     public static List<string> SplitSkills(string? skills) =>
         (skills ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
-    /// <summary>Rensar kompetenser: trimmar, tar bort dubbletter (skiftlägesokänsligt) och tomma.</summary>
+    /// <summary>
+    /// Rensar kompetenser: trimmar, tar bort tomma och dubbletter. Dubbletter jämförs på katalogens nyckel (v1.16),
+    /// så "Vue.js" och "vuejs" räknas som samma.
+    /// </summary>
     public static List<string> CleanSkills(IEnumerable<string>? skills) =>
         (skills ?? [])
-            .Select(s => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
-            .Where(s => s.Length > 0)
-            .DistinctBy(s => s.ToLowerInvariant())
+            .Select(SkillCatalog.CleanName).OfType<string>()
+            .DistinctBy(SkillCatalog.Key)
             .ToList();
 
     /// <summary>Version för profilbilden (millisekunder), används för att ladda om bilden när den byts.</summary>
@@ -117,10 +120,11 @@ public class LoadWindow
 
         var overrides = await db.CapacityOverrides.AsNoTracking()
             .Where(o => years.Contains(o.Year) && ids.Contains(o.ResourceId)).ToListAsync(ct);
+        var periods = await db.EmploymentPeriods.AsNoTracking().Where(p => ids.Contains(p.ResourceId)).ToListAsync(ct);
         var capacity = new Dictionary<int, int[]>();
         foreach (var r in resources)
         {
-            var perYear = years.ToDictionary(y => y, y => CapacityCalculator.ForYear(r, settings, y, overrides));
+            var perYear = years.ToDictionary(y => y, y => CapacityCalculator.ForYear(r, settings, y, overrides, periods));
             capacity[r.Id] = months.Select(m => perYear[m.Year][m.Month - 1]).ToArray();
         }
 

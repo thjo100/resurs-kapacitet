@@ -30,14 +30,139 @@ public class CapacityCalculatorTests
     }
 
     [Fact]
-    public void Capacity_is_zero_outside_employment()
+    public void Capacity_is_zero_outside_employment_and_split_on_weekdays_when_it_starts_or_ends_mid_month()
     {
         var r = new Resource { Id = 1, StartDate = new DateOnly(2026, 3, 15), EndDate = new DateOnly(2026, 10, 1) };
         var cap = CapacityCalculator.ForYear(r, Settings, 2026, []);
         Assert.Equal(0, cap[1]);   // feb
-        Assert.Equal(160, cap[2]); // mars (börjar under månaden)
-        Assert.Equal(160, cap[9]); // okt
+        Assert.Equal(87, cap[2]);  // mars: 12 av 22 vardagar (från måndag 16 mars)
+        Assert.Equal(160, cap[3]); // april
+        Assert.Equal(7, cap[9]);   // okt: 1 av 22 vardagar
         Assert.Equal(0, cap[10]);  // nov
+    }
+
+    [Fact]
+    public void Override_does_not_apply_outside_employment()
+    {
+        var r = new Resource { Id = 1, StartDate = new DateOnly(2026, 5, 1) };
+        var cap = CapacityCalculator.ForYear(r, Settings, 2026,
+            [new CapacityOverride { ResourceId = 1, Year = 2026, Month = 2, Hours = 40 }]);
+        Assert.Equal(0, cap[1]);
+    }
+
+    [Fact]
+    public void Without_periods_capacity_is_the_same_as_before()
+    {
+        var settings = new AppSettings(); // 160 h, 90 % planeringstak, juli 0,25, december 0,85
+        foreach (var percent in new[] { 100, 85, 80, 75, 60, 50, 33, 0 })
+        {
+            var r = new Resource { Id = 1, EmploymentPercent = percent, CapacityPerMonth = 152 };
+            var factors = settings.GetMonthFactors();
+            var expected = Enumerable.Range(0, 12).Select(m => (int)Math.Round(
+                152 * (percent / 100.0) * (settings.PlanningCeilingPercent / 100.0) * factors[m], MidpointRounding.AwayFromZero)).ToArray();
+            Assert.Equal(expected, CapacityCalculator.ForYear(r, settings, 2027, []));
+        }
+    }
+}
+
+public class EmploymentTests
+{
+    private static readonly AppSettings Settings = new() { StandardCapacity = 160, PlanningCeilingPercent = 90, MonthFactors = "1,1,1,1,1,1,1,1,1,1,1,1" };
+
+    private static EmploymentPeriod P(int resourceId, string start, string? end, int percent, string? note = null) => new()
+    {
+        ResourceId = resourceId, StartDate = DateOnly.Parse(start), EndDate = end is null ? null : DateOnly.Parse(end),
+        Percent = percent, Note = note,
+    };
+
+    [Fact]
+    public void Period_from_the_middle_of_a_month_is_weighted_on_weekdays()
+    {
+        // Exemplet i planen: 100 % och 75 % från måndag 15 mars 2027. Mars har 23 vardagar, 10 före den 15:e.
+        var r = new Resource { Id = 1, EmploymentPeriods = [P(0, "2027-03-15", null, 75)] };
+        var cap = CapacityCalculator.ForYear(r, Settings, 2027);
+        Assert.Equal(144, cap[1]); // feb: ordinarie
+        Assert.Equal(124, cap[2]); // mars: (10 × 100 + 13 × 75) / 23 ≈ 85,9 %
+        Assert.Equal(108, cap[3]); // april: 75 %, tills vidare
+        Assert.Equal(108, cap[11]);
+    }
+
+    [Fact]
+    public void Ordinary_percent_applies_outside_the_periods()
+    {
+        var r = new Resource { Id = 7, EmploymentPercent = 80 };
+        List<EmploymentPeriod> periods = [P(7, "2027-02-01", "2027-04-30", 50), P(7, "2027-09-01", "2027-09-30", 0), P(8, "2027-01-01", null, 10)];
+        var cap = CapacityCalculator.ForYear(r, Settings, 2027, [], periods);
+        Assert.Equal(115, cap[0]); // jan: 80 % (perioden för resurs 8 räknas inte)
+        Assert.Equal(72, cap[1]);  // feb: 50 %
+        Assert.Equal(72, cap[3]);  // april: 50 %
+        Assert.Equal(115, cap[4]); // maj: 80 % igen
+        Assert.Equal(0, cap[8]);   // september: tjänstledig
+    }
+
+    [Fact]
+    public void Absence_in_hours_goes_before_the_period()
+    {
+        var r = new Resource { Id = 1, EmploymentPeriods = [P(0, "2027-01-01", null, 50)] };
+        var cap = CapacityCalculator.ForYear(r, Settings, 2027,
+            [new CapacityOverride { ResourceId = 1, Year = 2027, Month = 7, Hours = 20 }]);
+        Assert.Equal(72, cap[5]);
+        Assert.Equal(20, cap[6]);
+    }
+
+    [Fact]
+    public void Percent_on_a_day_and_text()
+    {
+        List<EmploymentPeriod> periods = [P(1, "2027-03-15", "2027-08-31", 75, "Föräldraledig")];
+        Assert.Equal(100, Employment.PercentOn(100, periods, new DateOnly(2027, 3, 14)));
+        Assert.Equal(75, Employment.PercentOn(100, periods, new DateOnly(2027, 3, 15)));
+        Assert.Equal(75, Employment.PercentOn(100, periods, new DateOnly(2027, 8, 31)));
+        Assert.Equal(100, Employment.PercentOn(100, periods, new DateOnly(2027, 9, 1)));
+        Assert.Equal("75 % 2027-03-15 – 2027-08-31", Employment.Text(periods[0]));
+        Assert.Equal("80 % 2027-01-01 – tills vidare", Employment.Text(P(1, "2027-01-01", null, 80)));
+    }
+
+    [Theory]
+    [InlineData("2027-01-01", null, 101, "0–100 %")]
+    [InlineData("2027-01-01", null, -1, "0–100 %")]
+    [InlineData("2027-05-01", "2027-04-30", 50, "slutar före den börjar")]
+    [InlineData(null, null, 50, "från-datum")]
+    public void Parse_rejects_invalid_periods(string? start, string? end, int percent, string message)
+    {
+        var input = new[] { new EmploymentPeriodRequest(start is null ? null : DateOnly.Parse(start), end is null ? null : DateOnly.Parse(end), percent, null) };
+        Assert.Contains(message, Employment.Parse(input, out _));
+    }
+
+    [Fact]
+    public void Parse_rejects_overlap_and_sorts_and_cleans()
+    {
+        Assert.Contains("överlappar", Employment.Parse([
+            new(new DateOnly(2027, 1, 1), null, 80, null),
+            new(new DateOnly(2027, 6, 1), new DateOnly(2027, 6, 30), 50, null)], out _));
+        Assert.Contains("överlappar", Employment.Parse([
+            new(new DateOnly(2027, 1, 1), new DateOnly(2027, 3, 31), 80, null),
+            new(new DateOnly(2027, 3, 31), new DateOnly(2027, 6, 30), 50, null)], out _));
+
+        Assert.Null(Employment.Parse([
+            new(new DateOnly(2027, 6, 1), null, 80, "  Tillbaka   på 80 % "),
+            new(new DateOnly(2027, 1, 1), new DateOnly(2027, 5, 31), 50, " ")], out var periods));
+        Assert.Equal([new DateOnly(2027, 1, 1), new DateOnly(2027, 6, 1)], periods.Select(p => p.StartDate).ToArray());
+        Assert.Null(periods[0].Note);
+        Assert.Equal("Tillbaka på 80 %", periods[1].Note);
+    }
+
+    [Fact]
+    public void Describe_lists_added_changed_and_removed_periods_without_the_note()
+    {
+        List<EmploymentPeriod> old = [P(1, "2027-01-01", "2027-02-28", 50, "Sjukskriven"), P(1, "2027-06-01", null, 80)];
+        List<EmploymentPeriod> next = [P(1, "2027-06-01", null, 75), P(1, "2027-09-01", "2027-09-30", 0, "Tjänstledig")];
+        var text = Employment.Describe(old, next);
+        Assert.Equal("80 % 2027-06-01 – tills vidare → 75 % 2027-06-01 – tills vidare, " +
+                     "0 % 2027-09-01 – 2027-09-30 lades till, 50 % 2027-01-01 – 2027-02-28 togs bort", text);
+        Assert.DoesNotContain("Sjukskriven", text);
+        Assert.Null(Employment.Describe(next, next));
+        Assert.Equal("anteckningen för 75 % 2027-06-01 – tills vidare ändrades",
+            Employment.Describe([P(1, "2027-06-01", null, 75)], [P(1, "2027-06-01", null, 75, "Ny")]));
     }
 
     [Theory]

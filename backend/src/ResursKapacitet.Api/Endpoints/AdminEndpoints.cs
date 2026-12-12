@@ -5,12 +5,17 @@ using ResursKapacitet.Api.Services;
 
 namespace ResursKapacitet.Api.Endpoints;
 
+/// <summary>Role är grundrollen. ExtraRoles är tilläggsrollerna ovanpå den, t.ex. ["Utbildningssamordnare"] (v1.18).</summary>
 public record UserDto(int Id, string UserName, string DisplayName, UserRole Role, bool IsActive,
-    bool MustChangePassword, DateTime CreatedAt, DateTime? LastLoginAt, int? ResourceId = null);
+    bool MustChangePassword, DateTime CreatedAt, DateTime? LastLoginAt, int? ResourceId = null,
+    List<string>? ExtraRoles = null);
 
-/// <summary>ResourceId: null = oförändrad, 0 = ingen kopplad resurs, annars resursens id.</summary>
+/// <summary>
+/// ResourceId: null = oförändrad, 0 = ingen kopplad resurs, annars resursens id.
+/// ExtraRoles: null = oförändrade, [] = inga tilläggsroller, annars rollerna som kontot ska ha.
+/// </summary>
 public record UserRequest(string UserName, string DisplayName, UserRole? Role, bool? IsActive, string? Password,
-    bool? MustChangePassword, int? ResourceId = null);
+    bool? MustChangePassword, int? ResourceId = null, List<string>? ExtraRoles = null);
 
 /// <summary>Skapa konton för flera resurser på en gång. Lösenorden visas en gång i svaret.</summary>
 public record BulkUsersRequest(List<int> ResourceIds, UserRole? Role);
@@ -35,7 +40,12 @@ public static class AdminEndpoints
     }
 
     private static UserDto ToDto(User u) => new(u.Id, u.UserName, u.DisplayName, u.Role, u.IsActive,
-        u.MustChangePassword, u.CreatedAt, u.LastLoginAt, u.ResourceId);
+        u.MustChangePassword, u.CreatedAt, u.LastLoginAt, u.ResourceId, Roles.ParseExtra(u.ExtraRoles));
+
+    /// <summary>"fick tilläggsrollen X" och "har inte längre tilläggsrollen Y", för ändringsloggen.</summary>
+    private static List<string> ExtraRoleChanges(List<string> before, List<string> after) =>
+        after.Except(before).Select(r => $"fick tilläggsrollen {r}")
+            .Concat(before.Except(after).Select(r => $"har inte längre tilläggsrollen {r}")).ToList();
 
     public static readonly Dictionary<UserRole, string> RoleNames = new()
     {
@@ -96,6 +106,8 @@ public static class AdminEndpoints
             if (await db.Users.AnyAsync(u => u.UserName == userName))
                 return Results.Problem($"Användarnamnet {userName} är upptaget.", statusCode: 409);
             var role = req.Role ?? UserRole.Lasare;
+            var (extraRoles, roleError) = Roles.ValidateExtra(req.ExtraRoles ?? []);
+            if (extraRoles is null) return Results.Problem(roleError, statusCode: 400);
             var resourceId = req.ResourceId is > 0 ? req.ResourceId : null;
             if (await ValidateResourceLink(db, null, resourceId, role) is { } linkError) return linkError;
             var u = new User
@@ -103,6 +115,7 @@ public static class AdminEndpoints
                 UserName = userName,
                 DisplayName = string.IsNullOrWhiteSpace(req.DisplayName) ? userName : req.DisplayName.Trim(),
                 Role = role,
+                ExtraRoles = Roles.SerializeExtra(extraRoles),
                 IsActive = req.IsActive ?? true,
                 MustChangePassword = req.MustChangePassword ?? true,
                 ResourceId = resourceId,
@@ -111,7 +124,7 @@ public static class AdminEndpoints
             db.Users.Add(u);
             await db.SaveChangesAsync();
             var resourceName = resourceId is { } rid ? await db.Resources.Where(r => r.Id == rid).Select(r => r.Name).FirstAsync() : null;
-            db.Log(user, "Användare", u.Id, "Skapad", $"Användare {u.DisplayName} ({RoleNames[u.Role]}) skapades" +
+            db.Log(user, "Användare", u.Id, "Skapad", $"Användare {u.DisplayName} ({Roles.Label(u.Role, extraRoles)}) skapades" +
                 (resourceName is null ? "" : $", kopplad till {resourceName}"), resourceId: resourceId);
             await db.SaveChangesAsync();
             return Results.Ok(ToDto(u));
@@ -127,6 +140,15 @@ public static class AdminEndpoints
                 await db.Users.CountAsync(x => x.Role == UserRole.Admin && x.IsActive) <= 1)
                 return Results.Problem("Det måste finnas minst en aktiv admin.", statusCode: 400);
 
+            var oldExtra = Roles.ParseExtra(u.ExtraRoles);
+            var newExtra = oldExtra;
+            if (req.ExtraRoles is not null)
+            {
+                var (validated, roleError) = Roles.ValidateExtra(req.ExtraRoles);
+                if (validated is null) return Results.Problem(roleError, statusCode: 400);
+                newExtra = validated;
+            }
+
             var newResourceId = req.ResourceId switch { null => u.ResourceId, 0 => null, var x => x };
             if (await ValidateResourceLink(db, u.Id, newResourceId, newRole) is { } linkError) return linkError;
             var resourceNames = await db.Resources.AsNoTracking()
@@ -136,8 +158,10 @@ public static class AdminEndpoints
                 ("Aktiv", u.IsActive, newActive),
                 ("Kopplad resurs", u.ResourceId is { } a ? resourceNames.GetValueOrDefault(a) : null,
                     newResourceId is { } b ? resourceNames.GetValueOrDefault(b) : null));
+            var roleChanges = ExtraRoleChanges(oldExtra, newExtra);
             if (!string.IsNullOrWhiteSpace(req.DisplayName)) u.DisplayName = req.DisplayName.Trim();
             u.Role = newRole;
+            if (roleChanges.Count > 0) u.ExtraRoles = Roles.SerializeExtra(newExtra, u.ExtraRoles);
             u.IsActive = newActive;
             u.ResourceId = newResourceId;
             if (req.MustChangePassword is { } mcp) u.MustChangePassword = mcp;
@@ -147,7 +171,12 @@ public static class AdminEndpoints
                 u.PasswordHash = Passwords.Hash(u, req.Password);
                 diff += (diff.Length > 0 ? ", " : "") + "lösenord återställt";
             }
-            db.Log(user, "Användare", u.Id, "Ändrad", $"Användare {u.DisplayName} ändrades" + (diff.Length > 0 ? $": {diff}" : ""));
+            // Bara tilläggsroller: "Anna Svensson fick tilläggsrollen Utbildningssamordnare".
+            var summary = diff.Length == 0 && roleChanges.Count > 0
+                ? $"{u.DisplayName} {string.Join(" och ", roleChanges)}"
+                : $"Användare {u.DisplayName} ändrades" +
+                  (diff.Length > 0 || roleChanges.Count > 0 ? ": " + string.Join(", ", roleChanges.Prepend(diff).Where(x => x.Length > 0)) : "");
+            db.Log(user, "Användare", u.Id, "Ändrad", summary);
             await db.SaveChangesAsync();
             return Results.Ok(ToDto(u));
         });
@@ -274,7 +303,7 @@ public static class AdminEndpoints
         app.MapGet("/api/changes/latest", async (AppDbContext db) =>
         {
             var latest = await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id)
-                .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary }).FirstOrDefaultAsync();
+                .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();
             return Results.Ok(latest);
         });
     }

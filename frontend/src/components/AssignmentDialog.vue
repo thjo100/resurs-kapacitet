@@ -3,17 +3,18 @@ import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
 import { STATUS, STATUS_ORDER, fmt } from '../utils/format.js'
-import { checkTimeCodes } from '../utils/timecode.js'
+import { checkTimeCodes, DESCRIPTION_MAX, objectWord } from '../utils/timecode.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import TimeCode from './TimeCode.vue'
+import ContactInput from './ContactInput.vue'
 
 const props = defineProps({
   assignment: { type: Object, default: null },
   defaults: { type: Object, default: () => ({}) },
 })
-const emit = defineEmits(['close', 'saved'])
+const emit = defineEmits(['close', 'saved', 'removed'])
 
 const isNew = computed(() => !props.assignment?.id)
 const a = props.assignment ?? {}
@@ -29,8 +30,14 @@ const form = reactive({
   description: a.description ?? '',
 })
 // Tidkoder: oftast en, ibland flera. En tom rad visas för nya uppdrag.
-const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', isDefault: false })
-const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '' })))
+// Beskrivningen (fältet label) är en del av tidkoden och är tom tills man skriver en (v1.14.2).
+// Anteckningen (fältet description, v1.12) behövs sällan, så den visas bara när den finns eller när man klickar fram den.
+const emptyCode = () => ({ projKod: '', vhtKod: '', specKod: '', label: '', description: '', showDescription: false, isDefault: false })
+const codes = ref((a.timeCodes ?? []).map((c) => ({ ...c, label: c.label ?? '', description: c.description ?? '', showDescription: !!c.description })))
+function toggleDescription(c) {
+  c.showDescription = !c.showDescription
+  if (!c.showDescription) c.description = ''
+}
 if (!codes.value.length) codes.value.push({ ...emptyCode(), isDefault: true })
 const appIds = ref([...(a.applicationIds ?? props.defaults.applicationIds ?? [])])
 const addApp = ref('')
@@ -42,7 +49,15 @@ const otherCodes = computed(() =>
 const check = computed(() => checkTimeCodes(codes.value, otherCodes.value))
 const shownCodes = computed(() => codes.value.filter((c) => c.projKod || c.vhtKod || c.specKod))
 const preview = computed(() => (check.value.ok ? check.value.codes : []))
+// Utan egen tidkod gäller grund-tidkoden från objektet (v1.12).
+const objectCode = computed(() => {
+  const o = (store.planning?.objects ?? []).find((x) => x.id === form.objectId)
+  return o?.timeCode ? o : null
+})
 const apps = computed(() => store.planning?.applications ?? [])
+// Förslag utöver kontaktpersonerna (v1.14): tidigare beställare och personerna (resurserna) som ansvariga.
+const requesters = computed(() => (store.planning?.assignments ?? []).map((x) => x.requester).filter(Boolean))
+const people = computed(() => (store.planning?.resources ?? []).filter((r) => r.isActive).map((r) => r.name))
 const appName = (id) => apps.value.find((x) => x.id === id)?.name ?? '?'
 const appSlug = (id) => apps.value.find((x) => x.id === id)?.slug
 const addable = computed(() => apps.value.filter((x) => !appIds.value.includes(x.id) && x.isActive))
@@ -102,6 +117,7 @@ async function remove() {
     await api.del(`/api/assignments/${props.assignment.id}`)
     await loadPlanning(store.planningYear ?? store.year, { silent: true })
     toast('Uppdraget togs bort.')
+    emit('removed')
     emit('close')
   } catch (e) {
     toastError(e)
@@ -127,8 +143,8 @@ async function remove() {
           <option v-for="s in STATUS_ORDER" :key="s" :value="s">{{ STATUS[s] }}</option>
         </select>
       </label>
-      <label class="field"><span>Beställare</span><input v-model="form.requester" class="input" /></label>
-      <label class="field"><span>Ansvarig</span><input v-model="form.responsible" class="input" /></label>
+      <label class="field"><span>Beställare</span><ContactInput v-model="form.requester" :extra="requesters" extra-label="Tidigare beställare" /></label>
+      <label class="field"><span>Ansvarig</span><ContactInput v-model="form.responsible" :extra="people" /></label>
       <label class="field"><span>Start</span><input v-model="form.startDate" class="input" type="date" /></label>
       <label class="field"><span>Slut</span><input v-model="form.endDate" class="input" type="date" /></label>
       <label class="field full"><span>Beskrivning</span><textarea v-model="form.description" class="input" rows="3" /></label>
@@ -144,28 +160,54 @@ async function remove() {
             <span role="columnheader">ProjKod</span>
             <span role="columnheader">VHTKod</span>
             <span role="columnheader">SpecKod, valfri</span>
-            <span role="columnheader">Benämning, valfri</span>
+            <span role="columnheader">Beskrivning, valfri</span>
+            <span />
             <span />
           </div>
           <template v-for="(c, i) in codes" :key="i">
             <div class="tc-row" role="row" :class="{ bad: check.errors[i] }">
               <input type="radio" name="tc-default" :checked="c.isDefault" :aria-label="`Standardkod rad ${i + 1}`" @change="setDefault(i)" />
-              <input v-model="c.projKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
-              <input v-model="c.vhtKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
-              <input v-model="c.specKod" class="input mono" inputmode="numeric" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
-              <input v-model="c.label" class="input" maxlength="40" :aria-label="`Benämning rad ${i + 1}`" placeholder="t.ex. Utveckling" />
+              <input v-model="c.projKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`ProjKod rad ${i + 1}`" placeholder="71420" />
+              <input v-model="c.vhtKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`VHTKod rad ${i + 1}`" placeholder="3120" />
+              <input v-model="c.specKod" class="input mono upper" autocapitalize="characters" spellcheck="false" maxlength="12" :aria-label="`SpecKod rad ${i + 1}`" placeholder="–" />
+              <input v-model="c.label" class="input" maxlength="40" :aria-label="`Beskrivning rad ${i + 1}`" />
+              <button
+                type="button"
+                class="btn icon sm ghost"
+                :class="{ on: c.showDescription }"
+                :aria-label="c.showDescription ? `Ta bort anteckningen på rad ${i + 1}` : `Lägg till en anteckning på rad ${i + 1}`"
+                :aria-expanded="c.showDescription"
+                :title="c.showDescription ? 'Ta bort anteckningen' : 'Lägg till en anteckning (behövs sällan)'"
+                @click="toggleDescription(c)"
+              >
+                <Icon name="edit" :size="14" />
+              </button>
               <button type="button" class="btn icon sm ghost" :aria-label="`Ta bort tidkod rad ${i + 1}`" @click="removeCode(i)"><Icon name="x" :size="14" /></button>
+            </div>
+            <div v-if="c.showDescription" class="tc-desc">
+              <textarea
+                v-model="c.description"
+                class="input"
+                rows="2"
+                :maxlength="DESCRIPTION_MAX"
+                :aria-label="`Anteckning om tidkoden på rad ${i + 1}`"
+                placeholder="Anteckning om tidkoden, t.ex. vad som ska rapporteras på den."
+              />
             </div>
             <p v-if="check.errors[i]" class="tc-msg" role="alert">{{ check.errors[i] }}</p>
           </template>
         </div>
         <div class="row wrap">
           <button type="button" class="btn sm" :disabled="codes.length >= 10" @click="codes.push(emptyCode())"><Icon name="plus" :size="14" /> Lägg till tidkod</button>
-          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder. Nollor först behålls.</span>
+          <span class="faint xs">Lägg bara till fler om tiden ska rapporteras på olika koder, eller på samma kod med olika beskrivning. Nollor först behålls.</span>
         </div>
         <div v-if="preview.length" class="row wrap tc-preview">
           <span class="muted small">Så visas den:</span>
           <TimeCode :code="preview.find((c) => c.isDefault)" :more="preview.length - 1" />
+        </div>
+        <div v-else-if="objectCode && !shownCodes.length" class="row wrap tc-preview">
+          <span class="muted small">Utan egen tidkod gäller grund-tidkoden från {{ objectWord(objectCode.type) }} {{ objectCode.name }}:</span>
+          <TimeCode :code="objectCode.timeCode" />
         </div>
       </fieldset>
 
@@ -219,7 +261,7 @@ async function remove() {
 }
 .tc-row {
   display: grid;
-  grid-template-columns: 32px 1fr 1fr 1fr 1.4fr 30px;
+  grid-template-columns: 32px 1fr 1fr 1fr 1.4fr 30px 30px;
   gap: var(--sp-2);
   align-items: center;
 }
@@ -238,8 +280,23 @@ async function remove() {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
+/* ProjKod kan ha bokstäver och sparas med versaler, så fältet visar dem så direkt. */
+.upper {
+  text-transform: uppercase;
+}
 .tc-row.bad .mono {
   border-color: var(--danger);
+}
+.tc-row .btn.on {
+  color: var(--accent);
+}
+/* Anteckningen hamnar under koderna, i linje med ProjKod. */
+.tc-desc {
+  margin-left: 40px;
+}
+.tc-desc textarea {
+  width: 100%;
+  resize: vertical;
 }
 .tc-msg {
   margin: 0 0 4px 40px;
@@ -281,7 +338,10 @@ async function remove() {
 }
 @media (max-width: 600px) {
   .tc-row {
-    grid-template-columns: 24px 1fr 1fr 1fr 30px;
+    grid-template-columns: 24px 1fr 1fr 1fr 30px 30px;
+  }
+  .tc-desc {
+    margin-left: 32px;
   }
   .tc-row > :nth-child(5) {
     grid-column: 2 / 5;

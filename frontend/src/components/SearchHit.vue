@@ -7,6 +7,7 @@ import PersonPhoto from './PersonPhoto.vue'
 import TimeCode from './TimeCode.vue'
 import { parseCodeText } from '../utils/timecode.js'
 import Icon from './Icon.vue'
+import SubstituteBadge from './SubstituteBadge.vue'
 
 const props = defineProps({
   hit: { type: Object, required: true },
@@ -19,7 +20,7 @@ const props = defineProps({
 })
 const title = computed(() => highlight(props.hit.title, props.q))
 const snippet = computed(() => (props.hit.snippet ? highlight(props.hit.snippet, props.q) : null))
-const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers' }
+const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers', kompetens: 'tag', fokus: 'target' }
 // Tidkoden i träffen ("71420 3120 0418" eller "71420 3120") kan kopieras direkt, fält för fält.
 const code = computed(() => parseCodeText(props.hit.timeCode))
 </script>
@@ -35,6 +36,7 @@ const code = computed(() => parseCodeText(props.hit.timeCode))
     <span class="hit-main">
       <span class="hit-title">
         <template v-for="(p, i) in title" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
+        <SubstituteBadge v-if="hit.type === 'person'" :name="hit.title" :compact="compact" />
         <span v-if="showType" class="faint xs hit-type">{{ TYPE_LABELS[hit.type] }}</span>
       </span>
       <span v-if="hit.sub" class="muted small ellipsis">{{ hit.sub }}</span>
@@ -114,6 +116,15 @@ const code = computed(() => parseCodeText(props.hit.timeCode))
 .hit-ico.applikation {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.hit-ico.kompetens {
+  border: 1px dashed var(--border-strong);
+  color: var(--accent);
+}
+.hit-ico.fokus {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 50%;
 }
 .hit-dot {
   position: absolute;

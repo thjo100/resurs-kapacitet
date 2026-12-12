@@ -2,12 +2,20 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal } from '../store.js'
+import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal, resourceAllocated, thresholds } from '../store.js'
 import { MONTHS, sum } from '../utils/calc.js'
 import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
+import { codeText } from '../utils/timecode.js'
+import { currentPercent, nextChange, dateText, periodText } from '../utils/employment.js'
 import CrudSection from '../components/CrudSection.vue'
+import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
+import FeedbackAdmin from '../components/FeedbackAdmin.vue'
+import ContactsAdmin from '../components/ContactsAdmin.vue'
+import SkillsAdmin from '../components/SkillsAdmin.vue'
+import FocusAreasAdmin from '../components/FocusAreasAdmin.vue'
+import ContactName from '../components/ContactName.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
 
@@ -20,7 +28,11 @@ const tabs = computed(() =>
     isAdmin.value && { id: 'team', label: 'Team', icon: 'users' },
     isAdmin.value && { id: 'objekt', label: 'Objekt & projekt', icon: 'folder' },
     canEdit.value && { id: 'uppdrag', label: 'Uppdrag', icon: 'briefcase' },
+    canEdit.value && { id: 'kontaktpersoner', label: 'Kontaktpersoner', icon: 'contact' },
+    canEdit.value && { id: 'kompetenser', label: 'Kompetenser', icon: 'tag' },
+    canEdit.value && { id: 'fokusomraden', label: 'Fokusområden', icon: 'target' },
     isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
+    isAdmin.value && { id: 'forslag', label: 'Förslag', icon: 'lightbulb', count: store.feedbackNew },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
     isAdmin.value && { id: 'installningar', label: 'Inställningar', icon: 'settings' },
     isAdmin.value && { id: 'import', label: 'Import & export', icon: 'upload' },
@@ -47,7 +59,8 @@ const resourceColumns = [
   { key: 'role', label: 'Roll', format: (r) => r.role ?? '–' },
   { key: 'type', label: 'Typ', format: (r) => RESOURCE_TYPES[r.type] },
   { key: 'capacityPerMonth', label: 'Kapacitet', class: 'num', format: (r) => (r.capacityPerMonth ? `${r.capacityPerMonth} h` : 'Standard') },
-  { key: 'employmentPercent', label: 'Syss.', class: 'num', format: (r) => `${r.employmentPercent} %` },
+  // Graden som gäller i dag. Perioder (v1.15) visas i verktygstipset på cellen.
+  { key: 'employmentPercent', label: 'Syss.', class: 'num', format: (r) => `${currentPercent(r.employmentPercent, r.employmentPeriods)} %` },
   { key: 'cap', label: 'Planerbart (år)', class: 'num', format: (r) => `${fmt(sum(r.capacity))} h` },
   { key: 'period', label: 'Period', format: (r) => (r.startDate || r.endDate ? `${r.startDate ? fmtDate(r.startDate) : '…'} – ${r.endDate ? fmtDate(r.endDate) : '…'}` : 'Tillsvidare') },
   { key: 'isActive', label: 'Aktiv', format: (r) => (r.isActive ? 'Ja' : 'Nej') },
@@ -58,12 +71,40 @@ const resourceFields = [
   { key: 'role', label: 'Roll / kompetens', placeholder: 'T.ex. Systemutvecklare' },
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(RESOURCE_TYPES), default: 'Intern' },
   { key: 'capacityPerMonth', label: 'Kapacitet h/mån vid 100 %', type: 'number', min: 0, max: 400, hint: 'Lämna tomt för standardkapacitet (Inställningar).' },
-  { key: 'employmentPercent', label: 'Sysselsättningsgrad %', type: 'number', min: 0, max: 100, default: 100 },
+  { key: 'employmentPercent', label: 'Ordinarie sysselsättningsgrad %', type: 'number', min: 0, max: 100, default: 100 },
+  {
+    key: 'employmentPeriods',
+    label: 'Perioder med annan sysselsättningsgrad',
+    type: 'employment',
+    props: (item, data) => ({
+      ordinary: Number(data.employmentPercent ?? 100) || 0,
+      resource: { capacityPerMonth: data.capacityPerMonth === '' ? null : data.capacityPerMonth, startDate: data.startDate || null, endDate: data.endDate || null },
+      settings: p.value?.settings ?? null,
+      year: year.value,
+      absences: item?.absences ?? [],
+      baseline: item?.capacity ?? null,
+      planned: item ? resourceAllocated(item.id) : null,
+      thresholds: thresholds.value ?? null,
+    }),
+  },
   { key: 'startDate', label: 'Startdatum', type: 'date' },
   { key: 'endDate', label: 'Slutdatum', type: 'date', hint: 'Kapaciteten blir 0 utanför perioden.' },
   { key: 'notes', label: 'Kommentar', type: 'textarea' },
   { key: 'isActive', label: 'Aktiv', type: 'checkbox', default: true },
 ]
+// Verktygstips för kolumnen Syss.: ordinarie grad, perioderna och nästa ändring (v1.15).
+function employmentTitle(r) {
+  const periods = r.employmentPeriods ?? []
+  if (!periods.length) return `Ordinarie ${r.employmentPercent} %`
+  const next = nextChange(r.employmentPercent, periods)
+  return [
+    `Ordinarie ${r.employmentPercent} %`,
+    ...periods.map((x) => periodText(x) + (x.note ? ` (${x.note})` : '')),
+    next ? `Nästa ändring: ${next.percent} % från ${dateText(next.date)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 const resourceDelete = (r) => {
   const rows = index.value?.allocByResource.get(r.id)?.length ?? 0
   return `${r.name} tas bort${rows ? ` tillsammans med ${rows} uppdragsrader och alla deras timmar` : ''}. Tips: markera som inaktiv i stället för att behålla historiken.`
@@ -79,7 +120,7 @@ const teamColumns = [
 ]
 const teamFields = [
   { key: 'name', label: 'Namn', required: true },
-  { key: 'lead', label: 'Teamledare' },
+  { key: 'lead', label: 'Teamledare', type: 'contact', maxlength: 100, extra: () => (p.value?.resources ?? []).filter((r) => r.isActive).map((r) => r.name) },
   { key: 'description', label: 'Beskrivning', type: 'textarea' },
   { key: 'color', label: 'Färg', type: 'color', default: '#4f6bed' },
   { key: 'sortOrder', label: 'Sorteringsordning', type: 'number' },
@@ -91,6 +132,7 @@ const objectColumns = [
   { key: 'name', label: 'Namn' },
   { key: 'type', label: 'Typ', format: (o) => OBJECT_TYPES[o.type] },
   { key: 'owner', label: 'Ägare / förvaltningsledare', format: (o) => o.owner ?? '–' },
+  { key: 'timeCode', label: 'Grund-tidkod', format: (o) => (o.timeCode ? codeText(o.timeCode) : '–') },
   { key: 'budget', label: 'Budget h/år', class: 'num', format: (o) => (o.budgetHoursPerYear ? fmt(o.budgetHoursPerYear) : '–') },
   {
     key: 'alloc',
@@ -103,8 +145,15 @@ const objectColumns = [
 const objectFields = [
   { key: 'name', label: 'Namn', required: true },
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(OBJECT_TYPES), default: 'Forvaltning' },
-  { key: 'owner', label: 'Objektägare / förvaltningsledare' },
+  { key: 'owner', label: 'Objektägare / förvaltningsledare', type: 'contact' },
   { key: 'budgetHoursPerYear', label: 'Budget timmar/år', type: 'number', min: 0 },
+  // Grund-tidkod (v1.12). En helt tom kod skickas så att den kan tas bort.
+  {
+    key: 'timeCode',
+    label: 'Grund-tidkod, valfri',
+    type: 'timecode',
+    hint: 'Gäller för uppdragen i objektet som inte har en egen tidkod. Där visas den märkt med objektet.',
+  },
   { key: 'description', label: 'Beskrivning', type: 'textarea' },
   { key: 'color', label: 'Färg', type: 'color', default: '#0f9d8a' },
   { key: 'isActive', label: 'Aktivt', type: 'checkbox', default: true },
@@ -217,13 +266,14 @@ async function copyYear() {
     <div class="page-head">
       <div>
         <h1>Admin</h1>
-        <p class="sub">Hantera resurser, team, objekt, uppdrag och användare.</p>
+        <p class="sub">Hantera resurser, team, objekt, uppdrag, kontaktpersoner, kompetenser, fokusområden och användare.</p>
       </div>
     </div>
 
     <nav class="tabs" role="tablist" aria-label="Adminsektioner">
       <button v-for="t in tabs" :key="t.id" role="tab" class="tab" :aria-selected="tab === t.id" @click="go(t.id)">
         <Icon :name="t.icon" :size="16" /> {{ t.label }}
+        <span v-if="t.count" class="tab-count" :aria-label="`${t.count} nya`">{{ t.count }}</span>
       </button>
     </nav>
 
@@ -239,11 +289,26 @@ async function copyYear() {
         :columns="resourceColumns"
         :fields="resourceFields"
         :delete-message="resourceDelete"
-        description="Frånvaro och avvikande kapacitet per månad anges direkt i planeringen (klicka på kapacitetsraden)."
+        description="Frånvaro och avvikande kapacitet per månad anges direkt i planeringen (klicka på kapacitetsraden). Där kan planerare också ändra sysselsättningen för en period."
         @changed="refresh"
-      />
-      <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh" />
-      <CrudSection v-else-if="tab === 'objekt'" title="Förvaltningsobjekt & projekt" singular="Objekt" endpoint="/api/objects" :items="p.objects" :columns="objectColumns" :fields="objectFields" :delete-message="(o) => `${o.name} tas bort. Uppdragen ligger kvar utan objekt.`" @changed="refresh" />
+      >
+        <template #cell-employmentPercent="{ item }">
+          <span class="emp-cell" :title="employmentTitle(item)">
+            {{ currentPercent(item.employmentPercent, item.employmentPeriods) }} %
+            <Icon v-if="item.employmentPeriods?.length" name="calendar" :size="12" class="faint" />
+          </span>
+        </template>
+      </CrudSection>
+      <CrudSection v-else-if="tab === 'team'" title="Team" singular="Team" endpoint="/api/teams" :items="p.teams" :columns="teamColumns" :fields="teamFields" :delete-message="(t) => `${t.name} tas bort. Resurserna ligger kvar utan team.`" @changed="refresh">
+        <template #cell-lead="{ item }"><ContactName :name="item.lead ?? ''" /></template>
+      </CrudSection>
+      <CrudSection v-else-if="tab === 'objekt'" title="Förvaltningsobjekt & projekt" singular="Objekt" endpoint="/api/objects" :items="p.objects" :columns="objectColumns" :fields="objectFields" :delete-message="(o) => `${o.name} tas bort. Uppdragen ligger kvar utan objekt.`" @changed="refresh">
+        <template #cell-timeCode="{ item }">
+          <TimeCode v-if="item.timeCode" :code="item.timeCode" />
+          <span v-else class="faint">–</span>
+        </template>
+        <template #cell-owner="{ item }"><ContactName :name="item.owner ?? ''" /></template>
+      </CrudSection>
       <CrudSection
         v-else-if="tab === 'uppdrag'"
         title="Uppdrag"
@@ -254,9 +319,15 @@ async function copyYear() {
         :custom-edit="(a) => Object.assign(asgDlg, { open: true, assignment: a })"
         :delete-message="(a) => `${a.name} tas bort tillsammans med alla fördelade timmar.`"
         @changed="refresh"
-      />
+      >
+        <template #cell-requester="{ item }"><ContactName :name="item.requester ?? ''" /></template>
+      </CrudSection>
+      <ContactsAdmin v-else-if="tab === 'kontaktpersoner'" />
+      <SkillsAdmin v-else-if="tab === 'kompetenser'" />
+      <FocusAreasAdmin v-else-if="tab === 'fokusomraden'" />
       <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
+      <FeedbackAdmin v-else-if="tab === 'forslag'" />
 
       <section v-else-if="tab === 'installningar'" class="card">
         <header class="card-head"><h3>Inställningar</h3></header>
@@ -337,7 +408,7 @@ async function copyYear() {
             <header class="card-head"><Icon name="upload" :size="16" /><h3>Importera JSON</h3></header>
             <div class="card-body stack">
               <p class="muted small">
-                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer och fördelning). Poster matchas på namn och uppdateras
+                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer, kontaktpersoner och fördelning). Poster matchas på namn och uppdateras
                 eller skapas, inget raderas.
                 Fungerar på filen från <em>Exportera → Verksamhetsdata (JSON)</em>. Ett fel i filen betyder att ingenting sparas.
               </p>
@@ -350,7 +421,7 @@ async function copyYear() {
               <div v-if="jimp.result" class="result" :class="{ ok: jimp.result.applied }">
                 <strong>{{ jimp.result.applied ? '✓ Importerat' : 'Förhandsgranskning' }}:</strong>
                 nya team {{ jimp.result.newTeams }}, resurser {{ jimp.result.newResources }}, objekt {{ jimp.result.newObjects }},
-                uppdrag {{ jimp.result.newAssignments }}, applikationer {{ jimp.result.newApplications ?? 0 }}, fördelningsrader {{ jimp.result.newAllocations }};
+                uppdrag {{ jimp.result.newAssignments }}, applikationer {{ jimp.result.newApplications ?? 0 }}, kontaktpersoner {{ jimp.result.newContacts ?? 0 }}, fördelningsrader {{ jimp.result.newAllocations }};
                 {{ fmt(jimp.result.hours) }} h i filen.
                 <ul v-if="jimp.result.errors.length" class="errors">
                   <li v-for="(e, i) in jimp.result.errors" :key="i">{{ e }}</li>
@@ -389,6 +460,11 @@ async function copyYear() {
 </template>
 
 <style scoped>
+.emp-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .tabs {
   display: flex;
   gap: 2px;
@@ -465,5 +541,17 @@ async function copyYear() {
   .io {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.tab-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--danger);
+  color: var(--on-color);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 </style>

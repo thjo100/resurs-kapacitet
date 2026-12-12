@@ -12,6 +12,8 @@ import {
   assignmentRemaining,
   setRow,
   setCapacity,
+  setEmployment,
+  isAdmin,
   setNote,
   allocationLabel,
   undo,
@@ -22,6 +24,7 @@ import {
   moveAllocation,
   toast,
   toastError,
+  usePref,
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, sumMonths, distribute, fillRight, occLevel, pct } from '../utils/calc.js'
 import { fmt, fmtPct } from '../utils/format.js'
@@ -31,6 +34,8 @@ import ResourceBlock from '../components/ResourceBlock.vue'
 import BacklogPanel from '../components/BacklogPanel.vue'
 import AllocationDialog from '../components/AllocationDialog.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
+import EmploymentEditor from '../components/EmploymentEditor.vue'
+import { monthPercents, validatePeriods } from '../utils/employment.js'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import { confirmDialog } from '../components/dialogs.js'
@@ -58,7 +63,8 @@ const ls = {
 }
 const expanded = ref(new Set(ls.get('rk-expanded', [])))
 const collapsedTeams = ref(new Set(ls.get('rk-collapsed-teams', [])))
-const mode = ref(ls.get('rk-mode', 'hours'))
+// Visa som timmar, procent eller ledigt: sparas i profilen som de andra visningsvalen.
+const mode = usePref('planering.visa', 'hours', (v) => ['hours', 'percent', 'free'].includes(v))
 const showPanel = ref(ls.get('rk-panel', window.innerWidth >= 1200))
 const onlyOver = ref(false)
 const showInactive = ref(false)
@@ -67,7 +73,6 @@ const teamFilter = ref(new Set(String(route.query.team ?? '').split(',').filter(
 
 watch(expanded, (v) => ls.set('rk-expanded', [...v]), { deep: true })
 watch(collapsedTeams, (v) => ls.set('rk-collapsed-teams', [...v]), { deep: true })
-watch(mode, (v) => ls.set('rk-mode', v))
 watch(showPanel, (v) => ls.set('rk-panel', v))
 watch([q, teamFilter], () => {
   const query = { ...route.query, q: q.value || undefined, team: [...teamFilter.value].join(',') || undefined }
@@ -189,12 +194,20 @@ function openRowMenu({ allocation, anchor }) {
   const r = anchor.getBoundingClientRect()
   const w = 230
   menu.x = Math.min(window.innerWidth - w - 8, r.left)
-  menu.y = r.bottom + 4 + 280 > window.innerHeight ? Math.max(8, r.top - 284) : r.bottom + 4
+  menu.y = r.bottom + 4 + 370 > window.innerHeight ? Math.max(8, r.top - 374) : r.bottom + 4
   menu.allocation = allocation
   menu.open = true
   active.value = { allocation, month: active.value?.allocation.id === allocation.id ? active.value.month : Math.max(0, currentMonth.value) }
 }
 const closeMenu = () => (menu.open = false)
+function viewAssignment(allocation) {
+  closeMenu()
+  router.push(`/uppdrag/${allocation.assignmentId}`)
+}
+function editAssignment(allocation) {
+  closeMenu()
+  openAssignment(index.value.assignments.get(allocation.assignmentId))
+}
 
 function doFillRight(a = activeAlloc.value, m = active.value?.month ?? 0) {
   closeMenu()
@@ -319,6 +332,42 @@ function openAbsence(resource, month) {
     existing: !!ex,
   })
 }
+// Sysselsättningsgraden i månaden som dialogen gäller (v1.15).
+const absencePercent = computed(() =>
+  absence.resource ? monthPercents(absence.resource.employmentPercent, absence.resource.employmentPeriods, year.value)[absence.month] : 100,
+)
+
+// Sysselsättning i perioder (v1.15): öppnas från dialogen för kapacitet.
+const employment = reactive({ open: false, resource: null, periods: [], busy: false })
+function openEmployment(resource) {
+  if (!canEdit.value) return
+  absence.open = false
+  Object.assign(employment, {
+    open: true,
+    resource,
+    periods: (resource.employmentPeriods ?? []).map((x) => ({ startDate: x.startDate, endDate: x.endDate, percent: x.percent, note: x.note })),
+    busy: false,
+  })
+}
+async function saveEmployment() {
+  const error = validatePeriods(employment.periods)
+  if (error) return toastError(new Error(error))
+  employment.busy = true
+  try {
+    const step = await setEmployment(employment.resource, employment.periods)
+    employment.open = false
+    toast(step ? 'Sysselsättningen sparades och kapaciteten räknades om.' : 'Inget ändrades.', {
+      type: 'success',
+      timeout: 6000,
+      action: undoAction(step),
+    })
+  } catch (e) {
+    toastError(e)
+  } finally {
+    employment.busy = false
+  }
+}
+
 async function saveAbsence(reset = false) {
   try {
     const reason = String(absence.reason ?? '').trim() || null
@@ -526,7 +575,6 @@ onBeforeUnmount(() => {
                 @absence="(m) => openAbsence(r, m)"
                 @row-menu="openRowMenu"
                 @focus-cell="onFocusCell"
-                @edit-assignment="openAssignment"
                 @undo="undo"
                 @redo="redo"
               />
@@ -609,6 +657,9 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div v-if="menu.open" class="menu-backdrop" @click="closeMenu" @keydown.esc="closeMenu">
         <div class="row-menu-pop" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" role="menu" @click.stop>
+          <button role="menuitem" class="mi" @click="viewAssignment(menu.allocation)"><Icon name="eye" :size="16" /> Visa uppdraget</button>
+          <button role="menuitem" class="mi" @click="editAssignment(menu.allocation)"><Icon name="briefcase" :size="16" /> Redigera uppdraget…</button>
+          <hr />
           <button role="menuitem" class="mi" @click="doFillRight(menu.allocation, active?.month ?? 0)"><Icon name="fill-right" :size="16" /> Fyll höger från {{ MONTHS[active?.month ?? 0] }}</button>
           <button role="menuitem" class="mi" @click="openDistribute(menu.allocation)"><Icon name="equal" :size="16" /> Fördela timmar…</button>
           <button role="menuitem" class="mi" @click="doClearRow(menu.allocation)"><Icon name="eraser" :size="16" /> Nollställ rad</button>
@@ -687,7 +738,14 @@ onBeforeUnmount(() => {
 
     <Modal v-if="absence.open" title="Kapacitet / frånvaro" :subtitle="`${absence.resource.name} · ${MONTH_NAMES[absence.month]} ${year}`" width="440px" @close="absence.open = false">
       <div class="stack">
-        <p class="muted small">Standardkapaciteten räknas fram från inställningar och sysselsättningsgrad. Här kan du ange avvikande tillgänglig tid för månaden, t.ex. vid semester eller utbildning.</p>
+        <p class="muted small">
+          Standardkapaciteten räknas fram från inställningar och sysselsättningsgrad ({{ absencePercent }} % i {{ MONTH_NAMES[absence.month] }}). Här kan du ange avvikande tillgänglig
+          tid för månaden, t.ex. vid semester eller utbildning.
+        </p>
+        <p class="small">
+          Arbetar personen deltid en period, t.ex. föräldraledig 25 %?
+          <button type="button" class="link-btn" @click="openEmployment(absence.resource)">Ändra sysselsättningsgrad…</button>
+        </p>
         <div class="form-grid">
           <label class="field"><span>Tillgänglig tid (h)</span><input v-model.number="absence.hours" class="input num" type="number" min="0" max="744" /></label>
           <label class="field">
@@ -704,6 +762,28 @@ onBeforeUnmount(() => {
         <span class="spacer" />
         <button class="btn" @click="absence.open = false">Avbryt</button>
         <button class="btn primary" @click="saveAbsence(false)">Spara</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="employment.open" title="Sysselsättningsgrad" :subtitle="employment.resource.name" width="760px" @close="employment.open = false">
+      <div class="stack">
+        <EmploymentEditor
+          v-model="employment.periods"
+          :ordinary="employment.resource.employmentPercent"
+          :resource="employment.resource"
+          :settings="store.planning?.settings ?? null"
+          :year="year"
+          :absences="employment.resource.absences"
+          :baseline="employment.resource.capacity"
+          :planned="resourceAllocated(employment.resource.id)"
+          :thresholds="thresholds ?? null"
+        />
+        <p v-if="!isAdmin" class="faint xs">Den ordinarie graden ändras av admin under Admin › Resurser.</p>
+      </div>
+      <template #footer>
+        <span class="spacer" />
+        <button class="btn" @click="employment.open = false">Avbryt</button>
+        <button class="btn primary" :disabled="employment.busy" @click="saveEmployment">Spara</button>
       </template>
     </Modal>
   </div>

@@ -7,12 +7,21 @@ namespace ResursKapacitet.Api.Endpoints;
 
 public record TeamRequest(string Name, string? Lead, string? Description, string? Color, int? SortOrder, bool? IsActive);
 
+/// <summary>EmploymentPeriods (v1.15): ersätter perioderna med annan sysselsättningsgrad. Null lämnar dem orörda.</summary>
 public record ResourceRequest(
     string Name, int? TeamId, string? Role, ResourceType? Type, int? CapacityPerMonth, int? EmploymentPercent,
-    DateOnly? StartDate, DateOnly? EndDate, bool? IsActive, string? Notes, int? SortOrder);
+    DateOnly? StartDate, DateOnly? EndDate, bool? IsActive, string? Notes, int? SortOrder,
+    List<EmploymentPeriodRequest>? EmploymentPeriods = null);
 
+/// <summary>Sysselsättningsperioderna för en resurs (v1.15). Listan ersätter alla perioder.</summary>
+public record EmploymentRequest(List<EmploymentPeriodRequest>? Periods);
+
+/// <summary>
+/// TimeCode (v1.12): grund-tidkoden med ProjKod, VHTKod, SpecKod och beskrivning. Null lämnar den orörd, en helt tom
+/// kod tar bort den. Benämning och standard används inte.
+/// </summary>
 public record ObjectRequest(string Name, ObjectType? Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string? Color, bool? IsActive);
+    string? Description, string? Color, bool? IsActive, TimeCodeRequest? TimeCode = null);
 
 public record AbsenceRequest(int Year, int Month, int? Hours, string? Reason);
 
@@ -109,32 +118,42 @@ public static class MasterDataEndpoints
     {
         var g = app.MapGroup("/api/resources");
 
-        g.MapGet("/", async (AppDbContext db, SettingsStore store, int? year) =>
+        g.MapGet("/", async (AppDbContext db, SettingsStore store, int? year, ClaimsPrincipal user) =>
         {
             var y = year ?? DateTime.Now.Year;
             var settings = await store.GetAsync();
             var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == y).ToListAsync();
-            var list = await db.Resources.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
-            return list.Select(r => ToDto(r, settings, y, overrides));
+            var list = await db.Resources.AsNoTracking().Include(r => r.EmploymentPeriods)
+                .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
+            var notes = PageEndpoints.IsPlanner(user);
+            return list.Select(r => ToDto(r, settings, y, overrides, notes));
         });
 
         g.MapPost("/", async (ResourceRequest req, AppDbContext db, ClaimsPrincipal user, SettingsStore store) =>
         {
             if (ValidateResource(req) is { } err) return err;
+            if (Employment.Parse(req.EmploymentPeriods, out var periods) is { } periodError)
+                return Results.Problem(periodError, statusCode: 400);
             var r = new Resource();
             Apply(r, req);
+            r.EmploymentPeriods = periods;
             r.SortOrder = req.SortOrder ?? (await db.Resources.MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1;
             db.Resources.Add(r);
             await db.SaveChangesAsync();
-            db.Log(user, "Resurs", r.Id, "Skapad", $"Resurs {r.Name} skapades", resourceId: r.Id);
+            db.Log(user, "Resurs", r.Id, "Skapad", $"Resurs {r.Name} skapades" +
+                (periods.Count > 0 ? $" (sysselsättning: {string.Join(", ", periods.Select(Employment.Text))})" : ""),
+                resourceId: r.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, []));
+            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, [], true));
         }).RequireAuthorization("Admin");
 
         g.MapPut("/{id:int}", async (int id, ResourceRequest req, AppDbContext db, ClaimsPrincipal user, SettingsStore store) =>
         {
             if (ValidateResource(req) is { } err) return err;
-            var r = await db.Resources.Include(x => x.Team).FirstOrDefaultAsync(x => x.Id == id);
+            List<EmploymentPeriod>? periods = null;
+            if (req.EmploymentPeriods is not null && Employment.Parse(req.EmploymentPeriods, out periods) is { } periodError)
+                return Results.Problem(periodError, statusCode: 400);
+            var r = await db.Resources.Include(x => x.Team).Include(x => x.EmploymentPeriods).FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return Results.NotFound();
             var teamNames = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name);
             var diff = ChangeLog.Diff(
@@ -154,12 +173,30 @@ public static class MasterDataEndpoints
                 r.Slug = newSlug;
             }
             Apply(r, req);
+            if (periods is not null && Employment.Replace(db, r, periods) is { } periodChange)
+                diff += (diff.Length > 0 ? ", " : "") + $"sysselsättning: {periodChange}";
             db.Log(user, "Resurs", r.Id, "Ändrad", $"Resurs {r.Name} ändrades" + (diff.Length > 0 ? $": {diff}" : ""),
                 resourceId: r.Id);
             await db.SaveChangesAsync();
             var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == DateTime.Now.Year).ToListAsync();
-            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, overrides));
+            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, overrides, true));
         }).RequireAuthorization("Admin");
+
+        // Sysselsättning i perioder (v1.15): planerare och admin, som frånvaron. Listan ersätter alla perioder.
+        g.MapPut("/{id:int}/employment", async (int id, EmploymentRequest req, int? year, AppDbContext db,
+            ClaimsPrincipal user, SettingsStore store) =>
+        {
+            if (Employment.Parse(req.Periods, out var periods) is { } periodError)
+                return Results.Problem(periodError, statusCode: 400);
+            var r = await db.Resources.Include(x => x.EmploymentPeriods).FirstOrDefaultAsync(x => x.Id == id);
+            if (r is null) return Results.NotFound();
+            if (Employment.Replace(db, r, periods) is { } change)
+                db.Log(user, "Kapacitet", id, "Ändrad", $"{r.Name}: sysselsättning {change}", resourceId: id);
+            await db.SaveChangesAsync();
+            var y = year ?? DateTime.Now.Year;
+            var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == y && o.ResourceId == id).ToListAsync();
+            return Results.Ok(ToDto(r, await store.GetAsync(), y, overrides, true));
+        }).RequireAuthorization("Planner");
 
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>
         {
@@ -172,6 +209,8 @@ public static class MasterDataEndpoints
                 $"Resurs {r.Name} togs bort" + (allocations > 0 ? $" ({allocations} uppdragsrader togs också bort)" : ""),
                 resourceId: id);
             await db.SaveChangesAsync();
+            // Kompetenser som bara personen hade tas bort ur katalogen (v1.16).
+            if (r.Skills is not null) await SkillCatalog.PruneAsync(db);
             return Results.NoContent();
         }).RequireAuthorization("Admin");
 
@@ -245,9 +284,11 @@ public static class MasterDataEndpoints
         r.SortOrder = req.SortOrder ?? r.SortOrder;
     }
 
-    private static ResourceDto ToDto(Resource r, AppSettings settings, int year, List<CapacityOverride> overrides) =>
+    private static ResourceDto ToDto(Resource r, AppSettings settings, int year, List<CapacityOverride> overrides,
+        bool includeNotes) =>
         ResourceDto.From(r, CapacityCalculator.ForYear(r, settings, year, overrides),
-            overrides.Where(o => o.ResourceId == r.Id).Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList());
+            overrides.Where(o => o.ResourceId == r.Id).Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
+            r.EmploymentPeriods, includeNotes);
 
     // ---------------- Förvaltningsobjekt / projekt ----------------
     private static void MapObjects(IEndpointRouteBuilder app)
@@ -269,9 +310,11 @@ public static class MasterDataEndpoints
                 BudgetHoursPerYear = req.BudgetHoursPerYear, Description = req.Description,
                 Color = req.Color ?? "#0f9d8a", IsActive = req.IsActive ?? true,
             };
+            if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
             db.Objects.Add(o);
             await db.SaveChangesAsync();
-            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades");
+            db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades" +
+                (TimeCodes.BaseText(o) is { } code ? $" (grund-tidkod {code})" : ""));
             await db.SaveChangesAsync();
             return Results.Ok(ObjectDto.From(o));
         }).RequireAuthorization("Admin");
@@ -284,9 +327,13 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(x => x.Name == name && x.Id != id))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            var (oldCode, oldCodeDescription) = (TimeCodes.BaseText(o), o.CodeDescription);
+            if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
             var diff = ChangeLog.Diff(("Namn", o.Name, name), ("Typ", o.Type, req.Type ?? o.Type),
                 ("Ägare", o.Owner, req.Owner), ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
-                ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+                ("Grund-tidkod", oldCode, TimeCodes.BaseText(o)), ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
+            if (oldCodeDescription != o.CodeDescription)
+                diff += (diff.Length > 0 ? ", " : "") + "anteckningen om grund-tidkoden ändrades";
             o.Name = name;
             o.Type = req.Type ?? o.Type;
             o.Owner = req.Owner;

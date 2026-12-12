@@ -146,6 +146,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProjKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjKodDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Slug")
                         .HasMaxLength(60)
                         .HasColumnType("TEXT");
@@ -376,6 +384,10 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("AssignmentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("INTEGER");
 
@@ -405,8 +417,7 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.HasIndex("AssignmentId");
 
-                    b.HasIndex("ProjKod", "VhtKod", "SpecKod")
-                        .IsUnique();
+                    b.HasIndex("ProjKod", "VhtKod", "SpecKod");
 
                     b.ToTable("AssignmentTimeCodes", (string)null);
                 });
@@ -489,6 +500,181 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("Timestamp");
 
                     b.ToTable("ChangeLog");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Contact", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Organization")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SubstituteId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("SubstituteId");
+
+                    b.ToTable("Contacts");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId", "StartDate");
+
+                    b.ToTable("EmploymentPeriods");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Feedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DoneInVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Page")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reply")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubmittedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("Feedback", (string)null);
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.FocusArea", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("FocusAreas");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.PersonLink", b =>
@@ -626,6 +812,123 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("Resources");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceFocusArea", b =>
+                {
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FocusAreaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsResponsible")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ResourceId", "FocusAreaId");
+
+                    b.HasIndex("FocusAreaId");
+
+                    b.ToTable("ResourceFocusAreas");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
+                {
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ResourceId", "SkillId");
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("ResourceSkills");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Skill", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("Skills");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillAlias", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("SkillAliases");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillDistinctPair", b =>
+                {
+                    b.Property<int>("FirstId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SecondId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FirstId", "SecondId");
+
+                    b.HasIndex("SecondId");
+
+                    b.ToTable("SkillDistinctPairs");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.SlugAlias", b =>
                 {
                     b.Property<int>("Id")
@@ -750,6 +1053,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ExtraRoles")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -761,6 +1067,10 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Preferences")
+                        .HasMaxLength(8000)
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("ResourceId")
@@ -796,6 +1106,11 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int?>("BudgetHoursPerYear")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CodeDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ProjKodDescription");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -815,9 +1130,21 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<string>("Owner")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProjKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpecKod")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VhtKod")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -974,6 +1301,35 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Resource");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Contact", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Contact", "Substitute")
+                        .WithMany()
+                        .HasForeignKey("SubstituteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Substitute");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("EmploymentPeriods")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Resource");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Feedback", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.PersonLink", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
@@ -1004,6 +1360,70 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceFocusArea", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.FocusArea", "FocusArea")
+                        .WithMany("Resources")
+                        .HasForeignKey("FocusAreaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("FocusLinks")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FocusArea");
+
+                    b.Navigation("Resource");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.ResourceSkill", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany("SkillLinks")
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany("Resources")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Resource");
+
+                    b.Navigation("Skill");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillAlias", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany("Aliases")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Skill");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.SkillDistinctPair", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("FirstId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("SecondId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.TeamLink", b =>
@@ -1055,15 +1475,33 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("TimeCodes");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.FocusArea", b =>
+                {
+                    b.Navigation("Resources");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Resource", b =>
                 {
                     b.Navigation("Allocations");
 
                     b.Navigation("CapacityOverrides");
 
+                    b.Navigation("EmploymentPeriods");
+
+                    b.Navigation("FocusLinks");
+
                     b.Navigation("Links");
 
                     b.Navigation("Photo");
+
+                    b.Navigation("SkillLinks");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Skill", b =>
+                {
+                    b.Navigation("Aliases");
+
+                    b.Navigation("Resources");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.Team", b =>
