@@ -21,5 +21,6 @@ UI-text och kodkommentarer skrivs på svenska.
 - Designtokens i `frontend/src/styles/tokens.css` – använd variabler, inga hårdkodade färger. Mjuka övergångar via `components/Expander.vue`.
 - Experter finns som agenter i `.claude/agents/` (resursplanerare, ux-designer).
 - Pågående planering (teamsidor, personsidor, sök, applikationsregister, tidkoder): läs `docs/plan-teamsidor-och-applikationer.md` först. Där finns faserna, besluten och länken till UX-skisserna.
-- Planerat härnäst (sysselsättning i perioder, kompetenskatalog, fokusområden): `docs/plan-sysselsattning-och-kompetenser.md`.
+- Sysselsättning i perioder, kompetenskatalog och fokusområden (v1.15–v1.17, byggt): `docs/plan-sysselsattning-och-kompetenser.md`.
+- Beslutat och planerat härnäst (kompetensmatrisen flyttar in, kompetensplaner med Excel-export, tilläggsroller som Utbildningssamordnare, första planperioden i appen januari 2027, vision om medarbetarsamtal): `docs/plan-kompetensplaner.md`.
 - Drift (se README): servern kör `deploy/compose.yaml` med färdig image från ghcr.io. Uppdatering = `pull`, `stop`, `run --rm backup`, `up -d`. Håll det så enkelt – inga egna driftskript eller extra driftfunktioner i appen. Migreringar ska vara bakåtkompatibla (lägg till, ta inte bort), så att man kan gå tillbaka till förra versionen.
