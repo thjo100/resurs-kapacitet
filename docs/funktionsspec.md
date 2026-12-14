@@ -175,6 +175,22 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Läggs i backloggen (Backlogg, överst eller sist) och kopplas till applikationerna. Finns ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Ångra direkt i toasten.
 34. ✅ **Backloggen filtreras på applikation**, och korten visar applikationerna och vilken teknik som uppgraderas.
 
+### Livscykel från endoflife.date (v1.24)
+
+Se [plan-endoflife-date.md](plan-endoflife-date.md) för besluten.
+
+- ✅ **Hämta från endoflife.date** (Admin) under Admin › Applikationsfält. Ingen hämtning i bakgrunden, bara knappen och när ett värde kopplas.
+  - Bredvid knappen: senaste hämtningen, vem och kortversionen ("1 nytt datum, 1 gick inte att hämta"), och hur många värden som är kopplade.
+  - Efteråt: värden kontrollerade, fick nytt datum, ändrade livscykel, gick inte att hämta, en rad per ändring och fel. Sparas i inställningarna och skrivs i ändringsloggen.
+  - Svarar inte endoflife.date ändras inget, och datumen från förra hämtningen gäller.
+- ✅ **Koppla** ett värde till produkt och version (dialog med sök, förslag och versionens datum), eller låt fältet följa en produkt (Node-version → nodejs).
+  - Servern hämtar (`/api/applications/endoflife/...`); webbläsaren pratar aldrig med endoflife.date. Svaren sparas, så att senaste svaret gäller när tjänsten inte svarar.
+  - Ett nytt datum gäller direkt. Kortet Ändrat på endoflife.date: Ta över och behåll det gamla datumet, eller Godkänn.
+  - Ändrar admin ett hämtat datum tas värdet över (hämtas inte längre). Koppla igen lämnar tillbaka det.
+  - Saknar en version datum men endoflife.date säger att supporten upphört blir den Ej supporterad. 12-månadersregeln gäller som förut.
+- ✅ **Se över värden** på `/admin/applikationsfalt/se-over` (Admin): dubblett, namnet, version saknas, två tekniker, okänd och kan kopplas, med förslag. Byt namn, slå ihop (applikationer och uppgraderingsuppdrag flyttas), version per applikation, koppla eller Sätts för hand med flit. Otolkade värden märks också i listan med fält.
+- ✅ Applikationssidan och översikten visar när datumet kommer från endoflife.date.
+
 ### Utvecklare, egna länkar och uppdrag i en lista (v1.10)
 
 35. ✅ **Utvecklare** på `/utvecklare`

@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.24.0",
+    "date": "2026-12-14",
+    "title": "Livscykel från endoflife.date",
+    "items": [
+      { "type": "new", "text": "Admin › Applikationsfält: knappen Hämta från endoflife.date hämtar supportdatumen för de kopplade värdena. Bredvid knappen står när någon senast hämtade och vem, och efteråt visas hur många värden som kontrollerades, fick nytt datum, ändrade livscykel och inte gick att hämta, med en rad per ändring." },
+      { "type": "new", "text": "Ett värde kopplas till en produkt och version på endoflife.date med Koppla i kolumnen Källa, med förslag utifrån värdets namn. Ett fält kan också följa en produkt, till exempel Node-version som följer nodejs, och då kopplas varje version av sig själv." },
+      { "type": "new", "text": "Ett nytt datum från endoflife.date gäller direkt och skrivs i ändringsloggen. Kortet Ändrat på endoflife.date visar vad som flyttats, och Ta över och behåll sparar det gamla datumet. Ändrar du ett hämtat datum för hand tar du över det värdet, och Koppla igen lämnar tillbaka det." },
+      { "type": "new", "text": "Se över värden: värden som inte går att tolka markeras (dubblett, namnet, version saknas, två tekniker, okänd) med förslag att byta namn, slå ihop, ange version per applikation eller koppla. Inget ändras förrän du trycker Använd, och allt skrivs i ändringsloggen." },
+      { "type": "new", "text": "Applikationssidan och översikten visar när ett datum kommer från endoflife.date. JSON-importen och exporten tar med kopplingarna." }
+    ]
+  },
+  {
     "version": "1.23.0",
     "date": "2026-12-14",
     "title": "Flytta in egna rader i kompetensmatrisen",

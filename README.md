@@ -142,6 +142,10 @@ Ta bort `.env` för att åter följa `:latest`.
 
 Databasen kan också laddas ner från appen: *Admin → Import & export → Säkerhetskopia av databasen*.
 
+Knappen *Hämta från endoflife.date* under *Admin → Applikationsfält* (v1.24) behöver att servern når
+`https://endoflife.date` (utgående HTTPS). Gör den inte det visar appen att hämtningen inte gick, och datumen som
+redan finns gäller. Inget annat i appen påverkas.
+
 ## Prova på en minut
 
 ```bash

@@ -138,6 +138,30 @@ Värdet måste finnas i fältet.
 `status` tål å/ä/ö och mellanslag ("Utgående", "Ej supporterad"). Ett tomt `supportEndsOn` tar bort datumet, och en
 del som saknas lämnar livscykeln orörd. Exporten tar bara med värden som inte är aktuella eller som har ett datum.
 
+### Koppling till endoflife.date (från v1.24)
+
+Ett fält kan följa en produkt på [endoflife.date](https://endoflife.date) med `eol.product`, och då är varje värde en
+version av den. Ett värde kan också kopplas för sig med `eol` i `lifecycle`. `paused` betyder att admin har tagit över
+datumet (det hämtas inte), och `ignore` att värdet sätts för hand med flit och inte ska markeras som otolkat.
+
+```jsonc
+"applicationFields": [
+  { "name": "Node-version", "eol": { "product": "nodejs" } },
+  {
+    "name": "Ramverk",
+    "lifecycle": [
+      { "value": ".NET 8", "eol": { "product": "dotnet", "release": "8.0" } },
+      { "value": ".NET 10", "supportEndsOn": "2029-01-01", "eol": { "product": "dotnet", "release": "10.0", "paused": true } },
+      { "value": "Eget ramverk", "eol": { "ignore": true } }
+    ]
+  }
+]
+```
+
+En tom `product` tar bort kopplingen. Datumen hämtas inte vid importen, utan nästa gång någon trycker Hämta från
+endoflife.date under Admin › Applikationsfält. Exporten tar med kopplade värden och värden som admin tagit över eller
+markerat.
+
 I Excel har uppdragsfilen kolumnerna Tidkod och Applikationer sist, med flera värden åtskilda av semikolon. Registret
 laddas ner som en egen Excel-fil med en rad per applikation och uppdrag, och den kan klistras in igen under
 Applikationer → Importera från Excel.

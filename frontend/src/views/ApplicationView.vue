@@ -15,6 +15,7 @@ import UpgradeDialog from '../components/UpgradeDialog.vue'
 import ContactName from '../components/ContactName.vue'
 import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { lcRank, listText, numberWord, optionLabel } from '../utils/lifecycle.js'
+import { whenText } from '../utils/endoflife.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -275,6 +276,13 @@ function editAssignment(id) {
                   </td>
                   <td class="f-lc small" :class="f.lifecycle && f.lifecycle !== 'Aktuell' ? 'muted' : 'faint'">
                     <template v-if="f.optionId && f.lifecycleText && (f.lifecycle !== 'Aktuell' || f.supportEndsOn)">{{ f.lifecycleText }}</template>
+                    <span
+                      v-if="f.eolRef"
+                      class="eol-src xs"
+                      :title="`Datumet hämtas från endoflife.date (${f.eolRef})${f.eolSyncedAt ? `, senast ${whenText(f.eolSyncedAt)}` : ''}.`"
+                    >
+                      <Icon name="refresh" :size="11" /> endoflife.date
+                    </span>
                   </td>
                 </tr>
                 <tr v-if="emptyFields.length">
@@ -508,5 +516,13 @@ function editAssignment(id) {
   .facts {
     grid-template-columns: 1fr;
   }
+}
+.eol-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 </style>

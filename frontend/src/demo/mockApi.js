@@ -3,6 +3,7 @@
 import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
 import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
+import { defaultRelease, isIssue, isValidProduct, linkOf, matchRelease, parseValue, refOf, reviewItems, squash, syncShort } from '../utils/endoflife.js'
 import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
@@ -911,6 +912,8 @@ function migrate(d) {
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
   else if (!d.appFields.some((f) => f.options.some((o) => 'lifecycle' in o))) seedLifecycle(d)
+  // Demodata från före v1.24 saknar kopplingarna till endoflife.date.
+  if (d.appFields && !d.eolSeeded) seedEol(d)
   return d
 }
 function uniqueFrom(taken, base, fallback) {
@@ -2194,6 +2197,7 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
       return {
         fieldId: f.id, name: f.name, type: f.type, value, optionId: o?.id ?? null, lifecycle, supportEndsOn: o?.supportEndsOn ?? null,
         lifecycleText: o ? describeLifecycle(lifecycle, o.supportEndsOn ?? null) : null,
+        eolRef: o && !o.eolPaused ? refOf(o, f) : null, eolSyncedAt: o?.eolSyncedAt ?? null,
       }
     }),
     contacts: [...app.contacts]
@@ -2232,10 +2236,11 @@ on('DELETE', '/api/applications/:id', (_, __, id) => {
 
 // Fälten som admin styr
 function fieldDtos() {
+  const issues = new Map(eolReview().filter((i) => isIssue(i.kind)).map((i) => [i.optionId, i]))
   return orderedFields().map((f) => {
     const own = db.applications.map((a) => a.values[f.id]).filter((v) => v != null)
     return {
-      id: f.id, name: f.name, type: f.type, showInTable: f.showInTable, sortOrder: f.sortOrder, used: own.length,
+      id: f.id, name: f.name, type: f.type, showInTable: f.showInTable, sortOrder: f.sortOrder, used: own.length, eolProduct: f.eolProduct ?? null,
       options: [...f.options]
         .sort((a, b) => a.sortOrder - b.sortOrder || svSort(a.value, b.value))
         .map((o) => {
@@ -2243,6 +2248,9 @@ function fieldDtos() {
           return {
             id: o.id, value: o.value, used: own.filter((v) => same(v, o.value)).length, lifecycle: o.lifecycle ?? 'Aktuell',
             supportEndsOn: o.supportEndsOn ?? null, effective, text: describeLifecycle(effective, o.supportEndsOn ?? null),
+            eolProduct: o.eolProduct ?? null, eolRelease: o.eolRelease ?? null, eolRef: o.eolPaused ? null : refOf(o, f), eolPaused: !!o.eolPaused,
+            eolSyncedAt: o.eolSyncedAt ?? null, eolChangedAt: o.eolChangedAt ?? null, eolPreviousEndsOn: o.eolPreviousEndsOn ?? null,
+            eolIgnore: !!o.eolIgnore, issue: issues.get(o.id)?.kind ?? null, issueHint: issues.get(o.id)?.why ?? null,
           }
         }),
     }
@@ -2285,6 +2293,12 @@ function applyOptions(field, options, changes) {
       existing.value = value
     }
     const before = lcLogText(existing.lifecycle, existing.supportEndsOn)
+    // Ändrar admin ett hämtat datum tar admin över det (v1.24): det hämtas inte längre.
+    if (request?.lifecycle && (request.supportEndsOn || null) !== (existing.supportEndsOn ?? null) && !existing.eolPaused && linkOf(existing, field)) {
+      existing.eolPaused = true
+      existing.eolChangedAt = null
+      changes?.push(`${value}: datumet sätts för hand i stället för från endoflife.date`)
+    }
     setLifecycle(existing, request)
     const after = lcLogText(existing.lifecycle, existing.supportEndsOn)
     if (before !== after) changes?.push(`${value}: ${before} → ${after}`)
@@ -2333,6 +2347,12 @@ on('PUT', '/api/applications/fields/:id', (_, b, id) => {
   const changes = []
   const d = diff(['Namn', f.name, name], ['Typ', FIELD_TYPES[f.type], FIELD_TYPES[type]], ['Kolumn i registret', f.showInTable, b.showInTable ?? f.showInTable])
   if (d) changes.push(d)
+  if (b.eolProduct != null) {
+    const product = b.eolProduct.trim() || null
+    if (product && !isValidProduct(product)) fail('Produkten ska skrivas som på endoflife.date, t.ex. nodejs.')
+    if (product !== (f.eolProduct ?? null)) changes.push(product ? `följer ${product} på endoflife.date` : 'följer inte längre endoflife.date')
+    f.eolProduct = product
+  }
   if (type === 'Lista' && b.options) applyOptions(f, b.options, changes)
   else if (type === 'Lista' && f.type !== 'Lista') {
     // Från text till lista: värdena som redan finns blir listans värden.
@@ -2342,6 +2362,7 @@ on('PUT', '/api/applications/fields/:id', (_, b, id) => {
   }
   Object.assign(f, { name, type, showInTable: b.showInTable ?? f.showInTable })
   if (changes.length) log('Applikationsfält', f.id, 'Ändrad', `Fältet ${f.name} ändrades: ${changes.join(', ')}`)
+  if (f.eolProduct && b.eolProduct != null) eolRun((o) => f.options.includes(o))
   return fieldDtos().find((x) => x.id === f.id)
 })
 on('DELETE', '/api/applications/fields/:id', (_, __, id) => {
@@ -2353,6 +2374,233 @@ on('DELETE', '/api/applications/fields/:id', (_, __, id) => {
   db.applications.forEach((a) => delete a.values[id])
   log('Applikationsfält', id, 'Borttagen', `Fältet ${f.name} togs bort${used ? ` (${used} applikationer hade ett värde)` : ''}`)
   return null
+})
+
+// ---------- endoflife.date (v1.24), samma regler som Endpoints/EndOfLifeEndpoints.cs ----------
+// Demoläget når inte endoflife.date. Svaren kommer från en liten egen lista med de verkliga datumen, där .NET 10
+// har fått ett nytt datum så att sammanfattningen efter en hämtning visar något.
+const rel = (name, eolFrom, extra = {}) => ({ name, label: name, releaseDate: null, isLts: false, eolFrom, isEol: !!eolFrom && eolFrom <= todayStr(), eoasFrom: null, ...extra })
+const todayStr = () => new Date().toISOString().slice(0, 10)
+const DEMO_EOL = {
+  dotnet: { label: '.NET', releases: () => [rel('10.0', '2028-11-10', { isLts: true }), rel('9.0', '2026-11-10'), rel('8.0', '2026-11-10', { isLts: true }), rel('6.0', '2024-11-12'), rel('3.1', '2022-12-13')] },
+  dotnetfx: { label: '.NET Framework', releases: () => [rel('4.8.1', null), rel('4.8', null), rel('4.7.2', null), rel('4.6.1', '2022-04-26')] },
+  nodejs: { label: 'Node.js', releases: () => [rel('24', '2028-04-30', { isLts: true }), rel('22', '2027-04-30', { isLts: true }), rel('20', '2026-04-30', { isLts: true }), rel('18', '2025-04-30', { isLts: true })] },
+  vue: { label: 'Vue', releases: () => [rel('3', null), rel('2', '2023-12-31')] },
+  angularjs: { label: 'AngularJS', releases: () => [rel('1', '2021-12-31')] },
+  angular: { label: 'Angular', releases: () => [rel('20', '2026-11-28'), rel('19', '2026-05-19'), rel('18', '2025-11-21')] },
+  react: { label: 'React', releases: () => [rel('19', null), rel('18', null), rel('17', null)] },
+  'spring-boot': { label: 'Spring Boot', releases: () => [rel('3.5', '2026-06-30'), rel('3.4', '2025-12-31')] },
+  'eclipse-temurin': { label: 'Eclipse Temurin', releases: () => [rel('25', '2031-09-30', { isLts: true }), rel('21', '2029-12-31', { isLts: true }), rel('17', '2027-10-31', { isLts: true })] },
+  postgresql: { label: 'PostgreSQL', releases: () => [rel('17', '2029-11-08'), rel('16', '2028-11-09')] },
+}
+const eolProduct = (p) => {
+  const x = DEMO_EOL[p]
+  return x ? { name: p, label: x.label, releases: x.releases() } : null
+}
+function eolReview() {
+  const values = db.applications.flatMap((a) =>
+    db.appFields.filter((f) => a.values[f.id] != null).map((f) => ({ fieldId: f.id, value: a.values[f.id], appId: a.id, appName: a.name })),
+  )
+  const releases = Object.fromEntries(Object.keys(DEMO_EOL).map((p) => [p, eolProduct(p).releases]))
+  return reviewItems(orderedFields(), values, releases)
+}
+// Hämtar datumen för de kopplade värdena (alla, eller de som only väljer). Ett nytt datum gäller direkt.
+function eolRun(only = null) {
+  const started = Date.now()
+  const linked = db.appFields
+    .filter((f) => f.type === 'Lista')
+    .flatMap((f) => f.options.map((o) => ({ f, o, link: linkOf(o, f) })))
+    .filter((x) => x.link && (!only || only(x.o)))
+  const todo = linked.filter((x) => !x.o.eolPaused)
+  const products = [...new Set(todo.map((x) => x.link.product))]
+  const changes = []
+  const errors = []
+  let unchanged = 0
+  for (const { f, o, link } of todo) {
+    const label = optionLabel(f.name, o.value)
+    const p = eolProduct(link.product)
+    if (!p) {
+      errors.push({ optionId: o.id, label, reason: `Produkten ${link.product} finns inte på endoflife.date.` })
+      continue
+    }
+    const r = matchRelease(p.releases, link.release)
+    if (!r) {
+      errors.push({ optionId: o.id, label, reason: `Versionen ${link.release} finns inte för ${p.name} på endoflife.date.` })
+      continue
+    }
+    o.eolSyncedAt = nowIso()
+    const before = lcEffective(o)
+    let lifecycle = o.lifecycle ?? 'Aktuell'
+    if (r.isEol && !r.eolFrom) lifecycle = 'EjSupporterad'
+    if ((r.eolFrom ?? null) === (o.supportEndsOn ?? null) && lifecycle === (o.lifecycle ?? 'Aktuell')) {
+      unchanged++
+      continue
+    }
+    const from = o.supportEndsOn ?? null
+    if ((r.eolFrom ?? null) !== from) Object.assign(o, { eolPreviousEndsOn: from, supportEndsOn: r.eolFrom ?? null, eolChangedAt: nowIso() })
+    o.lifecycle = lifecycle
+    const after = lcEffective(o)
+    changes.push({ optionId: o.id, label, from, to: r.eolFrom ?? null, effective: after, text: describeLifecycle(after, r.eolFrom ?? null), lifecycleChanged: before !== after })
+  }
+  return {
+    at: new Date(started).toISOString(), by: me()?.displayName ?? 'System', seconds: 0.4, checked: todo.length, products: products.length,
+    newDates: changes.filter((c) => c.from !== c.to).length, lifecycleChanged: changes.filter((c) => c.lifecycleChanged).length,
+    failed: errors.length, unchanged, paused: linked.length - todo.length, changes, errors,
+  }
+}
+function eolStatus() {
+  const linked = db.appFields.filter((f) => f.type === 'Lista').flatMap((f) => f.options.filter((o) => linkOf(o, f)))
+  return {
+    lastRun: db.eol?.lastRun ?? null, lastRunBy: db.eol?.lastRunBy ?? null, lastResult: db.eol?.lastResult ?? null,
+    linked: linked.filter((o) => !o.eolPaused).length, paused: linked.filter((o) => o.eolPaused).length,
+    toReview: eolReview().filter((i) => isIssue(i.kind)).length,
+  }
+}
+const optionWithField = (id) => optionById(id) ?? fail('Hittades inte.', 404)
+const D = (d) => d ?? '–'
+function eolLink(f, o, product, release) {
+  Object.assign(o, { eolProduct: f.eolProduct === product && !release ? null : product, eolRelease: release ?? null, eolPaused: false, eolIgnore: false })
+  const link = linkOf(o, f)
+  if (!link) return 'Värdet har ingen version att koppla.'
+  if (!eolProduct(link.product)) return `Produkten ${link.product} finns inte på endoflife.date. Kopplingen sparades.`
+  const r = eolRun((x) => x === o)
+  return r.errors[0]?.reason ?? null
+}
+on('GET', '/api/applications/endoflife/status', () => {
+  admin()
+  return eolStatus()
+})
+on('POST', '/api/applications/endoflife/sync', () => {
+  admin()
+  const result = eolRun()
+  db.eol = { lastRun: result.at, lastRunBy: result.by, lastResult: result }
+  const details = [...result.changes.map((c) => `${c.label}: ${D(c.from)} → ${D(c.to)}`), ...result.errors.map((e) => `${e.label}: ${e.reason}`)]
+  log('Applikationsfält', null, 'Hämtat', `Livscykeln hämtades från endoflife.date: ${result.checked} värden kontrollerade, ${syncShort(result)}${details.length ? `. ${details.join(', ')}` : ''}`)
+  return eolStatus()
+})
+on('GET', '/api/applications/endoflife/products', (q) => {
+  admin()
+  const query = squash(q.get('q') ?? '')
+  const all = Object.keys(DEMO_EOL).map((name) => ({ name, label: DEMO_EOL[name].label }))
+  const rank = (p) => (squash(p.name) === query || squash(p.label) === query ? 0 : squash(p.name).startsWith(query) || squash(p.label).startsWith(query) ? 1 : 2)
+  const products = (query ? all.filter((p) => squash(p.name).includes(query) || squash(p.label).includes(query)) : all).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+  const value = q.get('value')
+  const suggested = []
+  if (value) {
+    const p = parseValue(value)
+    if (p.product) {
+      const r = p.version ? defaultRelease(p.product.slug, p.version) : null
+      suggested.push({ value, text: `${p.product.slug}${r ? ` ${r}` : ''}`, product: p.product.slug, release: r })
+    }
+  }
+  return { products: products.slice(0, 30), suggested, error: null }
+})
+on('GET', '/api/applications/endoflife/products/([^/]+)', (_, __, name) => {
+  admin()
+  const p = eolProduct(name) ?? fail(`Produkten ${name} finns inte på endoflife.date.`, 404)
+  return {
+    name: p.name, label: p.label, error: null, fetchedAt: nowIso(),
+    releases: p.releases.map((r) => {
+      const effective = effectiveLifecycle(r.isEol && !r.eolFrom ? 'EjSupporterad' : 'Aktuell', r.eolFrom)
+      return { ...r, effective, text: describeLifecycle(effective, r.eolFrom) }
+    }),
+  }
+})
+on('POST', '/api/applications/endoflife/link', (_, b) => {
+  admin()
+  const { f, o } = optionWithField(b.optionId)
+  const label = optionLabel(f.name, o.value)
+  let message = null
+  if (!b.product?.trim()) {
+    Object.assign(o, { eolProduct: null, eolRelease: null, eolPaused: !!f.eolProduct, eolSyncedAt: null, eolChangedAt: null })
+    log('Applikationsfält', f.id, 'Ändrad', `${label} följer inte längre endoflife.date`)
+  } else {
+    if (!isValidProduct(b.product.trim())) fail('Välj en produkt.')
+    message = eolLink(f, o, b.product.trim(), b.release?.trim() || null)
+    log('Applikationsfält', f.id, 'Ändrad', `${label} kopplades till ${b.product.trim()}${b.release ? ` ${b.release}` : ''} på endoflife.date`)
+  }
+  return { field: fieldDtos().find((x) => x.id === f.id), message }
+})
+on('POST', '/api/applications/endoflife/keep/:id', (_, __, id) => {
+  admin()
+  const { f, o } = optionWithField(id)
+  const from = o.supportEndsOn ?? null
+  Object.assign(o, { supportEndsOn: o.eolPreviousEndsOn ?? null, eolPaused: true, eolChangedAt: null })
+  log('Applikationsfält', f.id, 'Ändrad', `${optionLabel(f.name, o.value)}: tog över datumet från endoflife.date och behöll ${D(o.supportEndsOn)} (i stället för ${D(from)})`)
+  return fieldDtos().find((x) => x.id === f.id)
+})
+on('POST', '/api/applications/endoflife/seen/:id', (_, __, id) => {
+  admin()
+  optionWithField(id).o.eolChangedAt = null
+  return null
+})
+on('GET', '/api/applications/fields/review', () => {
+  admin()
+  return eolReview()
+})
+on('POST', '/api/applications/fields/review/apply', (_, b) => {
+  admin()
+  const { f, o } = optionWithField(b.optionId)
+  const old = o.value
+  const usedBy = (value) => db.applications.filter((a) => same(a.values[f.id], value))
+  const merge = (into) => {
+    const apps = usedBy(o.value)
+    apps.forEach((a) => (a.values[f.id] = into.value))
+    db.assignments.forEach((a) => a.upgradeOptionId === o.id && (a.upgradeOptionId = into.id))
+    f.options = f.options.filter((x) => x !== o)
+    return `${old} slogs ihop med ${into.value} (${apps.length} ${apps.length === 1 ? 'applikation' : 'applikationer'} flyttades)`
+  }
+  let text
+  let message = null
+  if (b.action === 'rename') {
+    const value = clean(b.value) ?? fail('Ange ett nytt namn.')
+    if (value.length > 100) fail('Namnet får vara högst 100 tecken.')
+    const existing = f.options.find((x) => x !== o && same(x.value, value))
+    if (existing) text = merge(existing)
+    else {
+      usedBy(old).forEach((a) => (a.values[f.id] = value))
+      o.value = value
+      text = `${old} heter nu ${value}`
+      if (b.product && isValidProduct(b.product)) {
+        message = eolLink(f, o, b.product, b.release ?? null)
+        text += ` och följer ${b.product}${b.release ? ` ${b.release}` : ''} på endoflife.date`
+      }
+    }
+  } else if (b.action === 'merge') {
+    const into = f.options.find((x) => x.id === b.intoOptionId && x !== o) ?? fail('Välj ett värde i samma fält att slå ihop med.')
+    text = merge(into)
+  } else if (b.action === 'link') {
+    if (!b.product || !isValidProduct(b.product)) fail('Välj en produkt.')
+    message = eolLink(f, o, b.product, b.release ?? null)
+    text = `${old} kopplades till ${b.product}${b.release ? ` ${b.release}` : ''} på endoflife.date`
+  } else if (b.action === 'ignore') {
+    o.eolIgnore = b.ignore ?? true
+    text = o.eolIgnore ? `${old} markerades som satt för hand med flit` : `${old} räknas som otolkat igen`
+  } else if (b.action === 'split') {
+    const chosen = Object.entries(b.versions ?? {}).map(([appId, v]) => [Number(appId), clean(v)]).filter(([, v]) => v)
+    if (!chosen.length) fail('Välj version för minst en applikation.')
+    const parts = []
+    for (const [appId, value] of chosen) {
+      const a = db.applications.find((x) => x.id === appId && same(x.values[f.id], old))
+      if (!a) continue
+      let target = f.options.find((x) => same(x.value, value))
+      if (!target) {
+        target = { id: nextId('fieldOptions'), value, sortOrder: f.options.length + 1, lifecycle: 'Aktuell', supportEndsOn: null }
+        f.options.push(target)
+        const p = parseValue(value, f.eolProduct)
+        if (!f.eolProduct && p.product && p.version) message = eolLink(f, target, p.product.slug, defaultRelease(p.product.slug, p.version)) ?? message
+      }
+      a.values[f.id] = target.value
+      parts.push(`${a.name}: ${target.value}`)
+    }
+    text = `${old} fick version per applikation (${parts.join(', ')})`
+    if (!usedBy(old).length) {
+      f.options = f.options.filter((x) => x !== o)
+      text += `, och ${old} togs bort ur listan`
+    }
+  } else fail('Okänd åtgärd.')
+  log('Applikationsfält', f.id, 'Ändrad', `Fältet ${f.name}: ${text}`)
+  return { text, items: eolReview(), message }
 })
 
 // ---------- Livscykel och uppgraderingsuppdrag (v1.9), samma regler som Endpoints/LifecycleEndpoints.cs ----------
@@ -2408,6 +2656,7 @@ on('GET', '/api/applications/lifecycle', (q) => {
       return {
         optionId: u.o.id, fieldId: u.f.id, fieldName: u.f.name, value: u.o.value, label: lcLabel(u.f, u.o), lifecycle: u.effective,
         supportEndsOn: u.o.supportEndsOn ?? null, text: describeLifecycle(u.effective, u.o.supportEndsOn ?? null),
+        eolRef: u.o.eolPaused ? null : refOf(u.o, u.f),
         applications: u.apps.map((a) => ({
           id: a.id, name: a.name, slug: a.slug, teamId: a.teamId, objectId: a.objectId, assignmentIds: own.filter((x) => a.assignmentIds.includes(x.id)).map((x) => x.id),
         })),
@@ -4891,10 +5140,31 @@ function seedRegister(d) {
   })
   d.applications.find((a) => a.name === 'Mina sidor').projKod = '90200'
   seedLifecycle(d)
+  seedEol(d)
 }
 
 // Livscykel på de tekniska valen (v1.9), samma som backend (Data/Seed.cs). Körs när modulen laddas, därför en
 // funktionsdeklaration.
+// endoflife.date (v1.24): Node-version följer nodejs, och några värden är kopplade var för sig. Datumen är de som
+// gällde vid senaste hämtningen för tolv dagar sedan.
+function seedEol(d) {
+  d.eolSeeded = true
+  const synced = new Date(Date.now() - 12 * 86400000).toISOString()
+  const node = d.appFields.find((f) => f.name === 'Node-version')
+  if (node) {
+    node.eolProduct = 'nodejs'
+    node.options.forEach((o) => (o.eolSyncedAt = synced))
+  }
+  const link = (fieldName, value, product, release) => {
+    const o = d.appFields.find((f) => f.name === fieldName)?.options.find((x) => x.value === value)
+    if (o) Object.assign(o, { eolProduct: product, eolRelease: release, eolSyncedAt: synced })
+  }
+  link('Ramverk', '.NET 10', 'dotnet', '10.0')
+  link('Ramverk', '.NET 8', 'dotnet', '8.0')
+  link('JS-ramverk (Frontend)', 'Vue 2', 'vue', '2')
+  link('JS-ramverk (Frontend)', 'AngularJS', 'angularjs', '1')
+}
+
 function seedLifecycle(d) {
   const set = (fieldName, value, lifecycle, supportEndsOn = null) => {
     const f = d.appFields.find((x) => x.name === fieldName && x.type === 'Lista')

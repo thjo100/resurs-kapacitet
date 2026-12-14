@@ -291,7 +291,7 @@ watch(() => store.planning?.lastChangeId, loadChanges)
                 <td>
                   <div class="tech-cell">
                     <LifecycleChip :value="r.label" :lifecycle="r.lifecycle" :text="r.text" />
-                    <span class="muted xs">{{ r.text }}</span>
+                    <span class="muted xs">{{ r.text }}<template v-if="r.eolRef"> · <span :title="`Datumet hämtas från endoflife.date (${r.eolRef}).`">endoflife.date</span></template></span>
                   </div>
                 </td>
                 <td>
