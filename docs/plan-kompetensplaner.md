@@ -642,6 +642,8 @@ Ingår inte i v1.18–v1.22, men datamodellen ovan ska inte stänga dörren:
 ## Backlogg efter medarbetarsamtalen
 
 - **endoflife.date i applikationsfälten.** Livscykeln för tekniker som .NET, Node och Angular hämtas från [endoflife.date](https://endoflife.date/) (öppet API) i stället för att sättas för hand under Admin › Applikationsfält. Kommer efter medarbetarsamtalen. Innan bygget behövs prototyper och ett förslag på arbetsflöde, till exempel:
+  - **Manuellt går som förut.** Livscykeln kan alltid sättas för hand. Kopplingen till endoflife.date är ett val per fältvärde, och den som ändrar ett hämtat datum för hand tar över det värdet.
+  - **Hämtade värden markeras** på ett diskret sätt, t.ex. en liten ikon eller etiketten "Från endoflife.date" med datum för senaste hämtningen. Handsatta värden har ingen markering. Det ska synas i Admin › Applikationsfält, på applikationssidan och i Teknik som behöver uppgraderas. Prototypen visar hur.
   - koppla ett fältvärde till en produkt och version på endoflife.date
   - hur ofta datumen hämtas, och vad som händer när tjänsten inte svarar
   - vem som godkänner ett nytt datum, och hur det syns i Teknik som behöver uppgraderas på översikten
