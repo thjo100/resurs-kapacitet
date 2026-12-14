@@ -277,10 +277,11 @@ public static class AdminEndpoints
 
     private static void MapChanges(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/changes", async (AppDbContext db, int? take, long? before, string? entityType,
+        app.MapGet("/api/changes", async (AppDbContext db, ClaimsPrincipal principal, int? take, long? before, string? entityType,
             int? resourceId, int? assignmentId, string? q, string? user) =>
         {
-            var query = db.ChangeLog.AsNoTracking().AsQueryable();
+            // Rader om kompetensplaner visas bara för samordnare, admin och personen själv (v1.20).
+            var query = await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             if (before is { } b) query = query.Where(c => c.Id < b);
             if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(c => c.EntityType == entityType);
             if (resourceId is { } rid) query = query.Where(c => c.ResourceId == rid);
@@ -300,9 +301,9 @@ public static class AdminEndpoints
         });
 
         // Lätt anrop för att se om något har ändrats sedan sidan laddades (används för "Ny data finns").
-        app.MapGet("/api/changes/latest", async (AppDbContext db) =>
+        app.MapGet("/api/changes/latest", async (AppDbContext db, ClaimsPrincipal principal) =>
         {
-            var latest = await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id)
+            var latest = await (await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal)).OrderByDescending(c => c.Id)
                 .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();
             return Results.Ok(latest);
         });

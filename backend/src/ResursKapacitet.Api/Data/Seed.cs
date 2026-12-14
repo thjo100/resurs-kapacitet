@@ -395,6 +395,7 @@ public static class Seed
             });
         await db.SaveChangesAsync();
         await SeedCompetencyDemoAsync(db);
+        await SeedCompetencyPlanDemoAsync(db, year);
     }
 
     /// <summary>Kompetensmatrisen i demodatan (v1.19): den gamla appens exempelträd, med kopplingar och två kurser.</summary>
@@ -497,6 +498,59 @@ public static class Seed
                 End = DateTime.Today.AddDays(-30).AddHours(11).ToUniversalTime(), TeacherName = "Extern kursledare",
             });
         db.Log("System", Competency.EntityType, null, "Skapad", $"Kompetensmatrisen skapades med demodata ({created.Count} områden, 2 kurser)");
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Kompetensplaner i demodatan (v1.20): en öppen planperiod och Kalle Ankas plan, påbörjad.</summary>
+    private static async Task SeedCompetencyPlanDemoAsync(AppDbContext db, int year)
+    {
+        if (await db.CompetencyPeriods.AnyAsync()) return;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var period = new CompetencyPeriod
+        {
+            Name = $"Kompetensplan {year}",
+            OpensOn = today.AddDays(-7),
+            DueOn = today.AddDays(30),
+            DefaultFollowUpOn = today.AddMonths(5),
+            RecommendedMoves = 3,
+            InstructionsHtml = "<p>Fyll i var du står i dag (Nu) och vart du vill (Mål) för nyckelkompetenserna. " +
+                               "Förflyttningarna ska vara <b>få, balanserade och möjliga att nå</b>, och skriv hur du har tänkt nå dit. " +
+                               "Lämna in planen före sista dag, så bokar vi en kort avstämning.</p>",
+        };
+        db.CompetencyPeriods.Add(period);
+        await db.SaveChangesAsync();
+
+        var kalle = await db.Resources.FirstOrDefaultAsync(r => r.Name == "Kalle Anka");
+        if (kalle is null) return;
+        var nodes = await db.CompetencyNodes.AsNoTracking().ToListAsync();
+        var plan = await CompetencyPlans.CreateAsync(db, period, kalle.Id, nodes, "Kalle Anka");
+        void Set(string title, int current, int target, string? how = null)
+        {
+            var row = plan.Rows.First(r => r.Title == title);
+            row.Current = current;
+            row.Target = target;
+            row.HowText = how;
+            if (current != target)
+            {
+                row.FollowUpOn = period.DefaultFollowUpOn;
+                row.MoveStatus = CompetencyMoveStatus.Planerad;
+            }
+        }
+        Set("Grunder i C#", 4, 4);
+        Set("Frontend/klient", 2, 3, "Kursen i Vue i vår och ett eget litet projekt i UppdragY.");
+        Set("Backend/server", 3, 4, "Para med Anna på API:erna i UppdragX.");
+        Set("Test", 2, 2);
+        plan.GoalNow = "Bli trygg i frontend så att jag kan ta fler uppgifter i UppdragY.";
+        plan.GoalTomorrow = "Kunna ta helheten i ett uppdrag, både frontend och backend.";
+        plan.TeachWillingness = CompetencyTeachWillingness.KanTankaMig;
+        plan.TeachComment = "Gärna en kort genomgång av async/await.";
+        var node = nodes.FirstOrDefault(n => n.Title == "Ramverk");
+        plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.Mer, Text = "Vue", SortOrder = 0 });
+        plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.Mer, NodeId = node?.Id, Text = "Ramverk", SortOrder = 1 });
+        plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.VillInte, Text = "CMS", SortOrder = 0 });
+        plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.HallaKurs, Text = "Async/await", SortOrder = 0 });
+        await db.SaveChangesAsync();
+        db.Log("System", CompetencyPlans.PeriodEntityType, period.Id, "Skapad", $"Planperioden {period.Name} skapades med demodata");
         await db.SaveChangesAsync();
     }
 }

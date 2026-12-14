@@ -434,7 +434,8 @@ public static class PageEndpoints
 
             List<ChangeDto>? changes = null;
             if (Show(PersonPages.Changes))
-                changes = await db.ChangeLog.AsNoTracking().Where(c => c.ResourceId == r.Id).OrderByDescending(c => c.Id).Take(6)
+                changes = await (await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
+                    .Where(c => c.ResourceId == r.Id).OrderByDescending(c => c.Id).Take(6)
                     .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
                         c.ResourceId, c.AssignmentId)).ToListAsync();
 
