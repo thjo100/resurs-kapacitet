@@ -87,6 +87,14 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("ChangeLogRetentionMonths")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CompetencyLevels")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompetencyTypes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MonthFactors")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -502,6 +510,103 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("ChangeLog");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CompetencyType")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DescriptionHtml")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FocusAreaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsKeyCompetency")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Priority")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalId");
+
+                    b.HasIndex("FocusAreaId");
+
+                    b.HasIndex("ParentId", "SortOrder");
+
+                    b.ToTable("CompetencyNodes");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNodeLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NodeId");
+
+                    b.ToTable("CompetencyNodeLinks");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNodeSkill", b =>
+                {
+                    b.Property<int>("NodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NodeId", "SkillId");
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("CompetencyNodeSkills");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Contact", b =>
                 {
                     b.Property<int>("Id")
@@ -543,6 +648,61 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("SubstituteId");
 
                     b.ToTable("Contacts");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Course", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(10000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("End")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NodeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TeacherName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TeacherResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalId");
+
+                    b.HasIndex("NodeId");
+
+                    b.HasIndex("Start");
+
+                    b.HasIndex("TeacherResourceId");
+
+                    b.ToTable("Courses");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
@@ -1301,6 +1461,53 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Resource");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNode", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.FocusArea", "FocusArea")
+                        .WithMany()
+                        .HasForeignKey("FocusAreaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ResursKapacitet.Api.Data.CompetencyNode", "Parent")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("FocusArea");
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNodeLink", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.CompetencyNode", "Node")
+                        .WithMany("Links")
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Node");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNodeSkill", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.CompetencyNode", "Node")
+                        .WithMany("Skills")
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Node");
+
+                    b.Navigation("Skill");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.Contact", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Contact", "Substitute")
@@ -1309,6 +1516,24 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Substitute");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.Course", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.CompetencyNode", "Node")
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "TeacherResource")
+                        .WithMany()
+                        .HasForeignKey("TeacherResourceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Node");
+
+                    b.Navigation("TeacherResource");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
@@ -1473,6 +1698,15 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Applications");
 
                     b.Navigation("TimeCodes");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CompetencyNode", b =>
+                {
+                    b.Navigation("Children");
+
+                    b.Navigation("Links");
+
+                    b.Navigation("Skills");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.FocusArea", b =>

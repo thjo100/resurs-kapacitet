@@ -394,5 +394,109 @@ public static class Seed
                 Reply = "Rättat. Tack för tipset!", DoneInVersion = "1.10.0", UpdatedAt = now.AddDays(-6),
             });
         await db.SaveChangesAsync();
+        await SeedCompetencyDemoAsync(db);
+    }
+
+    /// <summary>Kompetensmatrisen i demodatan (v1.19): den gamla appens exempelträd, med kopplingar och två kurser.</summary>
+    public const string CompetencyDemoOutline = """
+        Systemutvecklare
+          Generell utvecklarkunskap
+            Dokumentstandarder
+            git
+            Mjukvaruarkitekturer
+            Arkitekturmönster
+            Felsökningsmetodik
+            Säker utveckling
+          Grunder i C#
+            [Hög] Async/await
+            [Hög] Arrayer / Collections
+            [Hög] Generics
+            [Hög] Interfaces
+            [Låg] Delegates/events/action/func
+            [Hög] Exception (try/catch/finally)
+          Frontend/klient
+            [Hög] HTML
+            [Hög] CSS
+            [Medel] JavaScript
+            Ramverk
+            Tillgänglighet
+            UX
+          Backend/server
+            [Hög] Webbgrunder
+            [Hög] API:er
+            Autentisering & auktorisering
+            [Medel] Databas
+            Loggning
+          Test
+            [Hög] Enhetstester
+            [Medel] End-to-End-tester
+          Stödtjänster
+            Containerisering
+            DevOps
+            [Ingen] AI
+        """;
+
+    private static async Task SeedCompetencyDemoAsync(AppDbContext db)
+    {
+        if (await db.CompetencyNodes.AnyAsync()) return;
+        var created = new List<CompetencyNode>();
+        void Add(CompetencyNode? parent, IEnumerable<Competency.OutlineItem> items)
+        {
+            var order = 0;
+            foreach (var item in items)
+            {
+                var n = new CompetencyNode { Parent = parent, Title = item.Title, Priority = item.Priority, SortOrder = ++order };
+                created.Add(n);
+                Add(n, item.Children);
+            }
+        }
+        Add(null, Competency.ParseOutline(CompetencyDemoOutline, out _));
+        CompetencyNode Node(string title) => created.First(n => n.Title == title);
+
+        foreach (var (title, type) in new[]
+                 {
+                     ("Grunder i C#", "Kärnkompetens"), ("Frontend/klient", "Kärnkompetens"), ("Backend/server", "Kärnkompetens"),
+                     ("Test", "Kärnkompetens"), ("Stödtjänster", "Breddkompetens"),
+                 })
+        {
+            Node(title).IsKeyCompetency = true;
+            Node(title).CompetencyType = type;
+        }
+        Node("Grunder i C#").DescriptionHtml = "<p>Språket och plattformen som de flesta av våra system är byggda i.</p>";
+        Node("Grunder i C#").Links.Add(new CompetencyNodeLink
+            { Title = "C#-dokumentationen", Url = "https://learn.microsoft.com/dotnet/csharp/", SortOrder = 1 });
+        Node("Test").DescriptionHtml = "<p>Automatiserade tester på alla nivåer. Fråga områdesansvarig om testmiljöerna.</p>";
+
+        var areas = await db.FocusAreas.ToListAsync();
+        foreach (var (title, area) in new[] { ("Frontend/klient", "Frontend"), ("Backend/server", "Backend"), ("Test", "Test") })
+            Node(title).FocusArea = FocusAreas.Find(areas, area);
+
+        var catalog = await SkillCatalog.Index.LoadAsync(db);
+        foreach (var (title, skills) in new[]
+                 {
+                     ("Grunder i C#", new[] { ".NET" }), ("Ramverk", ["Vue", "React", "Angular"]), ("JavaScript", ["TypeScript"]),
+                     ("End-to-End-tester", ["Playwright"]), ("Tillgänglighet", ["Tillgänglighet"]), ("DevOps", ["Azure DevOps"]),
+                 })
+            foreach (var name in skills)
+                if (catalog.Find(name) is { } skill) Node(title).Skills.Add(new CompetencyNodeSkill { Skill = skill });
+
+        db.CompetencyNodes.AddRange(created);
+        var kalle = await db.Resources.FirstOrDefaultAsync(r => r.Name == "Kalle Anka");
+        var nextWeek = DateTime.Today.AddDays(7 - (int)DateTime.Today.DayOfWeek + 2); // tisdag nästa vecka
+        db.Courses.AddRange(
+            new Course
+            {
+                Node = Node("Async/await"), Title = "Async/await i praktiken", Start = nextWeek.AddHours(13).ToUniversalTime(),
+                End = nextWeek.AddHours(15).ToUniversalTime(), Url = "https://teams.microsoft.com/", TeacherResource = kalle,
+                TeacherName = kalle is null ? "Kalle Anka" : null,
+                Description = "Vi går igenom async/await med exempel från våra egna system. Ta med en dator.",
+            },
+            new Course
+            {
+                Node = Node("Enhetstester"), Title = "Introduktion till enhetstester", Start = DateTime.Today.AddDays(-30).AddHours(9).ToUniversalTime(),
+                End = DateTime.Today.AddDays(-30).AddHours(11).ToUniversalTime(), TeacherName = "Extern kursledare",
+            });
+        db.Log("System", Competency.EntityType, null, "Skapad", $"Kompetensmatrisen skapades med demodata ({created.Count} områden, 2 kurser)");
+        await db.SaveChangesAsync();
     }
 }

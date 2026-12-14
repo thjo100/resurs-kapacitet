@@ -199,6 +199,75 @@ public class ResourceFocusArea
     public int SortOrder { get; set; }
 }
 
+/// <summary>Prioritet för ett område i kompetensmatrisen (v1.19). Null = inte satt.</summary>
+public enum CompetencyPriority { Hog, Medel, Lag, Ingen }
+
+/// <summary>
+/// Ett område i kompetensmatrisen (v1.19). Noder utan förälder är rötter, dvs. varsitt träd, t.ex. Systemutvecklare.
+/// Syskonen sorteras på SortOrder. ExternalId är id:t i den gamla kompetensmatrisen, så att importen kan köras igen.
+/// </summary>
+public class CompetencyNode
+{
+    public int Id { get; set; }
+    public int? ParentId { get; set; }
+    public CompetencyNode? Parent { get; set; }
+    public string Title { get; set; } = "";
+    public CompetencyPriority? Priority { get; set; }
+    /// <summary>Beskrivningen som sanerad HTML (se RichText).</summary>
+    public string? DescriptionHtml { get; set; }
+    public int SortOrder { get; set; }
+    /// <summary>Nyckelkompetens: blir en rad i kompetensplanen (v1.20). Får inte ligga under en annan nyckelkompetens.</summary>
+    public bool IsKeyCompetency { get; set; }
+    /// <summary>Kompetenstyp för en nyckelkompetens, t.ex. Kärnkompetens. Namnet, inte ett id.</summary>
+    public string? CompetencyType { get; set; }
+    public int? FocusAreaId { get; set; }
+    public FocusArea? FocusArea { get; set; }
+    public string? ExternalId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<CompetencyNode> Children { get; set; } = [];
+    public List<CompetencyNodeLink> Links { get; set; } = [];
+    public List<CompetencyNodeSkill> Skills { get; set; } = [];
+}
+
+/// <summary>En länk på ett område i kompetensmatrisen.</summary>
+public class CompetencyNodeLink
+{
+    public int Id { get; set; }
+    public int NodeId { get; set; }
+    public CompetencyNode? Node { get; set; }
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+    public int SortOrder { get; set; }
+}
+
+/// <summary>Koppling från ett område i kompetensmatrisen till en kompetens i katalogen (v1.16).</summary>
+public class CompetencyNodeSkill
+{
+    public int NodeId { get; set; }
+    public CompetencyNode? Node { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+}
+
+/// <summary>En kurs på ett område i kompetensmatrisen. Kursledaren är fritext eller en resurs.</summary>
+public class Course
+{
+    public int Id { get; set; }
+    public int NodeId { get; set; }
+    public CompetencyNode? Node { get; set; }
+    public string Title { get; set; } = "";
+    public DateTime Start { get; set; }
+    public DateTime? End { get; set; }
+    /// <summary>Länk till Teams-mötet (eller motsvarande).</summary>
+    public string? Url { get; set; }
+    public string? TeacherName { get; set; }
+    public int? TeacherResourceId { get; set; }
+    public Resource? TeacherResource { get; set; }
+    public string? Description { get; set; }
+    public string? ExternalId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
 public class ProfilePhoto
 {
@@ -520,6 +589,10 @@ public class AppSettings
     public int ThresholdCritical { get; set; } = 110;
     public bool RequireLoginToView { get; set; }
     public int ChangeLogRetentionMonths { get; set; } = 24;
+    /// <summary>Nivåtexterna 0–5 i kompetensmatrisen som JSON-lista (v1.19). Null = standardtexterna.</summary>
+    public string? CompetencyLevels { get; set; }
+    /// <summary>Kompetenstyperna som JSON-lista (v1.19). Null = Kärnkompetens och Breddkompetens.</summary>
+    public string? CompetencyTypes { get; set; }
 
     public double[] GetMonthFactors()
     {

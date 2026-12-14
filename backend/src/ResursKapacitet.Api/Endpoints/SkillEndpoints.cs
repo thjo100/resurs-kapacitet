@@ -118,6 +118,14 @@ public static class SkillEndpoints
                 var other = Other(p, id);
                 if (other != intoId && intoOthers.Add(other)) db.SkillDistinctPairs.Add(Pair(intoId, other));
             }
+            // Kopplingarna i kompetensmatrisen (v1.19) flyttas till into.
+            var nodeLinks = await db.CompetencyNodeSkills.Where(l => l.SkillId == id || l.SkillId == intoId).ToListAsync();
+            foreach (var l in nodeLinks.Where(l => l.SkillId == id))
+            {
+                db.CompetencyNodeSkills.Remove(l);
+                if (!nodeLinks.Any(x => x.NodeId == l.NodeId && x.SkillId == intoId))
+                    db.CompetencyNodeSkills.Add(new CompetencyNodeSkill { NodeId = l.NodeId, SkillId = intoId });
+            }
             // Stavningarna har flyttats till into innan from tas bort, så att de inte tas bort med den.
             db.ChangeTracker.DetectChanges();
             db.Skills.Remove(from);
