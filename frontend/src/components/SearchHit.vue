@@ -20,7 +20,7 @@ const props = defineProps({
 })
 const title = computed(() => highlight(props.hit.title, props.q))
 const snippet = computed(() => (props.hit.snippet ? highlight(props.hit.snippet, props.q) : null))
-const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers', kompetens: 'tag', fokus: 'target' }
+const icon = { uppdrag: 'briefcase', objekt: 'folder', applikation: 'layers', kompetens: 'tag', fokus: 'target', omrade: 'tree', kurs: 'calendar' }
 // Tidkoden i träffen ("71420 3120 0418" eller "71420 3120") kan kopieras direkt, fält för fält.
 const code = computed(() => parseCodeText(props.hit.timeCode))
 </script>

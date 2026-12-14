@@ -7,7 +7,7 @@ import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
-import { countMoves, isMove, parseOutline, parsePriority, planChange, planResult, priorityLabel } from '../utils/competency.js'
+import { HINDRANCES, countMoves, isMove, parseOutline, parsePriority, planChange, planResult, priorityLabel } from '../utils/competency.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -904,6 +904,8 @@ function migrate(d) {
   if (!d.cmNodes) seedCompetency(d)
   // Demodata från före v1.20 saknar kompetensplanerna.
   if (!d.cpPeriods) seedCompetencyPlans(d)
+  // Demodata från före v1.21 saknar kursintresse, prioriteter på nyckelkompetenserna och Annas och Lisas planer.
+  if (!d.cmInterests) seedInsights(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1765,6 +1767,24 @@ on('GET', '/api/search', (q) => {
       href: `/utvecklare?fokus=${a.slug}`, fields: [['områdesansvarig', resp.join(', '), 8], ['beskrivning', a.description, 4]],
     })
   }
+  // Kompetensmatrisen (v1.21): områden och kurser (kurser som inte har varit, och de senaste 90 dagarna).
+  for (const n of db.cmNodes ?? []) {
+    const root = ciRoot(n.id)
+    const sub = [n.parentId != null ? cmPath(n).split(' › ').slice(0, -1).join(' › ') : 'Träd', n.priority ? `prioritet ${priorityLabel(n.priority).toLowerCase()}` : null, n.isKeyCompetency ? 'nyckelkompetens' : null].filter(Boolean).join(' · ')
+    cands.push({ type: 'omrade', id: n.id, title: n.title, sub, href: `/kompetensmatris?trad=${root}&omrade=${n.id}`, fields: [['kompetenstyp', n.competencyType, 6], ['beskrivning', plainText(n.descriptionHtml), 4]] })
+  }
+  const nowD = new Date()
+  for (const c of (db.cmCourses ?? []).filter((c) => new Date(c.end ?? c.start) >= new Date(nowD.getTime() - 90 * 864e5))) {
+    const teacher = c.teacherResourceId ? db.resources.find((r) => r.id === c.teacherResourceId)?.name : c.teacherName
+    const node = db.cmNodes.find((n) => n.id === c.nodeId)
+    const past = new Date(c.end ?? c.start) < nowD
+    cands.push({
+      type: 'kurs', id: c.id, title: c.title,
+      sub: [new Date(c.start).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }), node?.title, teacher ? `kursledare ${teacher}` : null].filter(Boolean).join(' · '),
+      href: `/kompetensmatris?trad=${ciRoot(c.nodeId)}&kurs=${c.id}`, fields: [['kursledare', teacher, 8], ['beskrivning', c.description, 4]],
+      badge: past ? 'Har varit' : null, badgeKind: past ? 'chip' : null,
+    })
+  }
   const snippet = (value, needle) => {
     const flat = value.split(/\s+/).filter(Boolean).join(' ')
     const i = flat.toLowerCase().indexOf(needle)
@@ -1798,7 +1818,7 @@ on('GET', '/api/search', (q) => {
     const { fields: _f, ...rest } = c
     hits.push({ badge: null, badgeKind: null, photoVersion: null, color: null, ...rest, field, snippet: snip, score, timeCode })
   }
-  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt'], ['kompetens', 'Kompetenser'], ['fokus', 'Fokusområden']]
+  const labels = [['person', 'Personer'], ['team', 'Team'], ['applikation', 'Applikationer'], ['uppdrag', 'Uppdrag'], ['objekt', 'Objekt'], ['kompetens', 'Kompetenser'], ['fokus', 'Fokusområden'], ['omrade', 'Kompetensmatris'], ['kurs', 'Kurser']]
   const groups = labels
     .map(([key, label]) => ({ key, label, items: hits.filter((h) => h.type === key).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'sv')) }))
     .filter((g) => g.items.length)
@@ -2988,10 +3008,36 @@ const cmNodeDto = (n) => ({
 })
 function cmCourseDto(c) {
   const r = c.teacherResourceId ? db.resources.find((x) => x.id === c.teacherResourceId) : null
+  // Kursintresse (v1.21): antalet för alla, vilka bara för samordnaren och admin.
+  const people = (db.cmInterests ?? [])
+    .filter((x) => x.courseId === c.id)
+    .map((x) => db.resources.find((y) => y.id === x.resourceId))
+    .filter(Boolean)
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+  const own = me()?.resourceId ?? null
   return {
     id: c.id, nodeId: c.nodeId, title: c.title, start: c.start, end: c.end ?? null, url: c.url ?? null, teacherName: c.teacherName ?? null,
     teacherResource: r ? { id: r.id, name: r.name, slug: r.slug } : null, description: c.description ?? null,
+    interested: people.length,
+    interest: !!own && people.some((x) => x.id === own),
+    interestedPeople: cpIsCoordinator() ? people.map((x) => ({ id: x.id, name: x.name, slug: x.slug })) : null,
   }
+}
+/** Behov och täckning (v1.21): antal aktiva personer som visar någon av områdets kopplade kompetenser. */
+function cmCoverage() {
+  const out = {}
+  for (const n of db.cmNodes.filter((x) => x.skillIds?.length)) {
+    const ids = new Set()
+    for (const sid of n.skillIds) {
+      const sk = db.skillCatalog.find((x) => x.id === sid)
+      if (!sk) continue
+      holders(sk)
+        .filter((r) => r.isActive && !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser'))
+        .forEach((r) => ids.add(r.id))
+    }
+    out[n.id] = ids.size
+  }
+  return out
 }
 function cmModel() {
   const skillIds = new Set(db.cmNodes.flatMap((n) => n.skillIds ?? []))
@@ -3004,6 +3050,10 @@ function cmModel() {
     types: cmTypes(),
     skills: all.filter((s) => skillIds.has(s.id)).map((s) => ({ id: s.id, name: s.name, people: s.people })),
     focusAreas: focusDtos(false).filter((a) => focusIds.has(a.id)).map((a) => ({ id: a.id, name: a.name, slug: a.slug, responsible: a.responsible })),
+    coverage: cmCoverage(),
+    courseCandidateThreshold: db.cmSettings.threshold ?? 3,
+    followUpWindowDays: db.cmSettings.windowDays ?? 14,
+    hasResource: !!me()?.resourceId,
   }
 }
 // Antal per kompetens som i katalogen, utan att filtrera bort de kompetenser som ingen visar.
@@ -3223,11 +3273,19 @@ on('PUT', '/api/competency/settings', (_, b) => {
     const used = db.cmNodes.filter((n) => n.competencyType === t).length
     if (used) fail(`Kompetenstypen ${t} används av ${used === 1 ? '1 nyckelkompetens' : `${used} nyckelkompetenser`}. Byt typ på dem först.`)
   }
-  db.cmSettings = { levels, types }
+  const oldThreshold = db.cmSettings.threshold ?? 3
+  const oldWindow = db.cmSettings.windowDays ?? 14
+  const threshold = b.courseCandidateThreshold ?? oldThreshold
+  const windowDays = b.followUpWindowDays ?? oldWindow
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 50) fail('Flera vill samma ska vara 1–50 personer.')
+  if (!Number.isInteger(windowDays) || windowDays < 0 || windowDays > 365) fail('Att följa upp ska vara 0–365 dagar.')
+  db.cmSettings = { levels, types, threshold, windowDays }
   const changes = levels.map((l, i) => l !== oldLevels[i] && `nivå ${i}: ${l}`).filter(Boolean)
   if (types.join('\n') !== oldTypes.join('\n')) changes.push(`kompetenstyper: ${types.join(', ')}`)
+  if (threshold !== oldThreshold) changes.push(`flera vill samma från ${threshold} personer`)
+  if (windowDays !== oldWindow) changes.push(`att följa upp ${windowDays} dagar framåt`)
   if (changes.length) log(CM, null, 'Ändrad', `Inställningarna för kompetensmatrisen ändrades: ${changes.join('; ')}`)
-  return { levels, types }
+  return { levels, types, courseCandidateThreshold: threshold, followUpWindowDays: windowDays }
 })
 const cmWhen = (c) => {
   const s = new Date(c.start)
@@ -3269,9 +3327,37 @@ on('DELETE', '/api/competency/courses/:id', (_, __, id) => {
   coordinator()
   const c = db.cmCourses.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
   db.cmCourses = db.cmCourses.filter((x) => x !== c)
+  db.cmInterests = (db.cmInterests ?? []).filter((x) => x.courseId !== id)
   log(COURSE, id, 'Borttagen', `Kursen ${c.title} (${cmWhen(c)}) togs bort`)
   return null
 })
+// Jag är intresserad (v1.21): den inloggade personen, för kurser som inte har varit.
+function cmInterestTarget(id) {
+  const u = me() ?? fail('Du behöver logga in.', 401)
+  const c = db.cmCourses.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const r = db.resources.find((x) => x.id === u.resourceId) ?? fail('Ditt konto är inte kopplat till en person. Be admin koppla det under Admin › Användare.')
+  return { c, r }
+}
+on('POST', '/api/competency/courses/:id/interest', (_, __, id) => {
+  const { c, r } = cmInterestTarget(id)
+  if (new Date(c.end ?? c.start) < new Date()) fail('Kursen har redan varit.')
+  db.cmInterests ??= []
+  if (!db.cmInterests.some((x) => x.courseId === id && x.resourceId === r.id)) {
+    db.cmInterests.push({ id: nextId('cmInterests'), courseId: id, resourceId: r.id, createdAt: nowIso() })
+    log(COURSE, id, 'Ändrad', `${r.name} är intresserad av kursen ${c.title}`, { resourceId: r.id })
+  }
+  const dto = cmCourseDto(c)
+  return { interested: dto.interested, interest: true }
+})
+on('DELETE', '/api/competency/courses/:id/interest', (_, __, id) => {
+  const { c, r } = cmInterestTarget(id)
+  if ((db.cmInterests ?? []).some((x) => x.courseId === id && x.resourceId === r.id)) {
+    db.cmInterests = db.cmInterests.filter((x) => !(x.courseId === id && x.resourceId === r.id))
+    log(COURSE, id, 'Ändrad', `${r.name} är inte längre intresserad av kursen ${c.title}`, { resourceId: r.id })
+  }
+  return { interested: cmCourseDto(c).interested, interest: false }
+})
+
 // Importen från den gamla appen (Admin). I demoläget: samma regler, utan att läsa en riktig fil från servern.
 function cmImport(b, dryRun) {
   admin()
@@ -3907,6 +3993,203 @@ on('POST', '/api/competency/rows/:id/follow-ups', (_, b, id) => {
   log('Kompetensplan', plan.id, 'Uppföljning', `Uppföljning i ${period.name} för ${r.name}`, { resourceId: r.id })
   return f
 })
+// ---------- Uppföljning och översikt (v1.21, samma regler som CompetencyInsights.cs) ----------
+// Excel-exporten av matrisen finns inte i demoläget; länken döljs.
+const CI_MIN = 3
+const CI_STRONG = 4
+const ciSv = (a, b) => a.localeCompare(b, 'sv')
+const ciExpected = (p) => (p ? { Hog: '4–5', Medel: '3', Lag: '1–2', Ingen: '0' }[p] : null)
+const ciStatus = (plan) =>
+  !plan || (plan.status === 'Utkast' && !plan.rows.some((x) => x.current != null || x.target != null) && !plan.wishes.length && !plan.goalNow)
+    ? 'EjPaborjad'
+    : plan.status
+const ciAfter = (r) => (r.moveStatus === 'Struken' ? r.current : (r.target ?? r.current))
+const ciRaises = (r) => r.current != null && r.target != null && r.target > r.current && r.moveStatus !== 'Struken'
+const ciPerson = (res, row) => ({ resourceId: res.id, name: res.name, slug: res.slug, current: row.current, target: row.target })
+const ciRef = (res) => ({ id: res.id, name: res.name, slug: res.slug })
+function ciRoot(id) {
+  let n = db.cmNodes.find((x) => x.id === id)
+  while (n?.parentId != null) n = db.cmNodes.find((x) => x.id === n.parentId)
+  return n?.id ?? 0
+}
+/** Planperioden (angiven, innevarande eller senaste), aktiva personer (i teamet) och deras planer. */
+function ciLoad(q) {
+  const periods = [...db.cpPeriods].sort((a, b) => b.opensOn.localeCompare(a.opensOn) || b.id - a.id)
+  const pid = Number(q.get('period')) || null
+  const period = pid ? (periods.find((p) => p.id === pid) ?? fail('Hittades inte.', 404)) : (cpCurrent() ?? periods[0] ?? null)
+  const team = Number(q.get('team')) || null
+  const resources = new Map(db.resources.filter((r) => r.isActive && (!team || r.teamId === team)).map((r) => [r.id, r]))
+  const plans = period ? db.cpPlans.filter((p) => p.periodId === period.id && resources.has(p.resourceId)) : []
+  const rows = plans.flatMap((p) => p.rows.filter((r) => r.kind !== 'Egen' && r.nodeId).map((row) => ({ res: resources.get(p.resourceId), plan: p, row })))
+  return { period, periods, resources, plans, rows, today: cpToday() }
+}
+const ciPeriodDto = (d) => (d.period ? cpPeriodDto(d.period, d.plans.length) : null)
+const ciPeople = (d) => {
+  const by = new Map(d.plans.map((p) => [p.resourceId, p]))
+  return d.period ? [...d.resources.values()].filter((r) => cpInScope(d.period, r) || by.has(r.id)) : []
+}
+on('GET', '/api/competency/overview', (q) => {
+  coordinator()
+  const d = ciLoad(q)
+  const threshold = db.cmSettings.threshold ?? 3
+  const windowDays = db.cmSettings.windowDays ?? 14
+  const periods = d.periods.map((p) => cpPeriodDto(p))
+  if (!d.period) return { period: null, periods, status: null, followUps: [], overdue: 0, candidates: [], otherRoles: [], vulnerabilities: [], hindrances: [], threshold, windowDays }
+  const by = new Map(d.plans.map((p) => [p.resourceId, p]))
+  const people = ciPeople(d).map((r) => ({ r, status: ciStatus(by.get(r.id)) }))
+  const count = (teamId, name, list) => ({
+    teamId, name, total: list.length,
+    notStarted: list.filter((x) => x.status === 'EjPaborjad').length, draft: list.filter((x) => x.status === 'Utkast').length,
+    submitted: list.filter((x) => x.status === 'Inlamnad').length, reviewed: list.filter((x) => x.status === 'Avstamd').length,
+  })
+  const teamMap = new Map()
+  for (const x of people) {
+    const k = x.r.teamId ?? 0
+    if (!teamMap.has(k)) teamMap.set(k, [])
+    teamMap.get(k).push(x)
+  }
+  const teams = [...teamMap.entries()]
+    .map(([k, list]) => count(k || null, db.teams.find((t) => t.id === k)?.name ?? 'Utan team', list))
+    .sort((a, b) => (a.teamId == null) - (b.teamId == null) || ciSv(a.name, b.name))
+  const all = count(null, 'Alla', people)
+  const days = Math.round((new Date(d.period.dueOn) - new Date(d.today)) / 864e5)
+  const status = { ...all, daysLeft: days, teams }
+  delete status.teamId
+  delete status.name
+
+  const until = new Date(new Date(d.today).getTime() + windowDays * 864e5).toISOString().slice(0, 10)
+  const followUps = d.plans
+    .flatMap((p) => p.rows.map((row) => ({ p, row })))
+    .filter(({ row }) => isMove(row.current, row.target) && row.followUpOn && row.followUpOn <= until && !['Klar', 'Struken'].includes(row.moveStatus))
+    .map(({ p, row }) => {
+      const r = d.resources.get(p.resourceId)
+      const last = (row.followUps ?? []).map((f) => f.date).sort().at(-1) ?? null
+      return {
+        rowId: row.id, planId: p.id, resourceId: r.id, name: r.name, slug: r.slug, teamName: db.teams.find((t) => t.id === r.teamId)?.name ?? null,
+        title: row.title, current: row.current, target: row.target, followUpOn: row.followUpOn, moveStatus: row.moveStatus,
+        overdue: row.followUpOn < d.today, howText: row.howText, lastFollowUp: last,
+      }
+    })
+    .sort((a, b) => a.followUpOn.localeCompare(b.followUpOn) || ciSv(a.name, b.name))
+
+  const now = new Date()
+  const teach = d.plans.flatMap((p) => p.wishes.filter((w) => w.kind === 'HallaKurs').map((w) => ({ res: d.resources.get(p.resourceId), w })))
+  const groups = new Map()
+  for (const x of d.rows.filter((x) => ciRaises(x.row))) {
+    if (!groups.has(x.row.nodeId)) groups.set(x.row.nodeId, [])
+    groups.get(x.row.nodeId).push(x)
+  }
+  const candidates = [...groups.entries()]
+    .filter(([id, list]) => list.length >= threshold && db.cmNodes.some((n) => n.id === id))
+    .map(([id, list]) => {
+      const node = db.cmNodes.find((n) => n.id === id)
+      const teachers = [...new Map(teach.filter((t) => t.w.nodeId === id || (t.w.text ?? '').toLowerCase() === node.title.toLowerCase()).map((t) => [t.res.id, ciRef(t.res)])).values()]
+      return {
+        nodeId: id, title: node.title, path: cmPath(node), treeId: ciRoot(id), priority: node.priority ?? null,
+        people: list.map((x) => ciPerson(x.res, x.row)).sort((a, b) => ciSv(a.name, b.name)), teachers,
+        upcomingCourses: db.cmCourses.filter((c) => c.nodeId === id && new Date(c.end ?? c.start) >= now).length,
+      }
+    })
+    .sort((a, b) => b.people.length - a.people.length || ciSv(a.title, b.title))
+
+  const roleMap = new Map()
+  for (const p of d.plans.filter((p) => p.otherRoleTreeId && db.cmNodes.some((n) => n.id === p.otherRoleTreeId))) {
+    if (!roleMap.has(p.otherRoleTreeId)) roleMap.set(p.otherRoleTreeId, [])
+    roleMap.get(p.otherRoleTreeId).push(ciRef(d.resources.get(p.resourceId)))
+  }
+  const otherRoles = [...roleMap.entries()]
+    .map(([treeId, people]) => ({ treeId, title: db.cmNodes.find((n) => n.id === treeId).title, people: people.sort((a, b) => ciSv(a.name, b.name)) }))
+    .sort((a, b) => b.people.length - a.people.length || ciSv(a.title, b.title))
+
+  const vmap = new Map()
+  for (const x of d.rows.filter((x) => x.row.current != null)) {
+    if (!vmap.has(x.row.nodeId)) vmap.set(x.row.nodeId, [])
+    vmap.get(x.row.nodeId).push(x)
+  }
+  const byName = (a, b) => ciSv(a.name, b.name)
+  const vulnerabilities = [...vmap.entries()]
+    .map(([id, list]) => ({ node: db.cmNodes.find((n) => n.id === id), list }))
+    .filter(({ node }) => node?.isKeyCompetency && ['Hog', 'Medel'].includes(node.priority))
+    .map(({ node, list }) => ({
+      nodeId: node.id, title: node.title, path: cmPath(node), priority: node.priority, answers: list.length,
+      now: list.filter((x) => x.row.current >= CI_STRONG).map((x) => ciPerson(x.res, x.row)).sort(byName),
+      after: list.filter((x) => ciAfter(x.row) >= CI_STRONG).map((x) => ciPerson(x.res, x.row)).sort(byName),
+      leaving: list.filter((x) => x.row.current >= CI_STRONG && ciAfter(x.row) < CI_STRONG).map((x) => ciPerson(x.res, x.row)).sort(byName),
+    }))
+    .filter((v) => v.now.length <= 1 || v.after.length <= 1)
+    .sort((a, b) => (a.priority === 'Hog' ? 0 : 1) - (b.priority === 'Hog' ? 0 : 1) || Math.min(a.now.length, a.after.length) - Math.min(b.now.length, b.after.length) || ciSv(a.title, b.title))
+
+  const hmap = new Map()
+  for (const p of d.plans)
+    for (const row of p.rows.filter((r) => r.hindrance)) {
+      if (!hmap.has(row.hindrance)) hmap.set(row.hindrance, [])
+      const r = d.resources.get(p.resourceId)
+      hmap.get(row.hindrance).push({ resourceId: r.id, name: r.name, slug: r.slug, title: row.title, text: row.hindranceText ?? null })
+    }
+  const kinds = HINDRANCES.map((h) => h.value)
+  const hindrances = [...hmap.entries()]
+    .map(([kind, items]) => ({ kind, label: HINDRANCES.find((h) => h.value === kind)?.label ?? kind, count: items.length, items: items.sort(byName) }))
+    .sort((a, b) => b.count - a.count || kinds.indexOf(a.kind) - kinds.indexOf(b.kind))
+
+  return {
+    period: ciPeriodDto(d), periods, status, followUps, overdue: followUps.filter((f) => f.overdue).length, candidates, otherRoles,
+    vulnerabilities, hindrances, threshold, windowDays,
+  }
+})
+on('GET', '/api/competency/levels', (q) => {
+  if (!me()) fail('Du behöver logga in.', 401)
+  const names = cpIsCoordinator()
+  if (!names && !isPlanner()) fail('Du saknar behörighet för detta.', 403)
+  const d = ciLoad(q)
+  const nodes = []
+  for (const root of cpRoots())
+    for (const node of cpKeys(root.id)) {
+      const list = d.rows.filter((x) => x.row.nodeId === node.id && x.row.current != null)
+      const visible = names || list.length >= CI_MIN
+      nodes.push({
+        nodeId: node.id, title: node.title, treeId: root.id, competencyType: node.competencyType ?? null, priority: node.priority ?? null,
+        expectedLevel: ciExpected(node.priority), answers: list.length,
+        counts: visible ? [0, 1, 2, 3, 4, 5].map((l) => list.filter((x) => x.row.current === l).length) : null,
+        raise: visible ? list.filter((x) => ciRaises(x.row)).length : null,
+        people: names ? list.map((x) => ciPerson(x.res, x.row)).sort((a, b) => b.current - a.current || ciSv(a.name, b.name)) : null,
+      })
+    }
+  return { period: d.period ? { id: d.period.id, name: d.period.name, isOpen: cpIsOpen(d.period) } : null, minAnswers: CI_MIN, names, nodes }
+})
+on('GET', '/api/competency/matrix', (q) => {
+  coordinator()
+  const d = ciLoad(q)
+  const used = new Set(d.plans.flatMap((p) => [p.treeId, p.otherRoleTreeId]).filter(Boolean))
+  const types = cmTypes()
+  const typeIx = (t) => (types.indexOf(t ?? '') >= 0 ? types.indexOf(t ?? '') : 1e4)
+  const columns = cpRoots()
+    .filter((r) => used.has(r.id) || !used.size)
+    .flatMap((root) =>
+      cpKeys(root.id)
+        .map((n, i) => ({ root, n, i }))
+        .sort((a, b) => typeIx(a.n.competencyType) - typeIx(b.n.competencyType) || a.i - b.i),
+    )
+    .map(({ root, n }) => {
+      const list = d.rows.filter((x) => x.row.nodeId === n.id && x.row.current != null)
+      return {
+        nodeId: n.id, title: n.title, treeId: root.id, tree: root.title, competencyType: n.competencyType ?? null, priority: n.priority ?? null,
+        expectedLevel: ciExpected(n.priority), atLeast4: list.filter((x) => x.row.current >= CI_STRONG).length, answers: list.length,
+      }
+    })
+  const by = new Map(d.plans.map((p) => [p.resourceId, p]))
+  const rows = ciPeople(d)
+    .map((r) => {
+      const plan = by.get(r.id)
+      const cells = {}
+      for (const x of plan?.rows ?? [])
+        if (x.kind !== 'Egen' && x.nodeId && (x.current != null || x.target != null) && !(x.nodeId in cells)) cells[x.nodeId] = { current: x.current, target: x.target }
+      const team = db.teams.find((t) => t.id === r.teamId)
+      return { resourceId: r.id, name: r.name, slug: r.slug, teamId: r.teamId ?? null, teamName: team?.name ?? null, status: ciStatus(plan), cells }
+    })
+    .sort((a, b) => ciSv(a.teamName ?? '￿', b.teamName ?? '￿') || ciSv(a.name, b.name))
+  return { period: ciPeriodDto(d), periods: d.periods.map((p) => cpPeriodDto(p)), columns, rows }
+})
+
 // Mina anteckningar: bara den egna resursen, och inget i ändringsloggen.
 function cpNoteOwner() {
   if (!me()) fail('Du behöver logga in.', 401)
@@ -4028,6 +4311,93 @@ function seedCompetencyPlans(d) {
     updatedAt: new Date().toISOString(),
     updatedBy: 'Kalle Anka',
   })
+  seedInsights(d)
+}
+
+// v1.21: prioriteter på nyckelkompetenserna, Annas och Lisas planer och Lisas kursintresse (samma som Seed.cs), så att
+// översikten har något att visa. Körs också för demodata från före v1.21, och använder bara sina parametrar.
+function seedInsights(d) {
+  d.cmInterests = []
+  d.seq.cmInterests = 0
+  const node = (t) => (d.cmNodes ?? []).find((n) => n.title === t)
+  for (const [t, p] of [['Grunder i C#', 'Hog'], ['Frontend/klient', 'Medel'], ['Backend/server', 'Hog'], ['Test', 'Medel'], ['Stödtjänster', 'Lag']])
+    if (node(t)) node(t).priority = p
+  const period = (d.cpPeriods ?? []).find((p) => !p.closedAt)
+  const root = (d.cmNodes ?? []).find((n) => n.parentId == null)
+  if (!period || !root) return
+  const id = (c) => (d.seq[c] = (d.seq[c] ?? 0) + 1)
+  const day = (offset) => {
+    const t = new Date()
+    t.setDate(t.getDate() + offset)
+    return t.toISOString().slice(0, 10)
+  }
+  const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
+  const keys = []
+  const walk = (pid) =>
+    d.cmNodes
+      .filter((n) => n.parentId === pid)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .forEach((n) => (n.isKeyCompetency && keys.push(n), walk(n.id)))
+  walk(root.id)
+  const types = d.cmSettings?.types ?? ['Kärnkompetens', 'Breddkompetens']
+  const make = (name, values, extra) => {
+    const r = d.resources.find((x) => x.name === name)
+    if (!r || d.cpPlans.some((p) => p.resourceId === r.id && p.periodId === period.id)) return null
+    const rows = keys
+      .map((n) => {
+        const [current, target, howText, followUp] = values[n.title] ?? [null, null, null, null]
+        const move = current != null && target != null && current !== target
+        return { id: id('cpRows'), kind: 'Trad', nodeId: n.id, title: n.title, group: n.competencyType || 'Nyckelkompetenser', current, target, previousCurrent: null, previousTarget: null, howText, hindrance: null, hindranceText: null, followUpOn: move ? (followUp ?? period.defaultFollowUpOn) : null, moveStatus: move ? 'Planerad' : null, followUps: [], sortOrder: 0 }
+      })
+      .sort((a, b) => types.indexOf(a.group) - types.indexOf(b.group))
+    rows.forEach((x, i) => (x.sortOrder = i))
+    const plan = {
+      id: id('cpPlans'), resourceId: r.id, periodId: period.id, treeId: root.id, otherRoleTreeId: null, status: 'Utkast', submittedAt: null,
+      reviewedAt: null, reviewedBy: null, reviewNotesHtml: null, goalNow: null, goalTomorrow: null, goalFuture: null, targetRole: null,
+      teachWillingness: null, teachComment: null, wishComments: {}, wishes: [], rows, createdAt: ago(7), updatedAt: ago(7), updatedBy: name,
+    }
+    extra(plan, (t) => rows.find((x) => x.title === t))
+    d.cpPlans.push(plan)
+    return r
+  }
+  make(
+    'Anna Svensson',
+    {
+      'Grunder i C#': [5, 5],
+      'Frontend/klient': [2, 3, 'Gå Vue-kursen och ta frontenduppgifterna i UppdragX.', day(7)],
+      'Backend/server': [5, 3, 'Lämna över API-ansvaret till Kalle under våren.'],
+      Test: [3, 3],
+      Stödtjänster: [3, 4, 'Sätta upp pipelines för Projekt Nova.'],
+    },
+    (p) =>
+      Object.assign(p, {
+        goalNow: 'Mer tid för arkitektur och mindre egen kodning.',
+        teachWillingness: 'Garna',
+        wishes: [{ id: id('cpWishes'), kind: 'HallaKurs', nodeId: node('Backend/server')?.id ?? null, skillId: null, applicationId: null, text: 'Backend/server', stillRelevant: null }],
+        status: 'Inlamnad',
+        submittedAt: ago(2),
+        updatedAt: ago(2),
+      }),
+  )
+  const lisa = make(
+    'Lisa Berg',
+    {
+      'Grunder i C#': [2, 2],
+      'Frontend/klient': [4, 5, 'Leda arbetet med tillgänglighet i webben.'],
+      'Backend/server': [1, 2, 'Para med Johan en dag i veckan.'],
+      Test: [2, 3, 'End-to-end-tester i Playwright för våra webbar.', day(-10)],
+      Stödtjänster: [1, 1],
+    },
+    (p, row) => {
+      Object.assign(row('Test') ?? {}, { hindrance: 'Tiden', hindranceText: 'Mycket i UppdragY just nu.' })
+      Object.assign(p, {
+        status: 'Avstamd', submittedAt: ago(5), reviewedAt: ago(1), updatedAt: ago(1), reviewedBy: 'Pia Planerare',
+        reviewNotesHtml: '<p>Bra plan. Vi tittar på testkursen igen i vår.</p>',
+      })
+    },
+  )
+  const course = (d.cmCourses ?? []).find((c) => c.title === 'Async/await i praktiken')
+  if (lisa && course) d.cmInterests.push({ id: id('cmInterests'), courseId: course.id, resourceId: lisa.id, createdAt: new Date().toISOString() })
 }
 
 export async function mockRequest(method, url, body) {

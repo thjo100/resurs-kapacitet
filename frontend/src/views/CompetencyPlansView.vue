@@ -1,21 +1,25 @@
 <script setup>
 // Kompetensplaner (v1.20) för utbildningssamordnare och admin: planerna i en planperiod och planperioderna.
-// Översikten med uppföljning, Flera vill samma och sårbarheter kommer i v1.21.
+// Från v1.21 också översikten: Att följa upp, Flera vill samma, Sårbarheter, Matris och Hinder (?flik=).
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError } from '../store.js'
 import { fmtDate } from '../utils/format.js'
 import { sanitizeHtml } from '../utils/richtext.js'
-import { PLAN_STATUS } from '../utils/competency.js'
+import { PLAN_STATUS, priorityInfo, vulnerabilityText } from '../utils/competency.js'
 import { confirmDialog } from '../components/dialogs.js'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import RichEditor from '../components/RichEditor.vue'
+import PlanFollowUpList from '../components/PlanFollowUpList.vue'
+import PlanCandidates from '../components/PlanCandidates.vue'
+import PlanMatrixGrid from '../components/PlanMatrixGrid.vue'
 
 const route = useRoute()
 const router = useRouter()
-const tab = computed(() => (route.query.flik === 'perioder' ? 'perioder' : 'planer'))
+const TABS = ['planer', 'uppfolj', 'flera', 'sarbar', 'matris', 'hinder', 'perioder']
+const tab = computed(() => (TABS.includes(route.query.flik) ? route.query.flik : 'planer'))
 const setTab = (t) => router.replace({ query: { ...route.query, flik: t === 'planer' ? undefined : t } })
 
 const data = ref(null)
@@ -24,14 +28,41 @@ const statusFilter = ref('')
 const teamFilter = ref('')
 const query = ref('')
 
+const overview = ref(null)
 async function load() {
   error.value = null
+  const q = route.query.period ? `?period=${route.query.period}` : ''
   try {
-    data.value = await api.get(`/api/competency/plans${route.query.period ? `?period=${route.query.period}` : ''}`)
+    const [plansData, ov] = await Promise.all([api.get(`/api/competency/plans${q}`), api.get(`/api/competency/overview${q}`)])
+    data.value = plansData
+    overview.value = ov
   } catch (e) {
     error.value = e
   }
 }
+async function reloadOverview() {
+  try {
+    overview.value = await api.get(`/api/competency/overview${route.query.period ? `?period=${route.query.period}` : ''}`)
+  } catch (e) {
+    toastError(e)
+  }
+}
+const tabCount = computed(() => ({
+  uppfolj: overview.value?.followUps.length ?? 0,
+  flera: overview.value?.candidates.length ?? 0,
+  sarbar: overview.value?.vulnerabilities.length ?? 0,
+  hinder: overview.value?.hindrances.reduce((s, h) => s + h.count, 0) ?? 0,
+}))
+const TAB_LABELS = {
+  planer: 'Planperioden',
+  uppfolj: 'Att följa upp',
+  flera: 'Flera vill samma',
+  sarbar: 'Sårbarheter',
+  matris: 'Matris',
+  hinder: 'Hinder',
+  perioder: 'Planperioder',
+}
+const matrixTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.isActive !== false))
 watch(() => route.query.period, load, { immediate: true })
 if (!store.planning) loadPlanning().catch(() => {})
 
@@ -131,13 +162,15 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
     <header class="page-head">
       <div>
         <h1>Kompetensplaner</h1>
-        <p class="sub">Planerna i planperioden och planperioderna. Bara för utbildningssamordnare och admin.</p>
-      </div>
-      <div class="segmented" role="group" aria-label="Visa">
-        <button :aria-pressed="tab === 'planer'" @click="setTab('planer')">Planer</button>
-        <button :aria-pressed="tab === 'perioder'" @click="setTab('perioder')">Planperioder</button>
+        <p class="sub">Planerna, uppföljningen och vad planerna säger tillsammans. Bara för utbildningssamordnare och admin.</p>
       </div>
     </header>
+    <nav class="tabs" aria-label="Visa">
+      <button v-for="t in TABS" :key="t" type="button" class="tab" :aria-pressed="tab === t" @click="setTab(t)">
+        {{ TAB_LABELS[t] }}
+        <span v-if="tabCount[t]" class="tab-count" :class="{ alert: t === 'uppfolj' && overview?.overdue }">{{ tabCount[t] }}</span>
+      </button>
+    </nav>
 
     <div v-if="error" class="card empty"><p>{{ error.message }}</p></div>
     <div v-else-if="!data" class="card empty"><p class="muted">Laddar…</p></div>
@@ -175,6 +208,33 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
               <b>{{ counts[k] }}</b><span>{{ PLAN_STATUS[k] }}</span>
             </button>
           </div>
+          <table v-if="overview?.status?.teams.length > 1" class="team-status">
+            <thead>
+              <tr>
+                <th>Team</th>
+                <th v-for="k in ['notStarted', 'draft', 'submitted', 'reviewed']" :key="k" class="num">
+                  {{ { notStarted: 'Ej påbörjad', draft: 'Utkast', submitted: 'Inlämnad', reviewed: 'Avstämd' }[k] }}
+                </th>
+                <th class="bar-col"><span class="sr-only">Andel inlämnade</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in overview.status.teams" :key="t.teamId ?? 0">
+                <td>
+                  <button type="button" class="link-btn" @click="teamFilter = teamFilter === t.name ? '' : t.name">{{ t.name }}</button>
+                </td>
+                <td class="num">{{ t.notStarted }}</td>
+                <td class="num">{{ t.draft }}</td>
+                <td class="num">{{ t.submitted }}</td>
+                <td class="num">{{ t.reviewed }}</td>
+                <td class="bar-col">
+                  <div class="progress thin" :title="`${t.submitted + t.reviewed} av ${t.total} inlämnade`">
+                    <div class="fill" :style="{ width: (t.total ? ((t.submitted + t.reviewed) / t.total) * 100 : 0) + '%' }" />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </section>
 
         <div class="filters">
@@ -232,6 +292,76 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
         </section>
       </template>
     </template>
+
+    <!-- Översikten (v1.21) -->
+    <template v-else-if="tab !== 'perioder' && !overview?.period">
+      <div class="card empty">
+        <h3>Ingen planperiod än</h3>
+        <p class="muted">Översikten fylls i när planerna i en planperiod börjar fyllas i.</p>
+      </div>
+    </template>
+    <PlanFollowUpList
+      v-else-if="tab === 'uppfolj'"
+      :items="overview.followUps"
+      :window-days="overview.windowDays"
+      :period-id="overview.period.id"
+      @changed="reloadOverview"
+    />
+    <PlanCandidates
+      v-else-if="tab === 'flera'"
+      :candidates="overview.candidates"
+      :other-roles="overview.otherRoles"
+      :threshold="overview.threshold"
+      @changed="reloadOverview"
+    />
+    <section v-else-if="tab === 'sarbar'" class="card">
+      <header class="card-head">
+        <Icon name="alert" :size="16" />
+        <h3>Sårbarheter</h3>
+        <span class="spacer" />
+        <span class="muted small">Prioritet Hög eller Medel där högst en person har nivå 4 eller mer</span>
+      </header>
+      <p v-if="!overview.vulnerabilities.length" class="card-body success-text">✓ Inga sårbarheter i planerna.</p>
+      <ul v-else class="simple">
+        <li v-for="v in overview.vulnerabilities" :key="v.nodeId">
+          <div>
+            <RouterLink :to="`/kompetensmatris?omrade=${v.nodeId}`" class="strong">{{ v.title }}</RouterLink>
+            <span class="badge prio" :class="`p-${v.priority}`">{{ priorityInfo(v.priority)?.label }}</span>
+            <span class="xs faint"> · {{ v.answers }} {{ v.answers === 1 ? 'svar' : 'svar' }}</span>
+          </div>
+          <div :class="v.now.length === 0 || v.leaving.length ? 'danger-text' : ''">{{ vulnerabilityText(v) }}</div>
+          <div class="xs muted">
+            Nu: {{ v.now.map((p) => `${p.name} ${p.current}`).join(', ') || 'ingen' }} · Efter förflyttningarna:
+            {{ v.after.map((p) => `${p.name} ${p.target ?? p.current}`).join(', ') || 'ingen' }}
+          </div>
+        </li>
+      </ul>
+    </section>
+    <PlanMatrixGrid v-else-if="tab === 'matris'" :period-id="overview.period.id" :teams="matrixTeams" />
+    <section v-else-if="tab === 'hinder'" class="card">
+      <header class="card-head">
+        <Icon name="info" :size="16" />
+        <h3>Hinder</h3>
+        <span class="spacer" />
+        <span class="muted small">Vad hindrade? från förflyttningarna</span>
+      </header>
+      <p v-if="!overview.hindrances.length" class="card-body muted">Ingen har angett något hinder.</p>
+      <ul v-else class="simple">
+        <li v-for="h in overview.hindrances" :key="h.kind">
+          <div class="hind-head">
+            <b>{{ h.label }}</b>
+            <span class="chip">{{ h.count }}</span>
+            <div class="progress thin grow"><div class="fill" :style="{ width: (h.count / Math.max(...overview.hindrances.map((x) => x.count))) * 100 + '%' }" /></div>
+          </div>
+          <ul class="hind-items">
+            <li v-for="(i, n) in h.items" :key="n" class="small">
+              <RouterLink :to="`/person/${i.slug}/kompetensplan`">{{ i.name }}</RouterLink> · {{ i.title }}
+              <span v-if="i.text" class="muted">: {{ i.text }}</span>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </section>
 
     <!-- Planperioderna -->
     <template v-else>
@@ -315,6 +445,106 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
 </template>
 
 <style scoped>
+.tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  margin-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-pressed='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.tab-count.alert {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+.team-status {
+  border-collapse: collapse;
+  font-size: var(--fs-table);
+  width: 100%;
+  max-width: 720px;
+}
+.team-status th,
+.team-status td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.team-status th {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.team-status .num {
+  text-align: right;
+}
+.bar-col {
+  width: 30%;
+}
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.simple {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.simple > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.badge.prio {
+  margin-left: 6px;
+}
+.hind-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.hind-head .grow {
+  flex: 1;
+  max-width: 240px;
+}
+.hind-items {
+  margin: 0;
+  padding-left: 18px;
+}
 .summary {
   padding: var(--sp-3) var(--sp-4);
   display: flex;

@@ -1,10 +1,12 @@
 <script setup>
 // Kompetensmatrisen (/kompetensmatris, v1.19): träden som organisationskarta, lista eller Kod-vy (F7). Sök, zoom,
 // kurser och panelen för ett område. Utbildningssamordnaren och admin ändrar träden, kurserna och inställningarna.
+// v1.21: linserna Behov och täckning (alla) och Nivåer (planerare, samordnare och admin), Jag är intresserad på kurser,
+// och adresserna ?omrade= och ?kurs= (från sökningen och översikten).
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { isCoordinator, store, toast, toastError } from '../store.js'
+import { canEdit as isPlanner, isCoordinator, store, toast, toastError } from '../store.js'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import CompetencyBox from '../components/CompetencyBox.vue'
@@ -22,6 +24,7 @@ import {
   courseIcs,
   courseStatus,
   formatWhen,
+  levelsText,
   pathText,
   searchTree,
   subtree,
@@ -37,6 +40,7 @@ const index = computed(() => buildIndex(model.value?.nodes ?? []))
 const courses = computed(() => model.value?.courses ?? [])
 const skills = computed(() => new Map((model.value?.skills ?? []).map((s) => [s.id, s])))
 const focusAreas = computed(() => new Map((model.value?.focusAreas ?? []).map((a) => [a.id, a])))
+const coverage = computed(() => new Map(Object.entries(model.value?.coverage ?? {}).map(([k, v]) => [Number(k), v])))
 const roots = computed(() => index.value.kidsOf(null))
 const now = ref(new Date())
 let clock = null
@@ -45,10 +49,33 @@ async function load() {
   try {
     model.value = await api.get('/api/competency/model')
     loadError.value = null
+    // Kurslistan som är öppen visar de nya siffrorna för intresse.
+    if (courseList.value) {
+      const byId = new Map(model.value.courses.map((c) => [c.id, c]))
+      courseList.value = { ...courseList.value, list: courseList.value.list.map((c) => byId.get(c.id) ?? c) }
+    }
   } catch (e) {
     loadError.value = e.message
   }
 }
+// ?omrade= öppnar panelen och ?kurs= kursen, i rätt träd. Adressen rensas sedan, så att panelen går att stänga.
+watch(
+  () => [model.value, route.query.omrade, route.query.kurs],
+  () => {
+    if (!model.value) return
+    const nodeId = Number(route.query.omrade)
+    const courseId = Number(route.query.kurs)
+    const course = courseId ? courses.value.find((c) => c.id === courseId) : null
+    const target = nodeId || course?.nodeId
+    if (!target || !index.value.byId.has(target)) return
+    let rootId = target
+    for (let n = index.value.byId.get(target); n?.parentId != null; n = index.value.byId.get(n.parentId)) rootId = n.parentId
+    const { omrade, kurs, ...rest } = route.query
+    router.replace({ query: { ...rest, trad: rootId } })
+    if (nodeId) selectedId.value = nodeId
+    if (course) cm.showCourses([course])
+  },
+)
 onMounted(() => {
   load()
   clock = setInterval(() => (now.value = new Date()), 60_000)
@@ -84,6 +111,28 @@ const mode = computed(() => {
   // Under 768 px visas trädet som en indragen lista.
   return mobile.value ? 'lista' : 'karta'
 })
+// ---------- Linser (v1.21) ----------
+const LENSES = computed(() => [
+  { value: '', label: 'Ingen lins' },
+  { value: 'tackning', label: 'Behov och täckning' },
+  ...(isPlanner.value || isCoordinator.value ? [{ value: 'nivaer', label: 'Nivåer' }] : []),
+])
+const lens = computed(() => (LENSES.value.some((l) => l.value === route.query.lins) ? route.query.lins : ''))
+const levels = ref(null)
+const levelTeam = ref('')
+const levelsBy = computed(() => new Map((levels.value?.nodes ?? []).map((n) => [n.nodeId, n])))
+async function loadLevels() {
+  if (lens.value !== 'nivaer') return
+  try {
+    levels.value = await api.get(`/api/competency/levels${levelTeam.value ? `?team=${levelTeam.value}` : ''}`)
+  } catch (e) {
+    levels.value = null
+    toastError(e)
+  }
+}
+watch([lens, levelTeam], loadLevels, { immediate: true })
+const levelTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.isActive !== false))
+
 function setQuery(patch) {
   router.replace({ query: { ...route.query, ...patch } })
 }
@@ -237,6 +286,12 @@ const cm = {
   courses,
   skills,
   focusAreas,
+  coverage,
+  lens,
+  levels,
+  levelsBy,
+  levelsText,
+  isCoordinator,
   canEdit,
   now,
   matches,
@@ -297,13 +352,19 @@ const cm = {
       title: node.parentId == null ? `Ta bort hela trädet ${node.title}?` : `Ta bort ${node.title}?`,
       message:
         (parts.length ? `Med ${parts.join(' och ')}. ` : '') +
-        'Inga kompetensplaner har rader på området ännu. När planerna finns (v1.20) behåller raderna sitt namn.',
+        'Kompetensplanerna behåller sina rader på området med namnet.',
       confirmLabel: 'Ta bort',
       danger: true,
     })
     if (!ok) return
     if (selectedId.value && ids.has(selectedId.value)) selectedId.value = null
     await run(() => api.del(`/api/competency/nodes/${node.id}`), `${node.title} togs bort.`)
+  },
+  /** Behov och täckning: med en kopplad kompetens leder klicket till Utvecklare, annars till panelen. */
+  openCoverage(node) {
+    const linked = (node.skillIds ?? []).map((id) => skills.value.get(id)).filter(Boolean)
+    if (linked.length === 1) router.push({ path: '/utvecklare', query: { kompetens: linked[0].name } })
+    else selectedId.value = node.id
   },
   showCourses(list) {
     courseList.value = { title: list.length === 1 ? list[0].title : `${list.length} kurser`, list, past: [] }
@@ -347,6 +408,22 @@ function downloadIcs(c) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const nodeTitle = (id) => index.value.byId.get(id)?.title
+
+// Jag är intresserad (v1.21): för den som är inloggad med en resurs.
+const interestBusy = ref(false)
+async function toggleInterest(c) {
+  interestBusy.value = true
+  try {
+    if (c.interest) await api.del(`/api/competency/courses/${c.id}/interest`)
+    else await api.post(`/api/competency/courses/${c.id}/interest`)
+    toast(c.interest ? `Du är inte längre anmäld som intresserad av ${c.title}.` : `Du är intresserad av ${c.title}. Samordnaren ser det.`)
+    await load()
+  } catch (e) {
+    toastError(e)
+  } finally {
+    interestBusy.value = false
+  }
+}
 
 async function onSaved() {
   editing.value = null
@@ -411,6 +488,19 @@ async function onCodeSaved(m) {
             {{ matches.length ? `${matches.length} träffar` : 'Inga träffar' }}
           </span>
           <span class="spacer" />
+          <label class="lens-pick">
+            <span class="sr-only">Lins</span>
+            <select class="input sm" :value="lens" @change="setQuery({ lins: $event.target.value || undefined })">
+              <option v-for="l in LENSES" :key="l.value" :value="l.value">{{ l.value ? `Lins: ${l.label}` : l.label }}</option>
+            </select>
+          </label>
+          <label v-if="lens === 'nivaer' && levelTeams.length" class="lens-pick">
+            <span class="sr-only">Team för nivåerna</span>
+            <select v-model="levelTeam" class="input sm">
+              <option value="">Alla team</option>
+              <option v-for="t in levelTeams" :key="t.id" :value="t.id">{{ t.name }}</option>
+            </select>
+          </label>
           <button type="button" class="btn sm" @click="setAllOpen(true)"><Icon name="expand" :size="14" /> Expandera alla</button>
           <button type="button" class="btn sm" @click="setAllOpen(false)"><Icon name="collapse" :size="14" /> Fäll ihop</button>
           <div v-if="mode === 'karta'" class="zoom" role="group" aria-label="Zoom">
@@ -433,6 +523,17 @@ async function onCodeSaved(m) {
         <span class="spacer" />
         <button type="button" class="btn ghost sm" @click="openAllCourses">Alla kurser{{ past.length ? ' och tidigare' : '' }}</button>
       </div>
+
+      <p v-if="root && lens && (mode === 'karta' || mode === 'lista')" class="lens-hint small muted" role="status">
+        <template v-if="lens === 'tackning'">
+          Siffran är antalet personer som har någon av områdets kopplade kompetenser. Röd: prioritet Hög eller Medel och högst en
+          person. Klicka för att se vilka.
+        </template>
+        <template v-else-if="levels">
+          Nyckelkompetenserna visar fördelningen av Nu (0–5) i {{ levels.period?.name ?? 'planerna' }} och hur många som vill höja sig.
+          <template v-if="!levels.names"> Siffrorna visas när minst {{ levels.minAnswers }} har svarat, och aldrig vem det är.</template>
+        </template>
+      </p>
 
       <div v-if="!root" class="card empty">
         <Icon name="tree" :size="28" />
@@ -479,7 +580,15 @@ async function onCodeSaved(m) {
         @saved="onCodeSaved"
       />
 
-      <CompetencySettings v-else :levels="model.levels" :types="model.types" :can-edit="canEdit" @saved="load" />
+      <CompetencySettings
+        v-else
+        :levels="model.levels"
+        :types="model.types"
+        :threshold="model.courseCandidateThreshold"
+        :window-days="model.followUpWindowDays"
+        :can-edit="canEdit"
+        @saved="load"
+      />
     </template>
 
     <CompetencyPanel v-if="selected" :node="selected" @close="selectedId = null" />
@@ -519,11 +628,26 @@ async function onCodeSaved(m) {
             <template v-else>{{ c.teacherResource?.name || c.teacherName }}</template>
           </p>
           <p v-if="c.description" class="small desc">{{ c.description }}</p>
+          <p v-if="c.interested || c.interestedPeople?.length" class="small muted">
+            <Icon name="users" :size="13" /> {{ c.interested }} {{ c.interested === 1 ? 'intresserad' : 'intresserade' }}<template v-if="c.interestedPeople?.length">:
+              <template v-for="(p, i) in c.interestedPeople" :key="p.id"><RouterLink :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>{{ i < c.interestedPeople.length - 1 ? ', ' : '' }}</template>
+            </template>
+          </p>
           <div class="row wrap">
             <a v-if="c.url" class="btn primary sm" :href="c.url" target="_blank" rel="noopener noreferrer">
               <Icon name="external" :size="14" /> Anslut i Teams
             </a>
             <button type="button" class="btn sm" @click="downloadIcs(c)"><Icon name="calendar" :size="14" /> Lägg till i kalender</button>
+            <button
+              v-if="model.hasResource && courseStatus(c, now) !== 'past'"
+              type="button"
+              class="btn sm"
+              :aria-pressed="String(!!c.interest)"
+              :disabled="interestBusy"
+              @click="toggleInterest(c)"
+            >
+              <Icon :name="c.interest ? 'check' : 'plus'" :size="14" /> {{ c.interest ? 'Du är intresserad' : 'Jag är intresserad' }}
+            </button>
             <span class="spacer" />
             <button v-if="canEdit" type="button" class="btn ghost sm" @click="cm.editCourse(c)"><Icon name="edit" :size="14" /> Redigera</button>
           </div>
@@ -550,6 +674,13 @@ async function onCodeSaved(m) {
 </template>
 
 <style scoped>
+.lens-pick .input {
+  height: 30px;
+  width: auto;
+}
+.lens-hint {
+  margin: 0 0 var(--sp-3);
+}
 .toolbar {
   display: flex;
   align-items: center;

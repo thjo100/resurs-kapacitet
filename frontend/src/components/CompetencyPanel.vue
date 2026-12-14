@@ -16,6 +16,9 @@ const kids = computed(() => cm.index.value.kidsOf(props.node.id))
 const description = computed(() => sanitizeHtml(props.node.descriptionHtml || ''))
 const skills = computed(() => (props.node.skillIds ?? []).map((id) => cm.skills.value.get(id)).filter(Boolean))
 const focus = computed(() => (props.node.focusAreaId ? cm.focusAreas.value.get(props.node.focusAreaId) : null))
+// Nivåer i planerna (v1.21): bara när linsen Nivåer är vald och området är en nyckelkompetens.
+const level = computed(() => (cm.lens.value === 'nivaer' ? cm.levelsBy.value.get(props.node.id) : null))
+const coverage = computed(() => (props.node.skillIds?.length ? (cm.coverage.value.get(props.node.id) ?? 0) : null))
 const ownCourses = computed(() => activeCourses(cm.courses.value, [props.node.id], cm.now.value))
 const subCourses = computed(() =>
   activeCourses(
@@ -60,6 +63,7 @@ const subCourses = computed(() =>
 
       <section v-if="skills.length">
         <h3>Kopplade kompetenser</h3>
+        <p v-if="coverage != null" class="xs muted">{{ coverage }} {{ coverage === 1 ? 'person har' : 'personer har' }} någon av dem.</p>
         <ul class="plain chips">
           <li v-for="s in skills" :key="s.id">
             <RouterLink class="chip" :to="{ path: '/utvecklare', query: { kompetens: s.name } }" :title="`Visa de ${s.people} som har angett ${s.name}`">
@@ -67,6 +71,18 @@ const subCourses = computed(() =>
             </RouterLink>
           </li>
         </ul>
+      </section>
+
+      <section v-if="level">
+        <h3>Nivåer i planerna</h3>
+        <p class="small">{{ cm.levelsText(level) }}</p>
+        <ul v-if="level.people?.length" class="plain small">
+          <li v-for="p in level.people" :key="p.resourceId">
+            <RouterLink :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>
+            <span class="muted"> · {{ p.current ?? '–' }}<template v-if="p.target != null && p.target !== p.current"> → {{ p.target }}</template></span>
+          </li>
+        </ul>
+        <p v-else-if="level.counts" class="xs muted">Planerare ser bara siffrorna, inte vem.</p>
       </section>
 
       <section v-if="focus">
