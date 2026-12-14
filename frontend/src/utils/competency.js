@@ -479,3 +479,41 @@ export function rowRequests(rows) {
     moveStatus: r.moveStatus || null,
   }))
 }
+
+// ---------- Uppföljning och översikt (v1.21) ----------
+
+/** Nivån som räknas som "kan området" i Sårbarheter och matrisens summering. Samma som CompetencyInsights.Strong. */
+export const STRONG = 4
+/** Planerare ser sammanställda nivåer först vid så här många svar (19a). */
+export const MIN_ANSWERS = 3
+
+const names = (list) => (list.length ? list.map((p) => p.name).join(' och ') : 'ingen')
+
+/** "Bara Erik på 4 eller mer, och Erik vill trappa ned". Samma text som Excel-exporten. */
+export function vulnerabilityText(v) {
+  const now = v.now.length ? `Bara ${names(v.now)} på ${STRONG} eller mer` : `Ingen på ${STRONG} eller mer`
+  if (v.leaving.length) return `${now}, och ${names(v.leaving)} vill trappa ned`
+  if (v.after.length !== v.now.length) return `${now}, efter förflyttningarna ${v.after.length}`
+  return now
+}
+
+/** Cellen i matrisen: "3 → 4", "3" eller tomt. */
+export function matrixCellText(cell) {
+  if (!cell || (cell.current == null && cell.target == null)) return ''
+  if (cell.current != null && cell.target != null && cell.current !== cell.target) return `${cell.current} → ${cell.target}`
+  return String(cell.current ?? cell.target)
+}
+
+/** "3 vill höja sig" och "2 på nivå 1, 4 på nivå 2" för linsen Nivåer. */
+export function levelsText(n) {
+  if (!n.counts) return n.answers ? `Färre än ${MIN_ANSWERS} svar` : 'Inga svar än'
+  const parts = n.counts.map((c, l) => (c ? `${c} på nivå ${l}` : null)).filter(Boolean)
+  return `${parts.join(', ')}${n.raise ? ` · ${n.raise} vill höja sig` : ''}`
+}
+
+/** Kurser på området eller under det som inte har varit, för raden i planen: "Kursen passar din förflyttning". */
+export function coursesFor(index, courses, nodeId, now = new Date()) {
+  if (!nodeId) return []
+  const ids = new Set([nodeId, ...subtree(index, nodeId).map((n) => n.id)])
+  return (courses ?? []).filter((c) => ids.has(c.nodeId) && courseStatus(c, now) !== 'past').sort(byStart)
+}

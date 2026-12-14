@@ -25,6 +25,13 @@ const pos = computed(() => siblings.value.indexOf(props.node))
 const horizontal = computed(() => props.layout === 'chart' && props.depth === 1)
 const hasInfo = computed(() => props.node.descriptionHtml || props.node.links?.length || props.node.skillIds?.length)
 const match = computed(() => cm.matches.value.includes(props.node.id))
+// Linserna (v1.21): täckning för områden med kopplade kompetenser, nivåer för nyckelkompetenser.
+const covered = computed(() =>
+  cm.lens.value === 'tackning' && props.node.skillIds?.length ? (cm.coverage.value.get(props.node.id) ?? 0) : null,
+)
+const thin = computed(() => covered.value != null && covered.value <= 1 && ['Hog', 'Medel'].includes(props.node.priority))
+const level = computed(() => (cm.lens.value === 'nivaer' ? cm.levelsBy.value.get(props.node.id) : null))
+const levelMax = computed(() => Math.max(1, ...(level.value?.counts ?? [])))
 const courseTitle = (list) => list.map((c) => `${c.title} (${formatWhen(c, cm.now.value)})`).join('\n')
 
 function onDragStart(e) {
@@ -80,6 +87,30 @@ function onDrop(e) {
       <Icon name="key" :size="12" /><span class="sr-only">Nyckelkompetens</span>
     </span>
     <button
+      v-if="covered != null"
+      type="button"
+      class="lens-chip"
+      :class="{ thin }"
+      :title="`${covered} ${covered === 1 ? 'person har' : 'personer har'} någon av de kopplade kompetenserna${thin ? ' – få för prioriteten' : ''}. Klicka för att se vilka.`"
+      @click="cm.openCoverage(node)"
+    >
+      <Icon name="users" :size="11" /> {{ covered }}
+    </button>
+    <button
+      v-if="level"
+      type="button"
+      class="lens-chip levels"
+      :title="`Nivåer i planerna: ${cm.levelsText(level)}`"
+      @click="cm.select(node.id)"
+    >
+      <span v-if="level.counts" class="bars" aria-hidden="true">
+        <span v-for="(c, l) in level.counts" :key="l" :style="{ height: `${Math.round((c / levelMax) * 100)}%` }" />
+      </span>
+      <span v-else class="xs">{{ level.answers ? `<${cm.levels.value?.minAnswers ?? 3}` : '–' }}</span>
+      <span v-if="level.raise" class="xs">↑{{ level.raise }}</span>
+      <span class="sr-only">{{ cm.levelsText(level) }}</span>
+    </button>
+    <button
       v-if="own.length"
       type="button"
       class="course-badge"
@@ -123,6 +154,37 @@ function onDrop(e) {
 </template>
 
 <style scoped>
+.lens-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lens-chip.thin {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.lens-chip .bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 12px;
+}
+.lens-chip .bars span {
+  width: 3px;
+  min-height: 1px;
+  background: var(--accent);
+  border-radius: 1px;
+}
 .box {
   position: relative;
   display: inline-flex;

@@ -454,14 +454,16 @@ public static class Seed
         Add(null, Competency.ParseOutline(CompetencyDemoOutline, out _));
         CompetencyNode Node(string title) => created.First(n => n.Title == title);
 
-        foreach (var (title, type) in new[]
+        foreach (var (title, type, priority) in new[]
                  {
-                     ("Grunder i C#", "Kärnkompetens"), ("Frontend/klient", "Kärnkompetens"), ("Backend/server", "Kärnkompetens"),
-                     ("Test", "Kärnkompetens"), ("Stödtjänster", "Breddkompetens"),
+                     ("Grunder i C#", "Kärnkompetens", CompetencyPriority.Hog), ("Frontend/klient", "Kärnkompetens", CompetencyPriority.Medel),
+                     ("Backend/server", "Kärnkompetens", CompetencyPriority.Hog), ("Test", "Kärnkompetens", CompetencyPriority.Medel),
+                     ("Stödtjänster", "Breddkompetens", CompetencyPriority.Lag),
                  })
         {
             Node(title).IsKeyCompetency = true;
             Node(title).CompetencyType = type;
+            Node(title).Priority = priority;
         }
         Node("Grunder i C#").DescriptionHtml = "<p>Språket och plattformen som de flesta av våra system är byggda i.</p>";
         Node("Grunder i C#").Links.Add(new CompetencyNodeLink
@@ -549,6 +551,64 @@ public static class Seed
         plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.Mer, NodeId = node?.Id, Text = "Ramverk", SortOrder = 1 });
         plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.VillInte, Text = "CMS", SortOrder = 0 });
         plan.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.HallaKurs, Text = "Async/await", SortOrder = 0 });
+        await db.SaveChangesAsync();
+
+        // v1.21: två planer till, så att översikten har något att visa. Tre vill höja sig i Frontend/klient (Flera vill
+        // samma), Anna vill trappa ned i Backend/server (Sårbarheter), och Lisa har en uppföljning som har passerat och ett hinder.
+        async Task<CompetencyPlan?> Other(string name, Action<CompetencyPlan, Action<string, int, int, string?, DateOnly?>> fill)
+        {
+            var r = await db.Resources.FirstOrDefaultAsync(x => x.Name == name);
+            if (r is null) return null;
+            var p = await CompetencyPlans.CreateAsync(db, period, r.Id, nodes, name);
+            fill(p, (title, current, target, how, followUp) =>
+            {
+                var row = p.Rows.First(x => x.Title == title);
+                row.Current = current;
+                row.Target = target;
+                row.HowText = how;
+                if (current == target) return;
+                row.FollowUpOn = followUp ?? period.DefaultFollowUpOn;
+                row.MoveStatus = CompetencyMoveStatus.Planerad;
+            });
+            await db.SaveChangesAsync();
+            return p;
+        }
+        var anna = await Other("Anna Svensson", (p, set) =>
+        {
+            set("Grunder i C#", 5, 5, null, null);
+            set("Frontend/klient", 2, 3, "Gå Vue-kursen och ta frontenduppgifterna i UppdragX.", today.AddDays(7));
+            set("Backend/server", 5, 3, "Lämna över API-ansvaret till Kalle under våren.", null);
+            set("Test", 3, 3, null, null);
+            set("Stödtjänster", 3, 4, "Sätta upp pipelines för Projekt Nova.", null);
+            p.GoalNow = "Mer tid för arkitektur och mindre egen kodning.";
+            p.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.HallaKurs, NodeId = nodes.FirstOrDefault(n => n.Title == "Backend/server")?.Id,
+                Text = "Backend/server", SortOrder = 0 });
+            p.TeachWillingness = CompetencyTeachWillingness.Garna;
+            p.Status = CompetencyPlanStatus.Inlamnad;
+            p.SubmittedAt = DateTime.UtcNow.AddDays(-2);
+        });
+        var lisa = await Other("Lisa Berg", (p, set) =>
+        {
+            set("Grunder i C#", 2, 2, null, null);
+            set("Frontend/klient", 4, 5, "Leda arbetet med tillgänglighet i webben.", null);
+            set("Backend/server", 1, 2, "Para med Johan en dag i veckan.", null);
+            set("Test", 2, 3, "End-to-end-tester i Playwright för våra webbar.", today.AddDays(-10));
+            set("Stödtjänster", 1, 1, null, null);
+            var test = p.Rows.First(x => x.Title == "Test");
+            test.Hindrance = CompetencyHindrance.Tiden;
+            test.HindranceText = "Mycket i UppdragY just nu.";
+            p.Status = CompetencyPlanStatus.Avstamd;
+            p.SubmittedAt = DateTime.UtcNow.AddDays(-5);
+            p.ReviewedAt = DateTime.UtcNow.AddDays(-1);
+            p.ReviewedBy = "Pia Planerare";
+            p.ReviewNotesHtml = "<p>Bra plan. Vi tittar på testkursen igen i vår.</p>";
+        });
+        if (anna is not null) { anna.UpdatedAt = anna.SubmittedAt!.Value; }
+        if (lisa is not null) { lisa.UpdatedAt = lisa.ReviewedAt!.Value; }
+        // Lisa är intresserad av kursen i async/await.
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.Title == "Async/await i praktiken");
+        if (lisa is not null && course is not null)
+            db.CourseInterests.Add(new CourseInterest { CourseId = course.Id, ResourceId = lisa.ResourceId });
         await db.SaveChangesAsync();
         db.Log("System", CompetencyPlans.PeriodEntityType, period.Id, "Skapad", $"Planperioden {period.Name} skapades med demodata");
         await db.SaveChangesAsync();

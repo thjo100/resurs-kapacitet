@@ -5,6 +5,7 @@ import {
   store,
   index,
   canEdit,
+  isCoordinator,
   thresholds,
   resourceAllocated,
   assignmentAllocatedTotal,
@@ -19,6 +20,7 @@ import Icon from '../components/Icon.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
 import { unsupportedText } from '../utils/lifecycle.js'
+import { courseStatus, formatWhen } from '../utils/competency.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -117,6 +119,57 @@ const warnings = computed(() => {
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'over' ? -1 : 1))
 })
 const showAllWarnings = ref(false)
+// Utbildningssamordnaren (v1.21): uppföljningar som har passerat, planer som inte är inlämnade och flera vill samma.
+// Egen del i kortet, så att raderna inte göms bakom överbeläggningarna.
+const competencyWarnings = computed(() => {
+  const out = []
+  const o = competency.value
+  if (o) {
+    if (o.overdue)
+      out.push({
+        level: 'near',
+        icon: 'calendar',
+        text: `${o.overdue} ${o.overdue === 1 ? 'uppföljning har' : 'uppföljningar har'} passerat.`,
+        to: '/kompetensplaner?flik=uppfolj',
+      })
+    const left = o.status ? o.status.notStarted + o.status.draft : 0
+    if (o.period?.isOpen && left)
+      out.push({
+        level: 'near',
+        icon: 'clock',
+        text: `${left} ${left === 1 ? 'plan är inte inlämnad' : 'planer är inte inlämnade'}, sista dag ${new Date(o.period.dueOn).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })}.`,
+        to: '/kompetensplaner',
+      })
+    for (const c of o.candidates.slice(0, 3))
+      out.push({ level: 'near', icon: 'users', text: `${c.title}: ${c.people.length} vill höja sig.`, to: '/kompetensplaner?flik=flera' })
+  }
+  return out
+})
+
+// ---------- Kompetens (v1.21): översikten för samordnaren och kommande kurser för alla ----------
+const competency = ref(null)
+const courses = ref([])
+async function loadCompetency() {
+  try {
+    const model = await api.get('/api/competency/model')
+    const now = new Date()
+    const nodes = new Map(model.nodes.map((n) => [n.id, n]))
+    courses.value = model.courses
+      .filter((c) => courseStatus(c, now) !== 'past')
+      .sort((a, b) => new Date(a.start) - new Date(b.start))
+      .slice(0, 5)
+      .map((c) => ({ ...c, when: formatWhen(c, now), live: courseStatus(c, now) === 'live', where: nodes.get(c.nodeId)?.title ?? '' }))
+  } catch {
+    courses.value = []
+  }
+  try {
+    competency.value = isCoordinator.value ? await api.get('/api/competency/overview') : null
+  } catch {
+    competency.value = null
+  }
+}
+onMounted(loadCompetency)
+watch(isCoordinator, loadCompetency)
 
 // ---------- Teknik som behöver uppgraderas (v1.9) ----------
 const lifecycle = ref(null)
@@ -286,14 +339,25 @@ watch(() => store.planning?.lastChangeId, loadChanges)
             <Icon name="alert" :size="16" />
             <h3>Att hålla koll på</h3>
             <span class="spacer" />
-            <span class="chip">{{ warnings.length }}</span>
+            <span class="chip">{{ warnings.length + competencyWarnings.length }}</span>
           </header>
           <div class="card-body warn-body">
+            <template v-if="competencyWarnings.length">
+              <h4 class="warn-sub">Kompetensplaner</h4>
+              <ul class="warn-list">
+                <li v-for="(w, i) in competencyWarnings" :key="`c${i}`" :class="w.level">
+                  <span class="w-ico"><Icon :name="w.icon" :size="14" /></span>
+                  <RouterLink :to="w.to" class="w-link">{{ w.text }}</RouterLink>
+                </li>
+              </ul>
+              <h4 v-if="warnings.length" class="warn-sub">Planeringen</h4>
+            </template>
             <p v-if="!warnings.length" class="success-text">✓ Inga överbeläggningar eller överfördelade uppdrag.</p>
             <ul v-else class="warn-list">
               <li v-for="(w, i) in showAllWarnings ? warnings : warnings.slice(0, 6)" :key="i" :class="w.level">
                 <span class="w-ico"><Icon :name="w.icon" :size="14" /></span>
-                <span>{{ w.text }}</span>
+                <RouterLink v-if="w.to" :to="w.to" class="w-link">{{ w.text }}</RouterLink>
+                <span v-else>{{ w.text }}</span>
               </li>
             </ul>
             <button v-if="warnings.length > 6" class="btn ghost sm" @click="showAllWarnings = !showAllWarnings">
@@ -403,6 +467,23 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           <p v-else class="card-body muted">Inga ändringar ännu.</p>
         </section>
       </div>
+
+      <section v-if="courses.length" class="card courses-card">
+        <header class="card-head">
+          <Icon name="calendar" :size="16" />
+          <h3>Kommande kurser</h3>
+          <span class="spacer" />
+          <RouterLink to="/kompetensmatris" class="btn ghost sm">Kompetensmatrisen <Icon name="arrow-right" :size="14" /></RouterLink>
+        </header>
+        <ul class="list">
+          <li v-for="c in courses" :key="c.id">
+            <span v-if="c.live" class="chip live-chip">Pågår nu</span>
+            <RouterLink :to="{ path: '/kompetensmatris', query: { kurs: c.id } }" class="ellipsis grow asg-link">{{ c.title }}</RouterLink>
+            <span class="muted small ellipsis">{{ c.where }}</span>
+            <span class="faint small">{{ c.when }}</span>
+          </li>
+        </ul>
+      </section>
     </template>
     <UpgradeDialog
       v-if="upgrade"
@@ -455,6 +536,27 @@ watch(() => store.planning?.lastChangeId, loadChanges)
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--sp-3);
   margin-bottom: var(--sp-4);
+}
+.courses-card {
+  margin-bottom: var(--sp-4);
+}
+.live-chip {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.warn-sub {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.warn-sub + .warn-list,
+.warn-list + .warn-sub {
+  margin-top: var(--sp-1);
+}
+.w-link {
+  color: inherit;
 }
 .cols > .card {
   min-width: 0;

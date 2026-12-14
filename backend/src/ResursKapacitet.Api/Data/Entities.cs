@@ -417,6 +417,19 @@ public class PrivateNote
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
+// ---------------- Uppföljning och översikt (v1.21) ----------------
+
+/// <summary>Någon är intresserad av en kurs (knappen Jag är intresserad). Samordnaren ser vilka.</summary>
+public class CourseInterest
+{
+    public int Id { get; set; }
+    public int CourseId { get; set; }
+    public Course? Course { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
 public class ProfilePhoto
 {
@@ -742,6 +755,10 @@ public class AppSettings
     public string? CompetencyLevels { get; set; }
     /// <summary>Kompetenstyperna som JSON-lista (v1.19). Null = Kärnkompetens och Breddkompetens.</summary>
     public string? CompetencyTypes { get; set; }
+    /// <summary>Flera vill samma: så många som vill höja sig i ett område innan det blir en kurskandidat (v1.21).</summary>
+    public int CourseCandidateThreshold { get; set; } = 3;
+    /// <summary>Att följa upp: förflyttningar med uppföljning som har passerat eller infaller inom så här många dagar (v1.21).</summary>
+    public int FollowUpWindowDays { get; set; } = 14;
 
     public double[] GetMonthFactors()
     {

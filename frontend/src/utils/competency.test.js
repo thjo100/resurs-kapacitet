@@ -22,6 +22,10 @@ import {
   searchTree,
   similarity,
   treeToText,
+  vulnerabilityText,
+  matrixCellText,
+  levelsText,
+  coursesFor,
 } from './competency.js'
 
 const nodes = [
@@ -213,5 +217,41 @@ describe('kompetensplaner (samma fall som backend)', () => {
   it('räknar om en rad', () => {
     const row = recalcRow({ current: 3, target: 4, previousCurrent: 2, previousTarget: 4 })
     expect(row).toMatchObject({ change: 'Liten ökad kunskap', isMove: true, result: 'Delvis' })
+  })
+})
+
+describe('översikten (v1.21, samma texter som backend)', () => {
+  const p = (name) => ({ name })
+  it('beskriver en sårbarhet', () => {
+    expect(vulnerabilityText({ now: [p('Erik')], after: [], leaving: [p('Erik')] })).toBe('Bara Erik på 4 eller mer, och Erik vill trappa ned')
+    expect(vulnerabilityText({ now: [], after: [], leaving: [] })).toBe('Ingen på 4 eller mer')
+    expect(vulnerabilityText({ now: [p('Erik')], after: [p('Erik'), p('Bo')], leaving: [] })).toBe('Bara Erik på 4 eller mer, efter förflyttningarna 2')
+  })
+  it('skriver matrisens celler', () => {
+    expect(matrixCellText({ current: 3, target: 4 })).toBe('3 → 4')
+    expect(matrixCellText({ current: 3, target: 3 })).toBe('3')
+    expect(matrixCellText({ current: null, target: 2 })).toBe('2')
+    expect(matrixCellText(null)).toBe('')
+  })
+  it('döljer nivåerna under tre svar', () => {
+    expect(levelsText({ answers: 2, counts: null, raise: null })).toBe('Färre än 3 svar')
+    expect(levelsText({ answers: 0, counts: null })).toBe('Inga svar än')
+    expect(levelsText({ answers: 3, counts: [0, 1, 2, 0, 0, 0], raise: 2 })).toBe('1 på nivå 1, 2 på nivå 2 · 2 vill höja sig')
+  })
+  it('hittar kommande kurser på området och under det', () => {
+    const index = buildIndex([
+      { id: 1, parentId: null, title: 'Rot', sortOrder: 1 },
+      { id: 2, parentId: 1, title: 'Frontend', sortOrder: 1 },
+      { id: 3, parentId: 2, title: 'Vue', sortOrder: 1 },
+      { id: 4, parentId: 1, title: 'Backend', sortOrder: 2 },
+    ])
+    const now = new Date('2027-02-01T10:00:00Z')
+    const courses = [
+      { id: 1, nodeId: 3, start: '2027-03-01T09:00:00Z', end: '2027-03-01T11:00:00Z' },
+      { id: 2, nodeId: 2, start: '2027-01-01T09:00:00Z', end: '2027-01-01T11:00:00Z' },
+      { id: 3, nodeId: 4, start: '2027-03-01T09:00:00Z' },
+    ]
+    expect(coursesFor(index, courses, 2, now).map((c) => c.id)).toEqual([1])
+    expect(coursesFor(index, courses, null, now)).toEqual([])
   })
 })

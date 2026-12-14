@@ -13,6 +13,7 @@ import {
   PLAN_STATUS,
   activeCourses,
   buildIndex,
+  coursesFor,
   countMoves,
   filledRows,
   formatWhen,
@@ -328,6 +329,11 @@ function learn(row) {
   return { subs: subs.filter((s) => s.parentId === row.nodeId || s.priority), courses }
 }
 const nodeOf = (id) => index.value?.byId.get(id)
+/** Kursen passar din förflyttning (v1.21): den första kommande kursen på området för en rad som ska höjas. */
+function fitCourse(row) {
+  if (!row.isMove || down(row) || !index.value?.byId.has(row.nodeId)) return null
+  return coursesFor(index.value, model.value?.courses, row.nodeId)[0] ?? null
+}
 
 // Uppföljningsloggen
 // Utkasten hålls i en vanlig Map (inte reaktiv), så att ett nytt utkast inte skapas under renderingen.
@@ -531,6 +537,14 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                       />
                       <span v-else class="t">{{ r.title }}</span>
                       <span v-if="r.nodeId && !nodeOf(r.nodeId)" class="chip" title="Området finns inte längre i kompetensmatrisen">borttagen</span>
+                      <RouterLink
+                        v-if="fitCourse(r)"
+                        class="chip fit no-print"
+                        :to="{ path: '/kompetensmatris', query: { kurs: fitCourse(r).id } }"
+                        :title="`${fitCourse(r).title} · ${formatWhen(fitCourse(r))}`"
+                      >
+                        <Icon name="calendar" :size="12" /> Kursen passar din förflyttning
+                      </RouterLink>
                     </span>
                     <span role="cell" class="c-prio">
                       <span v-if="priorityInfo(r.priority)" class="prio" :class="`p-${r.priority}`">{{ priorityInfo(r.priority).label }}</span>
@@ -642,7 +656,8 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                         </ul>
                         <ul v-if="learn(r).courses.length" class="courses">
                           <li v-for="c in learn(r).courses" :key="c.id">
-                            <Icon name="calendar" :size="14" /> <b>{{ c.title }}</b> · {{ formatWhen(c) }}
+                            <Icon name="calendar" :size="14" />
+                            <RouterLink :to="{ path: '/kompetensmatris', query: { kurs: c.id } }"><b>{{ c.title }}</b></RouterLink> · {{ formatWhen(c) }}
                           </li>
                         </ul>
                         <RouterLink class="small" :to="{ path: '/kompetensmatris', query: { trad: plan.tree?.id } }">Öppna kompetensmatrisen</RouterLink>
@@ -897,6 +912,14 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
   letter-spacing: 0.04em;
   color: var(--text-muted);
   flex: 1;
+}
+.chip.fit {
+  margin-left: 6px;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-size: var(--fs-xs);
+  text-decoration: none;
 }
 .tr.move {
   border-bottom-color: transparent;
