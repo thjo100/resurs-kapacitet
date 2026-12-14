@@ -282,3 +282,20 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Datamodell (bara tillägg, migreringen `Kompetensplaner`): `CompetencyPeriod`, `CompetencyPlan`, `CompetencyPlanRow`, `CompetencyPlanWish`, `CompetencyFollowUp` och `PrivateNote`.
     - API: `GET /api/competency/periods`, `GET /api/competency/periods/current`, `POST`, `PUT` och `DELETE /api/competency/periods/{id}`, `GET /api/competency/plans?period=`, `GET` och `PUT /api/people/{key}/competency-plan`, `POST …/competency-plan/other-role`, `…/submit` och `…/review`, `POST /api/competency/rows/{id}/follow-ups` och `/api/me/notes`.
     - Demodata och demoläget: planperioden Kompetensplan {år} och Kalle Ankas plan med två förflyttningar och önskemål.
+
+### Uppföljning och översikt (v1.21)
+
+46. ✅ **Uppföljning och översikt för utbildningssamordnaren**
+    - `/kompetensplaner` har flikarna Planperioden (status per person och team, dagar kvar), Att följa upp, Flera vill samma, Sårbarheter, Matris, Hinder och Planperioder (`?flik=`). Allt räknas på aktiva personer i planperioden (`?period=`), med team (`?team=`) bara teamets.
+    - Att följa upp: förflyttningar som inte är klara eller strukna, där uppföljningen har passerat eller infaller inom fönstret (inställning, 14 dagar). *Lägg till uppföljning* skriver i radens logg och kan ändra status.
+    - Flera vill samma: områden där minst N vill höja sig (inställning, 3), med vilka, Nu och Mål, de som kan hålla kurs i området (önskemålen), antal kommande kurser och *Skapa kurs*. Också hur många som vill mot en annan roll.
+    - Sårbarheter: nyckelkompetenser med prioritet Hög eller Medel där högst en person har nivå 4 eller mer, nu eller efter förflyttningarna (Mål, och Nu för strukna), med de som vill trappa ned under 4.
+    - Matris: personer × nyckelkompetenser med Nu → Mål, färgad efter Nu, filter på team och kompetenstyp och summeringen nivå 4 eller mer, förväntad nivå och svar. Excel (`GET /api/competency/matrix.xlsx`): `Kompetensmatris {period}.xlsx` med flikarna Sammanfattning, Matris, Planer (en rad per person och nyckelkompetens, med filter) och Uppföljningar.
+    - Hinder: Vad hindrade? per typ, med vilka och texten.
+    - Kompetensmatrisen, linser (`?lins=`): Behov och täckning (antal personer med områdets kopplade kompetenser; röd vid prioritet Hög eller Medel och högst en person) och Nivåer (fördelningen av Nu och hur många som vill höja sig, filter på team). Samordnare och admin ser vilka. Planerare ser bara siffrorna och bara vid minst 3 svar, annars "Färre än 3 svar". Andra ser inte linsen Nivåer.
+    - Kurser: *Jag är intresserad* för den som är inloggad och kopplad till en person, för kurser som inte har varit. Antalet syns för alla och namnen för samordnare och admin. Loggas. I planen visas *Kursen passar din förflyttning* på rader som ska höjas när en kommande kurs finns i området.
+    - Översikten: *Att hålla koll på* har för samordnaren en del Kompetensplaner (uppföljningar som har passerat, planer som inte är inlämnade och sista dag, flera vill höja sig). Kortet *Kommande kurser* för alla.
+    - Sökningen: grupperna Kompetensmatris (områden) och Kurser, med `/kompetensmatris?omrade=` och `?kurs=`.
+    - Inställningar: Flera vill samma (1–50 personer) och Att följa upp (0–365 dagar) under Kompetensmatris › Inställningar.
+    - Datamodell (bara tillägg, migreringen `Kompetensuppfoljning`): `CourseInterest` och `AppSettings.CourseCandidateThreshold` och `FollowUpWindowDays`.
+    - API: `GET /api/competency/overview`, `GET /api/competency/matrix` och `matrix.xlsx` (Utbildning), `GET /api/competency/levels` (Planner eller Utbildning), `POST` och `DELETE /api/competency/courses/{id}/interest`.

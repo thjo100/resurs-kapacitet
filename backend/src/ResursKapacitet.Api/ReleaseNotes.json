@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-14",
+    "title": "Uppföljning och översikt för utbildningssamordnaren",
+    "items": [
+      { "type": "new", "text": "Sidan Kompetensplaner har nya flikar: Planperioden (status per person och team), Att följa upp (förflyttningar vars uppföljning har passerat eller infaller inom 14 dagar, med Lägg till uppföljning direkt i listan), Flera vill samma, Sårbarheter, Matris och Hinder." },
+      { "type": "new", "text": "Flera vill samma: områden där minst 3 vill höja sig, med de som har sagt att de kan hålla kurs och knappen Skapa kurs. Där syns också hur många som vill mot en annan roll. Gränsen och antalet dagar för Att följa upp ändras under Kompetensmatris › Inställningar." },
+      { "type": "new", "text": "Sårbarheter: nyckelkompetenser med prioritet Hög eller Medel där högst en person har nivå 4 eller mer, nu och efter de planerade förflyttningarna, till exempel när den enda experten vill trappa ned." },
+      { "type": "new", "text": "Matris: personer mot nyckelkompetenser med Nu → Mål, färgad efter nivån, med filter på team och kompetenstyp och en summering med antal på nivå 4 eller mer och förväntad nivå. Exportera till Excel ger filen Kompetensmatris med flikarna Sammanfattning, Matris, Planer och Uppföljningar." },
+      { "type": "new", "text": "Kompetensmatrisen har linser. Behov och täckning visar hur många som har områdets kopplade kompetenser och markerar områden med prioritet Hög eller Medel och högst en person. Nivåer visar fördelningen av Nu och hur många som vill höja sig: samordnare och admin ser vilka, planerare bara siffrorna och först när minst 3 har svarat." },
+      { "type": "new", "text": "Jag är intresserad på kurser: den som är inloggad och kopplad till en person kan anmäla intresse. Alla ser antalet, och samordnaren ser vilka." },
+      { "type": "new", "text": "I kompetensplanen visas Kursen passar din förflyttning på rader som ska höjas när det finns en kommande kurs i området." },
+      { "type": "improved", "text": "Översikten: Att hålla koll på visar för utbildningssamordnaren uppföljningar som har passerat, planer som inte är inlämnade och områden där flera vill höja sig. Ett nytt kort visar kommande kurser." },
+      { "type": "improved", "text": "Sökningen hittar områden i kompetensmatrisen och kurser. En träff öppnar området eller kursen i matrisen." }
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-14",
     "title": "Min kompetensplan",

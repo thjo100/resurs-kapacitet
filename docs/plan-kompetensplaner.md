@@ -628,6 +628,18 @@ Tester:
 
 Rollback till v1.20 går bra.
 
+**Så blev det (v1.21.0, 2026-12-14):**
+
+- Som planerat: flikarna på `/kompetensplaner` (`?flik=uppfolj`, `flera`, `sarbar`, `matris`, `hinder`; Planperioden är startfliken och Planperioder ligger kvar), Excel-exporten av matrisen, raderna i Översikten, linserna, Jag är intresserad och raden i planen. Beräkningarna ligger i `Services/CompetencyInsights.cs`, endpoints i `Endpoints/CompetencyInsightEndpoints.cs` och Excel i `Services/Xlsx/CompetencyMatrixXlsx.cs`.
+- Allt räknas på aktiva personer i planperioden. Personer utanför periodens urval räknas med när de har en plan. Med `?team=` räknas bara teamets personer.
+- **Efter förflyttningarna** är Mål där det finns, annars Nu. En struken förflyttning räknas som Nu. Vill höja sig är Mål högre än Nu och inte struken.
+- **Flera vill samma** och **Att följa upp** har inställningarna under Kompetensmatris › Inställningar (1–50 personer, 0–365 dagar). Kursledarna hämtas ur önskemålen *Kan hålla kurser i* med samma område eller samma namn.
+- **Linserna** väljs i kompetensmatrisens verktygsrad (`?lins=tackning` eller `nivaer`). Nivåer kan filtreras på team. Panelen för ett område visar Nivåer i planerna och, för samordnare och admin, vilka. Behov och täckning leder till Utvecklare när området har en kopplad kompetens, annars till panelen.
+- **Jag är intresserad** loggas i ändringsloggen ("Kalle Anka är intresserad av kursen …"). Antalet syns för alla, namnen bara för samordnare och admin. Kurser som har varit går inte att anmäla intresse till.
+- Översikten visar samordnarens rader i en egen del, *Kompetensplaner*, överst i kortet, så att de inte göms bakom överbeläggningarna. Kortet *Kommande kurser* visar de fem närmaste för alla.
+- Sökningen leder till `/kompetensmatris?omrade=` och `?kurs=`, som öppnar panelen eller kurspopupen i rätt träd. Kurser som var för högst 90 dagar sedan hittas också, märkta Har varit.
+- Demodata: nyckelkompetenserna har fått prioriteter, och Anna Svensson (inlämnad, vill trappa ned i Backend/server) och Lisa Berg (avstämd, en uppföljning som har passerat och ett hinder) har planer. Då vill tre höja sig i Frontend/klient. Lisa är intresserad av kursen i async/await. Samma i demoläget, som saknar Excel-exporten.
+
 ### v1.22 · Önskemål i planeringen (storlek: liten)
 
 Innehåll:
