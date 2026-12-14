@@ -99,6 +99,17 @@ public abstract class PlanTestBase(ApiFactory factory)
 
     protected async Task<List<JsonElement>> Changes(HttpClient c, string query = "take=20") =>
         (await Read(await c.GetAsync($"/api/changes?{query}"))).EnumerateArray().ToList();
+
+    protected static List<string> SheetNames(SpreadsheetDocument doc) =>
+        doc.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().Select(s => s.Name!.Value!).ToList();
+
+    protected static Dictionary<string, string> Cells(SpreadsheetDocument doc, string sheet)
+    {
+        var s = doc.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().First(x => x.Name == sheet);
+        var part = (WorksheetPart)doc.WorkbookPart.GetPartById(s.Id!);
+        return part.Worksheet.Descendants<Cell>().Where(c => c.InlineString is not null || c.CellValue is not null)
+            .ToDictionary(c => c.CellReference!.Value!, c => c.InlineString?.InnerText ?? c.CellValue!.Text);
+    }
 }
 
 /// <summary>Kompetensplanen (v1.20) i demons planperiod: behörigheter, beräkningar, anteckningar, logg och Excel.</summary>
@@ -419,16 +430,6 @@ public class CompetencyPlanTests(ApiFactory factory) : PlanTestBase(factory), IC
             Assert.DoesNotContain("Mina anteckningar", SheetNames(doc));
     }
 
-    private static List<string> SheetNames(SpreadsheetDocument doc) =>
-        doc.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().Select(s => s.Name!.Value!).ToList();
-
-    private static Dictionary<string, string> Cells(SpreadsheetDocument doc, string sheet)
-    {
-        var s = doc.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().First(x => x.Name == sheet);
-        var part = (WorksheetPart)doc.WorkbookPart.GetPartById(s.Id!);
-        return part.Worksheet.Descendants<Cell>().Where(c => c.InlineString is not null || c.CellValue is not null)
-            .ToDictionary(c => c.CellReference!.Value!, c => c.InlineString?.InnerText ?? c.CellValue!.Text);
-    }
 }
 
 /// <summary>Planperioder (v1.20): nästa planperiod tar med förra målet, önskemålen och raderna mot en annan roll.</summary>
