@@ -32,6 +32,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApplicationField> ApplicationFields => Set<ApplicationField>();
     public DbSet<ApplicationFieldOption> ApplicationFieldOptions => Set<ApplicationFieldOption>();
     public DbSet<ApplicationFieldValue> ApplicationFieldValues => Set<ApplicationFieldValue>();
+    public DbSet<EndOfLifeCacheEntry> EndOfLifeCache => Set<EndOfLifeCacheEntry>();
     public DbSet<ApplicationContact> ApplicationContacts => Set<ApplicationContact>();
     public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
     public DbSet<Feedback> Feedback => Set<Feedback>();
@@ -289,12 +290,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.Name).HasMaxLength(60).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.EolProduct).HasMaxLength(80);
         });
 
         b.Entity<ApplicationFieldOption>(e =>
         {
             e.Property(x => x.Value).HasMaxLength(100).IsRequired();
             e.HasIndex(x => new { x.FieldId, x.Value }).IsUnique();
+            e.Property(x => x.EolProduct).HasMaxLength(80);
+            e.Property(x => x.EolRelease).HasMaxLength(40);
             e.HasOne(x => x.Field).WithMany(f => f.Options).HasForeignKey(x => x.FieldId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -461,6 +465,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.CompetencyLevels).HasMaxLength(4000);
             e.Property(x => x.CompetencyTypes).HasMaxLength(1000);
+            e.Property(x => x.EndOfLifeLastRunBy).HasMaxLength(120);
+            e.Property(x => x.EndOfLifeLastResult).HasMaxLength(20000);
+        });
+
+        b.Entity<EndOfLifeCacheEntry>(e =>
+        {
+            e.HasKey(x => x.Product);
+            e.Property(x => x.Product).HasMaxLength(80);
         });
     }
 }

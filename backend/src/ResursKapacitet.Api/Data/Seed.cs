@@ -336,6 +336,22 @@ public static class Seed
         Lifecycle("Node-version", "20", OptionLifecycle.Aktuell, "2026-04-30");
         Lifecycle("Node-version", "22", OptionLifecycle.Aktuell, "2027-04-30");
         Lifecycle("Node-version", "24", OptionLifecycle.Aktuell, "2028-04-30");
+        // endoflife.date (v1.24): Node-version följer nodejs, och några värden är kopplade var för sig. Demodatan
+        // hämtar inget, datumen ovan är de som gällde vid senaste hämtningen.
+        if (fields.FirstOrDefault(f => f.Name == "Node-version") is { } nodeField) nodeField.EolProduct = "nodejs";
+        void Eol(string fieldName, string value, string product, string release)
+        {
+            var option = fields.FirstOrDefault(f => f.Name == fieldName)?.Options.FirstOrDefault(o => o.Value == value);
+            if (option is null) return;
+            option.EolProduct = product;
+            option.EolRelease = release;
+            option.EolSyncedAt = DateTime.UtcNow.AddDays(-12);
+        }
+        Eol("Ramverk", ".NET 10", "dotnet", "10.0");
+        Eol("Ramverk", ".NET 8", "dotnet", "8.0");
+        Eol("JS-ramverk (Frontend)", "Vue 2", "vue", "2");
+        Eol("JS-ramverk (Frontend)", "AngularJS", "angularjs", "1");
+        foreach (var o in fields.FirstOrDefault(f => f.Name == "Node-version")?.Options ?? []) o.EolSyncedAt = DateTime.UtcNow.AddDays(-12);
         // Migreringen i backloggen gäller .NET 8 men är inte kopplad till någon applikation än.
         backlog[1].UpgradeOption = net8;
 

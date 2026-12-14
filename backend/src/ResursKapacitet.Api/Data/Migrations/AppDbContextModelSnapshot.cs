@@ -98,6 +98,17 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("CourseCandidateThreshold")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("EndOfLifeLastResult")
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EndOfLifeLastRun")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EndOfLifeLastRunBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("FollowUpWindowDays")
                         .HasColumnType("INTEGER");
 
@@ -248,6 +259,10 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("EolProduct")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -277,6 +292,29 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("EolChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("EolIgnore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EolPaused")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("EolPreviousEndsOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EolProduct")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EolRelease")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("EolSyncedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("FieldId")
                         .HasColumnType("INTEGER");
@@ -1041,6 +1079,24 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("ResourceId", "StartDate");
 
                     b.ToTable("EmploymentPeriods");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.EndOfLifeCacheEntry", b =>
+                {
+                    b.Property<string>("Product")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Product");
+
+                    b.ToTable("EndOfLifeCache");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.Feedback", b =>

@@ -50,13 +50,18 @@ public record DatasetUpgrade(string Field, string Value);
 /// Livscykel för ett värde i ett listfält (v1.9). Status: Aktuell, Utgaende eller EjSupporterad.
 /// SupportEndsOn: ÅÅÅÅ-MM-DD, tom sträng tar bort datumet. Det som saknas lämnas orört.
 /// </summary>
-public record DatasetOptionLifecycle(string Value, string? Status = null, string? SupportEndsOn = null);
+public record DatasetOptionLifecycle(string Value, string? Status = null, string? SupportEndsOn = null, DatasetEol? Eol = null);
+/// <summary>
+/// Koppling till endoflife.date (v1.24). På ett fält: Product för hela fältet. På ett värde: Product och Release,
+/// Paused (admin har tagit över datumet) och Ignore (satt för hand med flit). Tom Product tar bort kopplingen.
+/// </summary>
+public record DatasetEol(string? Product = null, string? Release = null, bool? Paused = null, bool? Ignore = null);
 /// <summary>
 /// Fält i applikationsregistret (v1.8). Type: Lista, Text eller Lank. Options gäller listfält.
 /// Lifecycle (v1.9): livscykel för de värden som inte är Aktuell utan slutdatum.
 /// </summary>
 public record DatasetApplicationField(string Name, string? Type = null, bool? ShowInTable = null, List<string>? Options = null,
-    List<DatasetOptionLifecycle>? Lifecycle = null);
+    List<DatasetOptionLifecycle>? Lifecycle = null, DatasetEol? Eol = null);
 public record DatasetContact(string Name, string? Role = null, string? Email = null);
 /// <summary>
 /// Applikation (v1.8). Fields: fältnamn → värde (tomt värde tar bort). Kontaktlistorna ersätter dem som finns när de är med.
@@ -507,6 +512,13 @@ public static class JsonImport
         }
         if (f.Type is not null) field.Type = ParseEnum(f.Type, field.Type, errors, $"{label} type");
         if (f.ShowInTable is { } show) field.ShowInTable = show;
+        if (f.Eol?.Product is { } fieldProduct)
+        {
+            var product = fieldProduct.Trim().ToLowerInvariant();
+            if (product.Length == 0) field.EolProduct = null;
+            else if (EndOfLife.IsValidProduct(product)) field.EolProduct = product;
+            else errors.Add($"{label} eol: ogiltigt produktnamn '{fieldProduct}'.");
+        }
         // Värden läggs till, inget tas bort (de kan användas av applikationer).
         foreach (var raw in f.Options ?? [])
         {
@@ -534,6 +546,22 @@ public static class JsonImport
                 option.SupportEndsOn = lc.SupportEndsOn.Trim().Length == 0
                     ? null
                     : ParseDate(lc.SupportEndsOn, errors, $"{label} '{value}' supportEndsOn") ?? option.SupportEndsOn;
+            if (lc.Eol is { } eol)
+            {
+                if (eol.Product is { } raw)
+                {
+                    var product = raw.Trim().ToLowerInvariant();
+                    if (product.Length == 0) { option.EolProduct = null; option.EolRelease = null; }
+                    else if (EndOfLife.IsValidProduct(product))
+                    {
+                        option.EolProduct = product;
+                        option.EolRelease = string.IsNullOrWhiteSpace(eol.Release) ? null : eol.Release.Trim()[..Math.Min(40, eol.Release.Trim().Length)];
+                    }
+                    else errors.Add($"{label} '{value}' eol: ogiltigt produktnamn '{raw}'.");
+                }
+                if (eol.Paused is { } paused) option.EolPaused = paused;
+                if (eol.Ignore is { } ignore) option.EolIgnore = ignore;
+            }
         }
     }
 
@@ -918,7 +946,7 @@ public static class JsonImport
             allocs,
             fields.Select(f => new DatasetApplicationField(f.Name, f.Type.ToString(), f.ShowInTable,
                 f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList(),
-                LifecycleOf(f))).ToList(),
+                LifecycleOf(f), f.EolProduct is null ? null : new DatasetEol(f.EolProduct))).ToList(),
             apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
                 a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),
@@ -936,10 +964,13 @@ public static class JsonImport
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)
     {
-        var list = f.Options.Where(o => o.Lifecycle != OptionLifecycle.Aktuell || o.SupportEndsOn is not null)
+        var list = f.Options.Where(o => o.Lifecycle != OptionLifecycle.Aktuell || o.SupportEndsOn is not null ||
+                                        o.EolProduct is not null || o.EolPaused || o.EolIgnore)
             .OrderBy(o => o.SortOrder).ThenBy(o => o.Value)
             .Select(o => new DatasetOptionLifecycle(o.Value, o.Lifecycle.ToString(),
-                o.SupportEndsOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).ToList();
+                o.SupportEndsOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                o.EolProduct is null && !o.EolPaused && !o.EolIgnore ? null
+                    : new DatasetEol(o.EolProduct, o.EolRelease, o.EolPaused ? true : null, o.EolIgnore ? true : null))).ToList();
         return list.Count == 0 ? null : list;
     }
 
