@@ -46,6 +46,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CompetencyPlanWish> CompetencyPlanWishes => Set<CompetencyPlanWish>();
     public DbSet<CompetencyFollowUp> CompetencyFollowUps => Set<CompetencyFollowUp>();
     public DbSet<PrivateNote> PrivateNotes => Set<PrivateNote>();
+    public DbSet<CourseInterest> CourseInterests => Set<CourseInterest>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -440,6 +441,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Row).WithMany(r => r.FollowUps).HasForeignKey(x => x.RowId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.AuthorName).HasMaxLength(120).IsRequired();
             e.Property(x => x.Text).HasMaxLength(Services.CompetencyPlans.TextMaxLength).IsRequired();
+        });
+        b.Entity<CourseInterest>(e =>
+        {
+            e.HasIndex(x => new { x.CourseId, x.ResourceId }).IsUnique();
+            e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<PrivateNote>(e =>
         {

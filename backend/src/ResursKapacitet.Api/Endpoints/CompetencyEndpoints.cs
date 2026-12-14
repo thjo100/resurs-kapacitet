@@ -17,8 +17,8 @@ public static partial class CompetencyEndpoints
     {
         var g = app.MapGroup("/api/competency");
 
-        g.MapGet("/model", async (AppDbContext db, SettingsStore store, CancellationToken ct) =>
-            await Competency.ModelAsync(db, await store.GetAsync(ct), ct));
+        g.MapGet("/model", async (AppDbContext db, SettingsStore store, ClaimsPrincipal user, CancellationToken ct) =>
+            await Competency.ModelAsync(db, await store.GetAsync(ct), user, ct));
 
         // ---------- Områden ----------
 
@@ -224,7 +224,7 @@ public static partial class CompetencyEndpoints
             db.Log(user, Competency.EntityType, id, "Ändrad",
                 $"Trädet {root.Title} ändrades i Kod-vyn: {(parts.Count > 0 ? string.Join(", ", parts) : "ny ordning")}");
             await db.SaveChangesAsync(ct);
-            return Results.Ok(await Competency.ModelAsync(db, await store.GetAsync(ct), ct));
+            return Results.Ok(await Competency.ModelAsync(db, await store.GetAsync(ct), user, ct));
         }).RequireAuthorization("Kompetensmodell");
 
         // ---------- Inställningar ----------
@@ -259,6 +259,7 @@ public static partial class CompetencyEndpoints
                 if (types.Count == 0) return Bad("Det måste finnas minst en kompetenstyp.");
                 if (types.Count > Competency.MaxTypes) return Bad($"Högst {Competency.MaxTypes} kompetenstyper.");
             }
+            var changes = new List<string>();
             var nodes = await db.CompetencyNodes.Where(n => n.CompetencyType != null).ToListAsync();
             foreach (var (from, to) in renames)
                 foreach (var n in nodes.Where(n => n.CompetencyType == from)) n.CompetencyType = to;
@@ -268,9 +269,21 @@ public static partial class CompetencyEndpoints
                 var used = nodes.Count(n => n.CompetencyType == t);
                 if (used > 0) return Bad($"Kompetenstypen {t} används av {(used == 1 ? "1 nyckelkompetens" : $"{used} nyckelkompetenser")}. Byt typ på dem först.");
             }
+            // Signalerna i översikten (v1.21): tröskeln för Flera vill samma och fönstret för Att följa upp.
+            if (req.CourseCandidateThreshold is { } threshold)
+            {
+                if (threshold is < 1 or > 50) return Bad("Flera vill samma ska vara 1–50 personer.");
+                if (threshold != s.CourseCandidateThreshold) changes.Add($"flera vill samma från {threshold} personer");
+                s.CourseCandidateThreshold = threshold;
+            }
+            if (req.FollowUpWindowDays is { } window)
+            {
+                if (window is < 0 or > 365) return Bad("Att följa upp ska vara 0–365 dagar.");
+                if (window != s.FollowUpWindowDays) changes.Add($"att följa upp {window} dagar framåt");
+                s.FollowUpWindowDays = window;
+            }
             s.CompetencyLevels = levels.SequenceEqual(Competency.DefaultLevels) ? null : Competency.WriteList(levels);
             s.CompetencyTypes = types.SequenceEqual(Competency.DefaultTypes) ? null : Competency.WriteList(types);
-            var changes = new List<string>();
             for (var i = 0; i < 6; i++)
                 if (oldLevels[i] != levels[i]) changes.Add($"nivå {i}: {levels[i]}");
             if (!oldTypes.SequenceEqual(types)) changes.Add($"kompetenstyper: {string.Join(", ", types)}");
@@ -278,7 +291,7 @@ public static partial class CompetencyEndpoints
                 db.Log(user, Competency.EntityType, null, "Ändrad", $"Inställningarna för kompetensmatrisen ändrades: {string.Join("; ", changes)}");
             await db.SaveChangesAsync();
             store.Invalidate();
-            return Results.Ok(new { levels, types });
+            return Results.Ok(new { levels, types, s.CourseCandidateThreshold, s.FollowUpWindowDays });
         }).RequireAuthorization("Kompetensmodell");
 
         // ---------- Kurser ----------
@@ -318,6 +331,37 @@ public static partial class CompetencyEndpoints
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAuthorization("Kompetensmodell");
+
+        // Jag är intresserad (v1.21): för den som är inloggad med en resurs. Bara kurser som inte är slut.
+        g.MapPost("/courses/{id:int}/interest", async (int id, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            if (await db.Courses.FindAsync(id) is not { } course) return Results.NotFound();
+            if (await CompetencyPlans.OwnResourceIdAsync(db, user) is not { } rid)
+                return Bad("Ditt konto är inte kopplat till en person. Be admin koppla det under Admin › Användare.");
+            if ((course.End ?? course.Start) < DateTime.UtcNow) return Bad("Kursen har redan varit.");
+            if (!await db.CourseInterests.AnyAsync(i => i.CourseId == id && i.ResourceId == rid))
+            {
+                db.CourseInterests.Add(new CourseInterest { CourseId = id, ResourceId = rid });
+                var name = await db.Resources.Where(r => r.Id == rid).Select(r => r.Name).FirstAsync();
+                db.Log(user, Competency.CourseEntityType, id, "Ändrad", $"{name} är intresserad av kursen {course.Title}", resourceId: rid);
+                await db.SaveChangesAsync();
+            }
+            return Results.Ok(new { interested = await db.CourseInterests.CountAsync(i => i.CourseId == id), interest = true });
+        }).RequireAuthorization();
+
+        g.MapDelete("/courses/{id:int}/interest", async (int id, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            if (await db.Courses.FindAsync(id) is not { } course) return Results.NotFound();
+            if (await CompetencyPlans.OwnResourceIdAsync(db, user) is not { } rid) return Results.NotFound();
+            if (await db.CourseInterests.FirstOrDefaultAsync(i => i.CourseId == id && i.ResourceId == rid) is { } interest)
+            {
+                db.CourseInterests.Remove(interest);
+                var name = await db.Resources.Where(r => r.Id == rid).Select(r => r.Name).FirstAsync();
+                db.Log(user, Competency.CourseEntityType, id, "Ändrad", $"{name} är inte längre intresserad av kursen {course.Title}", resourceId: rid);
+                await db.SaveChangesAsync();
+            }
+            return Results.Ok(new { interested = await db.CourseInterests.CountAsync(i => i.CourseId == id), interest = false });
+        }).RequireAuthorization();
 
         // Kalenderfilen för en kurs. Öppen som övriga läs-API:er, så att länken går att dela.
         g.MapGet("/courses/{id:int}.ics", async (int id, AppDbContext db, HttpRequest request) =>

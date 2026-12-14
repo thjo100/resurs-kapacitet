@@ -95,6 +95,12 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("CourseCandidateThreshold")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FollowUpWindowDays")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("MonthFactors")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -981,6 +987,31 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("TeacherResourceId");
 
                     b.ToTable("Courses");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CourseInterest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId");
+
+                    b.HasIndex("CourseId", "ResourceId")
+                        .IsUnique();
+
+                    b.ToTable("CourseInterests");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
@@ -1903,6 +1934,25 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Node");
 
                     b.Navigation("TeacherResource");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.CourseInterest", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("Resource");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>

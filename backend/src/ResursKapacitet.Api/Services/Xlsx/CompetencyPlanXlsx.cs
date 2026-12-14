@@ -163,11 +163,11 @@ public static class CompetencyPlanXlsx
         return x.Save();
     }
 
-    private static XCell Level(int? level, bool bold) => level is { } l and >= 0 and <= 5
+    internal static XCell Level(int? level, bool bold) => level is { } l and >= 0 and <= 5
         ? new XCell(l, (bold ? XStyle.Level0Bold : XStyle.Level0) + l)
         : new XCell(null, XStyle.Number);
 
-    private static XStyle PriorityStyle(CompetencyPriority? p) => p switch
+    internal static XStyle PriorityStyle(CompetencyPriority? p) => p switch
     {
         CompetencyPriority.Hog => XStyle.PriorityHog,
         CompetencyPriority.Medel => XStyle.PriorityMedel,

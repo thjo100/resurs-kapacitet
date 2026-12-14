@@ -14,8 +14,13 @@ public record CompetencyNodeDto(int Id, int? ParentId, string Title, CompetencyP
 
 public record CourseTeacherDto(int Id, string Name, string? Slug);
 
+/// <summary>
+/// En kurs. Interested är antalet intresserade och Interest om den inloggade är intresserad (v1.21). Vilka som är
+/// intresserade (InterestedPeople) ser bara utbildningssamordnare och admin.
+/// </summary>
 public record CourseDto(int Id, int NodeId, string Title, DateTime Start, DateTime? End, string? Url, string? TeacherName,
-    CourseTeacherDto? TeacherResource, string? Description);
+    CourseTeacherDto? TeacherResource, string? Description, int Interested = 0, bool Interest = false,
+    List<PersonRefDto>? InterestedPeople = null);
 
 /// <summary>En kopplad kompetens med antal personer som visar den (inaktiva och de som döljer sina kompetenser räknas inte).</summary>
 public record CompetencySkillDto(int Id, string Name, int People);
@@ -23,8 +28,13 @@ public record CompetencySkillDto(int Id, string Name, int People);
 /// <summary>Ett fokusområde som ett område är kopplat till, med områdesansvariga.</summary>
 public record CompetencyFocusDto(int Id, string Name, string Slug, List<PersonRefDto> Responsible);
 
+/// <summary>
+/// Hela kompetensmatrisen. Coverage (v1.21, linsen Behov och täckning): antalet personer per område som har någon av
+/// områdets kopplade kompetenser, räknat som i katalogen. Områden utan kopplingar saknas.
+/// </summary>
 public record CompetencyModelDto(List<CompetencyNodeDto> Nodes, List<CourseDto> Courses, List<string> Levels, List<string> Types,
-    List<CompetencySkillDto> Skills, List<CompetencyFocusDto> FocusAreas);
+    List<CompetencySkillDto> Skills, List<CompetencyFocusDto> FocusAreas, Dictionary<int, int>? Coverage = null,
+    int CourseCandidateThreshold = 3, int FollowUpWindowDays = 14, bool HasResource = false);
 
 /// <summary>Nytt eller ändrat område, med alla fält från dialogen. ParentId används bara när området skapas (flytta: move).</summary>
 public record CompetencyNodeRequest(int? ParentId, string? Title, string? Priority = null, string? DescriptionHtml = null,
@@ -46,7 +56,8 @@ public record CompetencyTreeRequest(List<CompetencyTreeItem>? Nodes);
 /// <summary>En kompetenstyp i inställningarna. Previous: namnet före ett namnbyte, så att nyckelkompetenserna följer med.</summary>
 public record CompetencyTypeEdit(string? Name, string? Previous = null);
 
-public record CompetencySettingsRequest(List<string>? Levels, List<CompetencyTypeEdit>? Types);
+public record CompetencySettingsRequest(List<string>? Levels, List<CompetencyTypeEdit>? Types, int? CourseCandidateThreshold = null,
+    int? FollowUpWindowDays = null);
 
 public record CourseRequest(int? NodeId, string? Title, DateTime? Start, DateTime? End = null, string? Url = null,
     string? TeacherName = null, int? TeacherResourceId = null, string? Description = null);
@@ -294,6 +305,10 @@ public static partial class Competency
         c.TeacherResource is { } r ? new CourseTeacherDto(r.Id, r.Name, r.Slug) : null, c.Description);
 
     public static async Task<CompetencyModelDto> ModelAsync(AppDbContext db, AppSettings settings, CancellationToken ct = default)
+        => await ModelAsync(db, settings, null, ct);
+
+    public static async Task<CompetencyModelDto> ModelAsync(AppDbContext db, AppSettings settings,
+        System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct = default)
     {
         var nodes = await db.CompetencyNodes.AsNoTracking().Include(n => n.Links).Include(n => n.Skills).AsSplitQuery()
             .OrderBy(n => n.ParentId).ThenBy(n => n.SortOrder).ThenBy(n => n.Id).ToListAsync(ct);
@@ -312,8 +327,41 @@ public static partial class Competency
             .Where(a => focusIds.Contains(a.Id))
             .Select(a => new CompetencyFocusDto(a.Id, a.Name, a.Slug, a.Responsible)).ToList();
 
-        return new CompetencyModelDto(nodes.Select(ToDto).ToList(), courses.Select(ToDto).ToList(), Levels(settings),
-            Types(settings), skillDtos, focus);
+        // Behov och täckning: personer som har någon av områdets kompetenser och visar dem, utan dubbletter.
+        var coverage = new Dictionary<int, int>();
+        if (skillIds.Count > 0)
+        {
+            var links = await db.ResourceSkills.AsNoTracking().Where(l => skillIds.Contains(l.SkillId))
+                .Select(l => new { l.SkillId, l.ResourceId, l.Resource!.IsActive, l.Resource.HiddenSections }).ToListAsync(ct);
+            var bySkill = links
+                .Where(l => l.IsActive && !Sections.Parse(l.HiddenSections, PersonPages.Sections).Contains(PersonPages.Skills))
+                .ToLookup(l => l.SkillId, l => l.ResourceId);
+            foreach (var n in nodes.Where(n => n.Skills.Count > 0))
+                coverage[n.Id] = n.Skills.SelectMany(s => bySkill[s.SkillId]).Distinct().Count();
+        }
+
+        // Kursintresse (v1.21): antal för alla, vem som är intresserad bara för samordnare och admin.
+        var own = user is null ? null : await CompetencyPlans.OwnResourceIdAsync(db, user);
+        var coordinator = user is not null && CompetencyPlans.IsCoordinator(user);
+        var interests = await db.CourseInterests.AsNoTracking()
+            .Select(i => new { i.CourseId, i.ResourceId, i.Resource!.Name, i.Resource.Slug }).ToListAsync(ct);
+        var byCourse = interests.ToLookup(i => i.CourseId);
+        CourseDto WithInterest(Course c)
+        {
+            var list = byCourse[c.Id].ToList();
+            return ToDto(c) with
+            {
+                Interested = list.Count,
+                Interest = own is { } rid && list.Any(i => i.ResourceId == rid),
+                InterestedPeople = coordinator
+                    ? list.OrderBy(i => i.Name, ApplicationViews.Swedish).Select(i => new PersonRefDto(i.ResourceId, i.Name, i.Slug)).ToList()
+                    : null,
+            };
+        }
+
+        return new CompetencyModelDto(nodes.Select(ToDto).ToList(), courses.Select(WithInterest).ToList(), Levels(settings),
+            Types(settings), skillDtos, focus, coverage, settings.CourseCandidateThreshold, settings.FollowUpWindowDays,
+            own is not null);
     }
 
     // ---------- Kalender ----------

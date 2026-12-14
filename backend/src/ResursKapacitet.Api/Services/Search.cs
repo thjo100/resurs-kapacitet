@@ -24,7 +24,7 @@ public static class Search
     private static readonly (string Key, string Label)[] GroupLabels =
     [
         ("person", "Personer"), ("team", "Team"), ("applikation", "Applikationer"), ("uppdrag", "Uppdrag"), ("objekt", "Objekt"),
-        ("kompetens", "Kompetenser"), ("fokus", "Fokusområden"),
+        ("kompetens", "Kompetenser"), ("fokus", "Fokusområden"), ("omrade", "Kompetensmatris"), ("kurs", "Kurser"),
     ];
 
     private record Candidate(string Type, int? Id, string Title, string? Sub, string Href,
@@ -258,6 +258,43 @@ public static class Search
                 ("områdesansvarig", string.Join(", ", responsible), 8),
                 ("beskrivning", area.Description, 4),
             ]));
+        }
+
+        // ---- Kompetensmatrisen (v1.21): områden och kurser. Leder till matrisen med området eller kursen öppen. ----
+        var nodes = await db.CompetencyNodes.AsNoTracking().ToListAsync(ct);
+        var nodeBy = nodes.ToDictionary(n => n.Id);
+        foreach (var n in nodes)
+        {
+            var root = Competency.RootOf(nodeBy, n.Id);
+            var parent = n.ParentId is { } pid && nodeBy.TryGetValue(pid, out var pn) ? Competency.Path(nodeBy, pn) : null;
+            var sub = string.Join(" · ", new[]
+            {
+                parent ?? "Träd",
+                n.Priority is null ? null : $"prioritet {Competency.PriorityLabel(n.Priority).ToLowerInvariant()}",
+                n.IsKeyCompetency ? "nyckelkompetens" : null,
+            }.OfType<string>());
+            candidates.Add(new Candidate("omrade", n.Id, n.Title, sub, $"/kompetensmatris?trad={root}&omrade={n.Id}",
+            [
+                ("kompetenstyp", n.CompetencyType, 6),
+                ("beskrivning", n.DescriptionHtml is null ? null : RichText.ToPlainText(n.DescriptionHtml), 4),
+            ]));
+        }
+        var courses = await db.Courses.AsNoTracking().Include(c => c.TeacherResource).ToListAsync(ct);
+        foreach (var c in courses.Where(c => (c.End ?? c.Start) >= now.AddDays(-90)))
+        {
+            var root = nodeBy.ContainsKey(c.NodeId) ? Competency.RootOf(nodeBy, c.NodeId) : 0;
+            var teacher = c.TeacherResource?.Name ?? c.TeacherName;
+            var sub = string.Join(" · ", new[]
+            {
+                c.Start.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("sv-SE")),
+                nodeBy.GetValueOrDefault(c.NodeId)?.Title,
+                teacher is null ? null : $"kursledare {teacher}",
+            }.OfType<string>());
+            candidates.Add(new Candidate("kurs", c.Id, c.Title, sub, $"/kompetensmatris?trad={root}&kurs={c.Id}",
+            [
+                ("kursledare", teacher, 8),
+                ("beskrivning", c.Description, 4),
+            ], (c.End ?? c.Start) < now ? "Har varit" : null, (c.End ?? c.Start) < now ? "chip" : null));
         }
 
         var hits = candidates.Select(c => Score(c, q, CodeQuery(q))).OfType<SearchHit>().ToList();
