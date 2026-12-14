@@ -18,7 +18,7 @@ public record LifecycleAssignmentDto(
 public record LifecycleRowDto(
     int OptionId, int FieldId, string FieldName, string Value, string Label, OptionLifecycle Lifecycle,
     DateOnly? SupportEndsOn, string Text, List<LifecycleAppDto> Applications, List<LifecycleAssignmentDto> Assignments,
-    List<string> Targets, string? SuggestedTarget);
+    List<string> Targets, string? SuggestedTarget, string? EolRef = null);
 
 public record LifecycleOverviewDto(List<LifecycleRowDto> Rows, int ActiveApplications);
 
@@ -68,7 +68,7 @@ public static class LifecycleEndpoints
                         own.Where(x => x.Applications.Any(l => l.ApplicationId == a.Id)).Select(x => x.Id).ToList())).ToList(),
                     own.Select(a => new LifecycleAssignmentDto(a.Id, a.Name, a.Status, a.ObjectId, a.EstimatedHours,
                         a.Applications.Select(l => l.ApplicationId).ToList())).ToList(),
-                    targets, suggested);
+                    targets, suggested, u.Option.EolPaused ? null : EndOfLifeSync.RefOf(u.Option, u.Option.Field!));
             }).ToList();
             var active = await db.Applications.CountAsync(a => a.IsActive && (teamId == null || a.TeamId == teamId));
             return new LifecycleOverviewDto(rows, active);

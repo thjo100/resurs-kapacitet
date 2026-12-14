@@ -47,6 +47,12 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connectionString));
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<AppInfo>();
 builder.Services.AddScoped<PlanningService>();
+// endoflife.date (v1.24): bara när admin trycker Hämta eller kopplar ett värde.
+builder.Services.AddHttpClient<EndOfLifeClient>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(15);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("resurs-kapacitet");
+});
 builder.Services.AddProblemDetails();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -193,6 +199,7 @@ app.MapImportExportEndpoints();
 app.MapPageEndpoints();
 app.MapApplicationEndpoints();
 app.MapLifecycleEndpoints();
+app.MapEndOfLifeEndpoints();
 app.MapFeedbackEndpoints();
 app.MapContactEndpoints();
 app.MapSkillEndpoints();

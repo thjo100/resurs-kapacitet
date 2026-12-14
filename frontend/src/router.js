@@ -67,6 +67,12 @@ const routes = [
   { path: '/nyheter', name: 'news', component: () => import('./views/NewsView.vue'), meta: { title: 'Nyheter' } },
   { path: '/logga-in', name: 'login', component: () => import('./views/LoginView.vue'), meta: { title: 'Logga in' } },
   {
+    path: '/admin/applikationsfalt/se-over',
+    name: 'option-review',
+    component: () => import('./views/OptionReviewView.vue'),
+    meta: { title: 'Se över värden', requiresRole: ['Admin'] },
+  },
+  {
     path: '/admin/:tab?',
     name: 'admin',
     component: () => import('./views/AdminView.vue'),

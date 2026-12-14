@@ -579,6 +579,11 @@ public class ApplicationField
     public bool ShowInTable { get; set; } = true;
     public int SortOrder { get; set; }
     public List<ApplicationFieldOption> Options { get; set; } = [];
+    /// <summary>
+    /// Produkt på endoflife.date för hela fältet (v1.24), t.ex. "nodejs" för Node-version. Värdena är då versioner
+    /// och kopplas av sig själva.
+    /// </summary>
+    public string? EolProduct { get; set; }
 }
 
 /// <summary>Ett värde i ett listfält, t.ex. "Node 24".</summary>
@@ -591,8 +596,30 @@ public class ApplicationFieldOption
     public int SortOrder { get; set; }
     /// <summary>Livscykel som admin satt (v1.9). Supportslutet kan göra den strängare, se Services/Lifecycles.cs.</summary>
     public OptionLifecycle Lifecycle { get; set; } = OptionLifecycle.Aktuell;
-    /// <summary>När supporten upphör, om det är känt (v1.9).</summary>
+    /// <summary>När supporten upphör, om det är känt (v1.9). Hämtas från endoflife.date när värdet är kopplat (v1.24).</summary>
     public DateOnly? SupportEndsOn { get; set; }
+    /// <summary>Produkt på endoflife.date (v1.24), t.ex. "dotnet". Tomt när fältet har en produkt.</summary>
+    public string? EolProduct { get; set; }
+    /// <summary>Version på endoflife.date (v1.24), t.ex. "8.0". Tomt: versionen tolkas ur värdet.</summary>
+    public string? EolRelease { get; set; }
+    /// <summary>Admin har tagit över datumet för hand, så det hämtas inte (v1.24).</summary>
+    public bool EolPaused { get; set; }
+    /// <summary>Senaste gången datumet hämtades från endoflife.date (v1.24).</summary>
+    public DateTime? EolSyncedAt { get; set; }
+    /// <summary>När en hämtning senast ändrade datumet (v1.24), för kortet Ändrat på endoflife.date.</summary>
+    public DateTime? EolChangedAt { get; set; }
+    /// <summary>Datumet före den senaste ändringen från endoflife.date (v1.24), så att admin kan behålla det.</summary>
+    public DateOnly? EolPreviousEndsOn { get; set; }
+    /// <summary>Satt för hand med flit (v1.24): värdet räknas inte som otolkat.</summary>
+    public bool EolIgnore { get; set; }
+}
+
+/// <summary>Senaste svaret från endoflife.date per produkt (v1.24). Product "_products" är listan med produkter.</summary>
+public class EndOfLifeCacheEntry
+{
+    public string Product { get; set; } = "";
+    public string Json { get; set; } = "";
+    public DateTime FetchedAt { get; set; }
 }
 
 /// <summary>En applikations värde i ett fält. För listfält är värdet texten på ett av fältets värden.</summary>
@@ -759,6 +786,10 @@ public class AppSettings
     public int CourseCandidateThreshold { get; set; } = 3;
     /// <summary>Att följa upp: förflyttningar med uppföljning som har passerat eller infaller inom så här många dagar (v1.21).</summary>
     public int FollowUpWindowDays { get; set; } = 14;
+    /// <summary>Senaste hämtningen från endoflife.date (v1.24): när, av vem och sammanfattningen som JSON.</summary>
+    public DateTime? EndOfLifeLastRun { get; set; }
+    public string? EndOfLifeLastRunBy { get; set; }
+    public string? EndOfLifeLastResult { get; set; }
 
     public double[] GetMonthFactors()
     {

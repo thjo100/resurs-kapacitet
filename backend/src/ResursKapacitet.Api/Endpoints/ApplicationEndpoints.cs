@@ -20,15 +20,25 @@ public record ApplicationRefDto(int Id, string Name, string Slug, int? TeamId, i
 /// Ett värde i ett listfält. Lifecycle och SupportEndsOn är vad admin satt, Effective livscykeln som gäller i dag
 /// (supportslutet kan göra den strängare) och Text en kort beskrivning av den (v1.9).
 /// </summary>
+/// <remarks>
+/// endoflife.date (v1.24): EolRef är kopplingen ("dotnet 8.0"), också när den kommer från fältet. EolPaused: admin
+/// har tagit över datumet. Issue: varför värdet behöver ses över (OptionReview), IssueHint en kort förklaring.
+/// </remarks>
 public record FieldOptionDto(int Id, string Value, int Used, OptionLifecycle Lifecycle = OptionLifecycle.Aktuell,
-    DateOnly? SupportEndsOn = null, OptionLifecycle Effective = OptionLifecycle.Aktuell, string? Text = null);
+    DateOnly? SupportEndsOn = null, OptionLifecycle Effective = OptionLifecycle.Aktuell, string? Text = null,
+    string? EolProduct = null, string? EolRelease = null, string? EolRef = null, bool EolPaused = false,
+    DateTime? EolSyncedAt = null, DateTime? EolChangedAt = null, DateOnly? EolPreviousEndsOn = null, bool EolIgnore = false,
+    string? Issue = null, string? IssueHint = null);
 
+/// <summary>EolProduct (v1.24): produkten på endoflife.date för hela fältet.</summary>
 public record ApplicationFieldDto(
-    int Id, string Name, ApplicationFieldType Type, bool ShowInTable, int SortOrder, int Used, List<FieldOptionDto> Options);
+    int Id, string Name, ApplicationFieldType Type, bool ShowInTable, int SortOrder, int Used, List<FieldOptionDto> Options,
+    string? EolProduct = null);
 
 /// <summary>Ett fält på applikationssidan. För listfält även värdets livscykel som den gäller i dag (v1.9).</summary>
 public record AppFieldViewDto(int FieldId, string Name, ApplicationFieldType Type, string? Value, int? OptionId = null,
-    OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null, string? LifecycleText = null);
+    OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null, string? LifecycleText = null,
+    string? EolRef = null, DateTime? EolSyncedAt = null);
 
 public record AppContactDto(int Id, ContactKind Kind, string Name, string? Role, string? Email);
 
@@ -61,8 +71,10 @@ public record ApplicationRequest(
 /// </summary>
 public record FieldOptionRequest(int? Id, string? Value, OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null);
 
+/// <summary>EolProduct (v1.24): null lämnar fältets produkt orörd, tom text tar bort den.</summary>
 public record ApplicationFieldRequest(
-    string? Name, ApplicationFieldType? Type = null, bool? ShowInTable = null, List<FieldOptionRequest>? Options = null);
+    string? Name, ApplicationFieldType? Type = null, bool? ShowInTable = null, List<FieldOptionRequest>? Options = null,
+    string? EolProduct = null);
 
 /// <summary>Applikationsregistret: /api/applications och fälten som admin styr.</summary>
 public static class ApplicationEndpoints
@@ -199,8 +211,9 @@ public static class ApplicationEndpoints
             : null;
         if (option is null) return new AppFieldViewDto(f.Id, f.Name, f.Type, value);
         var effective = Lifecycles.Effective(option, today);
+        var eolRef = option.EolPaused ? null : EndOfLifeSync.RefOf(option, f);
         return new AppFieldViewDto(f.Id, f.Name, f.Type, value, option.Id, effective, option.SupportEndsOn,
-            Lifecycles.Describe(effective, option.SupportEndsOn, today));
+            Lifecycles.Describe(effective, option.SupportEndsOn, today), eolRef, eolRef is null ? null : option.EolSyncedAt);
     }
 
     /// <summary>Läsbar bild av en applikation, fält för fält, för ändringsloggen.</summary>
@@ -375,7 +388,8 @@ public static class ApplicationEndpoints
             return Results.Ok((await FieldDtosAsync(db)).First(f => f.Id == field.Id));
         }).RequireAuthorization("Admin");
 
-        g.MapPut("/fields/{id:int}", async (int id, ApplicationFieldRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        g.MapPut("/fields/{id:int}", async (int id, ApplicationFieldRequest req, AppDbContext db, ClaimsPrincipal user,
+            EndOfLifeClient client, CancellationToken ct) =>
         {
             var field = await db.ApplicationFields.Include(f => f.Options).FirstOrDefaultAsync(f => f.Id == id);
             if (field is null) return Results.NotFound();
@@ -409,9 +423,30 @@ public static class ApplicationEndpoints
             field.Name = name;
             field.Type = type;
             field.ShowInTable = req.ShowInTable ?? field.ShowInTable;
+
+            // Produkten för hela fältet (v1.24). Värdena hämtas direkt, så att datumen syns.
+            var productChanged = false;
+            if (req.EolProduct is not null)
+            {
+                var product = req.EolProduct.Trim().ToLowerInvariant();
+                if (product.Length > 0 && !EndOfLife.IsValidProduct(product))
+                    return Results.Problem("Ogiltigt produktnamn för endoflife.date.", statusCode: 400);
+                var next = product.Length == 0 ? null : product;
+                if (next != field.EolProduct)
+                {
+                    log.Add(next is null ? $"följer inte längre {field.EolProduct} på endoflife.date" : $"följer {next} på endoflife.date");
+                    field.EolProduct = next;
+                    productChanged = next is not null;
+                }
+            }
             if (log.Count > 0)
                 db.Log(user, "Applikationsfält", field.Id, "Ändrad", $"Fältet {field.Name} ändrades: {string.Join(", ", log)}");
             await db.SaveChangesAsync();
+            if (productChanged)
+            {
+                await EndOfLifeSync.RunAsync(db, client, user.DisplayName(), o => o.FieldId == field.Id && o.EolProduct is null, ct);
+                await db.SaveChangesAsync();
+            }
             return Results.Ok((await FieldDtosAsync(db)).First(f => f.Id == field.Id));
         }).RequireAuthorization("Admin");
 
@@ -490,6 +525,14 @@ public static class ApplicationEndpoints
                 existing.Value = v;
             }
             var before = Lifecycles.LogText(existing.Lifecycle, existing.SupportEndsOn);
+            // Ändrar admin ett hämtat datum tar admin över det (v1.24): det hämtas inte längre.
+            if (req.Lifecycle is not null && req.SupportEndsOn != existing.SupportEndsOn && !existing.EolPaused &&
+                EndOfLifeSync.LinkOf(existing, field) is not null)
+            {
+                existing.EolPaused = true;
+                existing.EolChangedAt = null;
+                log?.Add($"{v}: datumet sätts för hand i stället för från endoflife.date");
+            }
             SetLifecycle(existing, req);
             var after = Lifecycles.LogText(existing.Lifecycle, existing.SupportEndsOn);
             if (before != after) log?.Add($"{v}: {before} → {after}");
@@ -513,12 +556,24 @@ public static class ApplicationEndpoints
         else if (req.SupportEndsOn is { } d) option.SupportEndsOn = d;
     }
 
+    private static string Hint(ReviewItem r) => r.Kind switch
+    {
+        "dubblett" => $"Samma som {r.Suggestions.FirstOrDefault()?.Value}.",
+        "namnet" => $"Förslag: {r.Suggestions.FirstOrDefault()?.Value}.",
+        "version" => "Ange version per applikation.",
+        "tva" => "Välj vilken teknik värdet följer.",
+        "okand" => "Finns inte bland kända produkter.",
+        "koppla" => r.Suggestions.FirstOrDefault()?.Text ?? "",
+        _ => "",
+    };
+
     public static async Task<List<ApplicationFieldDto>> FieldDtosAsync(AppDbContext db)
     {
         var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options)
             .OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
         var values = await db.ApplicationFieldValues.AsNoTracking().Select(v => new { v.FieldId, v.Value }).ToListAsync();
         var today = Lifecycles.Today;
+        var review = (await OptionReview.ComputeAsync(db)).ToDictionary(r => r.OptionId);
         return fields.Select(f =>
         {
             var own = values.Where(v => v.FieldId == f.Id).ToList();
@@ -527,11 +582,14 @@ public static class ApplicationEndpoints
                     .Select(o =>
                     {
                         var effective = Lifecycles.Effective(o, today);
+                        var issue = review.GetValueOrDefault(o.Id);
                         return new FieldOptionDto(o.Id, o.Value,
                             own.Count(v => string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase)),
-                            o.Lifecycle, o.SupportEndsOn, effective, Lifecycles.Describe(effective, o.SupportEndsOn, today));
+                            o.Lifecycle, o.SupportEndsOn, effective, Lifecycles.Describe(effective, o.SupportEndsOn, today),
+                            o.EolProduct, o.EolRelease, EndOfLifeSync.RefOf(o, f), o.EolPaused, o.EolSyncedAt, o.EolChangedAt,
+                            o.EolPreviousEndsOn, o.EolIgnore, issue?.Kind, issue is null ? null : Hint(issue));
                     })
-                    .ToList());
+                    .ToList(), f.EolProduct);
         }).ToList();
     }
 }
