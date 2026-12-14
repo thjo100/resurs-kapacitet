@@ -32,6 +32,7 @@ import RichEditor from '../components/RichEditor.vue'
 import PlanLevelPicker from '../components/PlanLevelPicker.vue'
 import PlanWishes from '../components/PlanWishes.vue'
 import PlanNotes from '../components/PlanNotes.vue'
+import PlanRowToTree from '../components/PlanRowToTree.vue'
 
 const isDemo = import.meta.env.VITE_DEMO === 'true'
 const route = useRoute()
@@ -318,6 +319,20 @@ async function removeOwn(row) {
   }
   state.rows.splice(state.rows.indexOf(row), 1)
 }
+// Flytta in i trädet (v1.23): bara samordnare och admin, på en sparad egen rad som inte redan är kopplad.
+const toTreeRow = ref(null)
+const canMoveToTree = (r) =>
+  plan.value?.canReview && canEdit.value && r.kind === 'Egen' && r.id && !(r.nodeId && nodeOf(r.nodeId)) && r.title.trim()
+async function openToTree(row) {
+  await flush()
+  toTreeRow.value = state.rows.find((r) => r.id === row.id) ?? null
+}
+async function movedToTree(res) {
+  toTreeRow.value = null
+  model.value = await api.get('/api/competency/model').catch(() => model.value)
+  apply(res.plan, true)
+}
+
 const hindranceShown = (r) => r.result === 'Inte uppnått' || r.result === 'Delvis'
 const down = (r) => r.isMove && r.target < r.current
 
@@ -527,8 +542,11 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                   <div class="tr" :class="{ open: isOpen(r), move: r.isMove }" role="row">
                     <span role="cell" class="c-title">
                       <Icon v-if="r.kind !== 'Egen'" name="key" :size="14" class="keymark" />
+                      <span v-else-if="r.nodeId && nodeOf(r.nodeId)" class="keymark" title="Kopplad till kompetensmatrisen">
+                        <Icon name="tree" :size="14" />
+                      </span>
                       <input
-                        v-if="r.kind === 'Egen' && canEdit"
+                        v-if="r.kind === 'Egen' && canEdit && !(r.nodeId && nodeOf(r.nodeId))"
                         v-model="r.title"
                         class="input sm own-title"
                         maxlength="200"
@@ -576,6 +594,15 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                       <span v-else class="muted">–</span>
                     </span>
                     <span role="cell" class="c-actions">
+                      <button
+                        v-if="canMoveToTree(r)"
+                        class="btn ghost icon sm no-print"
+                        :aria-label="`Flytta in ${r.title} i trädet`"
+                        title="Flytta in i trädet"
+                        @click="openToTree(r)"
+                      >
+                        <Icon name="tree" :size="14" />
+                      </button>
                       <button v-if="r.kind === 'Egen' && canEdit" class="btn ghost icon sm danger no-print" :aria-label="`Ta bort ${r.title || 'raden'}`" @click="removeOwn(r)">
                         <Icon name="trash" :size="14" />
                       </button>
@@ -747,6 +774,16 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
         <PlanWishes :state="state" :editable="false" />
       </template>
     </template>
+
+    <PlanRowToTree
+      v-if="toTreeRow && model"
+      :row="toTreeRow"
+      :model="model"
+      :tree-id="plan.tree?.id ?? null"
+      :url="`${base}/rows/${toTreeRow.id}/to-tree${periodQuery}`"
+      @close="toTreeRow = null"
+      @done="movedToTree"
+    />
 
     <Modal v-if="exportOpen" title="Exportera till Excel" @close="exportOpen = false">
       <div class="stack">

@@ -538,3 +538,125 @@ public class CompetencyPeriodTests(ApiFactory factory) : PlanTestBase(factory), 
         Assert.Equal("Planperioden är stängd.", await Error(await kalle.PutAsJsonAsync($"{url}?period={Id(period)}", new { goalNow = "x" })));
     }
 }
+
+/// <summary>Flytta in i trädet (v1.23): en egen rad blir ett område i kompetensmatrisen.</summary>
+public class CompetencyRowToTreeTests(ApiFactory factory) : PlanTestBase(factory), IClassFixture<ApiFactory>
+{
+    private const string KallePlan = "/api/people/kalle-anka/competency-plan";
+    private const string AnnaPlan = "/api/people/anna-svensson/competency-plan";
+
+    private static List<JsonElement> Titled(JsonElement plan, string title) =>
+        Rows(plan).Where(r => r.GetProperty("title").GetString() == title).ToList();
+
+    [Fact]
+    public async Task En_egen_rad_blir_en_nyckelkompetens_och_samma_rad_i_andra_planer_följer_med()
+    {
+        var coordinator = await Coordinator();
+        var kalle = await Kalle();
+
+        // Kalle och Anna har var sin egen rad med samma namn, stavat lite olika.
+        var plan = await Read(await kalle.GetAsync(KallePlan));
+        plan = await Read(await kalle.PutAsJsonAsync(KallePlan, new { rows = RowRequests(plan, new(), "Säkerhetsgranskning") }));
+        plan = await Read(await kalle.PutAsJsonAsync(KallePlan, new
+        {
+            rows = RowRequests(plan, new() { ["Säkerhetsgranskning"] = (1, 3, "OWASP-kursen") }),
+        }));
+        var own = Row(plan, "Säkerhetsgranskning");
+        Assert.Equal("Egen", own.GetProperty("kind").GetString());
+        var anna = await Read(await coordinator.GetAsync(AnnaPlan));
+        await Read(await coordinator.PutAsJsonAsync(AnnaPlan, new { rows = RowRequests(anna, new(), "säkerhets-granskning") }));
+
+        var root = plan.GetProperty("tree").GetProperty("id").GetInt32();
+        var url = $"{KallePlan}/rows/{Id(own)}/to-tree";
+
+        // Bara utbildningssamordnare och admin.
+        Assert.Equal(HttpStatusCode.Forbidden, (await kalle.PostAsJsonAsync(url, new { parentId = root })).StatusCode);
+        Assert.Equal("Välj var i trädet området ska ligga.", await Error(await coordinator.PostAsJsonAsync(url, new { })));
+        Assert.Equal("Välj kompetenstyp: Kärnkompetens, Breddkompetens.",
+            await Error(await coordinator.PostAsJsonAsync(url, new { parentId = root, isKeyCompetency = true })));
+        // En nyckelkompetens får inte ligga under en annan.
+        var model = await Read(await coordinator.GetAsync("/api/competency/model"));
+        var stod = model.GetProperty("nodes").EnumerateArray().First(n => n.GetProperty("title").GetString() == "Stödtjänster");
+        Assert.Contains("ligger under nyckelkompetensen Stödtjänster", await Error(await coordinator.PostAsJsonAsync(url,
+            new { parentId = Id(stod), isKeyCompetency = true, competencyType = "Kärnkompetens" })));
+
+        var res = await Read(await coordinator.PostAsJsonAsync(url, new
+        {
+            parentId = root, isKeyCompetency = true, competencyType = "Kärnkompetens", priority = "Hög",
+        }));
+        Assert.Equal(1, res.GetProperty("otherPlans").GetInt32());
+        Assert.Equal("Säkerhetsgranskning", res.GetProperty("node").GetProperty("title").GetString());
+        var row = Assert.Single(Titled(res.GetProperty("plan"), "Säkerhetsgranskning"));
+        Assert.Equal("Trad", row.GetProperty("kind").GetString());
+        Assert.Equal("Kärnkompetens", row.GetProperty("group").GetString());
+        Assert.Equal("Hog", row.GetProperty("priority").GetString());
+        Assert.Equal("4–5", row.GetProperty("expectedLevel").GetString());
+        Assert.Equal(3, row.GetProperty("target").GetInt32());
+        Assert.Equal("OWASP-kursen", row.GetProperty("howText").GetString());
+        Assert.Equal(Id(own), Id(row));
+        // Området hamnar sist i trädet, men kompetenstypen delas inte i två grupper.
+        var groups = Rows(res.GetProperty("plan")).Select(r => r.GetProperty("group").GetString()).ToList();
+        var runs = groups.Where((g, i) => i == 0 || groups[i - 1] != g).ToList();
+        Assert.Equal(runs.Distinct().Count(), runs.Count);
+
+        // Kalle ser samma rad, en gång. Annas egna rad har också blivit raden från trädet.
+        Assert.Single(Titled(await Read(await kalle.GetAsync(KallePlan)), "Säkerhetsgranskning"));
+        anna = await Read(await coordinator.GetAsync(AnnaPlan));
+        Assert.Equal("Trad", Assert.Single(Titled(anna, "Säkerhetsgranskning")).GetProperty("kind").GetString());
+        Assert.DoesNotContain(Rows(anna), r => r.GetProperty("title").GetString() == "säkerhets-granskning");
+
+        // Loggen: området i kompetensmatrisen, och en neutral rad i planen som Kalle ser.
+        var changes = await Changes(coordinator);
+        Assert.Contains(changes, c => c.GetProperty("summary").GetString()!.Contains("lades till i kompetensmatrisen från en egen rad i en kompetensplan"));
+        Assert.Contains(await Changes(kalle), c => c.GetProperty("summary").GetString()!.StartsWith("En egen rad i ")
+            && c.GetProperty("summary").GetString()!.EndsWith("för Kalle Anka"));
+
+        // Namnet finns redan i trädet, och raden går inte att flytta igen.
+        Assert.Equal("Bara egna rader kan flyttas in i trädet.", await Error(await coordinator.PostAsJsonAsync(url, new { parentId = root })));
+        plan = await Read(await kalle.PutAsJsonAsync(KallePlan, new { rows = RowRequests(await Read(await kalle.GetAsync(KallePlan)), new(), "Säkerhetsgranskning") }));
+        var again = Titled(plan, "Säkerhetsgranskning").First(r => r.GetProperty("kind").GetString() == "Egen");
+        var againUrl = $"{KallePlan}/rows/{Id(again)}/to-tree";
+        Assert.StartsWith("Det finns redan ett område som heter Säkerhetsgranskning",
+            await Error(await coordinator.PostAsJsonAsync(againUrl, new { parentId = root })));
+        Assert.Equal("Planen har redan en rad för Säkerhetsgranskning.",
+            await Error(await coordinator.PostAsJsonAsync(againUrl, new { nodeId = Id(res.GetProperty("node")) })));
+    }
+
+    [Fact]
+    public async Task Ett_område_som_inte_är_nyckelkompetens_lämnar_raden_bland_de_egna_tills_det_blir_det()
+    {
+        var coordinator = await Coordinator();
+        var kalle = await Kalle();
+        var plan = await Read(await kalle.GetAsync(KallePlan));
+        plan = await Read(await kalle.PutAsJsonAsync(KallePlan, new { rows = RowRequests(plan, new(), "Kubernetes") }));
+        plan = await Read(await kalle.PutAsJsonAsync(KallePlan, new { rows = RowRequests(plan, new() { ["Kubernetes"] = (0, 2, "Labb") }) }));
+        var own = Row(plan, "Kubernetes");
+        var root = plan.GetProperty("tree").GetProperty("id").GetInt32();
+
+        var res = await Read(await coordinator.PostAsJsonAsync($"{KallePlan}/rows/{Id(own)}/to-tree", new { parentId = root, priority = "Medel" }));
+        var row = Row(res.GetProperty("plan"), "Kubernetes");
+        Assert.Equal("Egen", row.GetProperty("kind").GetString());
+        Assert.Equal("Egna rader", row.GetProperty("group").GetString());
+        Assert.Equal("Medel", row.GetProperty("priority").GetString());
+        var nodeId = Id(res.GetProperty("node"));
+        Assert.Equal(nodeId, row.GetProperty("nodeId").GetInt32());
+        // Den kopplade raden har områdets namn, även om planen sparas med ett annat.
+        var renamed = RowRequests(res.GetProperty("plan"), new()).Select(r =>
+            JsonSerializer.SerializeToElement(r, Json)).Select(e => e.GetProperty("title").GetString() == "Kubernetes"
+                ? (object)new { id = Id(e), title = "K8s", current = 0, target = 2, howText = "Labb" } : e).ToList();
+        Assert.Equal("Kubernetes", Row(await Read(await kalle.PutAsJsonAsync(KallePlan, new { rows = renamed })), "Kubernetes")
+            .GetProperty("title").GetString());
+
+        // Samordnaren gör området till nyckelkompetens: raden flyttar upp, med det som är ifyllt, och blir inte dubbel.
+        await Read(await coordinator.PutAsJsonAsync($"/api/competency/nodes/{nodeId}", new
+        {
+            title = "Kubernetes", priority = "Medel", isKeyCompetency = true, competencyType = "Breddkompetens",
+        }));
+        var after = await Read(await kalle.GetAsync(KallePlan));
+        var moved = Assert.Single(Titled(after, "Kubernetes"));
+        Assert.Equal("Trad", moved.GetProperty("kind").GetString());
+        Assert.Equal("Breddkompetens", moved.GetProperty("group").GetString());
+        Assert.Equal(2, moved.GetProperty("target").GetInt32());
+        Assert.Equal("Labb", moved.GetProperty("howText").GetString());
+    }
+}

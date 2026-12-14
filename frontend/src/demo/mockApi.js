@@ -3649,9 +3649,14 @@ function cpSync(plan) {
       if (r.nodeId && !byId.has(r.nodeId)) r.nodeId = null
       return !cpEmpty(r)
     })
-    for (const k of keys)
-      if (!plan.rows.some((r) => r.kind === kind && r.nodeId === k.id))
+    for (const k of keys) {
+      if (plan.rows.some((r) => r.kind === kind && r.nodeId === k.id)) continue
+      // En egen rad som är kopplad till området blir raden från trädet (v1.23).
+      const own = plan.rows.find((r) => r.kind === 'Egen' && r.nodeId === k.id)
+      if (own) Object.assign(own, { kind, title: k.title, group: group(k) })
+      else
         plan.rows.push({ id: nextId('cpRows'), kind, nodeId: k.id, title: k.title, group: group(k), current: null, target: null, previousCurrent: null, previousTarget: null, howText: null, hindrance: null, hindranceText: null, followUpOn: null, moveStatus: null, followUps: [], sortOrder: 0 })
+    }
   }
   sync('Trad', plan.treeId, (n) => n.competencyType || 'Nyckelkompetenser')
   const other = plan.otherRoleTreeId ? byId.get(plan.otherRoleTreeId)?.title : ''
@@ -3943,7 +3948,11 @@ on('PUT', '/api/people/([^/]+)/competency-plan', (q, b, key) => {
       if (rr.id && !row) fail('Raden finns inte i planen. Ladda om sidan.')
       if (!row) row = { id: nextId('cpRows'), kind: 'Egen', nodeId: null, group: 'Egna rader', previousCurrent: null, previousTarget: null, followUps: [] }
       seen.add(row.id)
-      if (row.kind === 'Egen') {
+      if (row.kind === 'Egen' && row.nodeId && db.cmNodes.some((n) => n.id === row.nodeId)) {
+        // En kopplad egen rad har områdets namn (v1.23).
+        own++
+        row.sortOrder = 1000 + own
+      } else if (row.kind === 'Egen') {
         own++
         const t = clean(rr.title)
         if (!t) fail('En egen rad behöver ett namn.')
@@ -3995,6 +4004,62 @@ on('PUT', '/api/people/([^/]+)/competency-plan', (q, b, key) => {
   if (reviewChanged && !contentChanged) log('Kompetensplan', plan.id, 'Ändrad', `Anteckningarna från avstämningen i ${period.name} för ${r.name} ändrades`, { resourceId: r.id })
   else if (contentChanged) cpLogChange(plan, r, period)
   return cpDto(plan, access, self)
+})
+// Flytta in i trädet (v1.23), som LinkOwnRow i Services/CompetencyPlans.cs.
+function cpLinkOwn(plan, row, node) {
+  const byId = new Map(db.cmNodes.map((n) => [n.id, n]))
+  let root = node
+  for (let g = 0; root.parentId != null && g < 1000; g++) root = byId.get(root.parentId)
+  const kind = !node.isKeyCompetency ? 'Egen' : root.id === plan.treeId ? 'Trad' : root.id === plan.otherRoleTreeId ? 'AnnanRoll' : 'Egen'
+  const other = plan.rows.find((r) => r !== row && r.nodeId === node.id && r.kind === kind)
+  if (other) {
+    if (!cpEmpty(other)) return `Planen har redan en rad för ${node.title}.`
+    plan.rows = plan.rows.filter((r) => r !== other)
+  }
+  const group = kind === 'Trad' ? node.competencyType || 'Nyckelkompetenser' : kind === 'AnnanRoll' ? `Mot rollen ${root.title}` : 'Egna rader'
+  Object.assign(row, { kind, nodeId: node.id, title: node.title, group })
+  cpOrder(plan)
+  return null
+}
+on('POST', '/api/people/([^/]+)/competency-plan/rows/(\\d+)/to-tree', (q, b, key, rowId) => {
+  coordinator()
+  const { r, plan, period, access, self } = cpLoad(key, q, { write: true, create: false })
+  const row = plan.rows.find((x) => x.id === Number(rowId)) ?? fail('Hittades inte.', 404)
+  if (row.kind !== 'Egen') fail('Bara egna rader kan flyttas in i trädet.')
+  if (row.nodeId && db.cmNodes.some((n) => n.id === row.nodeId)) fail('Raden är redan kopplad till ett område i kompetensmatrisen.')
+  let node
+  if (b.nodeId) {
+    node = db.cmNodes.find((n) => n.id === b.nodeId) ?? fail('Området finns inte.')
+    if (node.parentId == null) fail('Välj ett område, inte ett helt träd.')
+  } else {
+    const parent = (b.parentId && db.cmNodes.find((n) => n.id === b.parentId)) || fail('Välj var i trädet området ska ligga.')
+    const same = cmKids(parent.id).find((n) => skillKey(n.title) === skillKey(row.title))
+    if (same) fail(`Det finns redan ett område som heter ${same.title} under ${parent.title}. Koppla raden till det i stället.`)
+    node = { id: nextId('cmNodes'), parentId: parent.id, sortOrder: cmNextOrder(parent.id), links: [], skillIds: [] }
+    cmApply(node, { title: row.title, priority: b.priority, isKeyCompetency: b.isKeyCompetency, competencyType: b.competencyType })
+    db.cmNodes.push(node)
+    try {
+      cmKeyCheck()
+    } catch (e) {
+      db.cmNodes = db.cmNodes.filter((n) => n !== node)
+      throw e
+    }
+    log(CM, node.id, 'Skapad', `Området ${cmPath(node)} lades till i kompetensmatrisen från en egen rad i en kompetensplan`)
+  }
+  const ownKey = skillKey(row.title)
+  const error = cpLinkOwn(plan, row, node)
+  if (error) fail(error)
+  log('Kompetensplan', plan.id, 'Ändrad', `En egen rad i ${period.name} kopplades till ${cmPath(node)} i kompetensmatrisen för ${r.name}`, { resourceId: r.id })
+  let others = 0
+  for (const p of db.cpPlans) {
+    if (p === plan || db.cpPeriods.find((x) => x.id === p.periodId)?.closedAt) continue
+    const match = p.rows.find((x) => x.kind === 'Egen' && !x.nodeId && skillKey(x.title) === ownKey)
+    if (!match || cpLinkOwn(p, match, node)) continue
+    others++
+    const res = db.resources.find((x) => x.id === p.resourceId)
+    log('Kompetensplan', p.id, 'Ändrad', `En egen rad i ${db.cpPeriods.find((x) => x.id === p.periodId).name} kopplades till ${cmPath(node)} i kompetensmatrisen för ${res?.name}`, { resourceId: p.resourceId })
+  }
+  return { plan: cpDto(plan, access, self), node: cmNodeDto(node), otherPlans: others }
 })
 on('POST', '/api/people/([^/]+)/competency-plan/other-role', (q, b, key) => {
   const { r, plan, period, access, self } = cpLoad(key, q, { write: true })
