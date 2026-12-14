@@ -484,6 +484,18 @@ Tester:
 
 Rollback till v1.18 går bra. Tabellerna läses inte av den äldre versionen. Den gamla appen startas igen från sin sparade JSON-fil om det behövs.
 
+**Så blev det (v1.19.0, 2026-12-14):**
+
+- Som planerat: sidan, panelen, redigeringen, Kod-vyn, kurserna, inställningarna, importen och `competencyModel` i JSON. Lins, sökgrupper och översiktskortet väntar till v1.21.
+- Logiken ligger i `Services/Competency.cs` och `Services/CompetencyImport.cs` på servern och `frontend/src/utils/competency.js` i webbläsaren. Endpoints i `Endpoints/CompetencyEndpoints.cs`.
+- **Ta bort** frågar först och tar bort allt under området och dess kurser. Det finns inga planer än, så dialogen säger att planerna (v1.20) kommer att behålla raderna med namnet.
+- **Dra och släpp** lägger området sist under målet. Ordningen bland syskonen ändras med pilarna.
+- Flera rader som klistras in i `+`-fältet läggs till som en lista med indrag (`POST /api/competency/nodes/outline`).
+- Kod-vyn känner igen raderna på sitt id. Nya rader får nya områden, och sammanfattningen visas innan sparning.
+- Importen gör Områdesansvarig till fokusområde bara när ett fokusområde väljs eller föreslås. Annars blir noden ett vanligt område, så att inget försvinner. Kurser på noden flyttas till området ovanför.
+- JSON-importen matchar på `id` mot både det gamla id:t och appens eget id, så export och import fram och tillbaka ger inga dubbletter. Okända kompetenstyper läggs till i inställningarna.
+- Kompetenser som är kopplade till matrisen rensas inte bort ur katalogen.
+
 ### v1.20 · Min kompetensplan (storlek: stor)
 
 Innehåll:
