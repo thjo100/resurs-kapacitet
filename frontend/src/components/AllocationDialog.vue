@@ -1,8 +1,10 @@
 <script setup>
 // Tilldela ett uppdrag till en resurs (efter drag-n-drop eller via "Tilldela"). Förhandsvisar fördelningen per månad.
 import { computed, ref, watch } from 'vue'
+import { api } from '../api.js'
 import {
   store,
+  canEdit,
   index,
   thresholds,
   resourceAllocated,
@@ -13,6 +15,7 @@ import {
 } from '../store.js'
 import { MONTHS, distribute, sum, parseHours } from '../utils/calc.js'
 import { fmt } from '../utils/format.js'
+import { groupMatches, wishScore } from '../utils/wishes.js'
 import Modal from './Modal.vue'
 import OccCell from './OccCell.vue'
 
@@ -30,14 +33,47 @@ const existing = computed(() =>
   store.planning?.allocations.find((a) => a.resourceId === resourceId.value && a.assignmentId === assignmentId.value),
 )
 
-const resources = computed(() =>
-  (store.planning?.resources ?? [])
+// Önskemål i planeringen (v1.22): önskemålen från kompetensplanerna som matchar uppdragets applikationer, teknik och
+// namn. Bara för planerare och admin. Utan behörighet eller planer blir listan tom.
+const wishes = ref(null)
+watch(
+  assignmentId,
+  async (id) => {
+    wishes.value = null
+    if (!id || !canEdit.value) return
+    try {
+      const dto = await api.get(`/api/people/wishes?assignment=${id}`)
+      if (assignmentId.value === id) wishes.value = dto
+    } catch {
+      wishes.value = null
+    }
+  },
+  { immediate: true },
+)
+const wishesFor = (rid) => wishes.value?.people.find((p) => p.resourceId === rid) ?? null
+const sortByWishes = ref(true)
+const hasMatches = computed(() => (wishes.value?.people ?? []).some((p) => p.matches.length))
+/** Kort text i listan, t.ex. "vill göra mer: Vue". */
+function wishHint(rid) {
+  const groups = groupMatches(wishesFor(rid)?.matches)
+  return groups.map((g) => `${g.label.toLowerCase()}: ${g.items.map((i) => i.text).join(', ')}`).join(' · ')
+}
+
+const resources = computed(() => {
+  const list = (store.planning?.resources ?? [])
     .filter((r) => r.isActive)
     .map((r) => {
       const free = sum(r.capacity) - sum(resourceAllocated(r.id))
-      return { ...r, free }
-    }),
-)
+      return { ...r, free, score: wishScore(wishesFor(r.id)?.matches), hint: wishHint(r.id) }
+    })
+  // Sortera på önskemål: de som vill göra mer av det uppdraget har först, de som hellre slipper sist. Annars som förut.
+  if (sortByWishes.value && hasMatches.value) return list.map((r, i) => ({ r, i })).sort((a, b) => b.r.score - a.r.score || a.i - b.i).map((x) => x.r)
+  return list
+})
+const selectedWishes = computed(() => {
+  const p = wishesFor(resourceId.value)
+  return p ? { person: p, groups: groupMatches(p.matches) } : null
+})
 const assignments = computed(() =>
   (store.planning?.assignments ?? []).filter((a) => a.status !== 'Klar'),
 )
@@ -150,15 +186,31 @@ async function submit() {
             <option v-for="a in assignments" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </label>
-        <label v-if="!props.resourceId" class="field">
-          <span>Resurs</span>
-          <select v-model="resourceId" class="input">
+        <div v-if="!props.resourceId" class="field">
+          <label for="alloc-resource">Resurs</label>
+          <select id="alloc-resource" v-model="resourceId" class="input">
             <option :value="null" disabled>Välj resurs…</option>
             <option v-for="r in resources" :key="r.id" :value="r.id">
-              {{ r.name }} – {{ r.free >= 0 ? `${fmt(r.free)} h ledigt` : `${fmt(-r.free)} h överbelagd` }}
+              {{ r.name }} – {{ r.free >= 0 ? `${fmt(r.free)} h ledigt` : `${fmt(-r.free)} h överbelagd` }}{{ r.hint ? ` · ${r.hint}` : '' }}
             </option>
           </select>
-        </label>
+          <label v-if="hasMatches" class="check small">
+            <input v-model="sortByWishes" type="checkbox" />
+            Sortera på önskemål
+          </label>
+        </div>
+      </div>
+
+      <div v-if="selectedWishes?.groups.length" class="wishes" aria-live="polite">
+        <span class="muted small">Önskemål som matchar uppdraget · {{ selectedWishes.person.periodName }}</span>
+        <ul>
+          <li v-for="g in selectedWishes.groups" :key="g.kind" :class="`w-${g.kind}`">
+            <strong>{{ g.label }}:</strong>
+            <template v-for="(item, i) in g.items" :key="item.text">
+              {{ i ? ', ' : ' ' }}{{ item.text }} <span class="muted">({{ item.on }})</span>
+            </template>
+          </li>
+        </ul>
       </div>
 
       <div v-if="assignment" class="summary">
@@ -283,6 +335,32 @@ async function submit() {
 .summary strong {
   font-size: var(--fs-xl);
   text-align: left;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+.wishes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+.wishes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wishes .w-VillInte strong,
+.wishes .w-Mindre strong {
+  color: var(--text-muted);
 }
 .quick {
   display: flex;

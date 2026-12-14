@@ -1,6 +1,6 @@
 # Plan: kompetensmatris, kompetensplaner och utbildningssamordnare
 
-Status 2026-12-12: **beslutad. v1.18 (tilläggsroller) är byggd, resten återstår.** Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
+Status 2026-12-14: **beslutad. v1.18–v1.22 är byggda.** Kvar är visionen om medarbetarsamtal och idéerna för senare. Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
 
 - **Ingen import från Excel.** Den första planperioden i appen börjar från noll.
 - **Första planperioden körs i appen i januari 2027.** v1.18–v1.20 ska vara klara och testade i början av januari. Se [Tidplan mot januari](#tidplan-mot-januari-2027).
@@ -656,6 +656,17 @@ API: `GET /api/people/wishes?team=` (Planner).
 Tester: matchningen och att önskemål inte syns för Läsare och Teammedlem.
 
 Rollback till v1.21 går bra.
+
+**Så blev det (v1.22.0, 2026-12-14):**
+
+- Som planerat, med `GET /api/people/wishes?team=&assignment=` (Planner). Logiken ligger i `Services/Wishes.cs` och `frontend/src/utils/wishes.js`, med samma testfall.
+- Önskemålen tas från varje aktiv persons senaste plan i en planperiod som har öppnat, utan dem som markerats som inte längre aktuella.
+- **Matchningen** jämför märkets ord med uppdragets applikationer, teknikfälten och uppdragets namn, på samma sätt som kompetenser (Vue matchar Vue 3, Java matchar inte JavaScript). Kompetensernas andra stavningar och områdenas kopplade kompetenser räknas med. Teknikfälten: länkar räknas inte, Ja blir fältets namn (Container), och ett värde utan bokstäver får fältets namn före (Node-version 22). Kan hålla kurser i matchas inte.
+- **Tilldela uppdrag** visar matchningarna i listan med resurser och i en ruta för den valda personen, och sorterar med de positiva först (kan stängas av).
+- **Personsidan** hade redan kortet Önskemål för planerare sedan v1.20.
+- **Teamsidan** visar också Vill utvecklas mot. Märkena under Vill göra mer leder till Utvecklare med filtret (`?villmer=`).
+- Samordnare utan grundrollen Planerare får inte `/api/people/wishes`. De ser önskemålen i planerna.
+- Demodata: Anna Svensson vill göra mindre .NET, och Lisa Berg vill göra mer Vue och hjälpa till att bygga upp Playwright. Samma i demoläget.
 
 ## Vision: medarbetarsamtal och funktionschef
 

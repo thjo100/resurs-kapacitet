@@ -583,6 +583,8 @@ public static class Seed
             p.GoalNow = "Mer tid för arkitektur och mindre egen kodning.";
             p.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.HallaKurs, NodeId = nodes.FirstOrDefault(n => n.Title == "Backend/server")?.Id,
                 Text = "Backend/server", SortOrder = 0 });
+            // v1.22: Anna vill göra mindre .NET, som syns när ett uppdrag med .NET bemannas.
+            p.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.Mindre, Text = ".NET", SortOrder = 0 });
             p.TeachWillingness = CompetencyTeachWillingness.Garna;
             p.Status = CompetencyPlanStatus.Inlamnad;
             p.SubmittedAt = DateTime.UtcNow.AddDays(-2);
@@ -597,6 +599,9 @@ public static class Seed
             var test = p.Rows.First(x => x.Title == "Test");
             test.Hindrance = CompetencyHindrance.Tiden;
             test.HindranceText = "Mycket i UppdragY just nu.";
+            // v1.22: önskemål som syns på teamsidan och när ett uppdrag bemannas.
+            p.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.Mer, Text = "Vue", SortOrder = 0 });
+            p.Wishes.Add(new CompetencyPlanWish { Kind = CompetencyWishKind.ByggaUpp, Text = "Playwright", SortOrder = 0 });
             p.Status = CompetencyPlanStatus.Avstamd;
             p.SubmittedAt = DateTime.UtcNow.AddDays(-5);
             p.ReviewedAt = DateTime.UtcNow.AddDays(-1);

@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store } from '../store.js'
+import { store, canEdit } from '../store.js'
 import { STATUS, fmt, fmtDate } from '../utils/format.js'
 import { pct } from '../utils/calc.js'
 import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
@@ -17,6 +17,7 @@ import LinkList from '../components/LinkList.vue'
 import SubstituteBadge from '../components/SubstituteBadge.vue'
 import Expander from '../components/Expander.vue'
 import { defaultCode } from '../utils/timecode.js'
+import { teamWishes } from '../utils/wishes.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +42,26 @@ watch(
   (slug) => slug && load(String(slug)),
   { immediate: true },
 )
+
+// Teamets önskemål (v1.22): från kompetensplanerna, bara för planerare och admin.
+const wishPeople = ref([])
+watch(
+  () => [team.value?.id, canEdit.value],
+  async ([id, planner]) => {
+    wishPeople.value = []
+    if (!id || !planner) return
+    try {
+      wishPeople.value = (await api.get(`/api/people/wishes?team=${id}`)).people
+    } catch {
+      wishPeople.value = []
+    }
+  },
+  { immediate: true },
+)
+const wishGroups = computed(() => teamWishes(wishPeople.value))
+const targetRoles = computed(() => wishPeople.value.filter((p) => p.targetRole))
+const wishTitle = (tag) => tag.people.map((p) => p.name).join(', ')
+const wishLink = (tag) => ({ path: '/utvecklare', query: { team: String(team.value.id), villmer: tag.text } })
 
 const thresholds = computed(() => store.planning?.settings)
 const hidden = computed(() => new Set(team.value?.hiddenSections ?? []))
@@ -318,6 +339,33 @@ const memberPct = (m) => {
             </div>
           </section>
 
+          <section v-if="canEdit && (wishGroups.length || targetRoles.length)" class="card">
+            <header class="card-head">
+              <h2>Teamets önskemål</h2>
+              <span class="chip">{{ wishPeople.length }}</span>
+            </header>
+            <div class="card-body stack team-wishes">
+              <div v-for="g in wishGroups" :key="g.kind">
+                <h3 class="small">{{ g.label }}</h3>
+                <div class="tags">
+                  <template v-for="t in g.tags" :key="t.text">
+                    <RouterLink v-if="g.kind === 'Mer'" class="tag" :to="wishLink(t)" :title="wishTitle(t)">
+                      {{ t.text }}<span class="cnt">{{ t.people.length }}</span>
+                    </RouterLink>
+                    <span v-else class="tag" :title="wishTitle(t)">{{ t.text }}<span class="cnt">{{ t.people.length }}</span></span>
+                  </template>
+                </div>
+              </div>
+              <div v-if="targetRoles.length">
+                <h3 class="small">Vill utvecklas mot</h3>
+                <p v-for="p in targetRoles" :key="p.resourceId" class="small">
+                  <RouterLink :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>: {{ p.targetRole }}
+                </p>
+              </div>
+              <p class="faint xs">Från kompetensplanerna. Syns bara för planerare och admin. Håll muspekaren över ett märke för att se vilka.</p>
+            </div>
+          </section>
+
           <section v-if="team.links.length" class="card">
             <header class="card-head"><h2>Länkar</h2></header>
             <LinkList :links="team.links" />
@@ -359,6 +407,13 @@ const memberPct = (m) => {
   flex-direction: column;
 }
 /* De utfällda fortsätter raderna ovanför, med samma avstånd. */
+.team-wishes h3 {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+}
+.team-wishes p {
+  margin: 0;
+}
 .team-skills .tags.more {
   padding-top: 6px;
 }

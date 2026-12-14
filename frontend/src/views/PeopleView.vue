@@ -3,15 +3,17 @@
 // Varje kort leder till personsidan. Det personen valt att dölja visas inte här heller.
 // Kompetensfiltret (v1.16) väljer ur katalogen och kräver alla valda: /utvecklare?kompetens=Vue&kompetens=.NET.
 // Fokusområdet (v1.17) väljs i en lista: /utvecklare?fokus=frontend. Områdesansvariga visas då först.
+// Vill göra mer av (v1.22) bara för planerare: märkena från kompetensplanernas önskemål, /utvecklare?villmer=Vue.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, toastError, usePref } from '../store.js'
+import { store, canEdit, toastError, usePref } from '../store.js'
 import { monthLabel } from '../utils/pages.js'
 import { highlight } from '../utils/search.js'
 import { filterPeople, focusNames, freeHours, sortPeople, PEOPLE_SORTS } from '../utils/people.js'
 import { skillKey, topSkills } from '../utils/skills.js'
 import { fmt } from '../utils/format.js'
+import { moreTags, wantsMore } from '../utils/wishes.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
@@ -48,8 +50,14 @@ watch(
     if (next.join('\n') !== skills.value.join('\n')) skills.value = next
   },
 )
-watch([q, team, type, sortBy, inactive, skills, focus], () => {
+const more = ref(String(route.query.villmer ?? ''))
+watch(
+  () => route.query.villmer,
+  (v) => (more.value = String(v ?? '')),
+)
+watch([q, team, type, sortBy, inactive, skills, focus, more], () => {
   const query = { q: q.value.trim() || undefined, team: team.value || undefined, typ: type.value || undefined, fokus: focus.value || undefined }
+  if (more.value) query.villmer = more.value
   if (skills.value.length) query.kompetens = skills.value
   if (sortBy.value !== 'namn') query.sort = sortBy.value
   if (inactive.value) query.inaktiva = '1'
@@ -76,6 +84,31 @@ onMounted(async () => {
 })
 
 const people = computed(() => data.value?.people ?? [])
+// Önskemålen (v1.22): bara planerare och admin får dem.
+const wishPeople = ref([])
+const moreOptions = computed(() => {
+  const tags = moreTags(wishPeople.value)
+  // En länk med ett märke som ingen har längre visas ändå, så att filtret går att se och ta bort.
+  if (more.value && !tags.some((t) => t.key === skillKey(more.value))) tags.push({ key: skillKey(more.value), text: more.value, count: 0 })
+  return tags
+})
+watch(
+  canEdit,
+  (planner) => {
+    if (!planner) return (wishPeople.value = [])
+    api
+      .get('/api/people/wishes')
+      .then((dto) => {
+        wishPeople.value = dto.people
+        // ?villmer=vue visas som märket Vue i listan.
+        const tag = moreTags(dto.people).find((t) => t.key === skillKey(more.value))
+        if (tag) more.value = tag.text
+      })
+      .catch(() => (wishPeople.value = []))
+  },
+  { immediate: true },
+)
+const moreIds = computed(() => (more.value && canEdit.value ? wantsMore(wishPeople.value, skillKey(more.value)) : null))
 const teams = computed(() => {
   const m = new Map()
   for (const p of people.value) if (p.team) m.set(p.team.id, p.team)
@@ -86,7 +119,7 @@ const types = computed(() => [...new Set(people.value.map((p) => p.type))])
 const inactiveCount = computed(() => people.value.filter((p) => !p.isActive).length)
 const shown = computed(() =>
   sortPeople(
-    filterPeople(people.value, {
+    filterPeople(moreIds.value ? people.value.filter((p) => moreIds.value.has(p.id)) : people.value, {
       q: q.value,
       team: team.value,
       type: type.value,
@@ -98,8 +131,9 @@ const shown = computed(() =>
     focus.value,
   ),
 )
-const filtered = computed(() => !!(q.value.trim() || team.value || type.value || skills.value.length || focus.value))
+const filtered = computed(() => !!(q.value.trim() || team.value || type.value || skills.value.length || focus.value || more.value))
 function clearFilters() {
+  more.value = ''
   q.value = ''
   team.value = ''
   type.value = ''
@@ -166,6 +200,13 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
         <select v-model="focus" class="input">
           <option value="">Alla fokusområden</option>
           <option v-for="a in focusAreas" :key="a.id" :value="a.slug">{{ a.name }}</option>
+        </select>
+      </label>
+      <label v-if="canEdit && moreOptions.length" class="sel">
+        <span class="sr-only">Vill göra mer av</span>
+        <select v-model="more" class="input" title="Från kompetensplanernas önskemål. Syns bara för planerare och admin.">
+          <option value="">Vill göra mer av…</option>
+          <option v-for="t in moreOptions" :key="t.key" :value="t.text">Vill göra mer: {{ t.text }} ({{ t.count }})</option>
         </select>
       </label>
       <label v-if="inactiveCount" class="checkbox small">

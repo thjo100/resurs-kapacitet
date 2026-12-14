@@ -299,3 +299,15 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
     - Inställningar: Flera vill samma (1–50 personer) och Att följa upp (0–365 dagar) under Kompetensmatris › Inställningar.
     - Datamodell (bara tillägg, migreringen `Kompetensuppfoljning`): `CourseInterest` och `AppSettings.CourseCandidateThreshold` och `FollowUpWindowDays`.
     - API: `GET /api/competency/overview`, `GET /api/competency/matrix` och `matrix.xlsx` (Utbildning), `GET /api/competency/levels` (Planner eller Utbildning), `POST` och `DELETE /api/competency/courses/{id}/interest`.
+
+### Önskemål i planeringen (v1.22)
+
+47. ✅ **Önskemål i planeringen**
+    - Önskemålen kommer från varje aktiv persons senaste plan i en planperiod som har öppnat. Önskemål som markerats som inte längre aktuella räknas inte.
+    - **Matchning mot ett uppdrag** (`Services/Wishes.cs`, samma regler i `frontend/src/utils/wishes.js`): ett märke matchar när alla dess ord finns i följd i uppdragets applikationer (namn eller vald applikation), applikationernas teknikfält eller uppdragets namn. Orden jämförs som kompetenser (utan skiftläge, punkter och bindestreck), så Vue matchar Vue 3 och .NET matchar .NET 10, men Java matchar inte JavaScript. Kompetenser i katalogen räknas med sina andra stavningar och områden i matrisen med sina kopplade kompetenser. Teknikfält: länkar räknas inte, Ja blir fältets namn (Container), Nej räknas inte och ett värde utan bokstäver får fältets namn före (Node-version 22). Värdet uppdraget uppgraderar från räknas också. Kan hålla kurser i matchas inte.
+    - **Tilldela uppdrag** (`AllocationDialog.vue`): önskemålen som matchar visas i listan med resurser och i en ruta när en person är vald, med vad de matchade. Listan sorteras med Vill göra mer och Vill hjälpa till att bygga upp först och Vill inte jobba med och Vill göra mindre sist (kan stängas av).
+    - **Teamsidan:** kortet *Teamets önskemål*, märkena per lista med antal och vilka, och Vill utvecklas mot.
+    - **Utvecklare:** filtret *Vill göra mer av* (`?villmer=`).
+    - Bara planerare och admin. Personsidans kort Önskemål för planerare finns sedan v1.20.
+    - Datamodell: inget nytt.
+    - API: `GET /api/people/wishes?team=&assignment=` (Planner). Läsare, Teammedlem och samordnare utan grundrollen Planerare får 403.
