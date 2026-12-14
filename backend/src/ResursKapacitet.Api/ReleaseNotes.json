@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.20.0",
+    "date": "2026-12-14",
+    "title": "Min kompetensplan",
+    "items": [
+      { "type": "new", "text": "Min kompetensplan: varje utvecklare fyller i sin plan på sin personsida (länken Min kompetensplan i användarmenyn). Nyckelkompetenserna i kompetensmatrisen blir rader med Nu och Mål 0–5, nivåtexten under, förväntad nivå efter prioriteten och förändringen (Liten, Medel eller Stor ökad kunskap). Allt sparas automatiskt." },
+      { "type": "new", "text": "En rad där Mål skiljer sig från Nu är en förflyttning. Den får fältet Hur når jag dit?, ett datum för uppföljning, status (Planerad, Pågår, Klar, Pausad, Struken), vad som kan stå i vägen och förslag på delområden och kurser i matrisen. Uppföljningar skrivs i en logg på raden. Upp till 5 egna rader och rader mot en annan roll kan läggas till." },
+      { "type": "new", "text": "Önskemål: mål på 6 månader, 1–2 år och 5–10 år, roll att utvecklas mot, vad jag inte vill jobba med, vill göra mindre eller mer av, vill hjälpa till att bygga upp och kurser jag kan hålla. Önskemålen syns också för planerare, resten av planen bara för personen, utbildningssamordnare och admin." },
+      { "type": "new", "text": "Mina anteckningar: privata anteckningar på planen, som bara du ser. De hamnar inte i ändringsloggen och följer bara med i Excel-filen när du själv exporterar." },
+      { "type": "new", "text": "Lämna in, Markera som avstämd och anteckningar från avstämningen. Appen frågar innan en plan lämnas in med förflyttningar utan Hur eller med fler förflyttningar än rekommenderat. Nästa planperiod tar med målen, önskemålen och egna rader, och visar förra målet med Uppnått, Delvis eller Inte uppnått." },
+      { "type": "new", "text": "Ny sida Kompetensplaner för utbildningssamordnare och admin: alla planer i planperioden med status, ifyllda rader, förflyttningar och nästa uppföljning, och fliken Planperioder där perioder skapas, stängs och öppnas igen, med instruktion, sista dag, rekommenderat antal förflyttningar, resurstyper och team." },
+      { "type": "new", "text": "Exportera till Excel: planen som en .xlsx-fil med flikarna Kompetensplan, Önskemål, Uppföljning, Avstämning och Nivåskala, färdig att skriva ut. Skriv ut finns också direkt i webbläsaren." },
+      { "type": "improved", "text": "Personsidan visar ett kort med kompetensplanen för den som får se den. Ändringsloggen visar rader om kompetensplaner bara för personen själv, utbildningssamordnare och admin, och bara att planen ändrades, inte vad." }
+    ]
+  },
+  {
     "version": "1.19.0",
     "date": "2026-12-14",
     "title": "Kompetensmatrisen flyttar in",

@@ -573,6 +573,18 @@ Tester:
 
 Rollback till v1.19 går bra. Tabellerna läses inte av den äldre versionen.
 
+**Så blev det (v1.20.0, 2026-12-14):**
+
+- Som planerat: planperioder, planen på personsidan, förflyttningar med uppföljning, önskemål, Mina anteckningar, avstämning, samordnarens lista och Excel-exporten. Logiken ligger i `Services/CompetencyPlans.cs`, endpoints i `Endpoints/CompetencyPlanEndpoints.cs` och Excel i `Services/Xlsx/`.
+- **Rekommenderat antal förflyttningar** sparas som ett tal (högsta), och visas som "1–N".
+- Raderna har en typ (`Kind`: Trad, AnnanRoll, Egen) i stället för separata tabeller. Kommentarerna till önskemålen sparas som JSON på planen (`WishComments`).
+- Planen skapas när personen eller en samordnare öppnar den, inte när perioden skapas. Listan visar Ej påbörjad för personer utan plan eller med en tom plan.
+- Sparningar av samma person inom 30 minuter slås ihop till en rad i ändringsloggen.
+- **Flytta in i trädet** (en egen rad blir ett område i matrisen) är inte gjort. Samordnaren lägger till området i matrisen för hand.
+- Skriv ut använder webbläsarens utskrift med egen CSS. Excel-filen har eget utskriftsformat.
+- Demoläget har samma regler och demodata som servern. Excel-exporten finns inte i demoläget.
+- Planerna finns inte i JSON-exporten.
+
 ### v1.21 · Uppföljning och översikt för utbildningssamordnaren (storlek: medel)
 
 Innehåll:
