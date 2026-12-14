@@ -268,6 +268,155 @@ public class Course
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+// ---------------- Kompetensplaner (v1.20) ----------------
+
+/// <summary>Planens status: utkast, inlämnad (klar för avstämning) och avstämd (efter samtalet).</summary>
+public enum CompetencyPlanStatus { Utkast, Inlamnad, Avstamd }
+
+/// <summary>Status för en förflyttning.</summary>
+public enum CompetencyMoveStatus { Planerad, Pagar, Klar, Pausad, Struken }
+
+/// <summary>Var en rad i planen kommer ifrån: trädets nyckelkompetenser, ett annat träd eller personens egna.</summary>
+public enum CompetencyRowKind { Trad, AnnanRoll, Egen }
+
+/// <summary>Varför förra målet inte nåddes.</summary>
+public enum CompetencyHindrance { Tiden, Uppdragen, IngenKurs, Prioriteringar, Annat }
+
+/// <summary>Önskemålens listor: Vill inte jobba med, Vill göra mindre, Vill göra mer, Vill hjälpa till att bygga upp och Hålla kurser.</summary>
+public enum CompetencyWishKind { VillInte, Mindre, Mer, ByggaUpp, HallaKurs }
+
+/// <summary>Kan du tänka dig att hålla kurser?</summary>
+public enum CompetencyTeachWillingness { Garna, KanTankaMig, HelstInte }
+
+/// <summary>En planperiod, t.ex. Kompetensplan 2027. Samordnaren skapar, ändrar och stänger den.</summary>
+public class CompetencyPeriod
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public DateOnly OpensOn { get; set; }
+    public DateOnly DueOn { get; set; }
+    /// <summary>När perioden stängdes. En stängd period kan läsas men inte ändras.</summary>
+    public DateTime? ClosedAt { get; set; }
+    /// <summary>Instruktionen till alla, som sanerad HTML.</summary>
+    public string? InstructionsHtml { get; set; }
+    /// <summary>Rekommenderat antal förflyttningar, högst. Visas som "1–3".</summary>
+    public int RecommendedMoves { get; set; } = 3;
+    /// <summary>Föreslaget uppföljningsdatum för nya förflyttningar.</summary>
+    public DateOnly? DefaultFollowUpOn { get; set; }
+    /// <summary>Resurstyper som ingår, kommaseparerade. Null = Intern.</summary>
+    public string? ResourceTypes { get; set; }
+    /// <summary>Team som ingår, kommaseparerade id. Null = alla team.</summary>
+    public string? TeamIds { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>En persons kompetensplan i en planperiod. Syns bara för personen själv, samordnare och admin.</summary>
+public class CompetencyPlan
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int PeriodId { get; set; }
+    public CompetencyPeriod? Period { get; set; }
+    /// <summary>Trädet (rollen) som raderna kommer från.</summary>
+    public int? TreeId { get; set; }
+    /// <summary>Trädet för raderna mot en annan roll.</summary>
+    public int? OtherRoleTreeId { get; set; }
+    public CompetencyPlanStatus Status { get; set; } = CompetencyPlanStatus.Utkast;
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    /// <summary>Anteckningar från avstämningen. Samordnaren skriver, personen läser.</summary>
+    public string? ReviewNotesHtml { get; set; }
+    public string? GoalNow { get; set; }
+    public string? GoalTomorrow { get; set; }
+    public string? GoalFuture { get; set; }
+    public string? TargetRole { get; set; }
+    public CompetencyTeachWillingness? TeachWillingness { get; set; }
+    public string? TeachComment { get; set; }
+    /// <summary>Kommentarerna till önskemålens listor, som JSON-objekt med listans namn som nyckel.</summary>
+    public string? WishComments { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public string? UpdatedBy { get; set; }
+    public List<CompetencyPlanRow> Rows { get; set; } = [];
+    public List<CompetencyPlanWish> Wishes { get; set; } = [];
+}
+
+/// <summary>En rad i planen: en nyckelkompetens, en rad mot en annan roll eller en egen rad.</summary>
+public class CompetencyPlanRow
+{
+    public int Id { get; set; }
+    public int PlanId { get; set; }
+    public CompetencyPlan? Plan { get; set; }
+    public CompetencyRowKind Kind { get; set; }
+    /// <summary>Området i trädet. Null för egna rader och om området har tagits bort.</summary>
+    public int? NodeId { get; set; }
+    public CompetencyNode? Node { get; set; }
+    /// <summary>Namnet när raden skapades eller trädet senast lästes, så att planen finns kvar om området tas bort.</summary>
+    public string Title { get; set; } = "";
+    /// <summary>Rubriken: kompetenstypen, "Mot rollen Testare" eller "Egna rader".</summary>
+    public string Group { get; set; } = "";
+    public int? Current { get; set; }
+    public int? Target { get; set; }
+    public int? PreviousCurrent { get; set; }
+    public int? PreviousTarget { get; set; }
+    public string? HowText { get; set; }
+    public CompetencyHindrance? Hindrance { get; set; }
+    public string? HindranceText { get; set; }
+    public DateOnly? FollowUpOn { get; set; }
+    public CompetencyMoveStatus? MoveStatus { get; set; }
+    public int SortOrder { get; set; }
+    public List<CompetencyFollowUp> FollowUps { get; set; } = [];
+}
+
+/// <summary>Ett märke i önskemålen, t.ex. "Vill göra mer: GIS". Kopplat till ett område, en kompetens eller en applikation, eller fritext.</summary>
+public class CompetencyPlanWish
+{
+    public int Id { get; set; }
+    public int PlanId { get; set; }
+    public CompetencyPlan? Plan { get; set; }
+    public CompetencyWishKind Kind { get; set; }
+    public int? NodeId { get; set; }
+    public int? SkillId { get; set; }
+    public int? ApplicationId { get; set; }
+    /// <summary>Märkets text (namnet när det valdes).</summary>
+    public string Text { get; set; } = "";
+    /// <summary>Null = nytt i år. Satt på önskemål som kopierats från förra planperioden: är det fortfarande aktuellt?</summary>
+    public bool? StillRelevant { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>En rad i uppföljningsloggen för en förflyttning.</summary>
+public class CompetencyFollowUp
+{
+    public int Id { get; set; }
+    public int RowId { get; set; }
+    public CompetencyPlanRow? Row { get; set; }
+    public DateOnly Date { get; set; }
+    public string AuthorName { get; set; } = "";
+    public string Text { get; set; } = "";
+    public CompetencyMoveStatus? StatusAfter { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Mina anteckningar: bara personen själv ser dem. Inte admin och inte samordnaren. De kommer inte med i
+/// JSON-exporten och skrivs inte i ändringsloggen.
+/// </summary>
+public class PrivateNote
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Förflyttningen anteckningen hör till, om någon.</summary>
+    public int? RowId { get; set; }
+    public CompetencyPlanRow? Row { get; set; }
+    public string Text { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Profilbild för en personsida. Egen tabell så att resurslistorna inte läser in bilderna.</summary>
 public class ProfilePhoto
 {

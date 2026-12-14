@@ -371,3 +371,111 @@ export function courseIcs(c, teacher = c.teacherResource?.name || c.teacherName)
     .filter(Boolean)
     .join('\r\n')
 }
+
+// ---------------- Kompetensplaner (v1.20) ----------------
+// Samma regler som Services/CompetencyPlans.cs, med samma testfall.
+
+/** Förändringen från Nu till Mål: 1 steg Liten, 2 Medel, 3 eller fler Stor ökad kunskap. Nedåt blir det nedtrappning. */
+export function planChange(current, target) {
+  if (current == null || target == null) return null
+  const d = target - current
+  if (d === 0) return 'Ingen förändring'
+  const size = Math.abs(d) === 1 ? 'Liten' : Math.abs(d) === 2 ? 'Medel' : 'Stor'
+  return d > 0 ? `${size} ökad kunskap` : `${size} nedtrappning`
+}
+
+/** En förflyttning är en rad där Mål skiljer sig från Nu. */
+export const isMove = (current, target) => current != null && target != null && current !== target
+
+export const countMoves = (rows) => (rows ?? []).filter((r) => isMove(r.current, r.target)).length
+
+/** Nåddes förra målet? Uppnått, Delvis eller Inte uppnått. Null när förra året inte var en förflyttning eller Nu saknas. */
+export function planResult(previousCurrent, previousTarget, current) {
+  if (previousTarget == null || current == null) return null
+  if (previousCurrent != null && previousCurrent === previousTarget) return null
+  const down = previousCurrent != null && previousTarget < previousCurrent
+  if (down ? current <= previousTarget : current >= previousTarget) return 'Uppnått'
+  if (previousCurrent != null && (down ? current < previousCurrent : current > previousCurrent)) return 'Delvis'
+  return 'Inte uppnått'
+}
+
+/** Raden räknas om: förändring, förflyttning och resultat. */
+export function recalcRow(row) {
+  row.change = planChange(row.current, row.target)
+  row.isMove = isMove(row.current, row.target)
+  row.result = planResult(row.previousCurrent, row.previousTarget, row.current)
+  return row
+}
+
+/** Raderna grupperade på sin rubrik (kompetenstyp, Mot rollen X, Egna rader), i radernas ordning. */
+export function groupRows(rows) {
+  const groups = []
+  for (const r of rows ?? []) {
+    const last = groups[groups.length - 1]
+    if (last && last.group === r.group) last.rows.push(r)
+    else groups.push({ group: r.group, rows: [r] })
+  }
+  return groups
+}
+
+export const PLAN_STATUS = {
+  EjPaborjad: 'Ej påbörjad',
+  Utkast: 'Utkast',
+  Inlamnad: 'Inlämnad',
+  Avstamd: 'Avstämd',
+}
+
+export const MOVE_STATUSES = [
+  { value: 'Planerad', label: 'Planerad' },
+  { value: 'Pagar', label: 'Pågår' },
+  { value: 'Klar', label: 'Klar' },
+  { value: 'Pausad', label: 'Pausad' },
+  { value: 'Struken', label: 'Struken' },
+]
+export const moveStatusLabel = (s) => MOVE_STATUSES.find((x) => x.value === s)?.label ?? ''
+
+export const HINDRANCES = [
+  { value: 'Tiden', label: 'Tiden räckte inte' },
+  { value: 'Uppdragen', label: 'Uppdragen gav inget tillfälle' },
+  { value: 'IngenKurs', label: 'Ingen passande kurs' },
+  { value: 'Prioriteringar', label: 'Ändrade prioriteringar' },
+  { value: 'Annat', label: 'Annat' },
+]
+
+export const WISH_KINDS = [
+  { value: 'VillInte', label: 'Vill inte jobba med' },
+  { value: 'Mindre', label: 'Vill göra mindre' },
+  { value: 'Mer', label: 'Vill göra mer' },
+  { value: 'ByggaUpp', label: 'Vill hjälpa till att bygga upp' },
+]
+export const wishKindLabel = (k) => WISH_KINDS.find((x) => x.value === k)?.label ?? 'Kan hålla kurser i'
+
+export const TEACH = [
+  { value: 'Garna', label: 'Gärna' },
+  { value: 'KanTankaMig', label: 'Kan tänka mig' },
+  { value: 'HelstInte', label: 'Helst inte' },
+]
+
+/** Antal ifyllda rader (Nu eller Mål satt). */
+export const filledRows = (rows) => (rows ?? []).filter((r) => r.current != null || r.target != null).length
+
+/** "2 förflyttningar · rekommenderat 1–3", och om antalet är fler än det rekommenderade. */
+export function movesText(moves, recommended) {
+  const word = moves === 1 ? 'förflyttning' : 'förflyttningar'
+  return { text: `${moves} ${word} · rekommenderat 1–${recommended}`, over: moves > recommended }
+}
+
+/** Raderna som PUT vill ha dem. Egna rader utan id skickas utan id och skapas. */
+export function rowRequests(rows) {
+  return rows.map((r) => ({
+    id: r.id || null,
+    title: r.title,
+    current: r.current,
+    target: r.target,
+    howText: r.howText || null,
+    hindrance: r.hindrance || null,
+    hindranceText: r.hindranceText || null,
+    followUpOn: r.followUpOn || null,
+    moveStatus: r.moveStatus || null,
+  }))
+}

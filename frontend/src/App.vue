@@ -18,6 +18,7 @@ import {
   toastError,
   toast,
   loadFeedbackSummary,
+  isCoordinator,
 } from './store.js'
 import { api } from './api.js'
 import { ROLES, fmtTime } from './utils/format.js'
@@ -50,7 +51,7 @@ const nav = computed(() =>
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
     { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase', match: ['assignments', 'assignment'] },
     { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
-    { to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit'] },
+    { to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit', 'competency-plan'] },
     {
       to: '/applikationer',
       name: 'applications',
@@ -59,6 +60,7 @@ const nav = computed(() =>
       match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
     },
     { to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
+    isCoordinator.value && { to: '/kompetensplaner', name: 'competency-plans', label: 'Kompetensplaner', icon: 'target' },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
@@ -224,6 +226,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="userMenu = false">
               <Icon name="user" :size="16" /> Min sida
             </RouterLink>
+            <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
+              <Icon name="target" :size="16" /> Min kompetensplan
+            </RouterLink>
             <button class="menu-item" @click="((pwOpen = true), (userMenu = false))"><Icon name="key" :size="16" /> Byt lösenord</button>
             <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="16" /> Återställ demodata</button>
             <button class="menu-item" @click="doLogout"><Icon name="logout" :size="16" /> Logga ut</button>
@@ -306,6 +311,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         </button>
         <RouterLink v-if="store.me?.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="moreOpen = false">
           <Icon name="user" :size="18" /> Min sida
+        </RouterLink>
+        <RouterLink v-if="store.me?.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="moreOpen = false">
+          <Icon name="target" :size="18" /> Min kompetensplan
         </RouterLink>
         <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="18" /> Återställ demodata</button>
         <button v-if="store.me" class="menu-item" @click="doLogout"><Icon name="logout" :size="18" /> Logga ut</button>

@@ -198,6 +198,7 @@ app.MapContactEndpoints();
 app.MapSkillEndpoints();
 app.MapFocusAreaEndpoints();
 app.MapCompetencyEndpoints();
+app.MapCompetencyPlanEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

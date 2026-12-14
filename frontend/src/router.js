@@ -1,5 +1,6 @@
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { store, loadMe } from './store.js'
+import { userIsCoordinator } from './utils/roles.js'
 
 const routes = [
   { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { title: 'Översikt' } },
@@ -22,6 +23,18 @@ const routes = [
     name: 'person-edit',
     component: () => import('./views/PersonEditView.vue'),
     meta: { title: 'Redigera sidan', requiresLogin: true },
+  },
+  {
+    path: '/person/:slug/kompetensplan',
+    name: 'competency-plan',
+    component: () => import('./views/CompetencyPlanView.vue'),
+    meta: { title: 'Kompetensplan', requiresLogin: true },
+  },
+  {
+    path: '/kompetensplaner',
+    name: 'competency-plans',
+    component: () => import('./views/CompetencyPlansView.vue'),
+    meta: { title: 'Kompetensplaner', requiresLogin: true, requiresCoordinator: true },
   },
   { path: '/applikationer', name: 'applications', component: () => import('./views/ApplicationsView.vue'), meta: { title: 'Applikationer' } },
   {
@@ -76,6 +89,7 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { till: to.fullPath } }
   }
   if (to.meta.requiresLogin && !store.me) return { name: 'login', query: { till: to.fullPath } }
+  if (to.meta.requiresCoordinator && !userIsCoordinator(store.me)) return { name: 'overview' }
 })
 
 router.afterEach((to) => {

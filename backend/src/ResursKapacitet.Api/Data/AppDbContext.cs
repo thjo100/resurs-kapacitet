@@ -40,6 +40,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CompetencyNodeLink> CompetencyNodeLinks => Set<CompetencyNodeLink>();
     public DbSet<CompetencyNodeSkill> CompetencyNodeSkills => Set<CompetencyNodeSkill>();
     public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CompetencyPeriod> CompetencyPeriods => Set<CompetencyPeriod>();
+    public DbSet<CompetencyPlan> CompetencyPlans => Set<CompetencyPlan>();
+    public DbSet<CompetencyPlanRow> CompetencyPlanRows => Set<CompetencyPlanRow>();
+    public DbSet<CompetencyPlanWish> CompetencyPlanWishes => Set<CompetencyPlanWish>();
+    public DbSet<CompetencyFollowUp> CompetencyFollowUps => Set<CompetencyFollowUp>();
+    public DbSet<PrivateNote> PrivateNotes => Set<PrivateNote>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -387,6 +393,60 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Start);
             e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.TeacherResource).WithMany().HasForeignKey(x => x.TeacherResourceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Kompetensplaner (v1.20). Allt tas bort tillsammans med resursen.
+        b.Entity<CompetencyPeriod>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(Services.CompetencyPlans.NameMaxLength).IsRequired();
+            e.Property(x => x.InstructionsHtml).HasMaxLength(Services.RichText.MaxLength);
+            e.Property(x => x.ResourceTypes).HasMaxLength(200);
+            e.Property(x => x.TeamIds).HasMaxLength(1000);
+        });
+        b.Entity<CompetencyPlan>(e =>
+        {
+            e.HasIndex(x => new { x.ResourceId, x.PeriodId }).IsUnique();
+            e.HasIndex(x => x.PeriodId);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Period).WithMany().HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.ReviewedBy).HasMaxLength(120);
+            e.Property(x => x.UpdatedBy).HasMaxLength(120);
+            e.Property(x => x.ReviewNotesHtml).HasMaxLength(Services.RichText.MaxLength);
+            e.Property(x => x.GoalNow).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+            e.Property(x => x.GoalTomorrow).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+            e.Property(x => x.GoalFuture).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+            e.Property(x => x.TargetRole).HasMaxLength(Services.Competency.TitleMaxLength);
+            e.Property(x => x.TeachComment).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+            e.Property(x => x.WishComments).HasMaxLength(8000);
+        });
+        b.Entity<CompetencyPlanRow>(e =>
+        {
+            e.HasIndex(x => new { x.PlanId, x.SortOrder });
+            e.HasOne(x => x.Plan).WithMany(p => p.Rows).HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+            // Tas området bort finns raden kvar med sitt namn.
+            e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Title).HasMaxLength(Services.Competency.TitleMaxLength).IsRequired();
+            e.Property(x => x.Group).HasMaxLength(Services.Competency.TitleMaxLength + 20).IsRequired();
+            e.Property(x => x.HowText).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+            e.Property(x => x.HindranceText).HasMaxLength(Services.CompetencyPlans.TextMaxLength);
+        });
+        b.Entity<CompetencyPlanWish>(e =>
+        {
+            e.HasOne(x => x.Plan).WithMany(p => p.Wishes).HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Text).HasMaxLength(Services.Competency.TitleMaxLength).IsRequired();
+        });
+        b.Entity<CompetencyFollowUp>(e =>
+        {
+            e.HasOne(x => x.Row).WithMany(r => r.FollowUps).HasForeignKey(x => x.RowId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.AuthorName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Text).HasMaxLength(Services.CompetencyPlans.TextMaxLength).IsRequired();
+        });
+        b.Entity<PrivateNote>(e =>
+        {
+            e.HasIndex(x => x.ResourceId);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Row).WithMany().HasForeignKey(x => x.RowId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.Text).HasMaxLength(Services.CompetencyPlans.NoteMaxLength).IsRequired();
         });
 
         b.Entity<AppSettings>(e =>

@@ -231,6 +231,7 @@ Delen `focusAreas` beskriver fokusområdena och vilka som är områdesansvariga.
 ## Kompetensmatris (från v1.19)
 
 Delen `competencyModel` beskriver kompetensmatrisens träd och kurser. Exporten skriver hela matrisen.
+Kompetensplanerna (v1.20), planperioderna och Mina anteckningar ingår inte i JSON-exporten. De är personliga och finns bara i databasen och i säkerhetskopian.
 
 ```jsonc
 "competencyModel": {

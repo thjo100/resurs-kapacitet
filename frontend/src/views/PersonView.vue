@@ -18,6 +18,7 @@ import SubstituteBadge from '../components/SubstituteBadge.vue'
 import { defaultCode } from '../utils/timecode.js'
 import { dateText, nextChange, periodText } from '../utils/employment.js'
 import { todayIso } from '../utils/lifecycle.js'
+import { PLAN_STATUS, countMoves, filledRows, wishKindLabel } from '../utils/competency.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,6 +81,35 @@ const periods = computed(() => (person.value?.employmentPeriods ?? []).filter((x
 const focusAreas = computed(() => person.value?.focusAreas ?? [])
 const responsibleFor = computed(() => focusAreas.value.filter((f) => f.isResponsible))
 const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : 'Redigera sidan'))
+
+// Kompetensplanen (v1.20): personen själv, samordnare och admin ser planen, planerare bara önskemålen.
+// Andra får 404 och ser inget kort. Ingen öppen planperiod ger null.
+const competencyPlan = ref(undefined)
+watch(
+  () => [person.value?.id, store.me?.id],
+  async ([id, me]) => {
+    competencyPlan.value = undefined
+    if (!id || !me) return
+    try {
+      competencyPlan.value = await api.get(`/api/people/${id}/competency-plan`)
+    } catch {
+      competencyPlan.value = undefined
+    }
+  },
+  { immediate: true },
+)
+const planWishes = computed(() => {
+  const p = competencyPlan.value
+  if (!p) return []
+  const groups = []
+  for (const w of p.wishes.filter((x) => x.stillRelevant !== false)) {
+    const label = wishKindLabel(w.kind)
+    const g = groups.find((x) => x.label === label)
+    if (g) g.items.push(w.text)
+    else groups.push({ label, items: [w.text] })
+  }
+  return groups
+})
 </script>
 
 <template>
@@ -219,6 +249,43 @@ const editLabel = computed(() => (person.value?.isSelf ? 'Redigera min sida' : '
             <div v-else class="card-body muted small">
               Lägg till länkar till till exempel GitHub, din kalender eller en blogg.
               <RouterLink :to="`/person/${person.slug}/redigera`">Lägg till länk</RouterLink>
+            </div>
+          </section>
+
+          <section v-if="competencyPlan" class="card plan-card">
+            <header class="card-head">
+              <h2>{{ competencyPlan.access === 'full' ? 'Kompetensplan' : 'Önskemål' }}</h2>
+              <span class="muted small">{{ competencyPlan.period.name }}</span>
+            </header>
+            <div class="card-body stack">
+              <template v-if="competencyPlan.access === 'full'">
+                <p class="plan-line">
+                  <span class="badge plan-status" :class="`s-${competencyPlan.status}`">{{ PLAN_STATUS[competencyPlan.status] }}</span>
+                  <span class="muted small">
+                    {{ filledRows(competencyPlan.rows) }} av {{ competencyPlan.rows.length }} rader ifyllda ·
+                    {{ countMoves(competencyPlan.rows) }} förflyttningar
+                  </span>
+                </p>
+                <RouterLink class="btn sm" :class="{ primary: competencyPlan.isSelf && competencyPlan.status === 'Utkast' }" :to="`/person/${person.slug}/kompetensplan`">
+                  {{ competencyPlan.isSelf && competencyPlan.status === 'Utkast' ? 'Fyll i din plan' : 'Öppna planen' }}
+                </RouterLink>
+                <p class="muted small">Syns för {{ competencyPlan.isSelf ? 'dig' : person.name }}, utbildningssamordnare och admin.</p>
+              </template>
+              <template v-else>
+                <p v-if="competencyPlan.goalNow" class="small">{{ competencyPlan.goalNow }}</p>
+                <dl v-if="planWishes.length || competencyPlan.targetRole" class="dl small">
+                  <template v-if="competencyPlan.targetRole">
+                    <dt>Vill utvecklas mot</dt>
+                    <dd>{{ competencyPlan.targetRole }}</dd>
+                  </template>
+                  <template v-for="g in planWishes" :key="g.label">
+                    <dt>{{ g.label }}</dt>
+                    <dd>{{ g.items.join(', ') }}</dd>
+                  </template>
+                </dl>
+                <p v-else-if="!competencyPlan.goalNow" class="muted small">Inga önskemål ifyllda.</p>
+                <RouterLink class="small" :to="`/person/${person.slug}/kompetensplan`">Alla önskemål</RouterLink>
+              </template>
             </div>
           </section>
 
@@ -399,5 +466,31 @@ tfoot th {
   .year-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+.plan-card .stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: flex-start;
+}
+.plan-card p {
+  margin: 0;
+}
+.plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plan-status {
+  background: var(--surface-3);
+}
+.plan-status.s-Inlamnad {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.plan-status.s-Avstamd {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 </style>
