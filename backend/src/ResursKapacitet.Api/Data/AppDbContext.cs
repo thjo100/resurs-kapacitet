@@ -36,6 +36,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApplicationAssignment> ApplicationAssignments => Set<ApplicationAssignment>();
     public DbSet<Feedback> Feedback => Set<Feedback>();
     public DbSet<Contact> Contacts => Set<Contact>();
+    public DbSet<CompetencyNode> CompetencyNodes => Set<CompetencyNode>();
+    public DbSet<CompetencyNodeLink> CompetencyNodeLinks => Set<CompetencyNodeLink>();
+    public DbSet<CompetencyNodeSkill> CompetencyNodeSkills => Set<CompetencyNodeSkill>();
+    public DbSet<Course> Courses => Set<Course>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -346,6 +350,50 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Substitute).WithMany().HasForeignKey(x => x.SubstituteId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        b.Entity<AppSettings>(e => e.Property(x => x.Id).ValueGeneratedNever());
+        // Kompetensmatrisen (v1.19).
+        b.Entity<CompetencyNode>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(Services.Competency.TitleMaxLength).IsRequired();
+            e.Property(x => x.DescriptionHtml).HasMaxLength(Services.RichText.MaxLength);
+            e.Property(x => x.CompetencyType).HasMaxLength(Services.Competency.TypeMaxLength);
+            e.Property(x => x.ExternalId).HasMaxLength(60);
+            e.HasIndex(x => x.ExternalId);
+            e.HasIndex(x => new { x.ParentId, x.SortOrder });
+            e.HasOne(x => x.Parent).WithMany(p => p.Children).HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Cascade);
+            // Tas fokusområdet bort finns området kvar utan koppling.
+            e.HasOne(x => x.FocusArea).WithMany().HasForeignKey(x => x.FocusAreaId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<CompetencyNodeLink>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(Services.Competency.TitleMaxLength).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(Services.Competency.UrlMaxLength).IsRequired();
+            e.HasOne(x => x.Node).WithMany(n => n.Links).HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<CompetencyNodeSkill>(e =>
+        {
+            e.HasKey(x => new { x.NodeId, x.SkillId });
+            e.HasIndex(x => x.SkillId);
+            e.HasOne(x => x.Node).WithMany(n => n.Skills).HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Skill).WithMany().HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<Course>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(Services.Competency.TitleMaxLength).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(Services.Competency.UrlMaxLength);
+            e.Property(x => x.TeacherName).HasMaxLength(Services.Competency.TitleMaxLength);
+            e.Property(x => x.Description).HasMaxLength(Services.Competency.CourseDescriptionMaxLength);
+            e.Property(x => x.ExternalId).HasMaxLength(60);
+            e.HasIndex(x => x.ExternalId);
+            e.HasIndex(x => x.Start);
+            e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.TeacherResource).WithMany().HasForeignKey(x => x.TeacherResourceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<AppSettings>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.CompetencyLevels).HasMaxLength(4000);
+            e.Property(x => x.CompetencyTypes).HasMaxLength(1000);
+        });
     }
 }

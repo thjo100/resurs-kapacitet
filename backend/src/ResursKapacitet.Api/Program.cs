@@ -197,6 +197,7 @@ app.MapFeedbackEndpoints();
 app.MapContactEndpoints();
 app.MapSkillEndpoints();
 app.MapFocusAreaEndpoints();
+app.MapCompetencyEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

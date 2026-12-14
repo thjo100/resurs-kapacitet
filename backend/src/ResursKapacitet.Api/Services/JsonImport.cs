@@ -91,7 +91,8 @@ public record Dataset(
     int? Year, DatasetSettings? Settings, List<DatasetTeam>? Teams, List<DatasetResource>? Resources,
     List<DatasetObject>? Objects, List<DatasetAssignment>? Assignments, List<DatasetAllocation>? Allocations,
     List<DatasetApplicationField>? ApplicationFields = null, List<DatasetApplication>? Applications = null,
-    List<DatasetContactPerson>? Contacts = null, List<DatasetSkill>? Skills = null, List<DatasetFocusArea>? FocusAreas = null);
+    List<DatasetContactPerson>? Contacts = null, List<DatasetSkill>? Skills = null, List<DatasetFocusArea>? FocusAreas = null,
+    DatasetCompetencyModel? CompetencyModel = null);
 
 public record DatasetImportResult(
     bool Applied, int Teams, int Resources, int Objects, int Assignments, int Allocations,
@@ -383,6 +384,10 @@ public static class JsonImport
             hours += f.Hours.Sum();
         }
 
+        // ---- Kompetensmatrisen (v1.19), sist så att kompetenser, fokusområden och personer finns ----
+        var nCompetency = ds.CompetencyModel is { } cm
+            ? await CompetencyImport.ApplyDatasetAsync(db, cm, catalog, focusAreas, resources, errors) : 0;
+
         // Importen är allt-eller-inget: vid fel eller torrkörning rullas allt tillbaka.
         var apply = !dryRun && errors.Count == 0;
         if (apply)
@@ -395,7 +400,8 @@ public static class JsonImport
                           (ds.Applications is { Count: > 0 } ? $", {ds.Applications.Count} applikationer ({nApps} nya)" : "") +
                           (ds.Contacts is { Count: > 0 } ? $", {ds.Contacts.Count} kontaktpersoner ({nContacts} nya)" : "") +
                           (ds.Skills is { Count: > 0 } ? $", {ds.Skills.Count} kompetenser ({nSkills} nya)" : "") +
-                          (ds.FocusAreas is { Count: > 0 } ? $", {ds.FocusAreas.Count} fokusområden ({nFocus} nya)" : ""),
+                          (ds.FocusAreas is { Count: > 0 } ? $", {ds.FocusAreas.Count} fokusområden ({nFocus} nya)" : "") +
+                          (ds.CompetencyModel?.Nodes is { Count: > 0 } cn ? $", {cn.Count} områden i kompetensmatrisen ({nCompetency} nya)" : ""),
             });
             await db.SaveChangesAsync();
             await SkillCatalog.PruneAsync(db);
@@ -924,7 +930,8 @@ public static class JsonImport
                     s.Aliases.Count == 0 ? null : s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList())).ToList(),
             focusAreas.Count == 0 ? null : focusAreas.Select(a => new DatasetFocusArea(a.Name, a.Description, a.IsActive ? null : false,
                 a.Resources.Where(l => l.IsResponsible).Select(l => l.Resource!.Name).Order(ApplicationViews.Swedish).ToList() is { Count: > 0 } rs
-                    ? rs : null)).ToList());
+                    ? rs : null)).ToList(),
+            await CompetencyImport.ExportAsync(db));
     }
 
     private static List<DatasetOptionLifecycle>? LifecycleOf(ApplicationField f)

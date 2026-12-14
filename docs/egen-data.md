@@ -6,7 +6,7 @@ Kommentarer (`//`) och avslutande komma är tillåtna.
 
 ## Regler
 
-- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`, `focusAreas`.
+- Alla delar är valfria: `settings`, `teams`, `resources`, `objects`, `assignments`, `allocations`, `applicationFields`, `applications`, `contacts`, `skills`, `focusAreas`, `competencyModel`.
 - Poster matchas på **namn** (skiftlägesokänsligt). Finns de uppdateras de med de fält du anger, annars skapas de. **Inget raderas.**
   Det betyder att samma fil kan köras flera gånger och att du kan läsa in en liten fil med bara ändringar.
 - `allocations.hours` är exakt 12 heltal (JAN–DEC) och **ersätter** timmarna för den raden och det året.
@@ -227,6 +227,31 @@ Delen `focusAreas` beskriver fokusområdena och vilka som är områdesansvariga.
   Områden personen är ansvarig för behålls och räknas in bland de tre. Okända eller inaktiva områden och fler än
   tre ger ett fel. Utelämnad lämnar personens fokusområden orörda, och `[]` tar bort de egna.
 - Exporten skriver bara de egna i `profile.focusAreas`. Det personen är ansvarig för står i `focusAreas[].responsible`.
+
+## Kompetensmatris (från v1.19)
+
+Delen `competencyModel` beskriver kompetensmatrisens träd och kurser. Exporten skriver hela matrisen.
+
+```jsonc
+"competencyModel": {
+  "nodes": [   // i dokumentordning: området ovanför står alltid före
+    { "id": "12", "title": "Utvecklare" },
+    { "id": "13", "parentId": "12", "title": "Grunder i C#", "priority": "Hög", "keyCompetency": true,
+      "competencyType": "Kärnkompetens", "skills": ["C#"], "focusArea": "Backend",
+      "description": "<p>Språket och plattformen.</p>", "links": [{ "label": "Docs", "url": "https://learn.microsoft.com" }] }
+  ],
+  "courses": [
+    { "id": "3", "nodeId": "13", "title": "Async/await", "start": "2026-12-15T13:00:00", "end": "2026-12-15T15:00:00",
+      "url": "https://teams.microsoft.com/…", "teacherResource": "Kalle Anka" }
+  ]
+}
+```
+
+- `id` matchas mot det gamla id:t från importen och mot appens eget id. Finns det inte skapas området. Importen lägger
+  till och uppdaterar, men tar inte bort något. Ordningen bland syskonen följer filen.
+- `priority`: Hög, Medel, Låg, Ingen (eller 1, 2, 3, 0). Exporten skriver `Hog`, `Medel`, `Lag` och `Ingen`. `skills` är namn i kompetenskatalogen och `focusArea` ett
+  fokusområdes namn. Okända namn ger ett fel. En okänd `competencyType` läggs till i inställningarna.
+- `teacherResource` är en resurs namn, `teacher` en fritext. En nyckelkompetens får inte ligga under en annan.
 
 ## Två sätt att använda filen
 

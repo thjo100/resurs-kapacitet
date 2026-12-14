@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.19.0",
+    "date": "2026-12-14",
+    "title": "Kompetensmatrisen flyttar in",
+    "items": [
+      { "type": "new", "text": "Ny sida Kompetensmatris i menyn. Trädet visas som en karta med sök, zoom, Expandera alla och Fäll ihop. Finns flera träd väljs de i en meny. Läget Lista visar trädet som en indragen lista, också för skärmläsare, och på mobil visas alltid listan." },
+      { "type": "new", "text": "Ett klick på en ruta öppnar en panel med beskrivning, länkar, prioritet med förväntad nivå, nyckelkompetens och kompetenstyp, kopplade kompetenser med antal personer, fokusområde med områdesansvariga och kommande kurser." },
+      { "type": "new", "text": "Utbildningssamordnare och admin ändrar matrisen: + lägger till ett underområde direkt i trädet (klistra in flera rader för att lägga till många), pilarna eller dra och släpp flyttar, och pennan öppnar dialogen med prioritet (Hög, Medel, Låg, Ingen), beskrivning, länkar, nyckelkompetens med kompetenstyp, kopplade kompetenser från katalogen och fokusområde. En nyckelkompetens kan inte ligga under en annan." },
+      { "type": "new", "text": "Kod-vyn (F7) visar trädet som text med indrag. Tab och Skift+Tab ändrar nivån, [Hög], [Medel] och [Låg] sätter prioritet, och [1], [2], [3] fungerar också. Innan något sparas visas vad som ändras, och appen frågar innan områden tas bort. Områden som byter namn eller flyttas behåller beskrivning, kopplingar och kurser." },
+      { "type": "new", "text": "Kurser: etikett på rutan och en remsa överst med kommande kurser. Popupen har Anslut i Teams, Lägg till i kalender (.ics) och Tidigare kurser. Kursledaren kan vara fritext eller en person, som då länkas till personsidan." },
+      { "type": "new", "text": "Fliken Inställningar på sidan: texterna för nivåerna 0–5 och kompetenstyperna (från start Kärnkompetens och Breddkompetens). En typ som byter namn ändras på alla områden." },
+      { "type": "new", "text": "Admin › Import och export: Kompetensmatris (JSON från den gamla appen). Förhandsvisningen visar antal områden och kurser, hur prioriteterna översätts (1 Hög, 2 Medel, 3 Låg) och noderna Områdesansvarig med förslag på fokusområde. Importen kan köras igen utan dubbletter." },
+      { "type": "improved", "text": "JSON-exporten och importen har den nya delen competencyModel med områden och kurser. När kompetenser slås ihop i Admin › Kompetenser följer kopplingarna i matrisen med." }
+    ]
+  },
+  {
     "version": "1.18.1",
     "date": "2026-12-12",
     "title": "Rättningar i Backlogg och Tilldela uppdrag",

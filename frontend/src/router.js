@@ -43,6 +43,12 @@ const routes = [
     component: () => import('./views/ApplicationEditView.vue'),
     meta: { title: 'Redigera applikation', requiresRole: ['Admin', 'Planerare'] },
   },
+  {
+    path: '/kompetensmatris',
+    name: 'competency',
+    component: () => import('./views/CompetencyMatrixView.vue'),
+    meta: { title: 'Kompetensmatris' },
+  },
   { path: '/sok', name: 'search', component: () => import('./views/SearchView.vue'), meta: { title: 'Sök' } },
   { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg' } },
   { path: '/nyheter', name: 'news', component: () => import('./views/NewsView.vue'), meta: { title: 'Nyheter' } },
