@@ -58,6 +58,7 @@ const nav = computed(() =>
       icon: 'layers',
       match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
     },
+    { to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },

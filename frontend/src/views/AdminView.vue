@@ -15,6 +15,7 @@ import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import ContactsAdmin from '../components/ContactsAdmin.vue'
 import SkillsAdmin from '../components/SkillsAdmin.vue'
 import FocusAreasAdmin from '../components/FocusAreasAdmin.vue'
+import CompetencyImport from '../components/CompetencyImport.vue'
 import ContactName from '../components/ContactName.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import Icon from '../components/Icon.vue'
@@ -408,7 +409,8 @@ async function copyYear() {
             <header class="card-head"><Icon name="upload" :size="16" /><h3>Importera JSON</h3></header>
             <div class="card-body stack">
               <p class="muted small">
-                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer, kontaktpersoner och fördelning). Poster matchas på namn och uppdateras
+                Hela verksamhetsdatan (team, resurser, objekt, uppdrag med tidkoder, applikationer, kontaktpersoner, fördelning och
+                kompetensmatrisen). Poster matchas på namn och uppdateras
                 eller skapas, inget raderas.
                 Fungerar på filen från <em>Exportera → Verksamhetsdata (JSON)</em>. Ett fel i filen betyder att ingenting sparas.
               </p>
@@ -429,6 +431,7 @@ async function copyYear() {
               </div>
             </div>
           </section>
+          <CompetencyImport />
           <section class="card">
             <header class="card-head"><Icon name="download" :size="16" /><h3>Exportera</h3></header>
             <div class="card-body stack">

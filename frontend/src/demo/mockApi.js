@@ -7,6 +7,7 @@ import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
+import { parseOutline, parsePriority, priorityLabel } from '../utils/competency.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
 // eslint-disable-next-line no-undef
@@ -899,6 +900,8 @@ function migrate(d) {
   d.skillDistinct ??= []
   // Demodata från före v1.17 saknar fokusområden.
   if (!d.focusAreas) seedFocus(d)
+  // Demodata från före v1.19 saknar kompetensmatrisen.
+  if (!d.cmNodes) seedCompetency(d)
   // Demodata från före v1.8 saknar tidkoder och applikationsregistret.
   if (!d.appFields) seedRegister(d)
   // Demodata från före v1.9 saknar livscykel på fältvärdena.
@@ -1395,6 +1398,8 @@ on('POST', '/api/skills/:id/merge', (_, b, id) => {
     const other = a === from.id ? b : a
     if (other !== into.id && !hasPair(into.id, other)) db.skillDistinct.push(pairOf(into.id, other))
   }
+  // Kopplingarna i kompetensmatrisen (v1.19) flyttas till into.
+  for (const n of db.cmNodes ?? []) if (n.skillIds?.includes(from.id)) n.skillIds = [...new Set(n.skillIds.map((x) => (x === from.id ? into.id : x)))]
   db.skillCatalog = db.skillCatalog.filter((s) => s !== from)
   dropPairs()
   log(SKILL, into.id, 'Ändrad', `Kompetensen ${from.name} slogs ihop med ${into.name} (${peopleText(n)})`)
@@ -1409,6 +1414,7 @@ on('DELETE', '/api/skills/:id', (_, __, id) => {
   const skill = skillById(id)
   const n = holders(skill).length
   renameInPeople(skill.name, null)
+  for (const n of db.cmNodes ?? []) if (n.skillIds?.includes(skill.id)) n.skillIds = n.skillIds.filter((x) => x !== skill.id)
   db.skillCatalog = db.skillCatalog.filter((s) => s !== skill)
   dropPairs()
   log(SKILL, id, 'Borttagen', `Kompetensen ${skill.name} togs bort${n ? ` från ${peopleText(n)}` : ''}`)
@@ -2923,6 +2929,529 @@ on('POST', '/api/contacts/bulk', (_, b) => {
   return { added: added.length, names: added }
 })
 
+
+// ---------- Kompetensmatrisen (v1.19), samma regler som CompetencyEndpoints.cs ----------
+const CM = 'Kompetensmatris'
+const COURSE = 'Kurs'
+const DEFAULT_LEVELS = [
+  'Ingen erfarenhet eller vill lämna området',
+  'Väldigt lite erfarenhet, kan göra lite själv',
+  'Grundläggande förståelse, kan göra mer själv men behöver lite stöd',
+  'Kan använda i enklare projekt, mesta delen utan stöd',
+  'Självständig och trygg, kan göra allt utan stöd',
+  'Expert, kan stötta och lära ut till andra',
+]
+const DEFAULT_TYPES = ['Kärnkompetens', 'Breddkompetens']
+function coordinator() {
+  const u = me()
+  if (!u) fail('Du behöver logga in.', 401)
+  if (u.role !== 'Admin' && !extraRolesOf(u).includes('Utbildningssamordnare')) fail('Du saknar behörighet för detta.', 403)
+  return u
+}
+const cmNode = (id) => db.cmNodes.find((n) => n.id === id) ?? fail('Hittades inte.', 404)
+const cmKids = (pid) => db.cmNodes.filter((n) => (n.parentId ?? null) === (pid ?? null)).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+function cmSubtree(id) {
+  const out = new Set([id])
+  const walk = (pid) => cmKids(pid).forEach((c) => (out.add(c.id), walk(c.id)))
+  walk(id)
+  return out
+}
+function cmPath(n) {
+  const parts = [n.title]
+  for (let p = n; p.parentId != null && parts.length < 50; ) {
+    p = db.cmNodes.find((x) => x.id === p.parentId)
+    if (!p) break
+    parts.unshift(p.title)
+  }
+  return parts.join(' › ')
+}
+function cmKeyCheck() {
+  const byId = new Map(db.cmNodes.map((n) => [n.id, n]))
+  for (const n of db.cmNodes.filter((x) => x.isKeyCompetency))
+    for (let p = byId.get(n.parentId), g = 0; p && g < 1000; p = byId.get(p.parentId), g++)
+      if (p.isKeyCompetency) fail(`${n.title} kan inte vara nyckelkompetens eftersom den ligger under nyckelkompetensen ${p.title}.`)
+}
+const cmRenumber = (list) => list.forEach((n, i) => (n.sortOrder = i + 1))
+const cmTitle = (t) => {
+  const v = clean(t)?.replace(/\s+/g, ' ') ?? fail('Området måste ha ett namn.')
+  if (v.length > 200) fail('Namnet får vara högst 200 tecken.')
+  return v
+}
+const cmLevels = () => db.cmSettings.levels ?? DEFAULT_LEVELS
+const cmTypes = () => db.cmSettings.types ?? DEFAULT_TYPES
+const cmNodeDto = (n) => ({
+  id: n.id, parentId: n.parentId ?? null, title: n.title, priority: n.priority ?? null, descriptionHtml: n.descriptionHtml ?? null,
+  sortOrder: n.sortOrder, isKeyCompetency: !!n.isKeyCompetency, competencyType: n.competencyType ?? null, focusAreaId: n.focusAreaId ?? null,
+  links: n.links ?? [], skillIds: [...(n.skillIds ?? [])].sort((a, b) => a - b),
+})
+function cmCourseDto(c) {
+  const r = c.teacherResourceId ? db.resources.find((x) => x.id === c.teacherResourceId) : null
+  return {
+    id: c.id, nodeId: c.nodeId, title: c.title, start: c.start, end: c.end ?? null, url: c.url ?? null, teacherName: c.teacherName ?? null,
+    teacherResource: r ? { id: r.id, name: r.name, slug: r.slug } : null, description: c.description ?? null,
+  }
+}
+function cmModel() {
+  const skillIds = new Set(db.cmNodes.flatMap((n) => n.skillIds ?? []))
+  const all = skillDtosAll()
+  const focusIds = new Set(db.cmNodes.map((n) => n.focusAreaId).filter(Boolean))
+  return {
+    nodes: [...db.cmNodes].sort((a, b) => (a.parentId ?? 0) - (b.parentId ?? 0) || a.sortOrder - b.sortOrder).map(cmNodeDto),
+    courses: [...db.cmCourses].sort((a, b) => new Date(a.start) - new Date(b.start)).map(cmCourseDto),
+    levels: cmLevels(),
+    types: cmTypes(),
+    skills: all.filter((s) => skillIds.has(s.id)).map((s) => ({ id: s.id, name: s.name, people: s.people })),
+    focusAreas: focusDtos(false).filter((a) => focusIds.has(a.id)).map((a) => ({ id: a.id, name: a.name, slug: a.slug, responsible: a.responsible })),
+  }
+}
+// Antal per kompetens som i katalogen, utan att filtrera bort de kompetenser som ingen visar.
+function skillDtosAll() {
+  return db.skillCatalog.map((s) => ({
+    id: s.id, name: s.name,
+    people: holders(s).filter((r) => r.isActive && !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser')).length,
+  }))
+}
+function cmLinks(list) {
+  const out = []
+  for (const l of list ?? []) {
+    const url = clean(l.url)
+    if (!url) continue
+    if (!/^(https?:|mailto:)/i.test(url)) fail('Länken måste börja med http:// eller https://')
+    out.push({ title: clean(l.title) ?? url, url })
+  }
+  if (out.length > 20) fail('Högst 20 länkar.')
+  return out
+}
+function cmApply(n, b) {
+  const title = cmTitle(b.title)
+  const priority = parsePriority(b.priority)
+  if (priority === undefined) fail('Prioriteten måste vara Hög, Medel, Låg eller Ingen.')
+  const links = cmLinks(b.links)
+  const isKey = !!b.isKeyCompetency
+  let type = null
+  if (isKey) {
+    type = clean(b.competencyType)
+    if (!type || !cmTypes().includes(type)) fail(`Välj kompetenstyp: ${cmTypes().join(', ')}.`)
+  }
+  const skillIds = [...new Set(b.skillIds ?? [])]
+  if (skillIds.some((id) => !db.skillCatalog.some((s) => s.id === id))) fail('En av kompetenserna finns inte i katalogen.')
+  if (b.focusAreaId && !focusById(b.focusAreaId)) fail('Fokusområdet finns inte.')
+  Object.assign(n, {
+    title, priority, descriptionHtml: sanitizeHtml(b.descriptionHtml ?? '') || null, links, isKeyCompetency: isKey,
+    competencyType: type, skillIds, focusAreaId: b.focusAreaId || null,
+  })
+}
+function cmDescribe(n) {
+  const names = (n.skillIds ?? []).map((id) => db.skillCatalog.find((s) => s.id === id)?.name).filter(Boolean).sort((a, b) => a.localeCompare(b, 'sv'))
+  return [
+    ['Namn', n.title], ['Prioritet', n.priority ? priorityLabel(n.priority) : null],
+    ['Beskrivning', n.descriptionHtml ? plainText(n.descriptionHtml) : null], ['Länkar', (n.links ?? []).map((l) => l.title).join(', ') || null],
+    ['Nyckelkompetens', n.isKeyCompetency ? n.competencyType || 'ja' : null], ['Kopplade kompetenser', names.join(', ') || null],
+    ['Fokusområde', n.focusAreaId ? focusById(n.focusAreaId)?.name : null],
+  ]
+}
+const cmNextOrder = (pid) => Math.max(0, ...cmKids(pid).map((n) => n.sortOrder)) + 1
+function cmAddOutline(parentId, items) {
+  const created = []
+  const add = (pid, list, start) => {
+    let order = start
+    for (const item of list) {
+      const n = { id: nextId('cmNodes'), parentId: pid, title: item.title, priority: item.priority, sortOrder: ++order, links: [], skillIds: [] }
+      db.cmNodes.push(n)
+      created.push(n)
+      add(n.id, item.children, 0)
+    }
+  }
+  add(parentId, items, cmNextOrder(parentId) - 1)
+  return created
+}
+
+on('GET', '/api/competency/model', () => cmModel())
+on('POST', '/api/competency/nodes/outline', (_, b) => {
+  coordinator()
+  const parent = b.parentId != null ? cmNode(b.parentId) : null
+  let items
+  try {
+    items = parseOutline(b.text ?? '')
+  } catch (e) {
+    fail(e.message)
+  }
+  if (!items.length) fail('Texten innehåller inga rader.')
+  const created = cmAddOutline(parent?.id ?? null, items)
+  const n = created.length === 1 ? '1 område' : `${created.length} områden`
+  log(CM, parent?.id ?? null, 'Skapad', parent ? `${n} klistrades in under ${cmPath(parent)}` : `${n} klistrades in som nya träd: ${items.map((i) => i.title).join(', ')}`)
+  return created.map(cmNodeDto)
+})
+on('POST', '/api/competency/nodes', (_, b) => {
+  coordinator()
+  if (b.parentId != null) cmNode(b.parentId)
+  const n = { id: nextId('cmNodes'), parentId: b.parentId ?? null, sortOrder: cmNextOrder(b.parentId ?? null), links: [], skillIds: [] }
+  cmApply(n, b)
+  db.cmNodes.push(n)
+  cmKeyCheck()
+  log(CM, n.id, 'Skapad', n.parentId == null ? `Trädet ${n.title} skapades i kompetensmatrisen` : `Området ${cmPath(n)} lades till i kompetensmatrisen`)
+  return cmNodeDto(n)
+})
+on('PUT', '/api/competency/nodes/:id', (_, b, id) => {
+  coordinator()
+  const n = cmNode(id)
+  const before = cmDescribe(n)
+  cmApply(n, b)
+  cmKeyCheck()
+  const after = cmDescribe(n)
+  const d = diff(...before.map(([l, v], i) => [l, v, after[i][1]]))
+  if (d) log(CM, id, 'Ändrad', `Området ${cmPath(n)} ändrades: ${d}`)
+  return cmNodeDto(n)
+})
+on('POST', '/api/competency/nodes/:id/move', (_, b, id) => {
+  coordinator()
+  const n = cmNode(id)
+  const pid = b.parentId ?? null
+  if (pid != null) {
+    cmNode(pid)
+    if (cmSubtree(id).has(pid)) fail('Ett område kan inte flyttas in under sig självt.')
+  }
+  const from = cmPath(n)
+  const old = n.parentId ?? null
+  const siblings = cmKids(pid).filter((x) => x !== n)
+  siblings.splice(Math.max(0, Math.min(b.index ?? 0, siblings.length)), 0, n)
+  n.parentId = pid
+  cmRenumber(siblings)
+  if (old !== pid) cmRenumber(cmKids(old))
+  cmKeyCheck()
+  log(CM, id, 'Ändrad', old === pid ? `Området ${from} fick plats ${siblings.indexOf(n) + 1} av ${siblings.length}` : `Området ${from} flyttades till ${pid != null ? cmPath(cmNode(pid)) : 'ett eget träd'}`)
+  return cmNodeDto(n)
+})
+on('DELETE', '/api/competency/nodes/:id', (_, __, id) => {
+  coordinator()
+  const n = cmNode(id)
+  const path = cmPath(n)
+  const ids = cmSubtree(id)
+  const courses = db.cmCourses.filter((c) => ids.has(c.nodeId)).length
+  db.cmCourses = db.cmCourses.filter((c) => !ids.has(c.nodeId))
+  db.cmNodes = db.cmNodes.filter((x) => !ids.has(x.id))
+  cmRenumber(cmKids(n.parentId ?? null))
+  const extra = [ids.size > 1 && `${ids.size - 1} underområden`, courses && (courses === 1 ? '1 kurs' : `${courses} kurser`)].filter(Boolean)
+  log(CM, id, 'Borttagen', `${n.parentId == null ? 'Trädet' : 'Området'} ${path} togs bort${extra.length ? ` med ${extra.join(' och ')}` : ''}`)
+  return null
+})
+on('PUT', '/api/competency/trees/:id', (_, b, id) => {
+  coordinator()
+  const root = cmNode(id)
+  if (root.parentId != null) fail('Det är inte roten i ett träd.')
+  const items = b.nodes ?? []
+  if (!items.length || items[0].key !== String(id) || items[0].parentKey != null) fail('Första raden måste vara trädets namn.')
+  const tree = cmSubtree(id)
+  const byKey = new Map()
+  const order = new Map()
+  let created = 0, renamed = 0, moved = 0, reprioritized = 0
+  const plan = []
+  for (const [i, item] of items.entries()) {
+    const key = String(item.key ?? '')
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(key)) fail('Ogiltig nyckel.')
+    if (byKey.has(key)) fail(`Nyckeln ${key} förekommer flera gånger.`)
+    const title = cmTitle(item.title)
+    const priority = parsePriority(item.priority)
+    if (priority === undefined) fail(`Okänd prioritet på ${title}.`)
+    let parent = null
+    if (i > 0 && (item.parentKey == null || !(parent = byKey.get(String(item.parentKey))))) fail(`${title} måste ligga under en rad ovanför sig.`)
+    let n
+    if (/^\d+$/.test(key)) {
+      const nid = Number(key)
+      if (!tree.has(nid)) fail(db.cmNodes.some((x) => x.id === nid) ? `Området ${nid} tillhör ett annat träd.` : `Området ${nid} finns inte.`)
+      n = cmNode(nid)
+      if (n.title !== title) renamed++
+      if ((n.priority ?? null) !== priority) reprioritized++
+    } else {
+      n = { id: nextId('cmNodes'), links: [], skillIds: [], isNew: true }
+      db.cmNodes.push(n)
+      created++
+    }
+    if (parent) {
+      if (!n.isNew && n.parentId !== parent.id) moved++
+      order.set(parent.id, (order.get(parent.id) ?? 0) + 1)
+      plan.push([n, parent.id, order.get(parent.id)])
+    }
+    Object.assign(n, { title, priority })
+    delete n.isNew
+    byKey.set(key, n)
+  }
+  for (const [n, pid, so] of plan) Object.assign(n, { parentId: pid, sortOrder: so })
+  if (!root.sortOrder) root.sortOrder = 1
+  const kept = new Set([...byKey.values()].map((n) => n.id))
+  const removed = [...tree].filter((x) => !kept.has(x))
+  const removedCourses = db.cmCourses.filter((c) => removed.includes(c.nodeId)).length
+  db.cmCourses = db.cmCourses.filter((c) => !removed.includes(c.nodeId))
+  db.cmNodes = db.cmNodes.filter((n) => !removed.includes(n.id))
+  cmKeyCheck()
+  const count = (n, one, many) => n && `${n} ${n === 1 ? one : many}`
+  const parts = [
+    count(created, 'nytt område', 'nya områden'), count(renamed, 'nytt namn', 'nya namn'), count(moved, 'flyttat', 'flyttade'),
+    count(reprioritized, 'ny prioritet', 'nya prioriteter'), count(removed.length, 'borttaget', 'borttagna'),
+    count(removedCourses, 'borttagen kurs', 'borttagna kurser'),
+  ].filter(Boolean)
+  log(CM, id, 'Ändrad', `Trädet ${root.title} ändrades i Kod-vyn: ${parts.length ? parts.join(', ') : 'ny ordning'}`)
+  return cmModel()
+})
+on('PUT', '/api/competency/settings', (_, b) => {
+  coordinator()
+  const oldLevels = cmLevels()
+  const oldTypes = cmTypes()
+  let levels = oldLevels
+  if (b.levels) {
+    levels = b.levels.map((l) => clean(l) ?? '')
+    if (levels.length !== 6 || levels.some((l) => !l)) fail('Fyll i en text för varje nivå, 0–5.')
+  }
+  let types = oldTypes
+  const renames = []
+  if (b.types) {
+    types = []
+    for (const t of b.types) {
+      const name = clean(t.name)
+      if (!name) continue
+      if (name.length > 40) fail('En kompetenstyp får vara högst 40 tecken.')
+      if (types.some((x) => x.toLowerCase() === name.toLowerCase())) fail(`Kompetenstypen ${name} finns två gånger.`)
+      types.push(name)
+      if (t.previous && oldTypes.includes(t.previous) && t.previous !== name) renames.push([t.previous, name])
+    }
+    if (!types.length) fail('Det måste finnas minst en kompetenstyp.')
+  }
+  for (const [from, to] of renames) db.cmNodes.filter((n) => n.competencyType === from).forEach((n) => (n.competencyType = to))
+  for (const t of oldTypes.filter((t) => !types.includes(t) && !renames.some(([f]) => f === t))) {
+    const used = db.cmNodes.filter((n) => n.competencyType === t).length
+    if (used) fail(`Kompetenstypen ${t} används av ${used === 1 ? '1 nyckelkompetens' : `${used} nyckelkompetenser`}. Byt typ på dem först.`)
+  }
+  db.cmSettings = { levels, types }
+  const changes = levels.map((l, i) => l !== oldLevels[i] && `nivå ${i}: ${l}`).filter(Boolean)
+  if (types.join('\n') !== oldTypes.join('\n')) changes.push(`kompetenstyper: ${types.join(', ')}`)
+  if (changes.length) log(CM, null, 'Ändrad', `Inställningarna för kompetensmatrisen ändrades: ${changes.join('; ')}`)
+  return { levels, types }
+})
+const cmWhen = (c) => {
+  const s = new Date(c.start)
+  const pad = (x) => String(x).padStart(2, '0')
+  return `${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())} ${pad(s.getHours())}:${pad(s.getMinutes())}`
+}
+function cmApplyCourse(c, b) {
+  if (!b.nodeId || !db.cmNodes.some((n) => n.id === b.nodeId)) fail('Kursen måste höra till ett område.')
+  const title = clean(b.title) ?? fail('Kursen måste ha ett namn.')
+  if (!b.start) fail('Kursen måste ha en starttid.')
+  if (b.end && new Date(b.end) < new Date(b.start)) fail('Sluttiden kan inte vara före starttiden.')
+  const url = clean(b.url)
+  if (url && !/^(https?:|mailto:)/i.test(url)) fail('Möteslänken måste börja med http:// eller https://')
+  if (b.teacherResourceId && !db.resources.some((r) => r.id === b.teacherResourceId)) fail('Kursledaren finns inte.')
+  Object.assign(c, {
+    nodeId: b.nodeId, title, start: new Date(b.start).toISOString(), end: b.end ? new Date(b.end).toISOString() : null, url,
+    teacherResourceId: b.teacherResourceId || null, teacherName: b.teacherResourceId ? null : clean(b.teacherName), description: clean(b.description),
+  })
+}
+on('POST', '/api/competency/courses', (_, b) => {
+  coordinator()
+  const c = { id: nextId('cmCourses') }
+  cmApplyCourse(c, b)
+  db.cmCourses.push(c)
+  log(COURSE, c.id, 'Skapad', `Kursen ${c.title} lades till (${cmWhen(c)})`)
+  return cmCourseDto(c)
+})
+on('PUT', '/api/competency/courses/:id', (_, b, id) => {
+  coordinator()
+  const c = db.cmCourses.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const before = cmWhen(c)
+  const old = { ...c }
+  cmApplyCourse(c, b)
+  const d = diff(['Namn', old.title, c.title], ['Tid', before, cmWhen(c)], ['Möteslänk', old.url, c.url], ['Beskrivning', old.description, c.description])
+  if (d) log(COURSE, id, 'Ändrad', `Kursen ${c.title} ändrades: ${d}`)
+  return cmCourseDto(c)
+})
+on('DELETE', '/api/competency/courses/:id', (_, __, id) => {
+  coordinator()
+  const c = db.cmCourses.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  db.cmCourses = db.cmCourses.filter((x) => x !== c)
+  log(COURSE, id, 'Borttagen', `Kursen ${c.title} (${cmWhen(c)}) togs bort`)
+  return null
+})
+// Importen från den gamla appen (Admin). I demoläget: samma regler, utan att läsa en riktig fil från servern.
+function cmImport(b, dryRun) {
+  admin()
+  const data = b.data
+  const nodes = data?.nodes
+  if (!Array.isArray(nodes) || !nodes.length) fail('Filen innehåller inga områden. Välj JSON-filen från den gamla kompetensmatrisen.')
+  const ids = new Set()
+  for (const n of nodes) {
+    if (!n.id || ids.has(n.id)) fail('Alla områden i filen måste ha ett unikt id.')
+    if (!clean(n.title)) fail(`Området ${n.id} saknar namn.`)
+    ids.add(n.id)
+  }
+  const byOld = new Map(nodes.map((n) => [n.id, n]))
+  for (const n of nodes) if (n.parentId && !ids.has(n.parentId)) fail(`Området ${n.title} pekar på ett område som inte finns.`)
+  const oldPath = (n) => {
+    const parts = [clean(n.title)]
+    for (let p = n.parentId, g = 0; p && g < 1000; p = byOld.get(p).parentId, g++) parts.unshift(clean(byOld.get(p).title))
+    return parts.join(' › ')
+  }
+  const responsible = []
+  const skipped = new Set()
+  const focusFor = new Map()
+  for (const n of nodes.filter((x) => x.parentId && clean(x.title)?.toLowerCase() === 'områdesansvarig')) {
+    const parent = byOld.get(n.parentId)
+    const suggested = db.focusAreas.find((a) => sameFocus(a.name, clean(parent.title)))?.id ?? null
+    const chosen = b.focusAreas && n.id in b.focusAreas ? b.focusAreas[n.id] : suggested
+    const hasKids = nodes.some((x) => x.parentId === n.id)
+    if (chosen && !hasKids) {
+      skipped.add(n.id)
+      focusFor.set(parent.id, chosen)
+    }
+    responsible.push({ externalId: n.id, path: oldPath(parent), description: clean(n.description), suggestedFocusAreaId: suggested, focusAreaId: hasKids ? null : chosen })
+  }
+  const prio = { 1: 'Hog', 2: 'Medel', 3: 'Lag' }
+  const counts = { high: 0, medium: 0, low: 0, noPriority: 0 }
+  let created = 0
+  const map = new Map()
+  const warnings = []
+  for (const o of nodes.filter((x) => !skipped.has(x.id))) {
+    let n = db.cmNodes.find((x) => x.externalId === o.id)
+    if (!n) {
+      n = { id: nextId('cmNodes'), externalId: o.id, links: [], skillIds: [] }
+      db.cmNodes.push(n)
+      created++
+    }
+    map.set(o.id, n)
+    n.title = clean(o.title)
+    n.priority = prio[o.priority] ?? null
+    counts[{ 1: 'high', 2: 'medium', 3: 'low' }[o.priority] ?? 'noPriority']++
+    n.descriptionHtml = clean(o.description)
+      ? o.description.split(/\n\n+/).map((p) => `<p>${p.trim().replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]).replace(/\n/g, '<br>')}</p>`).join('')
+      : null
+    n.links = (o.links ?? []).filter((l) => {
+      const ok = /^(https?:|mailto:)/i.test(l.url ?? '')
+      if (!ok && l.url) warnings.push(`${oldPath(o)}: Länken måste börja med http:// eller https:// (${l.url})`)
+      return ok
+    }).map((l) => ({ title: clean(l.title) ?? l.url, url: l.url }))
+    if (focusFor.has(o.id)) n.focusAreaId = focusFor.get(o.id)
+  }
+  const orderOf = new Map()
+  const rootBase = Math.max(0, ...db.cmNodes.filter((n) => n.parentId == null && !n.externalId).map((n) => n.sortOrder ?? 0))
+  for (const o of nodes.filter((x) => !skipped.has(x.id))) {
+    const n = map.get(o.id)
+    n.parentId = o.parentId ? map.get(o.parentId).id : null
+    const k = o.parentId ?? ''
+    orderOf.set(k, (orderOf.get(k) ?? 0) + 1)
+    n.sortOrder = orderOf.get(k) + (o.parentId ? 0 : rootBase)
+  }
+  cmKeyCheck()
+  let newCourses = 0
+  for (const o of data.courses ?? []) {
+    let c = db.cmCourses.find((x) => x.externalId === o.id)
+    if (!c) {
+      c = { id: nextId('cmCourses'), externalId: o.id }
+      db.cmCourses.push(c)
+      newCourses++
+    }
+    const nodeKey = skipped.has(o.nodeId) ? byOld.get(o.nodeId).parentId : o.nodeId
+    const teacher = clean(o.teacher)
+    const r = teacher ? db.resources.find((x) => x.name.toLowerCase() === teacher.toLowerCase()) : null
+    Object.assign(c, {
+      nodeId: map.get(nodeKey).id, title: clean(o.title), start: new Date(o.start).toISOString(), end: o.end ? new Date(o.end).toISOString() : null,
+      url: /^(https?:|mailto:)/i.test(o.url ?? '') ? o.url : null, teacherResourceId: r?.id ?? null, teacherName: r ? null : teacher, description: clean(o.description),
+    })
+  }
+  const total = nodes.length - skipped.size
+  if (!dryRun)
+    log(CM, null, 'Importerad', `Kompetensmatrisen importerades från den gamla appen: ${total} områden (${created} nya), ${(data.courses ?? []).length} kurser (${newCourses} nya)${skipped.size ? `, ${skipped.size} områdesansvariga blev kopplingar till fokusområden` : ''}`)
+  const result = {
+    applied: !dryRun, error: null, nodes: total, newNodes: created, courses: (data.courses ?? []).length, newCourses,
+    trees: nodes.filter((n) => !n.parentId).map((n) => clean(n.title)), ...counts, responsible, warnings,
+  }
+  // Förhandsvisningen ändrar inget: mockRequest återställer bara vid fel, så det görs här.
+  if (dryRun) throw Object.assign(new Error('preview'), { preview: result })
+  return result
+}
+on('POST', '/api/competency/import/preview', (_, b) => {
+  const snapshot = JSON.stringify(db)
+  try {
+    return cmImport(b, true)
+  } catch (e) {
+    db = JSON.parse(snapshot)
+    if (e.preview) return e.preview
+    throw e
+  }
+})
+on('POST', '/api/competency/import', (_, b) => cmImport(b, false))
+
+// Demons kompetensmatris: samma exempelträd som Seed.cs, med kopplingar och två kurser.
+function seedCompetency(d) {
+  const CM_DEMO = `Systemutvecklare
+  Generell utvecklarkunskap
+    Dokumentstandarder
+    git
+    Mjukvaruarkitekturer
+    Arkitekturmönster
+    Felsökningsmetodik
+    Säker utveckling
+  Grunder i C#
+    [Hög] Async/await
+    [Hög] Arrayer / Collections
+    [Hög] Generics
+    [Hög] Interfaces
+    [Låg] Delegates/events/action/func
+    [Hög] Exception (try/catch/finally)
+  Frontend/klient
+    [Hög] HTML
+    [Hög] CSS
+    [Medel] JavaScript
+    Ramverk
+    Tillgänglighet
+    UX
+  Backend/server
+    [Hög] Webbgrunder
+    [Hög] API:er
+    Autentisering & auktorisering
+    [Medel] Databas
+    Loggning
+  Test
+    [Hög] Enhetstester
+    [Medel] End-to-End-tester
+  Stödtjänster
+    Containerisering
+    DevOps
+    [Ingen] AI
+`
+  d.cmNodes = []
+  d.cmCourses = []
+  d.cmSettings = {}
+  d.seq.cmNodes = 0
+  d.seq.cmCourses = 0
+  const add = (pid, items) =>
+    items.forEach((item, i) => {
+      const n = { id: ++d.seq.cmNodes, parentId: pid, title: item.title, priority: item.priority, sortOrder: i + 1, links: [], skillIds: [] }
+      d.cmNodes.push(n)
+      add(n.id, item.children)
+    })
+  add(null, parseOutline(CM_DEMO))
+  const node = (t) => d.cmNodes.find((n) => n.title === t)
+  for (const [t, type] of [['Grunder i C#', 'Kärnkompetens'], ['Frontend/klient', 'Kärnkompetens'], ['Backend/server', 'Kärnkompetens'], ['Test', 'Kärnkompetens'], ['Stödtjänster', 'Breddkompetens']])
+    Object.assign(node(t), { isKeyCompetency: true, competencyType: type })
+  node('Grunder i C#').descriptionHtml = '<p>Språket och plattformen som de flesta av våra system är byggda i.</p>'
+  node('Grunder i C#').links = [{ title: 'C#-dokumentationen', url: 'https://learn.microsoft.com/dotnet/csharp/' }]
+  node('Test').descriptionHtml = '<p>Automatiserade tester på alla nivåer. Fråga områdesansvarig om testmiljöerna.</p>'
+  for (const [t, area] of [['Frontend/klient', 'Frontend'], ['Backend/server', 'Backend'], ['Test', 'Test']])
+    node(t).focusAreaId = d.focusAreas?.find((a) => a.name === area)?.id ?? null
+  const skill = (name) => d.skillCatalog?.find((s) => s.name === name)?.id
+  for (const [t, names] of [['Grunder i C#', ['.NET']], ['Ramverk', ['Vue', 'React', 'Angular']], ['JavaScript', ['TypeScript']], ['End-to-End-tester', ['Playwright']], ['Tillgänglighet', ['Tillgänglighet']], ['DevOps', ['Azure DevOps']]])
+    node(t).skillIds = names.map(skill).filter(Boolean)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const nextWeek = new Date(today)
+  nextWeek.setDate(today.getDate() + 7 - today.getDay() + 2)
+  const at = (day, h) => new Date(day.getTime() + h * 3600e3).toISOString()
+  const ago = new Date(today.getTime() - 30 * 864e5)
+  const kalle = d.resources.find((r) => r.name === 'Kalle Anka')
+  d.cmCourses.push(
+    { id: ++d.seq.cmCourses, nodeId: node('Async/await').id, title: 'Async/await i praktiken', start: at(nextWeek, 13), end: at(nextWeek, 15), url: 'https://teams.microsoft.com/', teacherResourceId: kalle?.id ?? null, teacherName: kalle ? null : 'Kalle Anka', description: 'Vi går igenom async/await med exempel från våra egna system. Ta med en dator.' },
+    { id: ++d.seq.cmCourses, nodeId: node('Enhetstester').id, title: 'Introduktion till enhetstester', start: at(ago, 9), end: at(ago, 11), url: null, teacherResourceId: null, teacherName: 'Extern kursledare', description: null },
+  )
+}
+
 export async function mockRequest(method, url, body) {
   await new Promise((r) => setTimeout(r, 60))
   const u = new URL(url, 'http://demo.local')
@@ -3213,6 +3742,7 @@ function seed(year) {
   d.contacts = seedContacts(d)
   seedSkills(d)
   seedFocus(d)
+  seedCompetency(d)
   return d
 }
 
