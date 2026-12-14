@@ -200,6 +200,7 @@ app.MapFocusAreaEndpoints();
 app.MapCompetencyEndpoints();
 app.MapCompetencyPlanEndpoints();
 app.MapCompetencyInsightEndpoints();
+app.MapWishEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

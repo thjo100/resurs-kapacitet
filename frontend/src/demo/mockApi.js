@@ -7,6 +7,7 @@ import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
+import { wishMatches, wishTarget } from '../utils/wishes.js'
 import { HINDRANCES, countMoves, isMove, parseOutline, parsePriority, planChange, planResult, priorityLabel } from '../utils/competency.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
@@ -1162,6 +1163,61 @@ on('GET', '/api/people', () => {
       }
     }),
   }
+})
+
+// Önskemål i planeringen (v1.22): bara planerare och admin. Samma regler som Services/Wishes.cs. Registreras före
+// personsidan så att /api/people/wishes inte tolkas som en adress.
+on('GET', '/api/people/wishes', (q) => {
+  if (!me()) fail('Du behöver logga in.', 401)
+  if (!isPlanner()) fail('Du saknar behörighet för detta.', 403)
+  const teamId = q.get('team') ? Number(q.get('team')) : null
+  const assignmentId = q.get('assignment') ? Number(q.get('assignment')) : null
+  let target = null
+  if (assignmentId) {
+    const a = db.assignments.find((x) => x.id === assignmentId) ?? fail('Hittades inte.', 404)
+    const fields = orderedFields()
+    const apps = db.applications
+      .filter((x) => x.assignmentIds.includes(a.id))
+      .map((x) => ({
+        id: x.id,
+        name: x.name,
+        values: fields.filter((f) => x.values[f.id] != null).map((f) => ({ field: f.name, type: f.type, value: x.values[f.id] })),
+      }))
+    target = wishTarget(a, apps, a.upgradeOptionId ? (optionById(a.upgradeOptionId)?.o.value ?? null) : null)
+  }
+  const lookup = {
+    skills: db.skillCatalog,
+    nodeSkills: new Map((db.cmNodes ?? []).map((n) => [n.id, n.skillIds ?? []])),
+    nodeTitles: new Map((db.cmNodes ?? []).map((n) => [n.id, n.title])),
+  }
+  const today = cpToday()
+  const latest = new Map()
+  for (const p of db.cpPlans ?? []) {
+    const period = db.cpPeriods.find((x) => x.id === p.periodId)
+    const r = db.resources.find((x) => x.id === p.resourceId)
+    if (!period || period.opensOn > today || !r?.isActive || (teamId && r.teamId !== teamId)) continue
+    const prev = latest.get(r.id)
+    if (!prev || prev.period.opensOn < period.opensOn || (prev.period.opensOn === period.opensOn && prev.period.id < period.id))
+      latest.set(r.id, { p, period, r })
+  }
+  const order = ['VillInte', 'Mindre', 'Mer', 'ByggaUpp', 'HallaKurs']
+  const people = []
+  for (const { p, period, r } of latest.values()) {
+    const wishes = p.wishes
+      .filter((w) => w.stillRelevant !== false)
+      .map((w, i) => ({ w, i }))
+      .sort((a, b) => order.indexOf(a.w.kind) - order.indexOf(b.w.kind) || a.i - b.i)
+      .map((x) => x.w)
+    const comments = p.wishComments ?? {}
+    if (!wishes.length && !Object.keys(comments).length && !p.goalNow?.trim() && !p.targetRole?.trim() && !p.teachWillingness) continue
+    people.push({
+      resourceId: r.id, name: r.name, slug: r.slug, teamId: r.teamId ?? null, periodName: period.name, goalNow: p.goalNow ?? null,
+      targetRole: p.targetRole ?? null, teachWillingness: p.teachWillingness ?? null, comments,
+      wishes: wishes.map((w) => ({ kind: w.kind, text: w.text, nodeId: w.nodeId ?? null, skillId: w.skillId ?? null, applicationId: w.applicationId ?? null })),
+      matches: target ? wishMatches(wishes, target, lookup) : [],
+    })
+  }
+  return { assignmentId, people: people.sort((a, b) => a.name.localeCompare(b.name, 'sv')) }
 })
 
 on('GET', '/api/people/([^/]+)', (q, __, slug) => {
@@ -4373,7 +4429,11 @@ function seedInsights(d) {
       Object.assign(p, {
         goalNow: 'Mer tid för arkitektur och mindre egen kodning.',
         teachWillingness: 'Garna',
-        wishes: [{ id: id('cpWishes'), kind: 'HallaKurs', nodeId: node('Backend/server')?.id ?? null, skillId: null, applicationId: null, text: 'Backend/server', stillRelevant: null }],
+        wishes: [
+          { id: id('cpWishes'), kind: 'HallaKurs', nodeId: node('Backend/server')?.id ?? null, skillId: null, applicationId: null, text: 'Backend/server', stillRelevant: null },
+          // v1.22: Anna vill göra mindre .NET, som syns när ett uppdrag med .NET bemannas.
+          { id: id('cpWishes'), kind: 'Mindre', nodeId: null, skillId: null, applicationId: null, text: '.NET', stillRelevant: null },
+        ],
         status: 'Inlamnad',
         submittedAt: ago(2),
         updatedAt: ago(2),
@@ -4393,6 +4453,11 @@ function seedInsights(d) {
       Object.assign(p, {
         status: 'Avstamd', submittedAt: ago(5), reviewedAt: ago(1), updatedAt: ago(1), reviewedBy: 'Pia Planerare',
         reviewNotesHtml: '<p>Bra plan. Vi tittar på testkursen igen i vår.</p>',
+        // v1.22: önskemål som syns på teamsidan och när ett uppdrag bemannas.
+        wishes: [
+          { id: id('cpWishes'), kind: 'Mer', nodeId: null, skillId: null, applicationId: null, text: 'Vue', stillRelevant: null },
+          { id: id('cpWishes'), kind: 'ByggaUpp', nodeId: null, skillId: null, applicationId: null, text: 'Playwright', stillRelevant: null },
+        ],
       })
     },
   )

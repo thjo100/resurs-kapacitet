@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.22.0",
+    "date": "2026-12-14",
+    "title": "Önskemål i planeringen",
+    "items": [
+      { "type": "new", "text": "Tilldela uppdrag: för planerare visas önskemålen från kompetensplanerna som matchar uppdraget, till exempel Vill göra mer: Vue (Vue 3 i Ärendehantering) eller Vill göra mindre: .NET. Önskemålen matchas mot uppdragets applikationer, deras teknik i applikationsregistret och uppdragets namn, och kompetensernas andra stavningar räknas med." },
+      { "type": "new", "text": "Listan med resurser i Tilldela uppdrag visar önskemålen bredvid namnet och sorteras så att de som vill göra mer av det uppdraget har kommer först. Sorteringen kan stängas av." },
+      { "type": "new", "text": "Teamsidan har kortet Teamets önskemål för planerare och admin: vad teamet vill göra mer och mindre av, vill hjälpa till att bygga upp och kan hålla kurser i, och vilken roll var och en vill utvecklas mot." },
+      { "type": "new", "text": "Utvecklare: planerare och admin kan filtrera på Vill göra mer av, till exempel /utvecklare?villmer=Vue. Märkena under Vill göra mer på teamsidan leder dit." }
+    ]
+  },
+  {
     "version": "1.21.0",
     "date": "2026-12-14",
     "title": "Uppföljning och översikt för utbildningssamordnaren",
