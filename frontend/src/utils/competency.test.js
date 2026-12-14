@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeCourses,
+  countMoves,
+  filledRows,
+  groupRows,
+  isMove,
+  movesText,
+  planChange,
+  planResult,
+  recalcRow,
   buildIndex,
   courseStatus,
   describePlan,
@@ -143,5 +151,67 @@ describe('kalenderfil', () => {
     expect(ics).toContain('DTEND:20270203T130000Z')
     expect(ics).toContain('SUMMARY:Generics\\, del 1')
     expect(ics).toContain('Kursledare: Extern')
+  })
+})
+
+describe('kompetensplaner (samma fall som backend)', () => {
+  it('förändringen räknas från Nu och Mål', () => {
+    const cases = [
+      [2, 2, 'Ingen förändring'],
+      [2, 3, 'Liten ökad kunskap'],
+      [1, 3, 'Medel ökad kunskap'],
+      [0, 5, 'Stor ökad kunskap'],
+      [4, 3, 'Liten nedtrappning'],
+      [4, 2, 'Medel nedtrappning'],
+      [5, 0, 'Stor nedtrappning'],
+      [null, 3, null],
+      [3, null, null],
+    ]
+    for (const [now, target, expected] of cases) {
+      expect(planChange(now, target)).toBe(expected)
+      expect(isMove(now, target)).toBe(expected !== null && expected !== 'Ingen förändring')
+    }
+  })
+
+  it('förra målet blir Uppnått, Delvis eller Inte uppnått', () => {
+    const cases = [
+      [2, 4, 4, 'Uppnått'],
+      [2, 4, 5, 'Uppnått'],
+      [2, 4, 3, 'Delvis'],
+      [2, 4, 2, 'Inte uppnått'],
+      [2, 4, 1, 'Inte uppnått'],
+      [4, 2, 2, 'Uppnått'],
+      [4, 2, 3, 'Delvis'],
+      [4, 2, 4, 'Inte uppnått'],
+      [3, 3, 3, null],
+      [null, 3, 3, 'Uppnått'],
+      [null, 3, 2, 'Inte uppnått'],
+      [2, null, 3, null],
+      [2, 4, null, null],
+    ]
+    for (const [pn, pt, now, expected] of cases) expect(planResult(pn, pt, now)).toBe(expected)
+  })
+
+  it('räknar förflyttningar och grupperar raderna', () => {
+    const rows = [
+      { group: 'Kärnkompetens', current: 2, target: 3 },
+      { group: 'Kärnkompetens', current: 3, target: 3 },
+      { group: 'Breddkompetens', current: 1, target: 0 },
+      { group: 'Egna rader', current: null, target: 2 },
+    ]
+    expect(countMoves(rows)).toBe(2)
+    expect(filledRows(rows)).toBe(4)
+    expect(groupRows(rows).map((g) => [g.group, g.rows.length])).toEqual([
+      ['Kärnkompetens', 2],
+      ['Breddkompetens', 1],
+      ['Egna rader', 1],
+    ])
+    expect(movesText(4, 3)).toEqual({ text: '4 förflyttningar · rekommenderat 1–3', over: true })
+    expect(movesText(1, 3)).toEqual({ text: '1 förflyttning · rekommenderat 1–3', over: false })
+  })
+
+  it('räknar om en rad', () => {
+    const row = recalcRow({ current: 3, target: 4, previousCurrent: 2, previousTarget: 4 })
+    expect(row).toMatchObject({ change: 'Liten ökad kunskap', isMove: true, result: 'Delvis' })
   })
 })
