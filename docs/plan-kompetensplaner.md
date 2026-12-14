@@ -1,6 +1,6 @@
 # Plan: kompetensmatris, kompetensplaner och utbildningssamordnare
 
-Status 2026-12-14: **beslutad. v1.18–v1.22 är byggda.** Kvar är visionen om medarbetarsamtal och idéerna för senare. Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
+Status 2026-12-14: **beslutad. v1.18–v1.22 är byggda, och v1.23 bygger knappen Flytta in i trädet som sköts upp i v1.20.** Kvar är visionen om medarbetarsamtal och idéerna för senare. Alla 26 följdfrågor är besvarade. Svaren finns under Beslut och i tabellen [Svar på följdfrågorna](#svar-på-följdfrågorna).
 
 - **Ingen import från Excel.** Den första planperioden i appen börjar från noll.
 - **Första planperioden körs i appen i januari 2027.** v1.18–v1.20 ska vara klara och testade i början av januari. Se [Tidplan mot januari](#tidplan-mot-januari-2027).
@@ -580,7 +580,7 @@ Rollback till v1.19 går bra. Tabellerna läses inte av den äldre versionen.
 - Raderna har en typ (`Kind`: Trad, AnnanRoll, Egen) i stället för separata tabeller. Kommentarerna till önskemålen sparas som JSON på planen (`WishComments`).
 - Planen skapas när personen eller en samordnare öppnar den, inte när perioden skapas. Listan visar Ej påbörjad för personer utan plan eller med en tom plan.
 - Sparningar av samma person inom 30 minuter slås ihop till en rad i ändringsloggen.
-- **Flytta in i trädet** (en egen rad blir ett område i matrisen) är inte gjort. Samordnaren lägger till området i matrisen för hand.
+- **Flytta in i trädet** (en egen rad blir ett område i matrisen) gjordes inte i v1.20. Den kom i v1.23, se nedan.
 - Skriv ut använder webbläsarens utskrift med egen CSS. Excel-filen har eget utskriftsformat.
 - Demoläget har samma regler och demodata som servern. Excel-exporten finns inte i demoläget.
 - Planerna finns inte i JSON-exporten.
@@ -667,6 +667,21 @@ Rollback till v1.21 går bra.
 - **Teamsidan** visar också Vill utvecklas mot. Märkena under Vill göra mer leder till Utvecklare med filtret (`?villmer=`).
 - Samordnare utan grundrollen Planerare får inte `/api/people/wishes`. De ser önskemålen i planerna.
 - Demodata: Anna Svensson vill göra mindre .NET, och Lisa Berg vill göra mer Vue och hjälpa till att bygga upp Playwright. Samma i demoläget.
+
+### v1.23 · Flytta in i trädet (storlek: liten)
+
+Det sista som sköts upp från v1.20 (punkt 2 under Tidplan mot januari).
+
+**Så blev det (v1.23.0, 2026-12-14):**
+
+- Samordnare och admin (policy `Kompetensmodell`) har en knapp med trädikonen på en sparad egen rad i någons plan. Dialogen väljer *Nytt område* (plats i något av träden, prioritet, nyckelkompetens och kompetenstyp, namnet från raden) eller *Ett område som finns*.
+- Blir området en nyckelkompetens i planens träd, eller i trädet för den andra rollen, blir raden en rad från trädet med samma id. Nu, Mål, Hur, uppföljningsdatum, status och uppföljningsloggen följer med. Annars står raden kvar under Egna rader, kopplad till området: den får områdets namn och prioritet, och namnet kan inte längre ändras i planen. Görs området till nyckelkompetens senare flyttar raden upp när planen öppnas, i stället för att en rad till läggs till.
+- **Andra planer:** egna rader med samma namn (samma nyckel som kompetenser, så Säkerhets-granskning är samma som Säkerhetsgranskning) i planperioder som inte är stängda kopplas till samma område. Annars hade de fått en tom rad till för samma nyckelkompetens. Antalet visas i bekräftelsen, inte vilka.
+- Finns ett område med samma namn på platsen blir det fel, med förslaget att koppla till det. Har planen redan en ifylld rad för området blir det också fel.
+- Planens *Senast ändrad* rörs inte, eftersom det är trädet som ändras. Annars hade avstämda planer märkts som *Ändrad efter avstämningen*.
+- Loggen: "Området Systemutvecklare › Säkerhetsgranskning lades till i kompetensmatrisen från en egen rad i en kompetensplan" (utan person, typen Kompetensmatris) och en neutral rad per plan, typen Kompetensplan.
+- Rättning på köpet: kompetenstyperna i planen kommer i den ordning de först förekommer i trädet, så att en ny nyckelkompetens sist i trädet inte delar Kärnkompetens i två grupper.
+- Samma i demoläget. Ingen migrering, och rollback till v1.22 går bra: en kopplad egen rad visas då som en vanlig egen rad.
 
 ## Vision: medarbetarsamtal och funktionschef
 

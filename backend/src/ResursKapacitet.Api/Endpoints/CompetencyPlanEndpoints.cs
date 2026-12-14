@@ -237,6 +237,84 @@ public static class CompetencyPlanEndpoints
             return Results.Ok(await DtoAsync(db, store, ctx));
         });
 
+        // Flytta in i trädet (v1.23): samordnaren gör en egen rad till ett område i kompetensmatrisen, eller kopplar den till
+        // ett område som finns. Egna rader med samma namn i andra planer i perioder som inte är stängda kopplas också, så att
+        // de inte får en rad till för samma område. Planens Senast ändrad rörs inte: det är trädet som ändras.
+        g.MapPost("/rows/{rowId:int}/to-tree", async (string key, int rowId, int? period, PlanRowToTreeRequest req,
+            AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
+        {
+            var ctx = await LoadAsync(db, user, key, period, create: false, write: true);
+            if (ctx.Result is { } result) return result;
+            var plan = ctx.Plan!;
+            if (plan.Rows.FirstOrDefault(r => r.Id == rowId) is not { } row) return Results.NotFound();
+            if (row.Kind != CompetencyRowKind.Egen) return Problem("Bara egna rader kan flyttas in i trädet.");
+            if (row.NodeId is not null && ctx.Nodes.Any(n => n.Id == row.NodeId))
+                return Problem("Raden är redan kopplad till ett område i kompetensmatrisen.");
+
+            var nodes = await db.CompetencyNodes.ToListAsync();
+            var byId = nodes.ToDictionary(n => n.Id);
+            CompetencyNode node;
+            if (req.NodeId is { } nodeId)
+            {
+                if (!byId.TryGetValue(nodeId, out node!)) return Problem("Området finns inte.");
+                if (node.ParentId is null) return Problem("Välj ett område, inte ett helt träd.");
+            }
+            else
+            {
+                if (req.ParentId is not { } parentId || !byId.TryGetValue(parentId, out var parent))
+                    return Problem("Välj var i trädet området ska ligga.");
+                var titleKey = SkillCatalog.Key(row.Title);
+                if (Competency.Siblings(nodes, parentId).FirstOrDefault(n => SkillCatalog.Key(n.Title) == titleKey) is { } same)
+                    return Problem($"Det finns redan ett område som heter {same.Title} under {parent.Title}. Koppla raden till det i stället.");
+                if (!Competency.TryParsePriority(req.Priority, out var priority))
+                    return Problem("Prioriteten måste vara Hög, Medel, Låg eller Ingen.");
+                var isKey = req.IsKeyCompetency ?? false;
+                string? type = null;
+                if (isKey)
+                {
+                    var types = Competency.Types(await store.GetAsync());
+                    type = Competency.Clean(req.CompetencyType);
+                    if (type is null || !types.Contains(type)) return Problem($"Välj kompetenstyp: {string.Join(", ", types)}.");
+                }
+                node = new CompetencyNode
+                {
+                    ParentId = parentId, Title = row.Title, Priority = priority, IsKeyCompetency = isKey, CompetencyType = type,
+                    SortOrder = Competency.Siblings(nodes, parentId).Select(n => n.SortOrder).DefaultIfEmpty(0).Max() + 1,
+                };
+                if (Competency.CheckKeyCompetencies([.. nodes, node]) is { } keyError) return Problem(keyError);
+                db.CompetencyNodes.Add(node);
+                await db.SaveChangesAsync();
+                nodes.Add(node);
+                byId[node.Id] = node;
+                db.Log(user, Competency.EntityType, node.Id, "Skapad",
+                    $"Området {Competency.Path(byId, node)} lades till i kompetensmatrisen från en egen rad i en kompetensplan");
+            }
+
+            var ownTitle = SkillCatalog.Key(row.Title);
+            if (CompetencyPlans.LinkOwnRow(plan, row, node, nodes, db) is { } error) return Problem(error);
+            var summary = $"En egen rad i {plan.Period!.Name} kopplades till {Competency.Path(byId, node)} i kompetensmatrisen";
+            db.Log(user, CompetencyPlans.EntityType, plan.Id, "Ändrad", $"{summary} för {ctx.Resource!.Name}", resourceId: plan.ResourceId);
+
+            var others = 0;
+            var candidates = await db.CompetencyPlans.Include(p => p.Rows).ThenInclude(r => r.FollowUps).Include(p => p.Period).Include(p => p.Resource)
+                .Where(p => p.Id != plan.Id && p.Period!.ClosedAt == null
+                            && p.Rows.Any(r => r.Kind == CompetencyRowKind.Egen && r.NodeId == null))
+                .ToListAsync();
+            foreach (var other in candidates)
+            {
+                var match = other.Rows.FirstOrDefault(r => r.Kind == CompetencyRowKind.Egen && r.NodeId == null && SkillCatalog.Key(r.Title) == ownTitle);
+                if (match is null || CompetencyPlans.LinkOwnRow(other, match, node, nodes, db) is not null) continue;
+                others++;
+                db.Log(user, CompetencyPlans.EntityType, other.Id, "Ändrad",
+                    $"En egen rad i {other.Period!.Name} kopplades till {Competency.Path(byId, node)} i kompetensmatrisen för {other.Resource!.Name}",
+                    resourceId: other.ResourceId);
+            }
+            await db.SaveChangesAsync();
+            var dto = await CompetencyPlans.ToDtoAsync(db, plan, ctx.Resource, ctx.Access, ctx.IsSelf, ctx.Coordinator, nodes,
+                await store.GetAsync());
+            return Results.Ok(new PlanRowToTreeResult(dto, Competency.ToDto(node), others));
+        }).RequireAuthorization("Kompetensmodell");
+
         g.MapPost("/submit", async (string key, int? period, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
         {
             var ctx = await LoadAsync(db, user, key, period, create: true, write: true);

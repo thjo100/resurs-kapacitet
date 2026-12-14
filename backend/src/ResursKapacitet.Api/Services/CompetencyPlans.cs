@@ -72,6 +72,16 @@ public record CompetencyPlanRequest(int? TreeId = null, List<PlanRowRequest>? Ro
 
 public record PlanOtherRoleRequest(int? TreeId);
 
+/// <summary>
+/// Flytta in en egen rad i trädet (v1.23): ett nytt område under ParentId, med raden som namn, eller ett befintligt område
+/// (NodeId). Nyckelkompetens, kompetenstyp och prioritet gäller bara ett nytt område.
+/// </summary>
+public record PlanRowToTreeRequest(int? ParentId = null, int? NodeId = null, bool? IsKeyCompetency = null,
+    string? CompetencyType = null, string? Priority = null);
+
+/// <summary>Planen efter flytten, området och hur många andra planer som hade en egen rad med samma namn och kopplades.</summary>
+public record PlanRowToTreeResult(CompetencyPlanDto Plan, CompetencyNodeDto Node, int OtherPlans);
+
 public record PlanReviewRequest(bool? Reviewed = true, string? NotesHtml = null);
 
 public record PlanFollowUpRequest(DateOnly? Date, string? Text, string? StatusAfter = null);
@@ -381,13 +391,57 @@ public static class CompetencyPlans
                 }
             }
             foreach (var k in keys.Where(k => plan.Rows.All(r => r.NodeId != k.Id || r.Kind != kind)))
-                plan.Rows.Add(new CompetencyPlanRow { Kind = kind, NodeId = k.Id, Title = k.Title, Group = group(k) });
+            {
+                // En egen rad som är kopplad till området blir raden från trädet, med det som är ifyllt (v1.23).
+                if (plan.Rows.FirstOrDefault(r => r.Kind == CompetencyRowKind.Egen && r.NodeId == k.Id) is { } own)
+                {
+                    own.Kind = kind;
+                    own.Title = k.Title;
+                    own.Group = group(k);
+                }
+                else plan.Rows.Add(new CompetencyPlanRow { Kind = kind, NodeId = k.Id, Title = k.Title, Group = group(k) });
+            }
         }
 
         Sync(CompetencyRowKind.Trad, plan.TreeId, GroupOf);
         var otherTitle = plan.OtherRoleTreeId is { } ot ? byId[ot].Title : "";
         Sync(CompetencyRowKind.AnnanRoll, plan.OtherRoleTreeId, _ => OtherRoleGroup(otherTitle));
         Order(plan, nodes);
+    }
+
+    /// <summary>
+    /// Flytta in i trädet (v1.23): kopplar en egen rad till ett område i kompetensmatrisen. Är området en nyckelkompetens i
+    /// planens träd, eller i trädet för den andra rollen, blir raden en rad från det trädet och behåller det som är ifyllt.
+    /// Annars står raden kvar under Egna rader, men får områdets namn och prioritet. En tom rad för samma område tas bort.
+    /// Returnerar ett fel eller null.
+    /// </summary>
+    public static string? LinkOwnRow(CompetencyPlan plan, CompetencyPlanRow row, CompetencyNode node,
+        IReadOnlyList<CompetencyNode> nodes, AppDbContext db)
+    {
+        if (row.Kind != CompetencyRowKind.Egen) return "Bara egna rader kan flyttas in i trädet.";
+        var byId = nodes.ToDictionary(n => n.Id);
+        var root = Competency.RootOf(byId, node.Id);
+        var kind = !node.IsKeyCompetency ? CompetencyRowKind.Egen
+            : root == plan.TreeId ? CompetencyRowKind.Trad
+            : root == plan.OtherRoleTreeId ? CompetencyRowKind.AnnanRoll
+            : CompetencyRowKind.Egen;
+        if (plan.Rows.FirstOrDefault(r => r != row && r.NodeId == node.Id && r.Kind == kind) is { } other)
+        {
+            if (!IsEmpty(other)) return $"Planen har redan en rad för {node.Title}.";
+            plan.Rows.Remove(other);
+            if (other.Id != 0) db.CompetencyPlanRows.Remove(other);
+        }
+        row.Kind = kind;
+        row.NodeId = node.Id;
+        row.Title = node.Title;
+        row.Group = kind switch
+        {
+            CompetencyRowKind.Trad => GroupOf(node),
+            CompetencyRowKind.AnnanRoll => OtherRoleGroup(byId[root].Title),
+            _ => OwnGroup,
+        };
+        Order(plan, nodes);
+        return null;
     }
 
     /// <summary>Sorterar raderna: trädets rader grupperade på kompetenstyp i typernas ordning, sedan annan roll och egna rader.</summary>
@@ -397,7 +451,12 @@ public static class CompetencyPlans
         foreach (var root in Roots(nodes))
             foreach (var (n, i) in KeyCompetencies(nodes, root.Id).Select((n, i) => (n, i)))
                 position[n.Id] = i;
-        int TypeIndex(string g) => types?.IndexOf(g) is >= 0 and var i ? i : 100;
+        int Pos(CompetencyPlanRow r) => r.NodeId is { } n && position.TryGetValue(n, out var p) ? p : 10_000 + r.SortOrder;
+        // Utan typernas ordning kommer kompetenstyperna i den ordning de först förekommer i trädet, så att en typ
+        // aldrig delas i två grupper (t.ex. en ny nyckelkompetens sist i trädet).
+        var firstSeen = plan.Rows.Where(r => r.Kind == CompetencyRowKind.Trad).GroupBy(r => r.Group)
+            .ToDictionary(g => g.Key, g => g.Min(Pos));
+        int TypeIndex(string g) => types?.IndexOf(g) is >= 0 and var i ? i : 100_000 + firstSeen.GetValueOrDefault(g);
         var ordered = plan.Rows
             .OrderBy(r => r.Kind)
             .ThenBy(r => r.Kind == CompetencyRowKind.Trad ? TypeIndex(r.Group) : 0)
@@ -566,7 +625,13 @@ public static class CompetencyPlans
                     row = new CompetencyPlanRow { Kind = CompetencyRowKind.Egen, Group = OwnGroup };
                     plan.Rows.Add(row);
                 }
-                if (row.Kind == CompetencyRowKind.Egen)
+                // En egen rad som är kopplad till ett område (v1.23) har områdets namn.
+                if (row.Kind == CompetencyRowKind.Egen && row.NodeId is { } linked && byId.ContainsKey(linked))
+                {
+                    own++;
+                    row.SortOrder = 1000 + order++;
+                }
+                else if (row.Kind == CompetencyRowKind.Egen)
                 {
                     own++;
                     var title = Competency.Clean(rr.Title);

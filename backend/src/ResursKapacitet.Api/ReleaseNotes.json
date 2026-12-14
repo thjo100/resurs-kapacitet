@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.23.0",
+    "date": "2026-12-14",
+    "title": "Flytta in egna rader i kompetensmatrisen",
+    "items": [
+      { "type": "new", "text": "Kompetensplanen: utbildningssamordnare och admin kan flytta in en egen rad i trädet med knappen bredvid raden. Raden blir ett nytt område i kompetensmatrisen, med prioritet och gärna som nyckelkompetens, eller kopplas till ett område som redan finns." },
+      { "type": "new", "text": "Blir området en nyckelkompetens i planens träd flyttar raden upp bland nyckelkompetenserna, och Nu, Mål, Hur når jag dit? och uppföljningarna följer med. Egna rader med samma namn i andra planer, i planperioder som inte är stängda, kopplas också, så att ingen får samma rad två gånger." },
+      { "type": "new", "text": "En egen rad som är kopplad till ett område som inte är nyckelkompetens står kvar under Egna rader, men får områdets namn och prioritet. Görs området till nyckelkompetens senare flyttar raden upp." },
+      { "type": "fix", "text": "Kompetensplanen: en kompetenstyp delas inte längre i två grupper när en nyckelkompetens ligger sist i trädet." }
+    ]
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-14",
     "title": "Önskemål i planeringen",
