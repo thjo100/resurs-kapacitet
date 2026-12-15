@@ -179,7 +179,7 @@ Skyddet byggs i sex lager:
 | **4 Åtkomstlogg som båda ser** | Varje öppning, delning, ändring och export loggas med vem, när och hur (SSO eller lösenord). Loggen visas i samtalet för båda. Raderna kan bara läggas till, och varje rad har en kontrollsumma som bygger på raden före (en hashkedja). Ändras eller tas en rad bort utanför appen, visar samtalet *Loggen har ändrats utanför appen*. Kontrollsumman står också i det exporterade mejlet, så att båda har ett kvitto utanför appen. | Gör intrång synliga |
 | **4b Skyddad ändringshistorik** | Varje ändring av en text i samtalet (svar, bedömning, anteckning, överenskommelse) sparas som en version med vem och när, så att båda kan se vad som skrevs och ändrades, och av vem. Historiken och åtkomstloggen skyddas som innehållet: krypterade i databasen, i samma hashkedja, och bara de två ser dem. Rader går inte att ändra eller ta bort i appen, inte heller av admin. Gallringen tar bort samtal, historik och logg tillsammans. | Att innehåll ändras i efterhand utan att det syns, och att loggen läcker innehåll |
 | **5 Krypterat i databasen** | Svar, bedömningar, anteckningar, överenskommelser och ögonblicksbilden krypteras med AES-256-GCM. Nyckeln läses som fil från `/run/secrets/samtal-nyckel`, som SSO-hemligheten, och hamnar aldrig i Git, loggen eller backupen. I databasfilen, backupen och verktyg som läser SQLite syns bara chiffertext. | 5, för den som bara har databasen eller backupen |
-| **6 Inga sidovägar** | Samtalen kommer aldrig med i ändringsloggen (bara neutrala rader som de två ser), sökningen, JSON- och CSV-exporten, felloggen eller demodata. Gallringen tar bort samtal utan att visa innehållet. | Läckor via andra funktioner |
+| **6 Inga sidovägar** | Samtalen skriver **ingenting** i appens ändringslogg, inte ens neutrala rader. Allt loggas i samtalets egen logg (lager 4 och 4b). Samtalen kommer inte heller med i sökningen, JSON- och CSV-exporten, felloggen eller demodata. Gallringen tar bort samtal utan att visa innehållet. | Läckor via andra funktioner |
 
 **Ärligt om det som återstår:** den som har **både** databasen och nyckelfilen på servern kan tekniskt dekryptera. Det står i rutan "Vem ser vad": *Bara du och Maria kan öppna samtalet i appen. Ingen roll, inte heller admin, ger åtkomst. Innehållet är krypterat i databasen. Den som driftar servern och har krypteringsnyckeln skulle tekniskt kunna läsa det, och varje öppning via appen syns i loggen nedan.* Det minskas genom att nyckeln bara finns på servern och i en separat, offline-backup (t.ex. en lösenordshanterare), inte hos den som har admin-rollen i appen.
 
@@ -190,7 +190,7 @@ Skyddet byggs i sex lager:
 - **Tester som bevisar det.** Ett test går igenom alla adresser under `/api/conversations` och anropar dem som admin, planerare, utbildningssamordnare, en annan funktionschef och en tidigare chef. Alla ska få 404. Testet körs i CI på varje PR, så en ändring som öppnar en väg in stoppas.
 - **Test för varje väg in i listan ovan:** nytt lösenord, ny resurskoppling, ny SSO-koppling och ny chef ger inte åtkomst och skrivs i åtkomstloggen.
 - **Test att innehållet är krypterat:** databasfilen innehåller inte svarstexten i klartext, varken i samtalet, historiken eller loggen.
-- **Test att loggarna inte läcker:** ändringsloggen, serverns logg och felmeddelanden innehåller aldrig text från ett samtal.
+- **Test att loggarna inte läcker:** appens ändringslogg får inga rader alls från samtal, och serverns logg och felmeddelanden innehåller aldrig text från ett samtal.
 - **Test av hashkedjan:** en ändrad eller borttagen rad i historiken eller loggen ger *Loggen har ändrats utanför appen*.
 - **Sidan "Så skyddas medarbetarsamtalen"** i appen, med tabellen ovan i vanlig svenska och länk till koden och testerna.
 - **Åtkomstloggen** som båda ser, och kontrollsumman i mejlet.
@@ -199,7 +199,7 @@ Skyddet byggs i sex lager:
 
 - Svaren är personuppgifter. Samma ruta "Vem ser vad" som i kompetensplanen.
 - Frågorna om mående handlar om arbetssituationen. Hjälptexten säger: *Skriv inte om diagnoser eller sjukdomar här. Ta det med din chef direkt.* Då undviker vi känsliga uppgifter om hälsa (GDPR artikel 9).
-- **Ändringsloggen:** neutrala rader utan innehåll, t.ex. "Sara Berg delade sin förberedelse", som bara personen och chefen ser. Admin ser inga rader om samtal. Gemensamma anteckningar och svar loggas aldrig i klartext.
+- **Ändringsloggen:** samtalen syns inte alls i appens ändringslogg. Det är ett uttalat undantag från regeln i `CLAUDE.md` om `db.Log(...)`, som för Mina anteckningar. I stället har varje samtal en **egen ändringslogg** (åtkomstloggen och ändringshistoriken) som bara personen och chefen ser.
 - Samtalen kommer inte med i JSON- och CSV-exporten under Admin › Import och export. De finns i backupen av databasen, krypterade.
 - **Gallring:** innevarande och förra samtalsperioden behålls, som för kompetensplanerna. Äldre tas bort med en knapp som visar antal samtal, aldrig namn eller innehåll. När en resurs tas bort försvinner samtalen.
 
