@@ -98,10 +98,11 @@ Två saker till:
 
 ### Gå tillbaka till en tidigare version
 
-Ange versionen i filen `.env` bredvid `compose.yaml` och starta om:
+Ange versionen på raden `IMAGE=` i filen `.env` bredvid `compose.yaml` och starta om. Filen kan också innehålla
+SSO-inställningarna, så skriv inte över den (använd `>>` eller en editor):
 
 ```bash
-echo "IMAGE=ghcr.io/thjo100/resurs-kapacitet:1.5.0" > .env
+echo "IMAGE=ghcr.io/thjo100/resurs-kapacitet:1.5.0" >> .env
 ```
 
 ```bash
@@ -123,7 +124,80 @@ docker-compose run --rm backup "rm -f /data/resurs.db-wal /data/resurs.db-shm &&
 docker-compose up -d
 ```
 
-Ta bort `.env` för att åter följa `:latest`.
+Ta bort raden `IMAGE=` i `.env` för att åter följa `:latest`.
+
+### Inloggning med SSO (OpenID Connect)
+
+Från v1.26 kan man logga in med sitt konto hos en OpenID Connect-leverantör. Lösenordsinloggningen finns kvar, och
+admin-kontot med lösenord är reservvägen om leverantören ligger nere. Utan inställningar är SSO avstängt.
+
+**Krav:** appen nås via `https` (reverse proxy som skickar `X-Forwarded-Proto`), och servern når leverantörens adress.
+
+**1. Registrera appen hos leverantören** med omdirigerings-URI:n `https://<appens adress>/signin-oidc` och
+utloggnings-URI:n `https://<appens adress>/signout-callback-oidc`, och scopen `openid profile email groups`. Där får du
+ett Client ID och en hemlighet (Client Secret).
+
+**2. Lägg hemligheten i en fil på servern**, i katalogen med `compose.yaml`. Kommandot frågar efter hemligheten utan
+att visa den, och den hamnar inte i skalets historik:
+
+```bash
+mkdir -p secrets && chmod 700 secrets
+```
+
+```bash
+read -rsp "Client Secret: " S && printf '%s' "$S" > secrets/Oidc__ClientSecret && unset S && chmod 644 secrets/Oidc__ClientSecret && echo
+```
+
+Katalogen `secrets` kan bara du läsa. Filen i den måste vara läsbar för appens användare i containern, därför `644`.
+Hemligheten hamnar inte i `compose.yaml`, inte i miljövariablerna och inte i säkerhetskopian (som bara packar
+`/data`). Spara den också i lösenordshanteraren. Skicka den aldrig i mejl, chatt eller ärenden, och lägg den aldrig i Git.
+
+**3. Ta bort `#`** framför raden `- ./secrets/Oidc__ClientSecret:/run/secrets/Oidc__ClientSecret:ro,Z` under
+`volumes:` i `compose.yaml`. Har du en äldre
+`compose.yaml`, hämta den nya (se *Första gången*) eller lägg till raden och `Oidc__`-raderna under `environment:` för hand.
+
+**4. Lägg inställningarna i `.env`** bredvid `compose.yaml` (de är inte hemliga). Exempel:
+
+```bash
+cat >> .env <<'SLUT'
+OIDC_AUTHORITY=https://gottsnack.systemutveckling-labb.lansstyrelsen.se/api/oidc
+OIDC_CLIENT_ID=<ert client id>
+OIDC_BUTTON_TEXT=Logga in med jobbkontot
+OIDC_GROUP_ADMIN=resurs-admin
+OIDC_GROUP_PLANERARE=resurs-planerare
+OIDC_GROUP_TEAMMEDLEM=resurs-team
+OIDC_GROUP_LASARE=resurs-lasare
+SLUT
+```
+
+`OIDC_AUTHORITY` är discovery-adressen utan `/.well-known/openid-configuration`.
+
+**5. Starta om** med `docker-compose up -d`. Loggen (`docker-compose logs --tail 20 app`) visar *Inloggning med SSO är
+på*. Under *Admin → Inställningar → Inloggning med SSO* syns inställningarna, omdirigerings-URI:n och om hemligheten
+är satt (aldrig själva hemligheten).
+
+| Variabel i `.env` | Beskrivning |
+|---|---|
+| `OIDC_AUTHORITY` | Leverantörens adress. Tom = SSO avstängt. |
+| `OIDC_CLIENT_ID` | Client ID. |
+| `OIDC_BUTTON_TEXT` | Texten på knappen. Standard: *Logga in med SSO*. |
+| `OIDC_PUBLIC_URL` | Appens adress, t.ex. `https://resurs.example.se`, om omdirigerings-URI:n blir fel bakom proxyn. |
+| `OIDC_SIGN_OUT_AT_PROVIDER` | `true` (standard): Logga ut loggar ut även hos leverantören. |
+| `OIDC_GROUP_ADMIN`, `OIDC_GROUP_PLANERARE`, `OIDC_GROUP_TEAMMEDLEM` | Gruppen (i claimen `groups`) som ger rollen. |
+| `OIDC_GROUP_LASARE` | Gruppen som ger Läsare. Tom = alla som kan logga in hos leverantören får Läsare. |
+| `OIDC_GROUP_UTBILDNINGSSAMORDNARE` | Valfri. Gruppen som ger tilläggsrollen. |
+
+**Konton och roller:**
+
+- Första gången någon loggar in med SSO kopplas inloggningen till ett befintligt konto vars användarnamn är samma som
+  personens verifierade e-post hos leverantören. Annars skapas ett nytt konto.
+- Ett nytt konto får rollen från grupperna (den högsta gäller). Är personen inte med i någon av grupperna kommer den
+  inte in. Sedan styrs rollen i appen under *Admin → Användare*, som för andra konton. Grupperna läses inte om.
+- Fick någon ett nytt konto fast det fanns ett gammalt: öppna det gamla under *Admin → Användare* och välj
+  *Koppla ihop med ett SSO-konto*. Det gamla kontot behåller roll, historik och personsida, och det nya blir inaktivt.
+- Den som slutar ska inaktiveras i appen. Det gäller direkt.
+
+**Byta hemligheten:** skriv över filen med kommandot i steg 2 och kör `docker-compose up -d --force-recreate app`.
 
 ### Gör aldrig
 
@@ -138,6 +212,8 @@ Ta bort `.env` för att åter följa `:latest`.
 | Loggen visar `får inte skriva i …/resurs.db` eller `attempt to write a readonly database` | Databasfilen ägs av fel användare, till exempel för att den kopierats in som root. Rätta med `docker-compose run --rm backup "chown -R 1654:1654 /data"` och kör `docker-compose up -d`. |
 | Appen startar men är tom | Den använder fel volym. Rätta `name:` i `compose.yaml` (se *Första gången*) och kör `docker-compose up -d`. |
 | Appen startar inte efter omstart av servern (Podman) | `sudo systemctl enable --now podman-restart.service` |
+| SSO: inloggningssidan säger att inloggningen inte gick | Läs loggen. *Correlation failed*: appen nås inte via `https`. Fel omdirigerings-URI: sätt `OIDC_PUBLIC_URL`. *invalid_client*: fel Client ID eller hemlighet. |
+| SSO: *Du har inte behörighet* | Personen är inte med i någon av grupperna. Loggen visar vilka grupper leverantören skickade. |
 | Annat | Läs loggen med `docker-compose logs --tail 100 app`. |
 
 Databasen kan också laddas ner från appen: *Admin → Import & export → Säkerhetskopia av databasen*.
@@ -200,6 +276,7 @@ Inloggningen är medvetet enkel (en användartabell) eftersom appen ligger på i
 - Lösenorden lagras hashade med PBKDF2.
 - Inloggningen sparas i en cookie med `HttpOnly` och `SameSite=Strict`.
 - Inloggningsförsöken är begränsade till 10 per minut och IP-adress.
+- Från v1.26 går det också att logga in med SSO via OpenID Connect, se *Inloggning med SSO* under *Drift på servern*.
 
 Första gången skapas kontot `admin`:
 
@@ -217,6 +294,8 @@ Första gången skapas kontot `admin`:
 | `APP_ENV_LABEL` | – | Etikett i topbaren, t.ex. `PR #12` eller `Test`. |
 | `TZ` | `Europe/Stockholm` | Tidszon. |
 | `ConnectionStrings__Default` | – | Annan SQLite-sökväg vid behov. |
+| `Oidc__Authority`, `Oidc__ClientId`, `Oidc__…` | – | Inloggning med SSO, se *Inloggning med SSO*. I `compose.yaml` sätts de från `.env`. |
+| `SECRETS_DIR` | `/run/secrets` | Katalog där varje fil blir en inställning (filen `Oidc__ClientSecret` blir hemligheten). |
 
 Variabler läggs under `environment:` för tjänsten `app` i `compose.yaml`.
 

@@ -252,6 +252,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.UserName).HasMaxLength(60).IsRequired();
             e.Property(x => x.Preferences).HasMaxLength(Services.UserPreferences.MaxLength);
             e.HasIndex(x => x.UserName).IsUnique();
+            e.HasIndex(x => x.ExternalSubject).IsUnique();
             // Ett konto per resurs. Tas resursen bort finns kontot kvar utan koppling.
             e.HasIndex(x => x.ResourceId).IsUnique();
             e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.SetNull);

@@ -1,0 +1,4 @@
+# Hemligheter och lokala inställningar på servern. Får aldrig hamna i Git.
+secrets/
+.env
+backups/

@@ -26,7 +26,7 @@ const filtered = computed(() => {
   return props.users.filter(
     (u) =>
       matchesRole(u, roleFilter.value) &&
-      (!t || `${u.displayName} ${u.userName} ${resourceById.value.get(u.resourceId)?.name ?? ''}`.toLowerCase().includes(t)),
+      (!t || `${u.displayName} ${u.userName} ${u.email ?? ''} ${resourceById.value.get(u.resourceId)?.name ?? ''}`.toLowerCase().includes(t)),
   )
 })
 const roleCount = (r) => props.users.filter((u) => matchesRole(u, r)).length
@@ -128,6 +128,65 @@ async function remove(u) {
   }
 }
 
+// ---------- SSO (v1.26) ----------
+const userById = computed(() => new Map(props.users.map((u) => [u.id, u])))
+// SSO-konton som går att koppla ihop med kontot som redigeras (det nya kontot blir inaktivt).
+const ssoCandidates = computed(() =>
+  props.users
+    .filter((u) => u.sso && u.id !== form.user?.id)
+    .sort((a, b) => (b.lastLoginAt ?? '').localeCompare(a.lastLoginAt ?? '')),
+)
+const link = reactive({ ssoUserId: 0, busy: false })
+function loginMethod(u) {
+  if (u.sso && u.hasPassword !== false) return 'SSO och lösenord'
+  if (u.sso) return 'SSO'
+  return u.hasPassword === false ? 'Ingen' : 'Lösenord'
+}
+
+async function linkSso() {
+  const source = userById.value.get(link.ssoUserId)
+  if (!source || !form.user) return
+  const ok = await confirmDialog({
+    title: 'Koppla ihop kontona?',
+    message:
+      `${form.user.displayName} (${form.user.userName}) loggar sedan in med SSO som ${source.email ?? source.userName}. ` +
+      `Rollen, historiken och personsidan för ${form.user.userName} behålls. SSO-kontot ${source.userName} blir inaktivt.`,
+    confirmLabel: 'Koppla ihop',
+  })
+  if (!ok) return
+  link.busy = true
+  try {
+    await api.post(`/api/users/${form.user.id}/sso-link`, { ssoUserId: source.id })
+    toast('Kontona är ihopkopplade.', { type: 'success' })
+    link.ssoUserId = 0
+    form.open = false
+    emit('changed')
+  } catch (e) {
+    toastError(e)
+  } finally {
+    link.busy = false
+  }
+}
+
+async function unlinkSso() {
+  if (!form.user) return
+  const ok = await confirmDialog({
+    title: 'Koppla bort SSO?',
+    message: `${form.user.displayName} kan då bara logga in med lösenord, tills kontot kopplas till SSO igen.`,
+    confirmLabel: 'Koppla bort',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await api.del(`/api/users/${form.user.id}/sso-link`)
+    toast('SSO-kopplingen är borttagen.')
+    form.open = false
+    emit('changed')
+  } catch (e) {
+    toastError(e)
+  }
+}
+
 // ---------- Konton för flera resurser ----------
 const bulk = reactive({ selected: new Set(), busy: false, created: null })
 const allSelected = computed(() => withoutAccount.value.length > 0 && withoutAccount.value.every((r) => bulk.selected.has(r.id)))
@@ -208,7 +267,10 @@ const matrix = [
               <tr v-for="u in filtered" :key="u.id" :class="{ inactive: !u.isActive }" @dblclick="openForm(u)">
                 <td>
                   <strong>{{ u.displayName }}</strong>
+                  <span v-if="u.sso" class="chip sso" title="Loggar in med SSO">SSO</span>
                   <span class="mono faint">{{ u.userName }}</span>
+                  <span v-if="u.email && u.email !== u.userName" class="faint xs block">{{ u.email }}</span>
+                  <span v-if="u.mergedIntoUserId" class="faint xs block">Ihopkopplat med {{ userById.get(u.mergedIntoUserId)?.displayName ?? 'ett annat konto' }}</span>
                 </td>
                 <td>
                   <span class="badge" :class="`role-${u.role}`">{{ ROLES[u.role] }}</span>
@@ -336,9 +398,36 @@ const matrix = [
           <small v-if="form.data.role === 'Admin'" class="faint">Admin har redan samma åtkomst som utbildningssamordnaren.</small>
         </fieldset>
 
+        <div v-if="form.user" class="field">
+          <span>Inloggning</span>
+          <p class="small">
+            {{ loginMethod(form.user) }}<template v-if="form.user.email"> · <span class="mono">{{ form.user.email }}</span></template>
+          </p>
+          <small v-if="form.user.ssoRoleGroup" class="faint">Rollen kom från gruppen {{ form.user.ssoRoleGroup }} när kontot skapades. Sedan ändras den här.</small>
+          <div v-if="form.user.sso" class="pw-row">
+            <button type="button" class="btn sm" @click="unlinkSso"><Icon name="x" :size="14" /> Koppla bort SSO</button>
+          </div>
+          <template v-else-if="ssoCandidates.length">
+            <label class="field">
+              <span class="small">Koppla ihop med ett SSO-konto</span>
+              <div class="pw-row">
+                <select v-model.number="link.ssoUserId" class="input" aria-label="SSO-konto att koppla ihop med">
+                  <option :value="0">– Välj SSO-konto –</option>
+                  <option v-for="c in ssoCandidates" :key="c.id" :value="c.id">
+                    {{ c.displayName }} · {{ c.email ?? c.userName }}{{ c.lastLoginAt ? ` · ${fmtDateTime(c.lastLoginAt)}` : '' }}
+                  </option>
+                </select>
+                <button type="button" class="btn" :disabled="!link.ssoUserId || link.busy" @click="linkSso"><Icon name="link" :size="14" /> Koppla ihop</button>
+              </div>
+            </label>
+            <small class="faint">För den som har loggat in med SSO och fått ett nytt konto. Det här kontot får SSO-inloggningen och behåller roll, historik och personsida. Det nya kontot blir inaktivt.</small>
+          </template>
+        </div>
+
         <div class="field">
           <span>Lösenord</span>
-          <label v-if="form.user" class="checkbox"><input type="checkbox" :checked="form.resetPassword" @change="toggleReset($event.target.checked)" /> Återställ med ett engångslösenord</label>
+          <label v-if="form.user" class="checkbox"><input type="checkbox" :checked="form.resetPassword" @change="toggleReset($event.target.checked)" /> {{ form.user.hasPassword === false ? 'Ge kontot ett engångslösenord' : 'Återställ med ett engångslösenord' }}</label>
+          <small v-if="form.user?.hasPassword === false && !form.resetPassword" class="faint">Kontot har inget lösenord och loggar bara in med SSO.</small>
           <div v-if="!form.user || form.resetPassword" class="pw-row">
             <input v-model="form.data.password" class="input mono-input" minlength="6" required autocomplete="new-password" aria-label="Engångslösenord" />
             <button type="button" class="btn" @click="copy(form.data.password)"><Icon name="copy" :size="14" /> Kopiera</button>

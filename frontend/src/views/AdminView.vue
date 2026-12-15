@@ -10,6 +10,7 @@ import { currentPercent, nextChange, dateText, periodText } from '../utils/emplo
 import CrudSection from '../components/CrudSection.vue'
 import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
+import SsoSettings from '../components/SsoSettings.vue'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import ContactsAdmin from '../components/ContactsAdmin.vue'
@@ -330,7 +331,8 @@ async function copyYear() {
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
       <FeedbackAdmin v-else-if="tab === 'forslag'" />
 
-      <section v-else-if="tab === 'installningar'" class="card">
+      <div v-else-if="tab === 'installningar'" class="stack">
+      <section class="card">
         <header class="card-head"><h3>Inställningar</h3></header>
         <form class="card-body stack" @submit.prevent="saveSettings">
           <div class="form-grid">
@@ -361,6 +363,8 @@ async function copyYear() {
           <div><button class="btn primary" type="submit">Spara inställningar</button></div>
         </form>
       </section>
+      <SsoSettings />
+      </div>
 
       <div v-else-if="tab === 'import'" class="io">
         <section class="card">

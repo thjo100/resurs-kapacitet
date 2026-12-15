@@ -8,7 +8,11 @@ namespace ResursKapacitet.Api.Endpoints;
 /// <summary>Role är grundrollen. ExtraRoles är tilläggsrollerna ovanpå den, t.ex. ["Utbildningssamordnare"] (v1.18).</summary>
 public record UserDto(int Id, string UserName, string DisplayName, UserRole Role, bool IsActive,
     bool MustChangePassword, DateTime CreatedAt, DateTime? LastLoginAt, int? ResourceId = null,
-    List<string>? ExtraRoles = null);
+    List<string>? ExtraRoles = null, string? Email = null, bool Sso = false, bool HasPassword = true,
+    string? SsoRoleGroup = null, int? MergedIntoUserId = null);
+
+/// <summary>Koppla ihop ett befintligt konto med SSO-kontot SsoUserId (v1.26).</summary>
+public record SsoLinkRequest(int SsoUserId);
 
 /// <summary>
 /// ResourceId: null = oförändrad, 0 = ingen kopplad resurs, annars resursens id.
@@ -40,7 +44,8 @@ public static class AdminEndpoints
     }
 
     private static UserDto ToDto(User u) => new(u.Id, u.UserName, u.DisplayName, u.Role, u.IsActive,
-        u.MustChangePassword, u.CreatedAt, u.LastLoginAt, u.ResourceId, Roles.ParseExtra(u.ExtraRoles));
+        u.MustChangePassword, u.CreatedAt, u.LastLoginAt, u.ResourceId, Roles.ParseExtra(u.ExtraRoles),
+        u.Email, u.ExternalSubject is not null, !string.IsNullOrEmpty(u.PasswordHash), u.SsoRoleGroup, u.MergedIntoUserId);
 
     /// <summary>"fick tilläggsrollen X" och "har inte längre tilläggsrollen Y", för ändringsloggen.</summary>
     private static List<string> ExtraRoleChanges(List<string> before, List<string> after) =>
@@ -194,6 +199,31 @@ public static class AdminEndpoints
             return Results.NoContent();
         });
 
+        // SSO (v1.26): koppla ihop ett befintligt konto med ett konto som skapades vid en SSO-inloggning.
+        g.MapPost("/{id:int}/sso-link", async (int id, SsoLinkRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var target = await db.Users.FindAsync(id);
+            var source = await db.Users.FindAsync(req.SsoUserId);
+            if (target is null || source is null) return Results.NotFound();
+            if (await Sso.LinkAsync(db, target, source, user) is { } error) return Results.Problem(error, statusCode: 400);
+            return Results.Ok(ToDto(target));
+        });
+
+        // Ta bort SSO-kopplingen, t.ex. om fel konton kopplades ihop. Kontot måste ha ett lösenord för att kunna logga in.
+        g.MapDelete("/{id:int}/sso-link", async (int id, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var u = await db.Users.FindAsync(id);
+            if (u is null) return Results.NotFound();
+            if (u.ExternalSubject is null) return Results.Problem($"{u.DisplayName} är inte kopplat till SSO.", statusCode: 400);
+            if (string.IsNullOrEmpty(u.PasswordHash))
+                return Results.Problem($"{u.DisplayName} har inget lösenord och skulle inte kunna logga in. Sätt ett lösenord först.",
+                    statusCode: 400);
+            u.ExternalSubject = null;
+            db.Log(user, "Användare", u.Id, "Ändrad", $"SSO-kopplingen för {u.DisplayName} togs bort");
+            await db.SaveChangesAsync();
+            return Results.Ok(ToDto(u));
+        });
+
         // Konton för flera resurser på en gång (förnamn.efternamn och engångslösenord som måste bytas).
         g.MapPost("/bulk", async (BulkUsersRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
@@ -235,6 +265,34 @@ public static class AdminEndpoints
 
     private static void MapSettings(IEndpointRouteBuilder app)
     {
+        // SSO-inställningarna från servern (v1.26), för Admin › Inställningar. Hemligheten visas aldrig, bara om den är satt.
+        app.MapGet("/api/admin/sso", (SsoOptions sso, HttpContext http) =>
+        {
+            var baseUrl = string.IsNullOrWhiteSpace(sso.PublicUrl)
+                ? $"{http.Request.Scheme}://{http.Request.Host}"
+                : sso.PublicUrl.Trim().TrimEnd('/');
+            return Results.Ok(new
+            {
+                enabled = sso.Enabled,
+                authority = sso.Authority,
+                clientId = sso.ClientId,
+                secretSet = !string.IsNullOrWhiteSpace(sso.ClientSecret),
+                redirectUri = baseUrl + SsoLogin.CallbackPath,
+                postLogoutRedirectUri = baseUrl + SsoLogin.SignedOutCallbackPath,
+                buttonText = sso.Button,
+                signOutAtProvider = sso.SignOutAtProvider,
+                groupsClaim = sso.GroupsClaim,
+                groups = new
+                {
+                    admin = sso.Groups.Admin,
+                    planerare = sso.Groups.Planerare,
+                    teammedlem = sso.Groups.Teammedlem,
+                    lasare = sso.Groups.Lasare,
+                    utbildningssamordnare = sso.Groups.Utbildningssamordnare,
+                },
+            });
+        }).RequireAuthorization("Admin");
+
         app.MapGet("/api/settings", async (SettingsStore store) => SettingsDto.From(await store.GetAsync()));
 
         app.MapPut("/api/settings", async (SettingsRequest req, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
