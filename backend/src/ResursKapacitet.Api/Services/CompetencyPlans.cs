@@ -19,7 +19,7 @@ public record PlanFollowUpDto(int Id, DateOnly Date, string AuthorName, string T
 public record PlanRowDto(int Id, CompetencyRowKind Kind, int? NodeId, string Title, string Group, CompetencyPriority? Priority,
     string? ExpectedLevel, int? Current, int? Target, int? PreviousCurrent, int? PreviousTarget, string? Result, string? Change,
     bool IsMove, string? HowText, CompetencyHindrance? Hindrance, string? HindranceText, DateOnly? FollowUpOn,
-    CompetencyMoveStatus? MoveStatus, List<PlanFollowUpDto> FollowUps);
+    CompetencyMoveStatus? MoveStatus, List<PlanFollowUpDto> FollowUps, List<string>? Skills = null);
 
 public record PlanWishDto(int Id, CompetencyWishKind Kind, int? NodeId, int? SkillId, int? ApplicationId, string Text,
     bool? StillRelevant);
@@ -543,14 +543,51 @@ public static class CompetencyPlans
     public static bool ChangedAfterReview(CompetencyPlan p) =>
         p.Status == CompetencyPlanStatus.Avstamd && p.ReviewedAt is { } r && p.UpdatedAt > r.AddSeconds(5);
 
-    public static PlanRowDto ToDto(CompetencyPlanRow r, IReadOnlyDictionary<int, CompetencyNode> byId)
+    public static PlanRowDto ToDto(CompetencyPlanRow r, IReadOnlyDictionary<int, CompetencyNode> byId,
+        Func<int, List<string>>? skills = null)
     {
         var priority = r.NodeId is { } n && byId.TryGetValue(n, out var node) ? node.Priority : null;
         return new PlanRowDto(r.Id, r.Kind, r.NodeId, r.Title, r.Group, priority, ExpectedLevel(priority), r.Current, r.Target,
             r.PreviousCurrent, r.PreviousTarget, Result(r.PreviousCurrent, r.PreviousTarget, r.Current), Change(r.Current, r.Target),
             IsMove(r.Current, r.Target), r.HowText, r.Hindrance, r.HindranceText, r.FollowUpOn, r.MoveStatus,
             r.FollowUps.OrderBy(f => f.Date).ThenBy(f => f.Id)
-                .Select(f => new PlanFollowUpDto(f.Id, f.Date, f.AuthorName, f.Text, f.StatusAfter)).ToList());
+                .Select(f => new PlanFollowUpDto(f.Id, f.Date, f.AuthorName, f.Text, f.StatusAfter)).ToList(),
+            r.NodeId is { } id && skills is not null ? skills(id) : null);
+    }
+
+    /// <summary>
+    /// Personens kompetenser per område (v1.25): de kompetenser i katalogen som personen har valt och som är kopplade
+    /// till området eller något område under det. Underlag när man sätter Nu och Mål. Tom funktion om personen döljer
+    /// sina kompetenser och det inte är personen själv som läser.
+    /// </summary>
+    public static async Task<Func<int, List<string>>> SkillsByNodeAsync(AppDbContext db, Resource resource, bool isSelf,
+        IReadOnlyList<CompetencyNode> nodes)
+    {
+        var hidden = Sections.Parse(resource.HiddenSections, PersonPages.Sections).Contains(PersonPages.Skills);
+        if (hidden && !isSelf) return _ => [];
+        var own = await db.ResourceSkills.AsNoTracking().Where(l => l.ResourceId == resource.Id)
+            .OrderBy(l => l.SortOrder).Select(l => new { l.SkillId, l.Skill!.Name }).ToListAsync();
+        if (own.Count == 0) return _ => [];
+        var ownIds = own.Select(o => o.SkillId).ToHashSet();
+        var links = (await db.CompetencyNodeSkills.AsNoTracking().Where(l => ownIds.Contains(l.SkillId)).ToListAsync())
+            .ToLookup(l => l.NodeId, l => l.SkillId);
+        var children = nodes.ToLookup(n => n.ParentId);
+        var cache = new Dictionary<int, List<string>>();
+        return nodeId =>
+        {
+            if (cache.TryGetValue(nodeId, out var hit)) return hit;
+            var ids = new HashSet<int>();
+            var seen = new HashSet<int>();
+            var stack = new Stack<int>([nodeId]);
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                if (!seen.Add(n)) continue;
+                ids.UnionWith(links[n]);
+                foreach (var c in children[n]) stack.Push(c.Id);
+            }
+            return cache[nodeId] = own.Where(o => ids.Contains(o.SkillId)).Select(o => o.Name).ToList();
+        };
     }
 
     public static async Task<CompetencyPlanDto> ToDtoAsync(AppDbContext db, CompetencyPlan plan, Resource resource,
@@ -568,6 +605,7 @@ public static class CompetencyPlans
             : [];
         string? previousName = null;
         if (full) previousName = (await PreviousPlanAsync(db, period, resource.Id))?.Period?.Name;
+        var skills = full ? await SkillsByNodeAsync(db, resource, isSelf, nodes) : null;
 
         return new CompetencyPlanDto(plan.Id, resource.Id, resource.Name, resource.Slug ?? "", resource.Team?.Name,
             ToDto(period, today), full ? "full" : "wishes", isSelf, canEdit, full && coordinator,
@@ -576,7 +614,7 @@ public static class CompetencyPlans
             full ? plan.Status : null, full ? plan.SubmittedAt : null, full ? plan.ReviewedAt : null,
             full ? plan.ReviewedBy : null, full ? plan.ReviewNotesHtml : null, full && ChangedAfterReview(plan),
             full ? plan.UpdatedAt : null, full ? plan.UpdatedBy : null,
-            full ? plan.Rows.OrderBy(r => r.SortOrder).Select(r => ToDto(r, byId)).ToList() : [],
+            full ? plan.Rows.OrderBy(r => r.SortOrder).Select(r => ToDto(r, byId, skills)).ToList() : [],
             full ? Moves(plan.Rows) : null,
             plan.GoalNow, plan.GoalTomorrow, plan.GoalFuture, plan.TargetRole, plan.TeachWillingness, plan.TeachComment,
             ReadComments(plan.WishComments),

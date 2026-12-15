@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.25.0",
+    "date": "2026-12-15",
+    "title": "Kompetenserna i kompetensmatrisens struktur",
+    "items": [
+      { "type": "new", "text": "Kompetensväljaren på Redigera min sida: Bläddra bland alla grupperas efter kompetensmatrisen, med en grupp per nyckelkompetens och en rad per område. Det som inte hör till matrisen ligger sist, per kategori, och knappen Kategori visar den gamla grupperingen. Förslagen medan man skriver visar området, t.ex. Vue · Frontend/klient › Ramverk." },
+      { "type": "new", "text": "Admin › Kompetenser: kolumnen Område i kompetensmatrisen och filtret Inte kopplade. Områdena väljs i dialogen för en kompetens. Det är samma koppling som Kopplade kompetenser på ett område, och ändringen skrivs i ändringsloggen." },
+      { "type": "new", "text": "Kompetensplanen: varje rad visar de kompetenser personen har valt som hör till nyckelkompetensen eller områden under den, som underlag när man sätter Nu och Mål. Ingen nivå räknas fram ur dem." },
+      { "type": "new", "text": "Personsidan: med fem kompetenser eller fler grupperas de under nyckelkompetenserna i matrisen, med Övrigt sist. Varje kompetens visar sitt område när man håller över den." }
+    ]
+  },
+  {
     "version": "1.24.0",
     "date": "2026-12-14",
     "title": "Livscykel från endoflife.date",

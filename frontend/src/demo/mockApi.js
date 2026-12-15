@@ -1395,14 +1395,32 @@ function dropPairs() {
   const ids = new Set(db.skillCatalog.map((s) => s.id))
   db.skillDistinct = db.skillDistinct.filter(([a, b]) => ids.has(a) && ids.has(b))
 }
+// Var varje område ligger i kompetensmatrisen (v1.25), som SkillCatalog.MatrixPlacesAsync.
+function matrixPlaces() {
+  const out = new Map()
+  let order = 0
+  const walk = (pid, path, keyId, key) => {
+    for (const n of cmKids(pid)) {
+      if (out.has(n.id)) continue
+      const p = [...path, n.title]
+      const [k, kt] = n.isKeyCompetency ? [n.id, n.title] : [keyId, key]
+      out.set(n.id, { id: n.id, title: n.title, path: p, keyId: k, key: kt, order: ++order })
+      walk(n.id, p, k, kt)
+    }
+  }
+  walk(null, [], null, null)
+  return out
+}
 function skillDtos() {
   const planner = isPlanner()
+  const places = matrixPlaces()
   return db.skillCatalog
     .map((s) => {
       const all = holders(s)
       const people = all.filter((r) => r.isActive && !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser')).length
       const distinct = db.skillDistinct.flatMap(([a, b]) => (a === s.id ? [b] : b === s.id ? [a] : [])).sort((a, b) => a - b)
-      return { id: s.id, name: s.name, category: s.category, aliases: [...s.aliases].sort((a, b) => a.localeCompare(b, 'sv')), people, total: planner ? all.length : null, distinct: planner ? distinct : null }
+      const nodes = (db.cmNodes ?? []).filter((n) => n.skillIds?.includes(s.id)).map((n) => places.get(n.id)).filter(Boolean).sort((a, b) => a.order - b.order)
+      return { id: s.id, name: s.name, category: s.category, aliases: [...s.aliases].sort((a, b) => a.localeCompare(b, 'sv')), people, total: planner ? all.length : null, distinct: planner ? distinct : null, nodes }
     })
     .filter((s) => planner || s.people > 0 || s.category || s.aliases.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
@@ -1438,10 +1456,25 @@ on('PUT', '/api/skills/:id', (_, b, id) => {
     aliases.push(a)
   }
   if (aliases.length > 20) fail('Högst 20 andra stavningar.')
+  // Områdena i kompetensmatrisen (v1.25), samma koppling som under ✎ på ett område.
+  const places = matrixPlaces()
+  const nodeText = (ids) => ids.map((i) => places.get(i)).filter(Boolean).sort((a, b) => a.order - b.order).map((n) => n.path.join(' › ')).join(', ') || null
+  const oldNodes = nodeText((db.cmNodes ?? []).filter((n) => n.skillIds?.includes(id)).map((n) => n.id))
+  let newNodes = oldNodes
+  if (Array.isArray(b.nodeIds)) {
+    const ids = [...new Set(b.nodeIds)]
+    if (ids.some((i) => !places.has(i))) fail('Området finns inte i kompetensmatrisen.')
+    for (const n of db.cmNodes ?? []) {
+      const has = n.skillIds?.includes(id)
+      if (ids.includes(n.id) && !has) n.skillIds = [...(n.skillIds ?? []), id]
+      else if (!ids.includes(n.id) && has) n.skillIds = n.skillIds.filter((x) => x !== id)
+    }
+    newNodes = nodeText(ids)
+  }
   const renamed = name !== skill.name ? holders(skill).length : 0
   if (name !== skill.name) renameInPeople(skill.name, name)
   Object.assign(skill, { name, category, aliases })
-  const changes = diff(['Namn', old.name, name], ['Kategori', old.category, category], ['Andra stavningar', old.aliases, [...aliases].sort().join(', ')])
+  const changes = diff(['Namn', old.name, name], ['Kategori', old.category, category], ['Andra stavningar', old.aliases, [...aliases].sort().join(', ')], ['Område i kompetensmatrisen', oldNodes, newNodes])
   if (changes) log(SKILL, id, 'Ändrad', `Kompetensen ${name} ändrades: ${changes}${renamed ? ` (namnet ändrades för ${peopleText(renamed)})` : ''}`)
   pruneSkills()
   return { skill: skillDto(id), people: renamed, message: renamed ? `Kompetensen sparades. Namnet ändrades för ${peopleText(renamed)}.` : 'Kompetensen sparades.' }
@@ -3976,7 +4009,17 @@ function cpCreate(period, resourceId) {
   return plan
 }
 const cpChanged = (p) => p.status === 'Avstamd' && p.reviewedAt && new Date(p.updatedAt) - new Date(p.reviewedAt) > 5000
-function cpRowDto(r) {
+// Personens kompetenser som hör till området eller områden under det (v1.25), i personens ordning.
+function cpRowSkills(resource, nodeId, self) {
+  if (!resource || !nodeId) return null
+  if (!self && parseSections(resource.hiddenSections, PERSON_SECTIONS).includes('kompetenser')) return []
+  const ids = new Set([...cmSubtree(nodeId)].flatMap((id) => db.cmNodes.find((n) => n.id === id)?.skillIds ?? []))
+  return splitSkills(resource.skills).filter((name) => {
+    const s = findSkill(name)
+    return s && ids.has(s.id)
+  })
+}
+function cpRowDto(r, resource = null, self = false) {
   const node = r.nodeId ? db.cmNodes.find((n) => n.id === r.nodeId) : null
   const priority = node?.priority ?? null
   return {
@@ -3987,6 +4030,7 @@ function cpRowDto(r) {
     isMove: isMove(r.current, r.target),
     result: planResult(r.previousCurrent, r.previousTarget, r.current),
     followUps: [...(r.followUps ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id),
+    skills: cpRowSkills(resource, r.nodeId, self),
   }
 }
 function cpDto(plan, access, self) {
@@ -4018,7 +4062,7 @@ function cpDto(plan, access, self) {
     changedAfterReview: full && cpChanged(plan),
     updatedAt: full ? plan.updatedAt : null,
     updatedBy: full ? plan.updatedBy : null,
-    rows: full ? plan.rows.map(cpRowDto) : [],
+    rows: full ? plan.rows.map((x) => cpRowDto(x, r, self)) : [],
     moves: full ? countMoves(plan.rows) : null,
     goalNow: plan.goalNow,
     goalTomorrow: plan.goalTomorrow,

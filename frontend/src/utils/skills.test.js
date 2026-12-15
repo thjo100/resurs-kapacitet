@@ -4,7 +4,11 @@ import {
   buildSkillIndex,
   cleanSkillName,
   findSkill,
+  groupByMatrix,
+  groupPersonSkills,
   groupSkills,
+  placeText,
+  skillPlaces,
   isSimilarKey,
   searchSkills,
   similarSkills,
@@ -96,5 +100,68 @@ describe('Kompetenskatalogen', () => {
     expect(similarSkills(oneSided).map((p) => p.merge.name)).toEqual(['TypeScript 5'])
     expect(distinctPairs(oneSided).map((p) => `${p.a.name} | ${p.b.name}`)).toEqual(['Agnular | Angular'])
     expect(distinctPairs(null)).toEqual([])
+  })
+})
+
+describe('kompetensmatrisen (v1.25)', () => {
+  const node = (id, path, key, keyId, order) => ({ id, title: path.at(-1), path, key, keyId, order })
+  const ramverk = node(10, ['Systemutvecklare', 'Frontend/klient', 'Ramverk'], 'Frontend/klient', 2, 3)
+  const js = node(11, ['Systemutvecklare', 'Frontend/klient', 'JavaScript'], 'Frontend/klient', 2, 2)
+  const csharp = node(1, ['Systemutvecklare', 'Grunder i C#'], 'Grunder i C#', 1, 1)
+  const devops = node(20, ['Systemutvecklare', 'Stödtjänster', 'DevOps'], null, null, 9)
+  const cat = [
+    { id: 1, name: 'Vue', category: 'Ramverk', aliases: ['Vue.js'], people: 7, nodes: [ramverk] },
+    { id: 2, name: 'React', category: 'Ramverk', aliases: [], people: 3, nodes: [ramverk] },
+    { id: 3, name: 'TypeScript', category: 'Språk', aliases: [], people: 4, nodes: [js, ramverk] },
+    { id: 4, name: '.NET', category: 'Plattform och moln', aliases: [], people: 9, nodes: [csharp] },
+    { id: 5, name: 'Azure DevOps', category: null, aliases: [], people: 2, nodes: [devops] },
+    { id: 6, name: 'Scrum', category: 'Metod', aliases: [], people: 2, nodes: [] },
+  ]
+
+  it('visar området utan roten när det finns ett träd', () => {
+    expect(placeText(ramverk)).toBe('Frontend/klient › Ramverk')
+    expect(placeText(ramverk, true)).toBe('Systemutvecklare › Frontend/klient › Ramverk')
+    expect(placeText(node(9, ['Testare'], null, null, 1))).toBe('Testare')
+    expect(skillPlaces(cat[2])).toBe('Frontend/klient › JavaScript, Frontend/klient › Ramverk')
+    expect(skillPlaces(cat[5])).toBe('')
+  })
+
+  it('grupperar efter nyckelkompetens i trädets ordning', () => {
+    const { groups, outside } = groupByMatrix(cat)
+    expect(groups.map((g) => g.title)).toEqual(['Grunder i C#', 'Frontend/klient', 'Stödtjänster'])
+    expect(groups[0].rows).toEqual([{ id: 1, title: '', order: 1, skills: [cat[3]] }])
+    const fe = groups[1]
+    expect(fe.isKey).toBe(true)
+    expect(fe.rows.map((r) => [r.title, r.skills.map((s) => s.name)])).toEqual([
+      ['JavaScript', ['TypeScript']],
+      ['Ramverk', ['Vue', 'TypeScript', 'React']],
+    ])
+    expect(groups[2].isKey).toBe(false)
+    expect(outside).toEqual([{ category: 'Metod', skills: [cat[5]] }])
+  })
+
+  it('filtrerar på namn och andra stavningar', () => {
+    const { groups, outside } = groupByMatrix(cat, 'vue.js')
+    expect(groups.map((g) => g.rows.flatMap((r) => r.skills.map((s) => s.name)))).toEqual([['Vue']])
+    expect(outside).toEqual([])
+  })
+
+  it('tar med roten när det finns flera träd', () => {
+    const testare = node(30, ['Testare', 'Testautomation'], 'Testautomation', 30, 20)
+    const { groups } = groupByMatrix([...cat, { id: 7, name: 'Playwright', aliases: [], people: 1, nodes: [testare] }])
+    expect(groups.map((g) => g.title)).toEqual([
+      'Systemutvecklare › Grunder i C#',
+      'Systemutvecklare › Frontend/klient',
+      'Systemutvecklare › Stödtjänster',
+      'Testare › Testautomation',
+    ])
+  })
+
+  it('grupperar personens kompetenser och behåller ordningen', () => {
+    expect(groupPersonSkills(['Vue', 'Scrum', '.NET', 'vue.js', 'TypeScript', 'Okänd'], cat)).toEqual([
+      { title: 'Grunder i C#', skills: ['.NET'] },
+      { title: 'Frontend/klient', skills: ['Vue', 'vue.js', 'TypeScript'] },
+      { title: 'Övrigt', skills: ['Scrum', 'Okänd'] },
+    ])
   })
 })

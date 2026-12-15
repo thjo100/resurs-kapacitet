@@ -2,7 +2,8 @@
 // Kompetensväljaren (v1.16): de valda kompetenserna som taggar och ett fält som föreslår kompetenser ur hela
 // katalogen medan man skriver, med antal personer och kategori. Skriver man en annan stavning av en kompetens som
 // finns blir det den som finns. Flera kan klistras in med komma eller radbrytning. Under fältet: vanliga förslag och
-// Bläddra bland alla, grupperade på kategori. I filtret i Utvecklare går det inte att lägga till nya (allowNew).
+// Bläddra bland alla, grupperade efter kompetensmatrisen eller på kategori (v1.25). Träffarna visar området i matrisen.
+// I filtret i Utvecklare går det inte att lägga till nya (allowNew).
 import { computed, ref, useId } from 'vue'
 import { toast } from '../store.js'
 import {
@@ -11,10 +12,13 @@ import {
   buildSkillIndex,
   cleanSkillName,
   findSkill,
+  groupByMatrix,
   groupSkills,
+  matrixRoots,
   peopleText,
   searchSkills,
   skillKey,
+  skillPlaces,
   splitSkills,
 } from '../utils/skills.js'
 import Expander from './Expander.vue'
@@ -64,6 +68,20 @@ const suggestionList = computed(() =>
   props.suggestions.map((s) => (typeof s === 'string' ? { name: s } : s)).filter((s) => !isChosen(s.name)),
 )
 const groups = computed(() => groupSkills(props.catalog, browseQ.value))
+// Bläddra efter kompetensmatrisen när någon kompetens är kopplad till den (v1.25), annars på kategori.
+const hasMatrix = computed(() => props.catalog.some((s) => s.nodes?.length))
+const browseBy = ref('matris')
+const byMatrix = computed(() => hasMatrix.value && browseBy.value === 'matris')
+const matrix = computed(() => groupByMatrix(props.catalog, browseQ.value))
+const withRoot = computed(() => matrixRoots(props.catalog).size > 1)
+// Grenar med valda kompetenser är utfällda från start, de andra fälls ut med ett klick. Med en sökning visas alla.
+const expanded = ref(new Map())
+const groupHasChosen = (g) => g.rows.some((r) => r.skills.some((s) => isChosen(s.name)))
+const isOpen = (g) => !!browseQ.value.trim() || (expanded.value.has(g.id) ? expanded.value.get(g.id) : groupHasChosen(g))
+function toggleGroup(g) {
+  expanded.value = new Map(expanded.value).set(g.id, !isOpen(g))
+}
+const noHits = computed(() => (byMatrix.value ? !matrix.value.groups.length && !matrix.value.outside.length : !groups.value.length))
 
 /** Lägger till namnen, som katalogens namn när de finns. Returnerar false om något inte gick. */
 function add(names) {
@@ -149,7 +167,7 @@ function onPaste(e) {
   add(splitSkills(text.value + pasted))
   text.value = ''
 }
-const meta = (s) => [peopleText(s.people), s.category].filter(Boolean).join(' · ')
+const meta = (s) => [peopleText(s.people), skillPlaces(s, withRoot.value) || s.category].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -229,24 +247,83 @@ const meta = (s) => [peopleText(s.people), s.category].filter(Boolean).join(' ·
             <span class="sr-only">Sök bland alla kompetenser</span>
             <input v-model="browseQ" class="input" type="search" placeholder="Sök bland alla…" />
           </label>
-          <section v-for="g in groups" :key="g.category" class="sp-group">
-            <h4 class="faint xs">{{ g.category }}</h4>
-            <div class="tags">
-              <button
-                v-for="s in g.skills"
-                :key="s.id"
-                type="button"
-                class="tag sp-pick"
-                :class="{ on: isChosen(s.name) }"
-                :aria-pressed="isChosen(s.name)"
-                :title="s.aliases?.length ? `Även ${s.aliases.join(', ')}` : undefined"
-                @click="toggle(s.name)"
-              >
-                <Icon v-if="isChosen(s.name)" name="check" :size="12" />{{ s.name }}<span class="sp-count">{{ s.people }}</span>
+          <div v-if="hasMatrix" class="sp-mode" role="group" aria-label="Gruppera">
+            <button type="button" class="btn sm" :class="{ primary: browseBy === 'matris' }" :aria-pressed="browseBy === 'matris'" @click="browseBy = 'matris'">
+              Kompetensmatrisen
+            </button>
+            <button type="button" class="btn sm" :class="{ primary: browseBy === 'kategori' }" :aria-pressed="browseBy === 'kategori'" @click="browseBy = 'kategori'">
+              Kategori
+            </button>
+          </div>
+          <template v-if="byMatrix">
+            <section v-for="g in matrix.groups" :key="g.id" class="sp-tree">
+              <button type="button" class="sp-branch" :aria-expanded="isOpen(g)" @click="toggleGroup(g)">
+                <Icon :name="isOpen(g) ? 'chevron-down' : 'chevron-right'" :size="13" />
+                <span>{{ g.title }}</span>
+                <span v-if="g.isKey" class="sp-key">Nyckelkompetens</span>
+                <span v-if="!isOpen(g)" class="faint xs">{{ g.rows.reduce((n, r) => n + r.skills.length, 0) }}</span>
               </button>
-            </div>
-          </section>
-          <p v-if="!groups.length" class="faint small">Ingen kompetens matchar.</p>
+              <div v-if="isOpen(g)" class="sp-rows">
+                <div v-for="r in g.rows" :key="r.id" class="sp-row">
+                  <span v-if="r.title" class="sp-area muted xs">{{ r.title }}</span>
+                  <div class="tags">
+                    <button
+                      v-for="s in r.skills"
+                      :key="s.id"
+                      type="button"
+                      class="tag sp-pick"
+                      :class="{ on: isChosen(s.name) }"
+                      :aria-pressed="isChosen(s.name)"
+                      :title="s.aliases?.length ? `Även ${s.aliases.join(', ')}` : undefined"
+                      @click="toggle(s.name)"
+                    >
+                      <Icon v-if="isChosen(s.name)" name="check" :size="12" />{{ s.name }}<span class="sp-count">{{ s.people }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <template v-if="matrix.outside.length">
+              <h4 class="sp-outside faint xs">Utanför kompetensmatrisen</h4>
+              <section v-for="g in matrix.outside" :key="g.category" class="sp-group">
+                <h4 class="faint xs">{{ g.category }}</h4>
+                <div class="tags">
+                  <button
+                    v-for="s in g.skills"
+                    :key="s.id"
+                    type="button"
+                    class="tag sp-pick"
+                    :class="{ on: isChosen(s.name) }"
+                    :aria-pressed="isChosen(s.name)"
+                    :title="s.aliases?.length ? `Även ${s.aliases.join(', ')}` : undefined"
+                    @click="toggle(s.name)"
+                  >
+                    <Icon v-if="isChosen(s.name)" name="check" :size="12" />{{ s.name }}<span class="sp-count">{{ s.people }}</span>
+                  </button>
+                </div>
+              </section>
+            </template>
+          </template>
+          <template v-else>
+            <section v-for="g in groups" :key="g.category" class="sp-group">
+              <h4 class="faint xs">{{ g.category }}</h4>
+              <div class="tags">
+                <button
+                  v-for="s in g.skills"
+                  :key="s.id"
+                  type="button"
+                  class="tag sp-pick"
+                  :class="{ on: isChosen(s.name) }"
+                  :aria-pressed="isChosen(s.name)"
+                  :title="s.aliases?.length ? `Även ${s.aliases.join(', ')}` : undefined"
+                  @click="toggle(s.name)"
+                >
+                  <Icon v-if="isChosen(s.name)" name="check" :size="12" />{{ s.name }}<span class="sp-count">{{ s.people }}</span>
+                </button>
+              </div>
+            </section>
+          </template>
+          <p v-if="noHits" class="faint small">Ingen kompetens matchar.</p>
         </div>
       </Expander>
     </div>
@@ -404,6 +481,60 @@ const meta = (s) => [peopleText(s.people), s.category].filter(Boolean).join(' ·
 .sp-search .input {
   padding-left: 28px;
   height: 30px;
+}
+.sp-mode {
+  display: flex;
+  gap: 4px;
+}
+.sp-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sp-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.sp-key {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 19px;
+}
+.sp-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.sp-area {
+  flex: 0 0 120px;
+}
+.sp-outside {
+  margin: var(--sp-2) 0 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .sp-group h4 {
   margin: 0 0 6px;
