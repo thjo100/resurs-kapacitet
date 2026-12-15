@@ -19,6 +19,7 @@ import { defaultCode } from '../utils/timecode.js'
 import { dateText, nextChange, periodText } from '../utils/employment.js'
 import { todayIso } from '../utils/lifecycle.js'
 import { PLAN_STATUS, countMoves, filledRows, wishKindLabel } from '../utils/competency.js'
+import { buildSkillIndex, findSkill, groupPersonSkills, matrixRoots, placeText } from '../utils/skills.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -45,6 +46,33 @@ watch(
   { immediate: true },
 )
 const changeYear = (d) => load(person.value.slug, year.value + d)
+
+// Kompetenserna grupperade efter kompetensmatrisen (v1.25), när de är minst fem och någon är kopplad. Katalogen ger
+// också området till varje tagg.
+const SKILL_GROUP_MIN = 5
+const catalog = ref([])
+watch(
+  () => person.value?.skills?.length ?? 0,
+  async (n) => {
+    if (!n || catalog.value.length) return
+    try {
+      catalog.value = await api.get('/api/skills')
+    } catch {
+      catalog.value = []
+    }
+  },
+  { immediate: true },
+)
+const skillIndex = computed(() => buildSkillIndex(catalog.value))
+const skillGroups = computed(() => {
+  const skills = person.value?.skills ?? []
+  const groups = groupPersonSkills(skills, catalog.value)
+  return skills.length >= SKILL_GROUP_MIN && groups.some((g) => g.title !== 'Övrigt') ? groups : [{ title: '', skills }]
+})
+const skillTitle = (s) => {
+  const node = findSkill(skillIndex.value, s)?.nodes?.[0]
+  return node ? `${placeText(node, matrixRoots(catalog.value).size > 1)} · fler som kan ${s}` : `Fler som kan ${s}`
+}
 
 const thresholds = computed(() => store.planning?.settings)
 const hidden = computed(() => new Set(person.value?.hiddenSections ?? []))
@@ -238,8 +266,13 @@ const planWishes = computed(() => {
         <aside class="col">
           <section v-if="person.skills.length && shows('kompetenser')" class="card">
             <header class="card-head"><h2>Kompetenser</h2></header>
-            <div class="card-body tags">
-              <RouterLink v-for="s in person.skills" :key="s" class="tag" :to="{ path: '/utvecklare', query: { kompetens: s } }" :title="`Fler som kan ${s}`">{{ s }}</RouterLink>
+            <div class="card-body skill-groups">
+              <div v-for="g in skillGroups" :key="g.title" class="skill-group">
+                <h3 v-if="g.title" class="faint xs">{{ g.title }}</h3>
+                <div class="tags">
+                  <RouterLink v-for="s in g.skills" :key="s" class="tag" :to="{ path: '/utvecklare', query: { kompetens: s } }" :title="skillTitle(s)">{{ s }}</RouterLink>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -492,5 +525,16 @@ tfoot th {
 .plan-status.s-Avstamd {
   background: var(--accent);
   color: var(--on-accent);
+}
+.skill-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.skill-group h3 {
+  margin: 0 0 6px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 </style>

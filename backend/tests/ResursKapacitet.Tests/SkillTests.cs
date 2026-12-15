@@ -172,6 +172,46 @@ public class SkillApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Katalogen_visar_och_sparar_områdena_i_kompetensmatrisen()
+    {
+        // Demodatan kopplar Ramverk till Vue. Området visas med vägen från roten och närmaste nyckelkompetens.
+        var vue = Skill(await Get(Anon(), "/api/skills"), "Vue")!.Value;
+        var place = Assert.Single(vue.GetProperty("nodes").EnumerateArray());
+        Assert.Equal(["Systemutvecklare", "Frontend/klient", "Ramverk"], Names(place.GetProperty("path")));
+        Assert.Equal("Frontend/klient", place.GetProperty("key").GetString());
+        // Grunder i C# är själv nyckelkompetens.
+        var net = Skill(await Get(Anon(), "/api/skills"), ".NET")!.Value;
+        Assert.Equal("Grunder i C#", net.GetProperty("nodes")[0].GetProperty("key").GetString());
+
+        var model = await Get(Anon(), "/api/competency/model");
+        int Node(string title) => model.GetProperty("nodes").EnumerateArray()
+            .First(n => n.GetProperty("title").GetString() == title).GetProperty("id").GetInt32();
+        var planner = await Planner();
+        var sql = await SkillId("SQL Server");
+        Assert.Empty(Skill(await Get(Anon(), "/api/skills"), "SQL Server")!.Value.GetProperty("nodes").EnumerateArray());
+
+        await Read(await planner.PutAsJsonAsync($"/api/skills/{sql}", new { nodeIds = new[] { Node("Databas") } }));
+        var saved = Skill(await Get(Anon(), "/api/skills"), "SQL Server")!.Value;
+        Assert.Equal("Databas", saved.GetProperty("nodes")[0].GetProperty("title").GetString());
+        Assert.Equal("Backend/server", saved.GetProperty("nodes")[0].GetProperty("key").GetString());
+        Assert.Contains("Område i kompetensmatrisen: – → Systemutvecklare › Backend/server › Databas", await LastLog());
+        // Samma koppling som under ✎ på området.
+        model = await Get(Anon(), "/api/competency/model");
+        Assert.Contains(sql, model.GetProperty("nodes").EnumerateArray().First(n => n.GetProperty("title").GetString() == "Databas")
+            .GetProperty("skillIds").EnumerateArray().Select(x => x.GetInt32()));
+
+        // Utan nodeIds lämnas områdena orörda, och en tom lista tar bort dem.
+        await Read(await planner.PutAsJsonAsync($"/api/skills/{sql}", new { category = "Data" }));
+        Assert.Single(Skill(await Get(Anon(), "/api/skills"), "SQL Server")!.Value.GetProperty("nodes").EnumerateArray());
+        await Read(await planner.PutAsJsonAsync($"/api/skills/{sql}", new { nodeIds = Array.Empty<int>() }));
+        Assert.Empty(Skill(await Get(Anon(), "/api/skills"), "SQL Server")!.Value.GetProperty("nodes").EnumerateArray());
+
+        var bad = await planner.PutAsJsonAsync($"/api/skills/{sql}", new { nodeIds = new[] { 999999 } });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await Kalle()).PutAsJsonAsync($"/api/skills/{sql}", new { nodeIds = Array.Empty<int>() })).StatusCode);
+    }
+
+    [Fact]
     public async Task Profilen_kopplar_andra_stavningar_till_katalogen_och_lägger_till_nya()
     {
         var kalle = await Kalle();

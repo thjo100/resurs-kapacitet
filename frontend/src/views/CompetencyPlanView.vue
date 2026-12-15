@@ -563,6 +563,13 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                       >
                         <Icon name="calendar" :size="12" /> Kursen passar din förflyttning
                       </RouterLink>
+                      <span v-if="r.skills?.length" class="own-skills">
+                        <span class="muted small">{{ plan.isSelf ? 'Dina kompetenser:' : 'Kompetenser:' }}</span>
+                        <RouterLink v-for="s in r.skills" :key="s" class="tag sm" :to="{ path: '/utvecklare', query: { kompetens: s } }" :title="`Fler som kan ${s}`">{{ s }}</RouterLink>
+                        <span v-if="canEdit && r.current == null" class="skills-hint small">
+                          {{ plan.isSelf ? 'Ta hjälp av dem när du sätter Nu.' : 'Nu är inte satt.' }}
+                        </span>
+                      </span>
                     </span>
                     <span role="cell" class="c-prio">
                       <span v-if="priorityInfo(r.priority)" class="prio" :class="`p-${r.priority}`">{{ priorityInfo(r.priority).label }}</span>
@@ -967,10 +974,27 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
 }
 .c-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
   font-weight: 600;
+}
+/* Personens kompetenser från katalogen som hör till raden (v1.25), som underlag för Nu och Mål. */
+.own-skills {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+}
+.own-skills .tag.sm {
+  height: 20px;
+  font-size: var(--fs-xs);
+}
+.skills-hint {
+  color: var(--occ-near-fg);
 }
 .c-title .t {
   overflow-wrap: anywhere;

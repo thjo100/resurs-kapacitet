@@ -2,12 +2,24 @@
 // Admin › Kompetenser (v1.16): katalogen som alla väljer ur på sina sidor. Planerare och admin byter namn, sätter
 // kategori och andra stavningar, slår ihop och tar bort. Överst: kompetenser med nästan samma namn, som kan slås ihop
 // med ett klick, eller markeras som olika (v1.16.1) så att de inte föreslås igen. Antalet räknar alla som har
-// kompetensen, även inaktiva och de som döljer sina kompetenser.
+// kompetensen, även inaktiva och de som döljer sina kompetenser. v1.25: området i kompetensmatrisen som en kolumn, filtret
+// Inte kopplade och områdena i dialogen, så att kopplingen kan sättas härifrån och inte bara under ✎ på ett område.
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
-import { SKILL_CATEGORIES, SKILL_MAX_LENGTH, cleanSkillName, distinctPairs, peopleText, similarSkills, skillKey, splitSkills } from '../utils/skills.js'
+import {
+  SKILL_CATEGORIES,
+  SKILL_MAX_LENGTH,
+  cleanSkillName,
+  distinctPairs,
+  matrixRoots,
+  peopleText,
+  placeText,
+  similarSkills,
+  skillKey,
+  splitSkills,
+} from '../utils/skills.js'
 import { confirmDialog } from './dialogs.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -17,6 +29,7 @@ const route = useRoute()
 const skills = ref(null)
 const q = ref(String(route.query.q ?? ''))
 const category = ref('')
+const linked = ref(String(route.query.matris ?? ''))
 
 async function load() {
   try {
@@ -35,12 +48,15 @@ const categories = computed(() =>
     (a, b) => (SKILL_CATEGORIES.indexOf(a) + 1 || 99) - (SKILL_CATEGORIES.indexOf(b) + 1 || 99) || a.localeCompare(b, 'sv'),
   ),
 )
+const withRoot = computed(() => matrixRoots(list.value).size > 1)
+const unlinkedCount = computed(() => list.value.filter((s) => !s.nodes?.length).length)
 const usedCategories = computed(() => categories.value.filter((c) => list.value.some((s) => s.category === c)))
 const shown = computed(() => {
   const key = skillKey(q.value)
   return list.value.filter(
     (s) =>
       (!category.value || (category.value === '-' ? !s.category : s.category === category.value)) &&
+      (!linked.value || (linked.value === 'nej' ? !s.nodes?.length : !!s.nodes?.length)) &&
       (!key || [s.name, ...s.aliases].some((n) => skillKey(n).includes(key))),
   )
 })
@@ -50,9 +66,47 @@ const showDismissed = ref(false)
 const hiddenText = (s) => (s.total != null && s.total !== s.people ? `${s.total - s.people} av dem syns inte för andra (inaktiva eller döljer sina kompetenser)` : '')
 
 // ---------- Ändra ----------
-const edit = reactive({ open: false, skill: null, name: '', category: '', aliases: [], alias: '', keepOld: true, busy: false })
+const edit = reactive({ open: false, skill: null, name: '', category: '', aliases: [], alias: '', keepOld: true, busy: false, nodeIds: [], nodeQ: '' })
 function openEdit(s) {
-  Object.assign(edit, { open: true, skill: s, name: s.name, category: s.category ?? '', aliases: [...s.aliases], alias: '', keepOld: true, busy: false })
+  Object.assign(edit, {
+    open: true, skill: s, name: s.name, category: s.category ?? '', aliases: [...s.aliases], alias: '', keepOld: true, busy: false,
+    nodeIds: (s.nodes ?? []).map((n) => n.id), nodeQ: '',
+  })
+  loadTree()
+}
+
+// Områdena i kompetensmatrisen, i trädets ordning med djup, för dialogen.
+const tree = ref(null)
+async function loadTree() {
+  if (tree.value) return
+  try {
+    const model = await api.get('/api/competency/model')
+    const children = new Map()
+    for (const n of model.nodes) children.set(n.parentId ?? 0, [...(children.get(n.parentId ?? 0) ?? []), n])
+    const flat = []
+    const walk = (parent, depth, path) => {
+      for (const n of (children.get(parent) ?? []).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)) {
+        const p = [...path, n.title]
+        flat.push({ id: n.id, title: n.title, depth, path: p, isKey: n.isKeyCompetency })
+        walk(n.id, depth + 1, p)
+      }
+    }
+    walk(0, 0, [])
+    tree.value = flat
+  } catch (e) {
+    tree.value = []
+    toastError(e)
+  }
+}
+const treeById = computed(() => new Map((tree.value ?? []).map((n) => [n.id, n])))
+const treeRoots = computed(() => (tree.value ?? []).filter((n) => n.depth === 0).length)
+const nodeLabel = (n) => placeText(n, treeRoots.value > 1)
+const treeShown = computed(() => {
+  const q = edit.nodeQ.trim().toLowerCase()
+  return (tree.value ?? []).filter((n) => !q || n.path.join(' ').toLowerCase().includes(q))
+})
+function toggleNode(id) {
+  edit.nodeIds = edit.nodeIds.includes(id) ? edit.nodeIds.filter((x) => x !== id) : [...edit.nodeIds, id]
 }
 const renamedKey = computed(() => edit.skill && skillKey(edit.name) !== skillKey(edit.skill.name))
 function addAlias() {
@@ -74,7 +128,12 @@ async function saveEdit() {
   const aliases = renamedKey.value && edit.keepOld ? [edit.skill.name, ...edit.aliases] : edit.aliases
   edit.busy = true
   try {
-    const res = await api.put(`/api/skills/${edit.skill.id}`, { name, category: edit.category.trim(), aliases })
+    const res = await api.put(`/api/skills/${edit.skill.id}`, {
+      name,
+      category: edit.category.trim(),
+      aliases,
+      ...(tree.value?.length ? { nodeIds: edit.nodeIds } : {}),
+    })
     toast(res.message, { type: 'success' })
     edit.open = false
     await load()
@@ -231,6 +290,14 @@ async function remove(s) {
             <option value="-">Utan kategori</option>
           </select>
         </label>
+        <label class="sel">
+          <span class="sr-only">Område i kompetensmatrisen</span>
+          <select v-model="linked" class="input">
+            <option value="">Alla områden</option>
+            <option value="ja">Kopplade till matrisen</option>
+            <option value="nej">Inte kopplade ({{ unlinkedCount }})</option>
+          </select>
+        </label>
         <div class="search">
           <Icon name="search" :size="14" />
           <input v-model="q" class="input" type="search" placeholder="Sök…" aria-label="Sök kompetenser" />
@@ -242,6 +309,7 @@ async function remove(s) {
             <tr>
               <th>Namn</th>
               <th>Kategori</th>
+              <th>Område i kompetensmatrisen</th>
               <th>Andra stavningar</th>
               <th class="num">Personer</th>
               <th class="actions"><span class="sr-only">Åtgärder</span></th>
@@ -253,6 +321,14 @@ async function remove(s) {
               <td>
                 <span v-if="s.category">{{ s.category }}</span>
                 <span v-else class="faint">–</span>
+              </td>
+              <td>
+                <span v-if="s.nodes?.length" class="places">
+                  <span v-for="n in s.nodes" :key="n.id">{{ placeText(n, withRoot) }}</span>
+                </span>
+                <button v-else class="link-btn small" type="button" :aria-label="`Koppla ${s.name} till ett område`" @click="openEdit(s)">
+                  <Icon name="plus" :size="12" /> Koppla till område
+                </button>
               </td>
               <td>
                 <span v-if="s.aliases.length" class="muted">{{ s.aliases.join(', ') }}</span>
@@ -269,7 +345,7 @@ async function remove(s) {
               </td>
             </tr>
             <tr v-if="skills && !shown.length">
-              <td colspan="5" class="muted empty-row">{{ list.length ? 'Inga träffar.' : 'Inga kompetenser ännu. De läggs till när någon skriver sina kompetenser på sin sida.' }}</td>
+              <td colspan="6" class="muted empty-row">{{ list.length ? 'Inga träffar.' : 'Inga kompetenser ännu. De läggs till när någon skriver sina kompetenser på sin sida.' }}</td>
             </tr>
           </tbody>
         </table>
@@ -294,6 +370,30 @@ async function remove(s) {
             <option v-for="c in categories" :key="c" :value="c" />
           </datalist>
         </label>
+        <div class="field">
+          <span id="node-label">Område i kompetensmatrisen</span>
+          <div v-if="edit.nodeIds.length" class="tags">
+            <span v-for="id in edit.nodeIds" :key="id" class="tag removable">
+              {{ treeById.get(id) ? nodeLabel(treeById.get(id)) : (edit.skill.nodes ?? []).find((n) => n.id === id)?.title }}
+              <button type="button" :aria-label="`Ta bort kopplingen till ${treeById.get(id)?.title ?? 'området'}`" @click="toggleNode(id)"><Icon name="x" :size="12" /></button>
+            </span>
+          </div>
+          <template v-if="tree?.length">
+            <input v-model="edit.nodeQ" class="input" type="search" placeholder="Sök område…" aria-labelledby="node-label" />
+            <ul class="node-list" role="list" aria-labelledby="node-label">
+              <li v-for="n in treeShown" :key="n.id" :style="{ paddingLeft: `${(edit.nodeQ ? 0 : n.depth) * 14 + 6}px` }">
+                <label class="checkbox">
+                  <input type="checkbox" :checked="edit.nodeIds.includes(n.id)" @change="toggleNode(n.id)" />
+                  <span>{{ edit.nodeQ ? nodeLabel(n) : n.title }}</span>
+                  <span v-if="n.isKey" class="key">Nyckelkompetens</span>
+                </label>
+              </li>
+              <li v-if="!treeShown.length" class="faint small">Inget område matchar.</li>
+            </ul>
+          </template>
+          <small v-else-if="tree" class="faint">Kompetensmatrisen har inga områden ännu.</small>
+          <small class="faint">Samma koppling som Kopplade kompetenser på området. Den som väljer kompetenser ser området, och Bläddra bland alla grupperas efter matrisen.</small>
+        </div>
         <div class="field">
           <span id="alias-label">Andra stavningar</span>
           <div class="alias-box">
@@ -335,6 +435,34 @@ async function remove(s) {
 </template>
 
 <style scoped>
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.node-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.node-list li {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.node-list .key {
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 h3 {
   display: flex;
   align-items: center;

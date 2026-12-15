@@ -10,10 +10,19 @@ namespace ResursKapacitet.Api.Services;
 /// namn som har markerats som olika (v1.16.1). Total och Distinct bara för planerare och admin.
 /// </summary>
 public record SkillDto(int Id, string Name, string? Category, List<string> Aliases, int People, int? Total,
-    List<int>? Distinct = null);
+    List<int>? Distinct = null, List<SkillNodeDto>? Nodes = null);
 
-/// <summary>Ändra en kompetens. Null lämnar fältet orört. Aliases ersätter de andra stavningarna.</summary>
-public record SkillRequest(string? Name, string? Category = null, List<string>? Aliases = null);
+/// <summary>
+/// Ett område i kompetensmatrisen som kompetensen är kopplad till (v1.25). Path: rubrikerna från roten till området.
+/// Key: närmaste nyckelkompetens, området självt eller en förälder. Order: områdets plats i trädet, uppifrån och ned.
+/// </summary>
+public record SkillNodeDto(int Id, string Title, List<string> Path, int? KeyId, string? Key, int Order);
+
+/// <summary>
+/// Ändra en kompetens. Null lämnar fältet orört. Aliases ersätter de andra stavningarna. NodeIds ersätter områdena i
+/// kompetensmatrisen som kompetensen är kopplad till (v1.25).
+/// </summary>
+public record SkillRequest(string? Name, string? Category = null, List<string>? Aliases = null, List<int>? NodeIds = null);
 
 public record SkillMergeRequest(int? IntoId);
 
@@ -206,14 +215,43 @@ public static class SkillCatalog
         var pairs = planner ? await db.SkillDistinctPairs.AsNoTracking().ToListAsync(ct) : [];
         var distinct = pairs.SelectMany(p => new[] { (Id: p.FirstId, Other: p.SecondId), (Id: p.SecondId, Other: p.FirstId) })
             .ToLookup(p => p.Id, p => p.Other);
+        var places = await MatrixPlacesAsync(db, ct);
+        var nodeLinks = (await db.CompetencyNodeSkills.AsNoTracking().ToListAsync(ct)).ToLookup(l => l.SkillId, l => l.NodeId);
         return skills
             .Select(s => new SkillDto(s.Id, s.Name, s.Category,
                 s.Aliases.Select(a => a.Name).Order(ApplicationViews.Swedish).ToList(),
                 visible.GetValueOrDefault(s.Id), planner ? total.GetValueOrDefault(s.Id) : null,
-                planner ? distinct[s.Id].Order().ToList() : null))
+                planner ? distinct[s.Id].Order().ToList() : null,
+                nodeLinks[s.Id].Select(id => places.GetValueOrDefault(id)).OfType<SkillNodeDto>().OrderBy(n => n.Order).ToList()))
             // De som inte syns för någon och saknar kategori och stavningar visas inte för andra än planerare.
             .Where(s => planner || s.People > 0 || s.Category is not null || s.Aliases.Count > 0)
             .OrderBy(s => s.Name, ApplicationViews.Swedish).ToList();
+    }
+
+    /// <summary>
+    /// Var varje område ligger i kompetensmatrisen (v1.25): rubrikerna från roten, närmaste nyckelkompetens och
+    /// platsen i trädet uppifrån och ned. Används för att visa och gruppera kompetenserna efter matrisen.
+    /// </summary>
+    public static async Task<Dictionary<int, SkillNodeDto>> MatrixPlacesAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var nodes = await db.CompetencyNodes.AsNoTracking()
+            .Select(n => new { n.Id, n.ParentId, n.Title, n.IsKeyCompetency, n.SortOrder }).ToListAsync(ct);
+        var children = nodes.ToLookup(n => n.ParentId);
+        var result = new Dictionary<int, SkillNodeDto>();
+        var order = 0;
+        void Walk(int? parentId, List<string> path, int? keyId, string? key)
+        {
+            foreach (var n in children[parentId].OrderBy(n => n.SortOrder).ThenBy(n => n.Id))
+            {
+                if (result.ContainsKey(n.Id)) continue; // skydd mot cykler
+                var p = new List<string>(path) { n.Title };
+                var (k, kt) = n.IsKeyCompetency ? (n.Id, n.Title) : (keyId, key);
+                result[n.Id] = new SkillNodeDto(n.Id, n.Title, p, k, kt, ++order);
+                Walk(n.Id, p, k, kt);
+            }
+        }
+        Walk(null, [], null, null);
+        return result;
     }
 
     /// <summary>

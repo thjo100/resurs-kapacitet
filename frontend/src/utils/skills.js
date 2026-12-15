@@ -89,6 +89,94 @@ export function groupSkills(catalog, q = '') {
     }))
 }
 
+// ---------- Kompetensmatrisen (v1.25) ----------
+// En kompetens kan vara kopplad till områden i kompetensmatrisen. /api/skills ger dem som nodes:
+// [{ id, title, path, keyId, key, order }], där path är rubrikerna från roten och key är närmaste nyckelkompetens.
+
+/** Träden (rötterna) som katalogens områden ligger i. Roten visas bara när det finns fler än ett. */
+export const matrixRoots = (catalog) => new Set((catalog ?? []).flatMap((s) => (s.nodes ?? []).map((n) => n.path?.[0])).filter(Boolean))
+
+/** Området som text, t.ex. "Frontend/klient › Ramverk". Roten tas med när withRoot är sant eller området är roten. */
+export function placeText(node, withRoot = false) {
+  const p = node?.path ?? []
+  return (withRoot || p.length < 2 ? p : p.slice(1)).join(' › ')
+}
+
+/** Kompetensens områden som text, t.ex. "Frontend/klient › Ramverk". Tom text om den inte är kopplad. */
+export const skillPlaces = (skill, withRoot = false) => (skill?.nodes ?? []).map((n) => placeText(n, withRoot)).join(', ')
+
+/** Gruppen som ett område hör till: närmaste nyckelkompetens, annars området under roten, annars roten. */
+function groupOf(node, withRoot) {
+  const p = node.path ?? []
+  const title = node.key ?? p[1] ?? p[0] ?? ''
+  const id = node.keyId != null ? `k${node.keyId}` : `p${p.slice(0, 2).join('\u0000')}`
+  return { id, title: withRoot && title !== p[0] ? `${p[0]} › ${title}` : title, isKey: node.keyId != null }
+}
+
+const byPeople = (a, b) => (b.people ?? 0) - (a.people ?? 0) || a.name.localeCompare(b.name, 'sv')
+
+/**
+ * Katalogen efter kompetensmatrisen, för Bläddra bland alla. groups: en grupp per nyckelkompetens (eller område under
+ * roten), i trädets ordning, med en rad per kopplat område. Raden för gruppens eget område har tom titel. En kompetens
+ * som är kopplad till flera områden finns på flera ställen. outside: det som inte är kopplat, per kategori (som
+ * groupSkills). q filtrerar på namn och andra stavningar.
+ */
+export function groupByMatrix(catalog, q = '') {
+  const key = skillKey(q)
+  const withRoot = matrixRoots(catalog).size > 1
+  const groups = new Map()
+  const outside = []
+  for (const s of catalog ?? []) {
+    if (key && ![s.name, ...(s.aliases ?? [])].some((n) => skillKey(n).includes(key))) continue
+    if (!s.nodes?.length) {
+      outside.push(s)
+      continue
+    }
+    for (const n of s.nodes) {
+      const g = groupOf(n, withRoot)
+      if (!groups.has(g.id)) groups.set(g.id, { ...g, order: n.order, rows: new Map() })
+      const group = groups.get(g.id)
+      group.order = Math.min(group.order, n.order)
+      const own = n.title === (n.key ?? n.path?.[1] ?? n.path?.[0])
+      if (!group.rows.has(n.id)) group.rows.set(n.id, { id: n.id, title: own ? '' : n.title, order: n.order, skills: [] })
+      const row = group.rows.get(n.id)
+      if (!row.skills.includes(s)) row.skills.push(s)
+    }
+  }
+  return {
+    groups: [...groups.values()]
+      .sort((a, b) => a.order - b.order)
+      .map((g) => ({ ...g, rows: [...g.rows.values()].sort((a, b) => a.order - b.order).map((r) => ({ ...r, skills: r.skills.sort(byPeople) })) })),
+    outside: groupSkills(outside),
+  }
+}
+
+/**
+ * En persons kompetenser grupperade efter matrisen, för personsidan: [{ title, skills }] i trädets ordning, med
+ * Övrigt sist. Personens ordning behålls inom gruppen. En kompetens i flera områden hamnar i det första.
+ */
+export function groupPersonSkills(names, catalog) {
+  const index = buildSkillIndex(catalog)
+  const withRoot = matrixRoots(catalog).size > 1
+  const groups = new Map()
+  const other = []
+  for (const name of names ?? []) {
+    const node = [...(findSkill(index, name)?.nodes ?? [])].sort((a, b) => a.order - b.order)[0]
+    if (!node) {
+      other.push(name)
+      continue
+    }
+    const g = groupOf(node, withRoot)
+    if (!groups.has(g.id)) groups.set(g.id, { title: g.title, order: node.order, skills: [] })
+    const group = groups.get(g.id)
+    group.order = Math.min(group.order, node.order)
+    group.skills.push(name)
+  }
+  const result = [...groups.values()].sort((a, b) => a.order - b.order).map(({ title, skills }) => ({ title, skills }))
+  if (other.length) result.push({ title: 'Övrigt', skills: other })
+  return result
+}
+
 /** De vanligaste kompetenserna bland personerna, t.ex. de som visas i Utvecklare: [{ name, count }]. */
 export function topSkills(people, limit = 12, exclude = []) {
   const taken = new Set(exclude.map(skillKey))

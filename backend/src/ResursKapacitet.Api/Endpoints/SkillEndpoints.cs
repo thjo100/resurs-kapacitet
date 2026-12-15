@@ -47,6 +47,24 @@ public static class SkillEndpoints
                 req.Aliases ?? skill.Aliases.Select(a => a.Name).ToList(), catalog);
             if (aliasError is not null) return Bad(aliasError, 409);
 
+            // Områdena i kompetensmatrisen (v1.25), samma koppling som under ✎ på ett område.
+            var nodeLinks = await db.CompetencyNodeSkills.Where(l => l.SkillId == id).ToListAsync();
+            var places = await SkillCatalog.MatrixPlacesAsync(db);
+            string? NodeText(IEnumerable<int> ids) => ids.Any()
+                ? string.Join(", ", ids.Select(i => places.GetValueOrDefault(i)).OfType<SkillNodeDto>().OrderBy(n => n.Order)
+                    .Select(n => string.Join(" › ", n.Path)))
+                : null;
+            var oldNodes = NodeText(nodeLinks.Select(l => l.NodeId));
+            if (req.NodeIds is not null)
+            {
+                var nodeIds = req.NodeIds.Distinct().ToList();
+                if (nodeIds.Any(n => !places.ContainsKey(n))) return Bad("Området finns inte i kompetensmatrisen.");
+                foreach (var l in nodeLinks.Where(l => !nodeIds.Contains(l.NodeId))) db.CompetencyNodeSkills.Remove(l);
+                foreach (var n in nodeIds.Where(n => nodeLinks.All(l => l.NodeId != n)))
+                    db.CompetencyNodeSkills.Add(new CompetencyNodeSkill { NodeId = n, SkillId = id });
+            }
+            var newNodes = req.NodeIds is null ? oldNodes : NodeText(req.NodeIds.Distinct());
+
             skill.Name = name;
             skill.Key = key;
             skill.Category = category;
@@ -61,7 +79,7 @@ public static class SkillEndpoints
                 renamed = resources.Count;
             }
             var diff = ChangeLog.Diff(("Namn", oldName, name), ("Kategori", oldCategory, category),
-                ("Andra stavningar", oldAliases, AliasText(skill)));
+                ("Andra stavningar", oldAliases, AliasText(skill)), ("Område i kompetensmatrisen", oldNodes, newNodes));
             if (diff.Length > 0)
                 db.Log(user, SkillCatalog.EntityType, id, "Ändrad", $"Kompetensen {name} ändrades: {diff}" +
                     (renamed > 0 ? $" (namnet ändrades för {SkillCatalog.People(renamed)})" : ""));
