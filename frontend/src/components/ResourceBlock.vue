@@ -15,7 +15,7 @@ import {
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, parseHours, parseClipboard, fillRight, initials } from '../utils/calc.js'
 import { fmt } from '../utils/format.js'
-import { monthPercents, periodText } from '../utils/employment.js'
+import { monthEmploymentNote, monthPercents, periodText } from '../utils/employment.js'
 import { move, caretAtStart, caretAtEnd, pasteTargets } from '../utils/gridNav.js'
 import { vDropTarget } from '../utils/dnd.js'
 import OccCell from './OccCell.vue'
@@ -60,24 +60,20 @@ const empLabel = computed(() => {
 const empTitle = computed(() =>
   [`Ordinarie sysselsättning ${props.resource.employmentPercent} %`, ...periods.value.map((p) => periodText(p) + (p.note ? ` (${p.note})` : ''))].join('\n'),
 )
-// Perioder som gäller någon dag i månaden m (0–11), för verktygstipset.
-function periodsIn(m) {
-  const y = planYear.value
-  const first = `${y}-${String(m + 1).padStart(2, '0')}-01`
-  const last = `${y}-${String(m + 1).padStart(2, '0')}-31`
-  return periods.value.filter((p) => p.startDate <= last && (!p.endDate || p.endDate >= first))
-}
-const empDiff = (m) => percents.value[m] !== props.resource.employmentPercent
+// Annan grad än den ordinarie i månaden m (0–11): text för verktygstipset, annars null (v1.27).
+const empNotes = computed(() =>
+  Array.from({ length: 12 }, (_, m) =>
+    monthEmploymentNote(props.resource.employmentPercent, periods.value, planYear.value, m + 1, MONTH_NAMES[m]),
+  ),
+)
+const empDiff = (m) => !!empNotes.value[m]
 function capTitle(m, c) {
   const parts = []
   const a = absenceBy.value.get(m)
   if (a) parts.push(`${a.reason || 'Avvikande kapacitet'}: ${c} h`)
-  if (empDiff(m) || periodsIn(m).length) {
-    const notes = periodsIn(m).map((p) => p.note).filter(Boolean)
-    parts.push(`Sysselsättning ${percents.value[m]} %${notes.length ? ` (${notes.join(', ')})` : ''}`)
-  }
+  if (empDiff(m)) parts.push(empNotes.value[m])
   if (!parts.length) return props.editable ? 'Klicka för att ange frånvaro/avvikande kapacitet' : ''
-  return parts.join(' · ')
+  return parts.join('\n')
 }
 const regionId = computed(() => `res-${props.resource.id}-rows`)
 
@@ -260,6 +256,7 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
           :mode="mode"
           :thresholds="thresholds"
           :absence="absenceBy.get(m)?.reason || ''"
+          :employment="empNotes[m] || ''"
           :current="m === currentMonth"
         />
       </div>

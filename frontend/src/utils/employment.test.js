@@ -4,6 +4,7 @@ import {
   cleanPeriods,
   currentPercent,
   monthFactor,
+  monthEmploymentNote,
   monthPercents,
   nextChange,
   nextDay,
@@ -79,5 +80,22 @@ describe('sysselsättning i perioder', () => {
     expect(cleanPeriods([{ startDate: '2027-01-01', endDate: '', percent: '60', note: '  Studier  ' }])).toEqual([
       { startDate: '2027-01-01', endDate: null, percent: 60, note: 'Studier' },
     ])
+  })
+})
+
+describe('markering i planeringen', () => {
+  it('ger ingen text när månaden har den ordinarie graden', () => {
+    expect(monthEmploymentNote(100, [], 2027, 3, 'mars')).toBeNull()
+    expect(monthEmploymentNote(100, [P('2027-05-01', '2027-05-31', 50)], 2027, 3, 'mars')).toBeNull()
+  })
+
+  it('beskriver månadens grad och perioderna som gäller', () => {
+    const periods = [P('2027-03-15', null, 75, 'Föräldraledighet'), P('2026-01-01', '2026-12-31', 50)]
+    expect(monthEmploymentNote(100, periods, 2027, 3, 'mars')).toBe(
+      'Sysselsättning 86 % i mars (ordinarie 100 %)\n75 % 15 mars 2027 – tills vidare (Föräldraledighet)',
+    )
+    expect(monthEmploymentNote(100, periods, 2027, 4)).toBe(
+      'Sysselsättning 75 % (ordinarie 100 %)\n75 % 15 mars 2027 – tills vidare (Föräldraledighet)',
+    )
   })
 })
