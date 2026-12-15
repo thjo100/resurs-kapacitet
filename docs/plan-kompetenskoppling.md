@@ -7,6 +7,7 @@ Status: **B valt och byggt i v1.25**, plus första delen av C (personens kompete
 - Alternativ B byggs. Matrisen blir strukturen man bläddrar i, men katalogen är fortfarande öppen.
 - Personens valda kompetenser ska också finnas i kompetensplanen som grund: varje rad visar de kompetenser som är kopplade till nyckelkompetensen eller områden under den (`PlanRowDto.Skills`). Ingen nivå räknas fram. Visas för den som ser planen; döljer personen sina kompetenser ser bara personen själv dem.
 - Ändringen av områden sker i `PUT /api/skills/{id}` med `nodeIds` (null = orört), inte en egen endpoint. Loggas som "Område i kompetensmatrisen: … → …".
+- v1.25.1: matrisen i skarp miljö hade inga nyckelkompetenser, så planen visade inga kompetenser alls. Nu följer alla personens kompetenser med i planen (`CompetencyPlanDto.Skills`) i kortet *Dina kompetenser*, grupperade som på personsidan, och en kompetens blir en egen rad med ett klick (inom gränsen fem egna rader). Att göra varje kompetens till en rad automatiskt valdes bort, eftersom planen ska byggas kring nyckelkompetenserna.
 - *Hör inte till matrisen* (flaggan i A) byggs inte nu.
 - Områden utan kopplade kompetenser visas inte i Bläddra, bara grenar som har kompetenser.
 - Resten av C (påminnelser om taggar att lägga till, siffror från planerna i linsen) är kvar som idé.
@@ -27,6 +28,7 @@ Alla tre alternativen använder den tabell som finns. Ingen ny tabell behövs f�
 
 - `GET /api/skills` får `nodes: [{ id, path }]` per kompetens, t.ex. "Frontend/klient › Ramverk".
 - Admin › Kompetenser: kolumnen *Område i matrisen* och filtret *Inte kopplade (n)*. Redigeringsdialogen får en områdesväljare (flera områden går). Ny endpoint `PUT /api/skills/{id}/nodes` (Planner), loggas med `db.Log(...)`.
+- v1.25.1: matrisen i skarp miljö hade inga nyckelkompetenser, så planen visade inga kompetenser alls. Nu följer alla personens kompetenser med i planen (`CompetencyPlanDto.Skills`) i kortet *Dina kompetenser*, grupperade som på personsidan, och en kompetens blir en egen rad med ett klick (inom gränsen fem egna rader). Att göra varje kompetens till en rad automatiskt valdes bort, eftersom planen ska byggas kring nyckelkompetenserna.
 - *Hör inte till matrisen*: en flagga så att t.ex. Scrum inte ligger kvar i filtret. Kräver en kolumn (`Skill.OutsideMatrix`, bool, default false) – bakåtkompatibel migrering. Kan hoppas över i en första version.
 - Kompetensväljaren visar området under träffen ("Vue · 7 personer / Frontend/klient › Ramverk"). Personsidans taggar får området i `title`.
 - Panelen för ett område listar kopplade kompetenser med antal och länk till `/utvecklare?kompetens=…`.

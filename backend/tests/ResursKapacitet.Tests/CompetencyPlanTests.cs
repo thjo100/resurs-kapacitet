@@ -184,6 +184,9 @@ public class CompetencyPlanTests(ApiFactory factory) : PlanTestBase(factory), IC
         Assert.Equal(["Vue"], frontend.GetProperty("skills").EnumerateArray().Select(x => x.GetString()).ToList());
         Assert.Equal(["Azure DevOps"], Row(plan, "Stödtjänster").GetProperty("skills").EnumerateArray().Select(x => x.GetString()).ToList());
         Assert.Empty(Row(plan, "Test").GetProperty("skills").EnumerateArray());
+        // Alla Kalles kompetenser följer med som underlag, även de som inte hör till någon rad (v1.25.1).
+        Assert.Equal([".NET", "C#", "Entity Framework", "Vue", "SQL Server", "Azure DevOps"],
+            plan.GetProperty("skills").EnumerateArray().Select(x => x.GetString()).ToList());
         Assert.Contains(plan.GetProperty("wishes").EnumerateArray(), w => w.GetProperty("text").GetString() == "Vue");
         // Första planperioden har inga förra mål.
         Assert.Equal(JsonValueKind.Null, plan.GetProperty("previousPeriodName").ValueKind);

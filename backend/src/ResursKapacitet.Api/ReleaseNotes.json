@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.25.1",
+    "date": "2026-12-15",
+    "title": "Dina kompetenser i kompetensplanen",
+    "items": [
+      { "type": "new", "text": "Kompetensplanen visar alltid kortet Dina kompetenser med kompetenserna från personsidan, grupperade efter kompetensmatrisen. De följer med även när matrisen saknar nyckelkompetenser." },
+      { "type": "new", "text": "Tryck på en kompetens i kortet för att göra den till en egen rad med Nu och Mål. Kompetenser som redan är rader markeras." }
+    ]
+  },
+  {
     "version": "1.25.0",
     "date": "2026-12-15",
     "title": "Kompetenserna i kompetensmatrisens struktur",

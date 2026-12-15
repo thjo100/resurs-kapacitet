@@ -25,6 +25,7 @@ import {
   subtree,
 } from '../utils/competency.js'
 import { confirmDialog } from '../components/dialogs.js'
+import { groupPersonSkills, skillKey } from '../utils/skills.js'
 import Icon from '../components/Icon.vue'
 import Expander from '../components/Expander.vue'
 import Modal from '../components/Modal.vue'
@@ -293,12 +294,13 @@ function toggle(row) {
   open.value = next
 }
 const isOpen = (row) => open.value.has(row.id || row)
-function addOwn() {
+function addOwn(title = '') {
+  if (typeof title !== 'string') title = ''
   const row = recalcRow({
     id: 0,
     kind: 'Egen',
     nodeId: null,
-    title: '',
+    title,
     group: 'Egna rader',
     priority: null,
     expectedLevel: null,
@@ -310,8 +312,30 @@ function addOwn() {
     followUps: [],
   })
   state.rows.push(row)
-  requestAnimationFrame(() => document.querySelector('.own-title:last-of-type')?.focus())
+  if (!title) requestAnimationFrame(() => document.querySelector('.own-title:last-of-type')?.focus())
 }
+
+// Personens kompetenser från personsidan (v1.25.1), grupperade efter kompetensmatrisen som på personsidan. De följer
+// alltid med som underlag, och en kompetens kan bli en egen rad med Nu och Mål.
+const skillCatalog = ref([])
+watch(
+  () => plan.value?.skills?.length ?? 0,
+  async (n) => {
+    if (!n || skillCatalog.value.length) return
+    try {
+      skillCatalog.value = await api.get('/api/skills')
+    } catch {
+      skillCatalog.value = []
+    }
+  },
+  { immediate: true },
+)
+const skillGroups = computed(() => groupPersonSkills(plan.value?.skills ?? [], skillCatalog.value))
+const rowKeys = computed(() => new Set(state.rows.map((r) => skillKey(r.title))))
+const isRow = (name) => rowKeys.value.has(skillKey(name))
+// Raden som kompetensen redan visas på, t.ex. Vue på Frontend/klient. Då behövs ingen egen rad.
+const rowOf = (name) => state.rows.find((r) => r.skills?.some((s) => skillKey(s) === skillKey(name)))
+const canAddSkillRow = computed(() => canEdit.value && ownCount.value < 5)
 async function removeOwn(row) {
   if (row.current != null || row.target != null || row.howText) {
     const ok = await confirmDialog({ title: `Ta bort ${row.title || 'raden'}?`, confirmLabel: 'Ta bort', danger: true })
@@ -510,6 +534,38 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
 
       <div v-if="full" class="plan-cols">
         <div class="col main-col">
+          <!-- Personens kompetenser som underlag (v1.25.1) -->
+          <section v-if="plan.skills?.length" class="card skills-card">
+            <header class="card-head">
+              <h2>{{ plan.isSelf ? 'Dina kompetenser' : 'Kompetenser' }}</h2>
+              <span class="muted small">Från {{ plan.isSelf ? 'din sida' : 'personsidan' }}. Underlag när du sätter Nu och Mål.</span>
+            </header>
+            <div class="card-body skill-groups">
+              <div v-for="g in skillGroups" :key="g.title" class="skill-group">
+                <h3 v-if="skillGroups.length > 1" class="faint xs">{{ g.title }}</h3>
+                <div class="tags">
+                  <template v-for="name in g.skills" :key="name">
+                    <span v-if="isRow(name)" class="tag" :title="`${name} är en rad i planen`"><Icon name="check" :size="12" /> {{ name }}</span>
+                    <span v-else-if="rowOf(name)" class="tag" :title="`Visas på raden ${rowOf(name).title}`"><Icon name="check" :size="12" /> {{ name }}</span>
+                    <button
+                      v-else-if="canAddSkillRow"
+                      type="button"
+                      class="tag suggest no-print"
+                      :title="`Lägg till ${name} som egen rad med Nu och Mål`"
+                      @click="addOwn(name)"
+                    >
+                      <Icon name="plus" :size="12" /> {{ name }}
+                    </button>
+                    <span v-else class="tag">{{ name }}</span>
+                  </template>
+                </div>
+              </div>
+              <p v-if="canEdit" class="muted small no-print">
+                {{ ownCount >= 5 ? 'Planen har redan fem egna rader, som är det högsta.' : 'Kompetenser med bock finns redan på en rad. Tryck på en annan för att göra den till en egen rad med Nu och Mål.' }}
+              </p>
+            </div>
+          </section>
+
           <!-- Raderna -->
           <section class="card rows-card">
             <header class="card-head">
@@ -1232,5 +1288,16 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
   .tr {
     break-inside: avoid;
   }
+}
+.skill-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.skill-group h3 {
+  margin: 0 0 6px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 </style>

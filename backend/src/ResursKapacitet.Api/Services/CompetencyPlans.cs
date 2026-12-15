@@ -37,7 +37,8 @@ public record CompetencyPlanDto(int Id, int ResourceId, string ResourceName, str
     bool ChangedAfterReview, DateTime? UpdatedAt, string? UpdatedBy, List<PlanRowDto> Rows, int? Moves,
     string? GoalNow, string? GoalTomorrow, string? GoalFuture, string? TargetRole,
     CompetencyTeachWillingness? TeachWillingness, string? TeachComment, Dictionary<string, string> WishComments,
-    List<PlanWishDto> Wishes, string? PreviousPeriodName, List<string> Levels, List<PlanPeriodRefDto> Periods);
+    List<PlanWishDto> Wishes, string? PreviousPeriodName, List<string> Levels, List<PlanPeriodRefDto> Periods,
+    List<string>? Skills = null);
 
 /// <summary>En rad i samordnarens lista över planerna i en planperiod.</summary>
 public record PlanListItemDto(int ResourceId, string Name, string Slug, string? TeamName, int? PlanId, string Status,
@@ -556,24 +557,24 @@ public static class CompetencyPlans
     }
 
     /// <summary>
-    /// Personens kompetenser per område (v1.25): de kompetenser i katalogen som personen har valt och som är kopplade
-    /// till området eller något område under det. Underlag när man sätter Nu och Mål. Tom funktion om personen döljer
-    /// sina kompetenser och det inte är personen själv som läser.
+    /// Personens kompetenser (v1.25): alla i personens ordning, och per område de som är kopplade till området eller något
+    /// område under det. Underlag när man sätter Nu och Mål. Tomt om personen döljer sina kompetenser och det inte är
+    /// personen själv som läser.
     /// </summary>
-    public static async Task<Func<int, List<string>>> SkillsByNodeAsync(AppDbContext db, Resource resource, bool isSelf,
-        IReadOnlyList<CompetencyNode> nodes)
+    public static async Task<(List<string> All, Func<int, List<string>> ByNode)> SkillsByNodeAsync(AppDbContext db,
+        Resource resource, bool isSelf, IReadOnlyList<CompetencyNode> nodes)
     {
         var hidden = Sections.Parse(resource.HiddenSections, PersonPages.Sections).Contains(PersonPages.Skills);
-        if (hidden && !isSelf) return _ => [];
+        if (hidden && !isSelf) return ([], _ => []);
         var own = await db.ResourceSkills.AsNoTracking().Where(l => l.ResourceId == resource.Id)
             .OrderBy(l => l.SortOrder).Select(l => new { l.SkillId, l.Skill!.Name }).ToListAsync();
-        if (own.Count == 0) return _ => [];
+        if (own.Count == 0) return ([], _ => []);
         var ownIds = own.Select(o => o.SkillId).ToHashSet();
         var links = (await db.CompetencyNodeSkills.AsNoTracking().Where(l => ownIds.Contains(l.SkillId)).ToListAsync())
             .ToLookup(l => l.NodeId, l => l.SkillId);
         var children = nodes.ToLookup(n => n.ParentId);
         var cache = new Dictionary<int, List<string>>();
-        return nodeId =>
+        return (own.Select(o => o.Name).ToList(), nodeId =>
         {
             if (cache.TryGetValue(nodeId, out var hit)) return hit;
             var ids = new HashSet<int>();
@@ -587,7 +588,7 @@ public static class CompetencyPlans
                 foreach (var c in children[n]) stack.Push(c.Id);
             }
             return cache[nodeId] = own.Where(o => ids.Contains(o.SkillId)).Select(o => o.Name).ToList();
-        };
+        });
     }
 
     public static async Task<CompetencyPlanDto> ToDtoAsync(AppDbContext db, CompetencyPlan plan, Resource resource,
@@ -605,7 +606,8 @@ public static class CompetencyPlans
             : [];
         string? previousName = null;
         if (full) previousName = (await PreviousPlanAsync(db, period, resource.Id))?.Period?.Name;
-        var skills = full ? await SkillsByNodeAsync(db, resource, isSelf, nodes) : null;
+        // Personens kompetenser (v1.25.1): alla, som underlag i planen, och per rad.
+        (List<string> allSkills, Func<int, List<string>>? skills) = full ? await SkillsByNodeAsync(db, resource, isSelf, nodes) : ([], null);
 
         return new CompetencyPlanDto(plan.Id, resource.Id, resource.Name, resource.Slug ?? "", resource.Team?.Name,
             ToDto(period, today), full ? "full" : "wishes", isSelf, canEdit, full && coordinator,
@@ -621,7 +623,8 @@ public static class CompetencyPlans
             plan.Wishes.OrderBy(w => w.Kind).ThenBy(w => w.SortOrder)
                 .Select(w => new PlanWishDto(w.Id, w.Kind, w.NodeId, w.SkillId, w.ApplicationId, w.Text, w.StillRelevant)).ToList(),
             previousName, Competency.Levels(settings),
-            periods.Select(p => new PlanPeriodRefDto(p.Id, p.Name, IsOpen(p, today))).ToList());
+            periods.Select(p => new PlanPeriodRefDto(p.Id, p.Name, IsOpen(p, today))).ToList(),
+            full ? allSkills : null);
     }
 
     // ---------------- Spara ----------------

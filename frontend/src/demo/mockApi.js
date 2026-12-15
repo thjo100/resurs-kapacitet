@@ -4063,6 +4063,8 @@ function cpDto(plan, access, self) {
     updatedAt: full ? plan.updatedAt : null,
     updatedBy: full ? plan.updatedBy : null,
     rows: full ? plan.rows.map((x) => cpRowDto(x, r, self)) : [],
+    // Personens kompetenser som underlag (v1.25.1), om de inte är dolda för andra.
+    skills: full ? (self || !parseSections(r.hiddenSections, PERSON_SECTIONS).includes('kompetenser') ? splitSkills(r.skills) : []) : null,
     moves: full ? countMoves(plan.rows) : null,
     goalNow: plan.goalNow,
     goalTomorrow: plan.goalTomorrow,
