@@ -1,6 +1,6 @@
 # Plan: medarbetarsamtal med funktionschef
 
-Status 2026-12-15: **förslag, inte beslutat och inte byggt.** Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
+Status 2026-12-15: **förslag, inte beslutat och inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
 
 Senaste release när planen skrevs: v1.27.0. Planen ger fyra releaser, v1.28–v1.31, och **inga breaking changes**.
 
@@ -124,14 +124,14 @@ Källor:
 
 - `Funktionschef` blir en tilläggsroll i `Services/Roles.cs`, som `Utbildningssamordnare` (v1.18). Ingen ändring i enumen `UserRole`.
 - **Chefen sätts per person** med `Resource.ManagerUserId` (beslut 26c). Sätts av admin under Admin › Användare eller av planerare på personsidan.
-- Ny policy `Funktionschef`: Funktionschef eller Admin. Men samtal kontrolleras alltid per person: **bara personen och den som är satt som personens chef** ser samtalet. Admin ser att ett samtal finns och dess status, inte innehållet.
+- Ny policy `Funktionschef` för att skapa perioder och se Mina medarbetare. **Samtalen styrs inte av någon roll:** bara personen och samtalets chef kan öppna dem. Inte ens admin ser innehållet, deltagarna eller att ett samtal finns. Se [Bara du och din chef](#bara-du-och-din-chef-så-blir-det-pålitligt).
 - Funktionschefen:
   - skapar samtalsperioder och mallar (eller admin)
   - ser listan Mina medarbetare med status och signaler
   - förbereder sin egen bild och håller samtalet
   - skriver överenskommelser, godkänner och följer upp
   - ser kompetensplan och önskemål för sina medarbetare, **aldrig Mina anteckningar**
-- Byter en person chef mitt i en period följer pågående samtal med till den nya chefen. Den gamla chefen ser bara avslutade samtal där hen var chef.
+- Byter en person chef, får den nya chefen åtkomst till pågående samtal först när personen godkänner det. Den gamla chefen behåller åtkomst till samtal där hen var chef.
 
 ### Flödet
 
@@ -155,13 +155,48 @@ Källor:
 - Personen väljer vad som tas med. **Mående och mjuka värden är av som standard**, eftersom ett mejl kan vidarebefordras.
 - Bara personen och chefen kan exportera. Exporten är en läsning och loggas inte.
 
+### Bara du och din chef: så blir det pålitligt
+
+Krav (Thomas 2026-12-15): **bara funktionschefen och personen ser samtalet. Inte ens admin.** Det ska vara byggt så, och det ska gå att lita på.
+
+**Vägar in i dag** som måste stängas, eftersom admin i v1.27 kan:
+
+1. sätta ett nytt lösenord på personens konto och logga in som personen (Admin › Användare)
+2. koppla ett annat konto till personens resurs (`User.ResourceId`) och bli "personen"
+3. koppla om eller slå ihop SSO-konton (`/api/admin/users/{id}/sso-link`)
+4. sätta sig själv som chef (`Resource.ManagerUserId`, ny i v1.28)
+5. läsa databasfilen eller backupen, om admin också har åtkomst till servern
+
+Skyddet byggs i sex lager:
+
+| Lager | Vad | Stänger |
+|---|---|---|
+| **1 Behörighet utan undantag** | En enda kontroll, `ConversationAccess.CanOpen(user, samtal)`: kontot är samtalets medarbetare eller samtalets chef. Ingen roll ger åtkomst, inte heller Admin. Fel person får 404, så det går inte ens att se att samtalet finns. | Admin-rollen |
+| **2 Låsta deltagare** | Samtalet sparar **kontona** (medarbetare och chef) när det skapas. Ändras chefen på personsidan, eller kontot som är kopplat till resursen, får den nya personen **ingen** åtkomst till befintliga samtal. En ny chef får åtkomst först när medarbetaren godkänner det i appen. | 2 och 4 |
+| **3 Ändringar på kontot syns** | När admin ändrar lösenord, SSO-koppling eller resurskoppling på en deltagares konto, skrivs det i samtalets åtkomstlogg, och samtalet låses tills deltagaren loggat in och bekräftat: *Ditt konto ändrades av admin 12 mars 09:14. Var det du som bad om det?* Med inställningen **Samtal kräver SSO** öppnas samtal bara efter inloggning via SSO, där identiteten kommer från organisationens inloggning och inte kan sättas i appen. | 1 och 3 |
+| **4 Åtkomstlogg som båda ser** | Varje öppning, delning, ändring och export loggas med vem, när och hur (SSO eller lösenord). Loggen visas i samtalet för båda. Raderna kan bara läggas till, och varje rad har en kontrollsumma som bygger på raden före (en hashkedja). Ändras eller tas en rad bort utanför appen, visar samtalet *Loggen har ändrats utanför appen*. Kontrollsumman står också i det exporterade mejlet, så att båda har ett kvitto utanför appen. | Gör intrång synliga |
+| **5 Krypterat i databasen** | Svar, bedömningar, anteckningar, överenskommelser och ögonblicksbilden krypteras med AES-256-GCM. Nyckeln läses som fil från `/run/secrets/samtal-nyckel`, som SSO-hemligheten, och hamnar aldrig i Git, loggen eller backupen. I databasfilen, backupen och verktyg som läser SQLite syns bara chiffertext. | 5, för den som bara har databasen eller backupen |
+| **6 Inga sidovägar** | Samtalen kommer aldrig med i ändringsloggen (bara neutrala rader som de två ser), sökningen, JSON- och CSV-exporten, felloggen eller demodata. Gallringen tar bort samtal utan att visa innehållet. | Läckor via andra funktioner |
+
+**Ärligt om det som återstår:** den som har **både** databasen och nyckelfilen på servern kan tekniskt dekryptera. Det står i rutan "Vem ser vad": *Bara du och Maria kan öppna samtalet i appen. Ingen roll, inte heller admin, ger åtkomst. Innehållet är krypterat i databasen. Den som driftar servern och har krypteringsnyckeln skulle tekniskt kunna läsa det, och varje öppning via appen syns i loggen nedan.* Det minskas genom att nyckeln bara finns på servern och i en separat, offline-backup (t.ex. en lösenordshanterare), inte hos den som har admin-rollen i appen.
+
+**Starkare, men inte nu: end-to-end-kryptering.** Nyckeln skapas och finns bara i de två deltagarnas webbläsare, så inte ens servern kan läsa. Nackdelar: SSO-konton har inget lösenord att skapa en nyckel från, en ny dator eller rensad webbläsare gör samtalet oläsbart utan en återställningsnyckel, och Excel och mejl måste byggas i webbläsaren. Det kan bli aktuellt med passkeys (WebAuthn PRF) när det fungerar i organisationens webbläsare. Datamodellen stänger inte dörren: innehållet är redan krypterade fält.
+
+**Så går det att lita på:**
+
+- **Tester som bevisar det.** Ett test går igenom alla adresser under `/api/conversations` och anropar dem som admin, planerare, utbildningssamordnare, en annan funktionschef och en tidigare chef. Alla ska få 404. Testet körs i CI på varje PR, så en ändring som öppnar en väg in stoppas.
+- **Test för varje väg in i listan ovan:** nytt lösenord, ny resurskoppling, ny SSO-koppling och ny chef ger inte åtkomst och skrivs i åtkomstloggen.
+- **Test att innehållet är krypterat:** databasfilen innehåller inte svarstexten i klartext.
+- **Sidan "Så skyddas medarbetarsamtalen"** i appen, med tabellen ovan i vanlig svenska och länk till koden och testerna.
+- **Åtkomstloggen** som båda ser, och kontrollsumman i mejlet.
+
 ### Integritet
 
 - Svaren är personuppgifter. Samma ruta "Vem ser vad" som i kompetensplanen.
 - Frågorna om mående handlar om arbetssituationen. Hjälptexten säger: *Skriv inte om diagnoser eller sjukdomar här. Ta det med din chef direkt.* Då undviker vi känsliga uppgifter om hälsa (GDPR artikel 9).
-- **Ändringsloggen:** neutrala rader utan innehåll, t.ex. "Sara Berg delade sin förberedelse", som bara personen, chefen och admin ser. Gemensamma anteckningar och svar loggas aldrig i klartext.
-- Samtalen kommer inte med i JSON- och CSV-exporten under Admin › Import och export. De finns i backupen av databasen.
-- **Gallring:** innevarande och förra samtalsperioden behålls, som för kompetensplanerna. Äldre tas bort med en knapp. När en resurs tas bort försvinner samtalen.
+- **Ändringsloggen:** neutrala rader utan innehåll, t.ex. "Sara Berg delade sin förberedelse", som bara personen och chefen ser. Admin ser inga rader om samtal. Gemensamma anteckningar och svar loggas aldrig i klartext.
+- Samtalen kommer inte med i JSON- och CSV-exporten under Admin › Import och export. De finns i backupen av databasen, krypterade.
+- **Gallring:** innevarande och förra samtalsperioden behålls, som för kompetensplanerna. Äldre tas bort med en knapp som visar antal samtal, aldrig namn eller innehåll. När en resurs tas bort försvinner samtalen.
 
 ## Datamodell (bara tillägg)
 
@@ -171,12 +206,14 @@ Källor:
 | `ConversationTemplate` | Id, Name, Version, IsActive |
 | `ConversationQuestion` | Id, TemplateId, Group, Text, Hint, Kind (Text, Skala, Val, Uppdrag, Kompetensplan, Önskemål), Options, Audience (Båda, Medarbetare), SortOrder |
 | `ConversationPeriod` | Id, Name, Year, OpensOn, ClosesOn, FollowUpOn, TemplateId |
-| `Conversation` | Id, PeriodId, ResourceId, ManagerUserId, ScheduledAt, Status (Förbereder, Delat, Genomfört, Överens, Uppföljt), SharedByEmployeeAt, SharedByManagerAt, AgreedByEmployeeAt, AgreedByManagerAt, SnapshotJson, JointNotes, HiddenItems |
+| `Conversation` | Id, PeriodId, ResourceId, EmployeeUserId, ManagerUserId (båda låsta när samtalet skapas), PendingManagerUserId, ScheduledAt, Status (Förbereder, Delat, Genomfört, Överens, Uppföljt), SharedByEmployeeAt, SharedByManagerAt, AgreedByEmployeeAt, AgreedByManagerAt, SnapshotJson, JointNotes, HiddenItems |
 | `ConversationAnswer` | Id, ConversationId, QuestionId, Author (Medarbetare, Chef), Value (int?), Text |
 | `ConversationAssignmentRating` | Id, ConversationId, AssignmentId (int?), Title, Author, Delivery (1–5), Effort (1–5), Comment |
+| `ConversationAccessLog` | Id, ConversationId, UserId, At, Action (Öppnade, Delade, Ändrade, Exporterade, Kontot ändrat av admin, Ny chef godkänd), AuthMethod (SSO, Lösenord), PrevHash, Hash. Bara tillägg. |
 | `ConversationAction` | Id, ConversationId, Text, Owner, DueOn, Status, AssignmentId?, PlanRowId?, Topic |
 
 - Migreringarna `Funktionschef` (v1.28) och `Medarbetarsamtal` (v1.29).
+- Fälten med innehåll (`Text`, `JointNotes`, `SnapshotJson`, `Comment` och åtgärdens text) sparas krypterade med en EF-värdeomvandlare (`Services/ConversationCrypto.cs`).
 - Frågetyperna Uppdrag, Kompetensplan och Önskemål är **automatiska avsnitt** i mallen. De har inga svar, bara data från appen.
 
 ## Faser
@@ -187,11 +224,13 @@ Källor:
 - `Resource.ManagerUserId`: fältet Chef på personsidan (planerare och admin sätter) och en kolumn i Admin › Användare.
 - Sidan **Medarbetarsamtal › Mina medarbetare** (skiss 2) utan samtal: personerna, deras kompetensplan, önskemål och beläggning.
 - Funktionschefen får läsa kompetensplan och önskemål för sina medarbetare (behörigheten i `CompetencyPlanEndpoints`).
+- Stäng vägarna in: ändring av lösenord, SSO-koppling och resurskoppling på ett konto skrivs i en ny tabell som samtalen läser (lager 3), och inställningen Samtal kräver SSO.
 - Tester: vem ser vad, byte av chef.
 
 ### v1.29 · Förberedelse med automatiskt underlag (storlek: stor)
 
 - Samtalsperiod och mallen *Medarbetarsamtal 2027* med frågorna ovan som startmall.
+- `ConversationAccess`, låsta deltagare, åtkomstloggen med hashkedja och krypteringen (lager 1, 2, 4 och 5) byggs **först**, innan något innehåll sparas, med testerna i [Så går det att lita på](#bara-du-och-din-chef-så-blir-det-pålitligt). Nyckelfilen läggs till i `deploy/compose.yaml` som SSO-hemligheten.
 - Ny tjänst `Services/Conversations.cs` som bygger underlaget: uppdrag med timmar, året i siffror, beläggning per månad, kompetensplanerna, önskemålen, vilja mot planerade uppdrag och förra årets överenskommelser. Samma regler i `frontend/src/utils/conversation.js` för demoläget, med samma testfall.
 - Sidan **Mitt medarbetarsamtal** (skiss 1) med de fyra delarna, bedömning av uppdragen, mjuka värden och Dela. Ögonblicksbilden sparas vid Dela.
 - Chefens förberedelse (skiss 2, högerspalten).
@@ -247,3 +286,6 @@ Kompetensplanerna körs i januari 2027 och avstäms från mitten av januari. Sam
 | 8 | Underlag från uppdragsansvariga? | a) Senare. b) I v1.30. |
 | 9 | När körs första samtalsperioden? | a) Februari–mars 2027. b) Hösten 2027. |
 | 10 | Vem skapar mallar och perioder? | a) Funktionschef och admin. b) Bara admin. |
+| 11 | Hur starkt skydd? | a) Lager 1–6 med krypteringsnyckel på servern. b) Dessutom end-to-end i webbläsaren. |
+| 12 | Samtal kräver SSO? | a) Ja, när SSO är på. b) Valfritt i inställningarna. |
+| 13 | Får admin se att samtal finns (antal per period)? | a) Bara antal, för gallringen. b) Inget alls. |
