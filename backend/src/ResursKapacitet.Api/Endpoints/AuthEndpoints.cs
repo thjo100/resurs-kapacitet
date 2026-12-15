@@ -15,11 +15,13 @@ public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 /// <summary>ExtraRoles: tilläggsrollerna ovanpå grundrollen, t.ex. ["Utbildningssamordnare"] (v1.18).</summary>
 public record MeDto(int Id, string UserName, string DisplayName, UserRole Role, bool MustChangePassword,
     int? ResourceId = null, string? ResourceSlug = null, long? PhotoVersion = null,
-    Dictionary<string, JsonElement>? Preferences = null, List<string>? ExtraRoles = null)
+    Dictionary<string, JsonElement>? Preferences = null, List<string>? ExtraRoles = null,
+    bool ViaSso = false, bool HasPassword = true)
 {
+    /// <summary>ViaSso: inloggad med SSO (v1.26). HasPassword: kontot har ett lösenord (annars döljs Byt lösenord).</summary>
     public static MeDto From(User u, long? photoVersion = null) => new(u.Id, u.UserName, u.DisplayName, u.Role,
         u.MustChangePassword, u.ResourceId, u.Resource?.Slug, photoVersion, UserPreferences.Parse(u.Preferences),
-        Roles.ParseExtra(u.ExtraRoles));
+        Roles.ParseExtra(u.ExtraRoles), false, !string.IsNullOrEmpty(u.PasswordHash));
 
     /// <summary>Med profilbildens version, så att toppmenyn kan visa bilden för den som har en kopplad resurs.</summary>
     public static async Task<MeDto> FromAsync(AppDbContext db, User u)
@@ -63,7 +65,68 @@ public static class AuthEndpoints
         {
             if (principal.UserId() is not { } id) return Results.Ok((MeDto?)null);
             var user = await db.Users.AsNoTracking().Include(u => u.Resource).FirstOrDefaultAsync(u => u.Id == id && u.IsActive);
-            return Results.Ok(user is null ? null : await MeDto.FromAsync(db, user));
+            return Results.Ok(user is null ? null : await MeDto.FromAsync(db, user) with
+            {
+                ViaSso = principal.HasClaim(c => c.Type == Sso.SsoClaim),
+            });
+        });
+
+        // ---- SSO via OpenID Connect (v1.26) ----
+
+        // Vad inloggningssidan ska visa.
+        g.MapGet("/config", (SsoOptions sso) => Results.Ok(new
+        {
+            sso = sso.Enabled,
+            ssoButton = sso.Enabled ? sso.Button : null,
+            ssoSignOut = sso.Enabled && sso.SignOutAtProvider,
+        }));
+
+        // Startar inloggningen: skickar vidare till identitetsleverantören. till = sidan att gå till efteråt.
+        // Når appen inte leverantören visas ett fel på inloggningssidan i stället för ett serverfel.
+        g.MapGet("/sso", async (string? till, SsoOptions sso, HttpContext http, ILoggerFactory logs,
+            Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions> oidc) =>
+        {
+            if (!sso.Enabled) return Results.NotFound();
+            try
+            {
+                var o = oidc.Get(Sso.Scheme);
+                if (o.Configuration is null && o.ConfigurationManager is { } cm) await cm.GetConfigurationAsync(http.RequestAborted);
+            }
+            catch (Exception ex)
+            {
+                logs.CreateLogger("Sso").LogWarning(ex, "Kunde inte hämta leverantörens inställningar från {Authority}", sso.Authority);
+                return Results.Redirect("/logga-in?sso=fel");
+            }
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = SsoLogin.SafeReturnUrl(till) }, [Sso.Scheme]);
+        });
+
+        // Loggar ut ur appen och, om inloggningen gjordes med SSO, även hos identitetsleverantören.
+        g.MapGet("/sso/logout", async (HttpContext http, SsoOptions sso,
+            Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions> oidc,
+            ILoggerFactory logs) =>
+        {
+            var viaSso = http.User.HasClaim(c => c.Type == Sso.SsoClaim);
+            if (sso.Enabled && sso.SignOutAtProvider && viaSso)
+            {
+                try
+                {
+                    var o = oidc.Get(Sso.Scheme);
+                    var conf = await o.ConfigurationManager!.GetConfigurationAsync(http.RequestAborted);
+                    if (!string.IsNullOrEmpty(conf.EndSessionEndpoint))
+                    {
+                        // Leverantören får id-token från kakan, så kakan tas bort efteråt i samma svar.
+                        await http.SignOutAsync(Sso.Scheme, new AuthenticationProperties { RedirectUri = "/" });
+                        await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return Results.Empty;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logs.CreateLogger("Sso").LogWarning(ex, "Kunde inte logga ut hos identitetsleverantören");
+                }
+            }
+            await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.Redirect("/");
         });
 
         g.MapPost("/password", async (ChangePasswordRequest req, ClaimsPrincipal principal, AppDbContext db) =>

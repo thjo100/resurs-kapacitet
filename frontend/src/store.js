@@ -136,9 +136,26 @@ export async function login(userName, password) {
   syncPrefs()
   return store.me
 }
+// Vad inloggningssidan ska visa: om SSO är på och knappens text (v1.26).
+export async function loadAuthConfig() {
+  if (!store.authConfig) {
+    try {
+      store.authConfig = await api.get('/api/auth/config')
+    } catch {
+      return { sso: false }
+    }
+  }
+  return store.authConfig
+}
 export async function logout() {
+  const viaSso = store.me?.viaSso
   await flushSaves()
   await prefs.flush()
+  // Inloggad med SSO: logga ut även hos identitetsleverantören (sidan lämnas och kommer tillbaka till /).
+  if (viaSso && (await loadAuthConfig()).ssoSignOut) {
+    window.location.href = '/api/auth/sso/logout'
+    return
+  }
   await api.post('/api/auth/logout')
   store.me = null
   syncPrefs()

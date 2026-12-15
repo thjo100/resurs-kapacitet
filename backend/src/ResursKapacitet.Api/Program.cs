@@ -27,6 +27,10 @@ if (args.Contains("--healthcheck"))
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+// Hemligheter som filer (v1.26): varje fil i /run/secrets blir en inställning, t.ex. filen Oidc__ClientSecret blir
+// Oidc:ClientSecret. Så hamnar hemligheten varken i compose.yaml, i miljövariablerna eller i säkerhetskopian.
+config.AddKeyPerFile(config["SECRETS_DIR"] is { Length: > 0 } secretsDir ? secretsDir : "/run/secrets", optional: true);
+var sso = SsoOptions.From(config);
 
 // ---- Datakatalog (SQLite-databas, nycklar, backuper) ----
 var dataDir = config["DATA_DIR"];
@@ -64,8 +68,9 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")))
     .SetApplicationName("resurs-kapacitet");
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(o =>
+builder.Services.AddSingleton(sso);
+var auth = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme);
+auth.AddCookie(o =>
     {
         o.Cookie.Name = "rk_auth";
         o.Cookie.HttpOnly = true;
@@ -86,6 +91,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             return Task.CompletedTask;
         };
     });
+// Inloggning med SSO via OpenID Connect (v1.26), bara när Oidc__Authority, Oidc__ClientId och hemligheten är satta.
+if (sso.Enabled) auth.AddSsoLogin(sso, builder.Environment.IsDevelopment());
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Planner", p => p.RequireRole(nameof(UserRole.Planerare), nameof(UserRole.Admin)))
@@ -126,6 +133,12 @@ await using (var scope = app.Services.CreateAsyncScope())
     // Kompetenskatalogen (v1.16) byggs från texten där kopplingarna saknas eller skiljer sig.
     await SkillCatalog.SyncAsync(db, logger);
 }
+
+if (sso.Enabled)
+    app.Logger.LogInformation("Inloggning med SSO är på ({Authority}, klient {ClientId})", sso.Authority, sso.ClientId);
+else if (!string.IsNullOrWhiteSpace(sso.Authority))
+    app.Logger.LogWarning("Oidc__Authority är satt men {Missing} saknas. Inloggning med SSO är avstängd.",
+        string.IsNullOrWhiteSpace(sso.ClientId) ? "Oidc__ClientId" : "hemligheten (Oidc__ClientSecret)");
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();

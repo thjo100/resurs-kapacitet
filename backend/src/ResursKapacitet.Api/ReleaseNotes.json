@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.26.0",
+    "date": "2026-12-15",
+    "title": "Logga in med SSO",
+    "items": [
+      { "type": "new", "text": "Inloggningssidan har knappen Logga in med SSO när admin har ställt in en OpenID Connect-leverantör. Lösenordsinloggningen finns kvar under Logga in med lösenord." },
+      { "type": "new", "text": "Första SSO-inloggningen kopplas till kontot med samma e-post, annars skapas ett nytt konto. Ett nytt konto får rollen från gruppen hos leverantören, och sedan ändras rollen under Admin › Användare som förut." },
+      { "type": "new", "text": "Admin › Användare: kolumnen visar vilka som loggar in med SSO och deras e-post. Koppla ihop med ett SSO-konto ger ett befintligt konto SSO-inloggningen och behåller roll, historik och personsida. Det nya kontot blir inaktivt. Koppla bort SSO tar bort kopplingen." },
+      { "type": "new", "text": "Admin › Inställningar: Inloggning med SSO visar leverantören, omdirigerings-URI:n, grupperna och om hemligheten är satt. Inställningarna görs på servern, se README." },
+      { "type": "new", "text": "Logga ut loggar ut även hos leverantören när man har loggat in med SSO. Byt lösenord visas bara för konton som har ett lösenord." }
+    ]
+  },
+  {
     "version": "1.25.0",
     "date": "2026-12-15",
     "title": "Kompetenserna i kompetensmatrisens struktur",

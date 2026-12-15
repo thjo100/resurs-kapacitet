@@ -303,6 +303,8 @@ on('GET', '/api/version', () => ({
 on('GET', '/api/releases', () => releaseNotes)
 
 on('GET', '/api/auth/me', () => meDto(me()))
+// SSO (v1.26) finns inte i demoläget.
+on('GET', '/api/auth/config', () => ({ sso: false, ssoButton: null, ssoSignOut: false }))
 on('POST', '/api/auth/login', (_, b) => {
   const u = db.users.find((x) => x.userName === String(b.userName ?? '').trim().toLowerCase() && x.isActive)
   if (!u || u.password !== b.password) fail('Fel användarnamn eller lösenord.', 401)
@@ -345,6 +347,15 @@ on('POST', '/api/demo/reset', () => {
 
 on('GET', '/api/planning', (q) => planning(Number(q.get('year')) || new Date().getFullYear()))
 on('GET', '/api/settings', () => settingsDto())
+on('GET', '/api/admin/sso', () => {
+  requireRole('Admin')
+  return {
+    enabled: false, authority: null, clientId: null, secretSet: false,
+    redirectUri: `${location.origin}/signin-oidc`, postLogoutRedirectUri: `${location.origin}/signout-callback-oidc`,
+    buttonText: 'Logga in med SSO', signOutAtProvider: true, groupsClaim: 'groups',
+    groups: { admin: null, planerare: null, teammedlem: null, lasare: null, utbildningssamordnare: null },
+  }
+})
 on('PUT', '/api/settings', (_, b) => {
   admin()
   const s = db.settings

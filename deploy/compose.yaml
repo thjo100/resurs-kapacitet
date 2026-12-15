@@ -14,8 +14,22 @@ services:
       - "${PORT:-8080}:8080"
     environment:
       TZ: Europe/Stockholm
+      # Inloggning med SSO (v1.26). Värdena sätts i filen .env bredvid den här filen, se README.
+      # Tomt OIDC_AUTHORITY = SSO avstängt. Hemligheten ligger INTE här, utan i secrets/Oidc__ClientSecret.
+      Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__ButtonText: ${OIDC_BUTTON_TEXT:-}
+      Oidc__PublicUrl: ${OIDC_PUBLIC_URL:-}
+      Oidc__SignOutAtProvider: ${OIDC_SIGN_OUT_AT_PROVIDER:-true}
+      Oidc__Groups__Admin: ${OIDC_GROUP_ADMIN:-}
+      Oidc__Groups__Planerare: ${OIDC_GROUP_PLANERARE:-}
+      Oidc__Groups__Teammedlem: ${OIDC_GROUP_TEAMMEDLEM:-}
+      Oidc__Groups__Lasare: ${OIDC_GROUP_LASARE:-}
+      Oidc__Groups__Utbildningssamordnare: ${OIDC_GROUP_UTBILDNINGSSAMORDNARE:-}
     volumes:
       - resurs-data:/data
+      # SSO: ta bort # på raden nedan när filen secrets/Oidc__ClientSecret finns (se README, Inloggning med SSO).
+      # - ./secrets/Oidc__ClientSecret:/run/secrets/Oidc__ClientSecret:ro,Z
     restart: unless-stopped
 
   # Säkerhetskopia: docker-compose run --rm backup

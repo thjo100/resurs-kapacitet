@@ -1610,6 +1610,12 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalSubject")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ExtraRoles")
                         .HasColumnType("TEXT");
 
@@ -1618,6 +1624,9 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("MergedIntoUserId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("INTEGER");
@@ -1638,12 +1647,18 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SsoRoleGroup")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExternalSubject")
+                        .IsUnique();
 
                     b.HasIndex("ResourceId")
                         .IsUnique();

@@ -762,6 +762,17 @@ public class User
     public string? Preferences { get; set; }
     /// <summary>Tilläggsroller ovanpå grundrollen, kommaseparerade, t.ex. "Utbildningssamordnare" (v1.18). Se Services/Roles.cs.</summary>
     public string? ExtraRoles { get; set; }
+    /// <summary>
+    /// SSO (v1.26): identitetsleverantörens "sub" för kontot, som aldrig ändras. Null = kontot är inte kopplat till SSO.
+    /// Se Services/Sso.cs.
+    /// </summary>
+    public string? ExternalSubject { get; set; }
+    /// <summary>E-postadressen från identitetsleverantören vid senaste SSO-inloggningen (v1.26).</summary>
+    public string? Email { get; set; }
+    /// <summary>Gruppen som gav rollen när kontot skapades via SSO (v1.26). Bara information, rollen styrs sedan i appen.</summary>
+    public string? SsoRoleGroup { get; set; }
+    /// <summary>Kontot som det här kontot slogs ihop med (v1.26). Det här kontot är då inaktivt.</summary>
+    public int? MergedIntoUserId { get; set; }
 }
 
 public class AppSettings

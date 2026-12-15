@@ -69,7 +69,8 @@ public static class Roles
         string.Join(" + ", extra.Prepend(Endpoints.AdminEndpoints.RoleNames[role]));
 
     /// <summary>Inloggningens claims: id, namn och en Role-claim per roll (grundrollen och varje tilläggsroll).</summary>
-    public static ClaimsPrincipal Principal(User user)
+    /// <param name="viaSso">Inloggningen gjordes med SSO (v1.26). Styr utloggningen hos identitetsleverantören.</param>
+    public static ClaimsPrincipal Principal(User user, bool viaSso = false)
     {
         var claims = new List<Claim>
         {
@@ -79,6 +80,7 @@ public static class Roles
             new(ClaimTypes.Role, user.Role.ToString()),
         };
         claims.AddRange(ParseExtra(user.ExtraRoles).Select(r => new Claim(ClaimTypes.Role, r)));
+        if (viaSso) claims.Add(new Claim(Sso.SsoClaim, "1"));
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
@@ -97,7 +99,7 @@ public static class Roles
             await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
-        var fresh = Principal(user);
+        var fresh = Principal(user, ctx.Principal.HasClaim(c => c.Type == Sso.SsoClaim));
         if (Fingerprint(ctx.Principal) == Fingerprint(fresh)) return;
         ctx.ReplacePrincipal(fresh);
         ctx.ShouldRenew = true;

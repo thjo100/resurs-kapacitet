@@ -229,7 +229,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
               <Icon name="target" :size="16" /> Min kompetensplan
             </RouterLink>
-            <button class="menu-item" @click="((pwOpen = true), (userMenu = false))"><Icon name="key" :size="16" /> Byt lösenord</button>
+            <button v-if="store.me.hasPassword !== false" class="menu-item" @click="((pwOpen = true), (userMenu = false))"><Icon name="key" :size="16" /> Byt lösenord</button>
             <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="16" /> Återställ demodata</button>
             <button class="menu-item" @click="doLogout"><Icon name="logout" :size="16" /> Logga ut</button>
           </div>
