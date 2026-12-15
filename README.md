@@ -197,6 +197,34 @@ på*. Under *Admin → Inställningar → Inloggning med SSO* syns inställninga
   *Koppla ihop med ett SSO-konto*. Det gamla kontot behåller roll, historik och personsida, och det nya blir inaktivt.
 - Den som slutar ska inaktiveras i appen. Det gäller direkt.
 
+**Intern rot-CA.** Har leverantören ett certifikat från en intern CA (loggen visar *UntrustedRoot* när appen hämtar
+`.well-known/openid-configuration`) behöver containern lita på den. Certifikatkontrollen ska inte stängas av. Gör så här
+i katalogen med `compose.yaml`:
+
+1. Litar servern själv på leverantören (kommandot skriver `OK`), kopiera serverns certifikatfil. Annars: hämta rot-CA:n
+   som PEM-fil från IT och lägg den sist i filen.
+
+   ```bash
+   curl -sS -o /dev/null https://<leverantörens adress>/.well-known/openid-configuration && echo OK
+   ```
+
+   ```bash
+   mkdir -p certs && cp /etc/pki/tls/certs/ca-bundle.crt certs/ca-bundle.crt
+   ```
+
+   ```bash
+   mkdir -p certs && cat /etc/pki/tls/certs/ca-bundle.crt intern-rot-ca.pem > certs/ca-bundle.crt
+   ```
+
+   (`/etc/pki/tls/certs/ca-bundle.crt` på RHEL, `/etc/ssl/certs/ca-certificates.crt` på Debian och Ubuntu.)
+
+2. Ta bort `#` framför `SSL_CERT_FILE: /certs/ca-bundle.crt` under `environment:` och framför
+   `- ./certs/ca-bundle.crt:/certs/ca-bundle.crt:ro,Z` under `volumes:` i `compose.yaml`.
+3. `docker-compose up -d --force-recreate app`.
+
+Montera inte systemets fil direkt: `Z` skulle ändra dess SELinux-etikett. Filen är en kopia, så gör steg 1 igen om IT byter
+rot-CA. Rot-certifikat är inte hemliga.
+
 **Byta hemligheten:** skriv över filen med kommandot i steg 2 och kör `docker-compose up -d --force-recreate app`.
 
 ### Gör aldrig
@@ -213,6 +241,7 @@ på*. Under *Admin → Inställningar → Inloggning med SSO* syns inställninga
 | Appen startar men är tom | Den använder fel volym. Rätta `name:` i `compose.yaml` (se *Första gången*) och kör `docker-compose up -d`. |
 | Appen startar inte efter omstart av servern (Podman) | `sudo systemctl enable --now podman-restart.service` |
 | SSO: inloggningssidan säger att inloggningen inte gick | Läs loggen. *Correlation failed*: appen nås inte via `https`. Fel omdirigerings-URI: sätt `OIDC_PUBLIC_URL`. *invalid_client*: fel Client ID eller hemlighet. |
+| Loggen visar `UntrustedRoot` eller `PartialChain` vid SSO | Leverantörens certifikat kommer från en intern CA. Se *Intern rot-CA* under *Inloggning med SSO*. |
 | SSO: *Du har inte behörighet* | Personen är inte med i någon av grupperna. Loggen visar vilka grupper leverantören skickade. |
 | Annat | Läs loggen med `docker-compose logs --tail 100 app`. |
 

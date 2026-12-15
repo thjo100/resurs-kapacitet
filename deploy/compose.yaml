@@ -26,10 +26,15 @@ services:
       Oidc__Groups__Teammedlem: ${OIDC_GROUP_TEAMMEDLEM:-}
       Oidc__Groups__Lasare: ${OIDC_GROUP_LASARE:-}
       Oidc__Groups__Utbildningssamordnare: ${OIDC_GROUP_UTBILDNINGSSAMORDNARE:-}
+      # Intern rot-CA (t.ex. för SSO-leverantören): ta bort # här och på certs-raden under volumes,
+      # när filen certs/ca-bundle.crt finns (se README, Intern rot-CA).
+      # SSL_CERT_FILE: /certs/ca-bundle.crt
     volumes:
       - resurs-data:/data
       # SSO: ta bort # på raden nedan när filen secrets/Oidc__ClientSecret finns (se README, Inloggning med SSO).
       # - ./secrets/Oidc__ClientSecret:/run/secrets/Oidc__ClientSecret:ro,Z
+      # Intern rot-CA: ta bort # på raden nedan och på SSL_CERT_FILE-raden ovan.
+      # - ./certs/ca-bundle.crt:/certs/ca-bundle.crt:ro,Z
     restart: unless-stopped
 
   # Säkerhetskopia: docker-compose run --rm backup
