@@ -157,7 +157,9 @@ Källor:
 
 ### Bara du och din chef: så blir det pålitligt
 
-Krav (Thomas 2026-12-15): **bara funktionschefen och personen ser samtalet. Inte ens admin.** Det ska vara byggt så, och det ska gå att lita på.
+Krav (Thomas 2026-12-15): **bara funktionschefen och personen ser samtalet. Inte ens admin.** Det ska vara byggt så, och det ska gå att lita på. Loggarna ska vara transparenta för de två, och skyddas lika väl som det som skrivs i samtalet.
+
+Beslut (2026-12-15): **lager 1–6 med krypteringsnyckel på servern** (följdfråga 11a). End-to-end är en möjlighet senare.
 
 **Vägar in i dag** som måste stängas, eftersom admin i v1.27 kan:
 
@@ -175,6 +177,7 @@ Skyddet byggs i sex lager:
 | **2 Låsta deltagare** | Samtalet sparar **kontona** (medarbetare och chef) när det skapas. Ändras chefen på personsidan, eller kontot som är kopplat till resursen, får den nya personen **ingen** åtkomst till befintliga samtal. En ny chef får åtkomst först när medarbetaren godkänner det i appen. | 2 och 4 |
 | **3 Ändringar på kontot syns** | När admin ändrar lösenord, SSO-koppling eller resurskoppling på en deltagares konto, skrivs det i samtalets åtkomstlogg, och samtalet låses tills deltagaren loggat in och bekräftat: *Ditt konto ändrades av admin 12 mars 09:14. Var det du som bad om det?* Med inställningen **Samtal kräver SSO** öppnas samtal bara efter inloggning via SSO, där identiteten kommer från organisationens inloggning och inte kan sättas i appen. | 1 och 3 |
 | **4 Åtkomstlogg som båda ser** | Varje öppning, delning, ändring och export loggas med vem, när och hur (SSO eller lösenord). Loggen visas i samtalet för båda. Raderna kan bara läggas till, och varje rad har en kontrollsumma som bygger på raden före (en hashkedja). Ändras eller tas en rad bort utanför appen, visar samtalet *Loggen har ändrats utanför appen*. Kontrollsumman står också i det exporterade mejlet, så att båda har ett kvitto utanför appen. | Gör intrång synliga |
+| **4b Skyddad ändringshistorik** | Varje ändring av en text i samtalet (svar, bedömning, anteckning, överenskommelse) sparas som en version med vem och när, så att båda kan se vad som skrevs och ändrades, och av vem. Historiken och åtkomstloggen skyddas som innehållet: krypterade i databasen, i samma hashkedja, och bara de två ser dem. Rader går inte att ändra eller ta bort i appen, inte heller av admin. Gallringen tar bort samtal, historik och logg tillsammans. | Att innehåll ändras i efterhand utan att det syns, och att loggen läcker innehåll |
 | **5 Krypterat i databasen** | Svar, bedömningar, anteckningar, överenskommelser och ögonblicksbilden krypteras med AES-256-GCM. Nyckeln läses som fil från `/run/secrets/samtal-nyckel`, som SSO-hemligheten, och hamnar aldrig i Git, loggen eller backupen. I databasfilen, backupen och verktyg som läser SQLite syns bara chiffertext. | 5, för den som bara har databasen eller backupen |
 | **6 Inga sidovägar** | Samtalen kommer aldrig med i ändringsloggen (bara neutrala rader som de två ser), sökningen, JSON- och CSV-exporten, felloggen eller demodata. Gallringen tar bort samtal utan att visa innehållet. | Läckor via andra funktioner |
 
@@ -186,7 +189,9 @@ Skyddet byggs i sex lager:
 
 - **Tester som bevisar det.** Ett test går igenom alla adresser under `/api/conversations` och anropar dem som admin, planerare, utbildningssamordnare, en annan funktionschef och en tidigare chef. Alla ska få 404. Testet körs i CI på varje PR, så en ändring som öppnar en väg in stoppas.
 - **Test för varje väg in i listan ovan:** nytt lösenord, ny resurskoppling, ny SSO-koppling och ny chef ger inte åtkomst och skrivs i åtkomstloggen.
-- **Test att innehållet är krypterat:** databasfilen innehåller inte svarstexten i klartext.
+- **Test att innehållet är krypterat:** databasfilen innehåller inte svarstexten i klartext, varken i samtalet, historiken eller loggen.
+- **Test att loggarna inte läcker:** ändringsloggen, serverns logg och felmeddelanden innehåller aldrig text från ett samtal.
+- **Test av hashkedjan:** en ändrad eller borttagen rad i historiken eller loggen ger *Loggen har ändrats utanför appen*.
 - **Sidan "Så skyddas medarbetarsamtalen"** i appen, med tabellen ovan i vanlig svenska och länk till koden och testerna.
 - **Åtkomstloggen** som båda ser, och kontrollsumman i mejlet.
 
@@ -210,6 +215,7 @@ Skyddet byggs i sex lager:
 | `ConversationAnswer` | Id, ConversationId, QuestionId, Author (Medarbetare, Chef), Value (int?), Text |
 | `ConversationAssignmentRating` | Id, ConversationId, AssignmentId (int?), Title, Author, Delivery (1–5), Effort (1–5), Comment |
 | `ConversationAccessLog` | Id, ConversationId, UserId, At, Action (Öppnade, Delade, Ändrade, Exporterade, Kontot ändrat av admin, Ny chef godkänd), AuthMethod (SSO, Lösenord), PrevHash, Hash. Bara tillägg. |
+| `ConversationRevision` | Id, ConversationId, Field (vilket svar, vilken anteckning eller åtgärd), UserId, At, OldValue och NewValue (krypterade), PrevHash, Hash. Bara tillägg. |
 | `ConversationAction` | Id, ConversationId, Text, Owner, DueOn, Status, AssignmentId?, PlanRowId?, Topic |
 
 - Migreringarna `Funktionschef` (v1.28) och `Medarbetarsamtal` (v1.29).
@@ -286,6 +292,6 @@ Kompetensplanerna körs i januari 2027 och avstäms från mitten av januari. Sam
 | 8 | Underlag från uppdragsansvariga? | a) Senare. b) I v1.30. |
 | 9 | När körs första samtalsperioden? | a) Februari–mars 2027. b) Hösten 2027. |
 | 10 | Vem skapar mallar och perioder? | a) Funktionschef och admin. b) Bara admin. |
-| 11 | Hur starkt skydd? | a) Lager 1–6 med krypteringsnyckel på servern. b) Dessutom end-to-end i webbläsaren. |
+| 11 | Hur starkt skydd? | **Beslutat: a)** Lager 1–6 med krypteringsnyckel på servern, och transparenta, skyddade loggar. |
 | 12 | Samtal kräver SSO? | a) Ja, när SSO är på. b) Valfritt i inställningarna. |
 | 13 | Får admin se att samtal finns (antal per period)? | a) Bara antal, för gallringen. b) Inget alls. |
