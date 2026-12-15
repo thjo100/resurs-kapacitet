@@ -685,7 +685,7 @@ Det sista som sköts upp från v1.20 (punkt 2 under Tidplan mot januari).
 
 ## Vision: medarbetarsamtal och funktionschef
 
-Ingår inte i v1.18–v1.22, men datamodellen ovan ska inte stänga dörren:
+Ingår inte i v1.18–v1.22, men datamodellen ovan ska inte stänga dörren. Utbyggt förslag med skisser och faser: [plan-medarbetarsamtal.md](plan-medarbetarsamtal.md).
 
 - **Funktionschef** är en tilläggsroll till. **Chefen sätts per person** (26c), med `Resource.ManagerUserId`. Det fungerar oavsett om det finns en chef för hela funktionen eller en per team.
 - **Samtalsmallar** har frågor i grupper, t.ex. Arbetssituation, Mål, Kompetens, Samarbete och Hälsa. Varje fråga har en typ: text, skala 1–5 eller val. Mallarna har versioner, så att gamla samtal visar de frågor som gällde då.
