@@ -83,6 +83,26 @@ export function capacityForYear(r, periods, settings, year, absences = []) {
   })
 }
 
+/** Perioder som gäller någon dag i månaden (month = 1–12). */
+export function periodsInMonth(periods, year, month) {
+  const first = `${year}-${pad(month)}-01`
+  const last = `${year}-${pad(month)}-31`
+  return (periods ?? []).filter((p) => p.startDate <= last && (!p.endDate || p.endDate >= first))
+}
+
+/**
+ * Om månadens grad skiljer sig från den ordinarie: texten för verktygstipset i planeringen, annars null.
+ * T.ex. "Sysselsättning 50 % i mars (ordinarie 100 %)\n50 % 1 mars 2027 – tills vidare (Föräldraledighet)".
+ * month = 1–12.
+ */
+export function monthEmploymentNote(ordinary, periods, year, month, monthName = '') {
+  const percent = monthPercents(ordinary, periods, year)[month - 1]
+  if (percent === ordinary) return null
+  const head = `Sysselsättning ${percent} %${monthName ? ` i ${monthName}` : ''} (ordinarie ${ordinary} %)`
+  const lines = periodsInMonth(periods, year, month).map((p) => periodText(p) + (p.note ? ` (${p.note})` : ''))
+  return [head, ...lines].join('\n')
+}
+
 /** Graden som gäller i dag. */
 export const currentPercent = (ordinary, periods, today = todayIso()) => percentOn(ordinary, periods, today)
 

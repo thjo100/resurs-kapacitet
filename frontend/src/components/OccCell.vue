@@ -12,6 +12,8 @@ const props = defineProps({
   mode: { type: String, default: 'hours' }, // hours | percent | free
   thresholds: { type: Object, default: undefined },
   absence: { type: String, default: '' },
+  // Annan sysselsättningsgrad än den ordinarie den här månaden: text för verktygstipset (v1.27).
+  employment: { type: String, default: '' },
   current: { type: Boolean, default: false },
   tag: { type: String, default: 'div' },
 })
@@ -32,7 +34,7 @@ const title = computed(() => {
   const head = [props.label, m].filter(Boolean).join(', ')
   const pctText = Number.isFinite(p.value) ? `${Math.round(p.value)} %` : 'ingen kapacitet'
   const freeText = free.value >= 0 ? `${fmt(free.value)} h ledigt` : `${fmt(-free.value)} h för mycket`
-  return `${head}: ${fmt(props.allocated)} av ${fmt(props.capacity)} h (${pctText}), ${freeText} – ${OCC_LABELS[level.value]}${props.absence ? ` · ${props.absence}` : ''}`
+  return `${head}: ${fmt(props.allocated)} av ${fmt(props.capacity)} h (${pctText}), ${freeText} – ${OCC_LABELS[level.value]}${props.absence ? ` · ${props.absence}` : ''}${props.employment ? `\n${props.employment}` : ''}`
 })
 </script>
 
@@ -45,6 +47,7 @@ const title = computed(() => {
     :aria-label="title"
     role="img"
   >
+    <span v-if="employment" class="emp-dot" aria-hidden="true" />
     <span class="v num">{{ text }}</span>
     <span v-if="level === 'over' || level === 'near'" class="tri" aria-hidden="true">▲</span>
     <span class="bar" aria-hidden="true"><span :style="{ width: width + '%' }" /></span>
@@ -96,6 +99,17 @@ const title = computed(() => {
   right: 3px;
   font-size: 6px;
   line-height: 1;
+}
+/* Annan sysselsättningsgrad än den ordinarie: prick uppe till vänster, samma färg som strecket i kapacitetsraden. */
+.emp-dot {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--surface);
 }
 .lv-empty {
   color: var(--occ-empty-fg);

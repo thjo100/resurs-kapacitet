@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.27.0",
+    "date": "2026-12-15",
+    "title": "Ändrad sysselsättning syns i planeringen",
+    "items": [
+      { "type": "new", "text": "Planering: en månad där en resurs har en annan sysselsättningsgrad än den ordinarie får en blå prick i beläggningscellen. Håll över cellen för att se månadens grad, den ordinarie och perioden med anteckning." }
+    ]
+  },
+  {
     "version": "1.26.0",
     "date": "2026-12-15",
     "title": "Logga in med SSO",
