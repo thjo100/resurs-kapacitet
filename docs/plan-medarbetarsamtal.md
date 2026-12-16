@@ -1,6 +1,6 @@
 # Plan: medarbetarsamtal med funktionschef
 
-Status 2026-12-16: **följdfrågorna 1–13 är besvarade (se Följdfrågor), inte byggt.** 14–17 om larmen är öppna. Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
+Status 2026-12-16: **alla följdfrågor är besvarade (se Följdfrågor), inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
 
 Senaste release när planen skrevs: v1.27.0. Planen ger fyra releaser, v1.28–v1.31, och **inga breaking changes**.
 
@@ -215,7 +215,7 @@ Larmen är inget sjunde skyddslager. De gör försök **synliga för fler än de
 
 - Admin ser aldrig **vilket samtal** eller vilken medarbetares samtal ett försök gällde, bara att ett försök gjordes och av vem. Annars skulle larmen visa admin att ett samtal finns, vilket lager 1 och 6 stänger. Undantaget är händelser på konton, som admin redan ser i Admin › Användare.
 - Funktionschefen ser larm som gäller **sina egna medarbetare** (`Resource.ManagerUserId`). Larm som inte gäller någon viss person (till exempel ändrad larmlogg) går till alla med rollen Funktionschef.
-- Medarbetaren ser samma händelse i samtalets åtkomstlogg (lager 4), som i dag.
+- Medarbetaren ser larm om sitt eget konto och sina egna samtal på sin Översikt (beslut 17), och samma händelse i samtalets åtkomstlogg (lager 4).
 - Larmet skriver **ingen text ur samtalet**, bara vem, när, vad och hur (SSO eller lösenord). Det följer lager 6.
 
 **Så syns det på Översikt**
@@ -226,7 +226,7 @@ Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschef
 - Admin får ett eget fält på Översikt: *Säkerhetslarm*, med samma rader utan samtalsdetaljer.
 - Larmen syns också med en röd prick i menyn, så att de märks även utanför Översikt.
 - **Kvittera** ändrar inte larmet. Det lägger till en ny rad, *Kvitterat av Maria 16 dec 08:12*, med en valfri kommentar. Ett kvitterat larm flyttar ner till Tidigare larm, men finns kvar.
-- Appen skickar inget mejl själv (samma princip som exporten). Följdfråga 16 tar upp mejl.
+- Appen skickar inget mejl själv (samma princip som exporten). Larmen går inte som mejl (beslut 16).
 
 **Larmen går inte att ta bort**
 
@@ -354,7 +354,7 @@ Kompetensplanerna körs i januari 2027 och avstäms från mitten av januari. Sam
 | 11 | Hur starkt skydd? | **Beslutat: a)** Lager 1–6 med krypteringsnyckel på servern, och transparenta, skyddade loggar. |
 | 12 | Samtal kräver SSO? | **Beslutat: a)** Ja, när SSO är på. |
 | 13 | Får admin se att samtal finns (antal per period)? | **Beslutat: a)** Bara antal, för gallringen. |
-| 14 | Ska admin se vilken medarbetare ett samtalslarm gäller? | a) Nej, bara vem som försökte och när (förslag). b) Ja. |
-| 15 | Hur länge sparas larmen? | a) För alltid, de tas aldrig bort (förslag, enligt kravet). b) Fem år, sedan gallras de med ett nytt larm om gallringen. |
-| 16 | Ska larm också gå som mejl? | a) Nej, bara Översikt och röd prick i menyn (förslag, appen skickar inget själv). b) Ja, via organisationens SMTP-server. |
-| 17 | Ska medarbetaren också se larm om sitt eget konto på Översikt? | a) Ja, samma rad som i åtkomstloggen (förslag). b) Nej, bara i samtalets logg. |
+| 14 | Ska admin se vilken medarbetare ett samtalslarm gäller? | **Beslutat: a)** Nej, bara vem som försökte och när. |
+| 15 | Hur länge sparas larmen? | **Beslutat: a)** För alltid, de tas aldrig bort. |
+| 16 | Ska larm också gå som mejl? | **Beslutat: a)** Nej, bara Översikt och röd prick i menyn. |
+| 17 | Ska medarbetaren också se larm om sitt eget konto på Översikt? | **Beslutat: a)** Ja, samma rad som i åtkomstloggen. |
