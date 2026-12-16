@@ -5,7 +5,7 @@ import { ROLES } from './format.js'
 const anna = { role: 'Planerare', extraRoles: ['Utbildningssamordnare'] }
 const pia = { role: 'Planerare', extraRoles: [] }
 const admin = { role: 'Admin' }
-const kalle = { role: 'Teammedlem', extraRoles: ['Funktionschef'] } // okänd roll från en nyare version
+const kalle = { role: 'Teammedlem', extraRoles: ['Framtidsroll'] } // okänd roll från en nyare version
 
 describe('Tilläggsroller', () => {
   it('räknar både grundroll och tilläggsroller', () => {
@@ -13,7 +13,7 @@ describe('Tilläggsroller', () => {
     expect(userHasRole(anna, 'Utbildningssamordnare')).toBe(true)
     expect(userHasRole(anna, 'Admin')).toBe(false)
     expect(userHasRole(null, 'Admin')).toBe(false)
-    expect(userHasRole(kalle, 'Funktionschef')).toBe(false)
+    expect(userHasRole(kalle, 'Framtidsroll')).toBe(false)
     expect(extraRolesOf(kalle)).toEqual([])
   })
 
@@ -42,6 +42,6 @@ describe('Tilläggsroller', () => {
   it('rättar stavningen och stoppar okända roller', () => {
     expect(validateExtraRoles([' utbildningssamordnare', 'Utbildningssamordnare', ''])).toEqual({ roles: ['Utbildningssamordnare'] })
     expect(validateExtraRoles(undefined)).toEqual({ roles: [] })
-    expect(validateExtraRoles(['Funktionschef']).error).toBe('Okänd tilläggsroll: Funktionschef. Det går att ge Utbildningssamordnare.')
+    expect(validateExtraRoles(['Framtidsroll']).error).toBe('Okänd tilläggsroll: Framtidsroll. Det går att ge Utbildningssamordnare, Funktionschef.')
   })
 })

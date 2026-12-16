@@ -46,6 +46,9 @@ export const store = reactive({
   focus: null, // { allocationId, month } – aktiv cell i planeringen
   history: { undo: null, redo: null, undoCount: 0, redoCount: 0 }, // ångra/gör om för aktuellt år
   feedbackNew: 0, // nya förslag (visas för admin vid Admin i menyn)
+  // Säkerhetslarm (v1.28): larmen som den inloggade ser, och antal okvitterade. Visas på Översikt.
+  security: { alerts: [], new: 0, chainOk: true, loaded: false },
+  conversationsMine: 0, // samtal där den inloggade är medarbetare eller chef (visar Medarbetarsamtal i menyn)
 })
 
 // ---------- Visningsval ----------
@@ -111,6 +114,43 @@ export async function loadFeedbackSummary() {
   } catch {
     /* ignoreras */
   }
+}
+
+// ---------- Säkerhetslarm och medarbetarsamtal (v1.28) ----------
+const isDemo = import.meta.env.VITE_DEMO === 'true'
+const anchorKey = () => `rk-larmkvitto-${store.me?.id}`
+
+/**
+ * Hämtar larmen. Webbläsaren sparar senaste larmnumret och kontrollsumman (kvittot). Servern kontrollerar kvittot mot
+ * sin kedja: saknas larmet eller har det en annan summa, har larm tagits bort eller ändrats utanför appen.
+ */
+export async function loadSecurityAlerts() {
+  if (isDemo || !store.me) {
+    store.security = { alerts: [], new: 0, chainOk: true, loaded: true }
+    store.conversationsMine = 0
+    return
+  }
+  try {
+    const [data, mine] = await Promise.all([api.get('/api/security-alerts'), api.get('/api/conversations/mine')])
+    store.conversationsMine = mine.length
+    const saved = JSON.parse(readLS(anchorKey(), 'null'))
+    if (saved?.lastId && (data.alerts.length || saved)) {
+      const res = await api.post('/api/security-alerts/anchor', saved)
+      if (!res.ok) {
+        // Servern har larmat. Hämta igen så att larmet syns direkt.
+        Object.assign(data, await api.get('/api/security-alerts'))
+      }
+    }
+    if (data.lastId) writeLS(anchorKey(), JSON.stringify({ lastId: data.lastId, lastHash: data.lastHash }))
+    store.security = { ...data, loaded: true }
+  } catch {
+    /* ignoreras: larmen hämtas igen vid nästa bevakning */
+  }
+}
+
+export async function ackSecurityAlert(id, comment) {
+  await api.post(`/api/security-alerts/${id}/ack`, { comment: comment || null })
+  await loadSecurityAlerts()
 }
 
 // ---------- Tema ----------
@@ -675,6 +715,12 @@ export function startPolling() {
         /* nätverksfel ignoreras vid bevakning */
       }
     }, 20000),
+  )
+  // Säkerhetslarmen hämtas varje minut, så att ett nytt larm syns direkt på Översikt.
+  pollers.push(
+    setInterval(() => {
+      if (!document.hidden && store.me) loadSecurityAlerts()
+    }, 60000),
   )
   pollers.push(
     setInterval(async () => {

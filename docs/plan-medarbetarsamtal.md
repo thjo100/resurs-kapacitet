@@ -1,6 +1,6 @@
 # Plan: medarbetarsamtal med funktionschef
 
-Status 2026-12-16: **alla följdfrågor är besvarade (se Följdfrågor), inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
+Status 2026-12-16: **byggt i v1.28.** Alla följdfrågor är besvarade (se Följdfrågor). Koden: `Endpoints/ConversationEndpoints.cs`, `Services/Conversations.cs`, `Services/ConversationAccess.cs`, `Services/ConversationCrypto.cs`, `Services/SecurityAlerts.cs`, `frontend/src/views/Conversation*.vue`, `frontend/src/utils/conversation.js`. Chefen sätts på personsidan under Fakta (inte Redigera sidan, eftersom det är planerare och admin som sätter den). Tester: `backend/tests/ResursKapacitet.Tests/ConversationTests.cs`. Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
 
 Senaste release när planen skrevs: v1.27.0. Planen ger fyra releaser, v1.28–v1.31, och **inga breaking changes**.
 

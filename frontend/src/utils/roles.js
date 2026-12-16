@@ -11,10 +11,17 @@ export const EXTRA_ROLES = [
     short: 'Samordnare',
     description: 'Ser och kommenterar allas kompetensplaner, håller planperioderna och ändrar kompetensmatrisen och kurserna.',
   },
+  {
+    key: 'Funktionschef',
+    label: 'Funktionschef',
+    short: 'Chef',
+    description:
+      'Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare och säkerhetslarm om dem. Skapar samtalsperioder.',
+  },
 ]
 
 /** Roller som kommer senare. Visas avstängda i formuläret och går inte att ge än. */
-export const FUTURE_ROLES = [{ key: 'Funktionschef', label: 'Funktionschef', description: 'Medarbetarsamtal med sina medarbetare.' }]
+export const FUTURE_ROLES = []
 
 const EXTRA_KEYS = EXTRA_ROLES.map((r) => r.key)
 
