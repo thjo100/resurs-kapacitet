@@ -65,8 +65,11 @@ public class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(2, p.FindAll(ClaimTypes.Role).Count());
 
         // Roller som den här versionen inte känner till (t.ex. från en nyare version) ger ingen claim.
-        var q = Roles.Principal(Account(UserRole.Lasare, "Funktionschef, utbildningssamordnare"));
+        var q = Roles.Principal(Account(UserRole.Lasare, "Framtidsroll, utbildningssamordnare"));
         Assert.Equal(["Lasare", "Utbildningssamordnare"], q.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray());
+        // Funktionschef (v1.28) ger en claim.
+        var f = Roles.Principal(Account(UserRole.Lasare, "Funktionschef"));
+        Assert.Equal(["Lasare", "Funktionschef"], f.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray());
     }
 
     [Theory]
@@ -91,8 +94,8 @@ public class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public void Okanda_roller_i_kolumnen_behalls_nar_rollerna_sparas()
     {
-        Assert.Equal("Utbildningssamordnare,Funktionschef", Roles.SerializeExtra(["Utbildningssamordnare"], "Funktionschef"));
-        Assert.Equal("Funktionschef", Roles.SerializeExtra([], "Utbildningssamordnare,Funktionschef"));
+        Assert.Equal("Utbildningssamordnare,Framtidsroll", Roles.SerializeExtra(["Utbildningssamordnare"], "Framtidsroll"));
+        Assert.Equal("Framtidsroll", Roles.SerializeExtra([], "Utbildningssamordnare,Framtidsroll"));
         Assert.Null(Roles.SerializeExtra([], "Utbildningssamordnare"));
         Assert.Equal(["Utbildningssamordnare"], Roles.ValidateExtra([" utbildningssamordnare ", "Utbildningssamordnare", ""]).Roles);
     }
@@ -141,10 +144,10 @@ public class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var admin = await Admin();
         var res = await admin.PostAsJsonAsync("/api/users", new
         {
-            userName = "olle.funk", displayName = "Olle", role = "Lasare", password = "hemligt", extraRoles = new[] { "Funktionschef" },
+            userName = "olle.funk", displayName = "Olle", role = "Lasare", password = "hemligt", extraRoles = new[] { "Framtidsroll" },
         });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-        Assert.Equal("Okänd tilläggsroll: Funktionschef. Det går att ge Utbildningssamordnare.", await Detail(res));
+        Assert.Equal("Okänd tilläggsroll: Framtidsroll. Det går att ge Utbildningssamordnare, Funktionschef.", await Detail(res));
 
         var planner = (await Get(admin, "/api/users")).EnumerateArray().First(u => u.GetProperty("userName").GetString() == "planerare");
         var put = await admin.PutAsJsonAsync($"/api/users/{planner.GetProperty("id").GetInt32()}",

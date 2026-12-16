@@ -17,6 +17,7 @@ import OccCell from '../components/OccCell.vue'
 import Expander from '../components/Expander.vue'
 import CapacityChart from '../components/CapacityChart.vue'
 import Icon from '../components/Icon.vue'
+import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
 import { unsupportedText } from '../utils/lifecycle.js'
@@ -230,6 +231,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
       <span class="spacer" />
       <RouterLink to="/planering" class="btn primary"><Icon name="table" :size="16" /> Öppna planeringen</RouterLink>
     </div>
+
+    <SecurityAlertsPanel />
 
     <div v-if="!p" class="kpis">
       <div v-for="i in 5" :key="i" class="skeleton" style="height: 92px; border-radius: 10px" />

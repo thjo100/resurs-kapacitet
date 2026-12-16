@@ -36,6 +36,25 @@ const routes = [
     component: () => import('./views/CompetencyPlansView.vue'),
     meta: { title: 'Kompetensplaner', requiresLogin: true, requiresCoordinator: true },
   },
+  // Medarbetarsamtal (v1.28). Bara medarbetaren och chefen når ett samtal: servern svarar 404 för alla andra.
+  {
+    path: '/medarbetarsamtal',
+    name: 'conversations',
+    component: () => import('./views/ConversationsView.vue'),
+    meta: { title: 'Medarbetarsamtal', requiresLogin: true },
+  },
+  {
+    path: '/medarbetarsamtal/sa-skyddas',
+    name: 'conversation-security',
+    component: () => import('./views/ConversationSecurityView.vue'),
+    meta: { title: 'Så skyddas medarbetarsamtalen' },
+  },
+  {
+    path: '/medarbetarsamtal/:id(\\d+)',
+    name: 'conversation',
+    component: () => import('./views/ConversationView.vue'),
+    meta: { title: 'Medarbetarsamtal', requiresLogin: true },
+  },
   { path: '/applikationer', name: 'applications', component: () => import('./views/ApplicationsView.vue'), meta: { title: 'Applikationer' } },
   {
     path: '/applikationer/ny',

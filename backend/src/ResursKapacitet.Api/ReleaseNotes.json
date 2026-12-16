@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.28.0",
+    "date": "2026-12-16",
+    "title": "Medarbetarsamtal och säkerhetslarm",
+    "items": [
+      { "type": "new", "text": "Medarbetarsamtal: medarbetaren och chefen förbereder sig var för sig och delar när de är klara. Underlaget hämtas automatiskt: uppdragen förra året med timmar, beläggningen per månad, kompetensplanen, önskemålen och förra årets överenskommelser. Medarbetaren bedömer uppdragen 1–5 och kan dölja rader för chefen." },
+      { "type": "new", "text": "I samtalet ser båda varandras svar, skriver gemensamma anteckningar och överenskommelser med ansvarig, datum och status, och klickar Vi är överens. Överenskommelserna syns på personsidan, bara för personen och chefen. Checklistan för chefen har bisysslor och säkerhetssamtal." },
+      { "type": "new", "text": "Mina medarbetare för funktionschefen: starta samtal, se status och signaler, och snitt för mående i funktionen när minst tre har delat. Exportera ett samtal som mejl, Excel eller utskrift, med eller utan mående." },
+      { "type": "new", "text": "Ny tilläggsroll Funktionschef. Planerare och admin sätter chef på personsidan under Fakta. Byts chefen under ett pågående samtal får den nya chefen åtkomst först när medarbetaren säger ja." },
+      { "type": "new", "text": "Säkerhetslarm på Översikt: försök att öppna någon annans samtal, kontoändringar som medarbetaren inte kände till, fem misslyckade inloggningar, lösenord i stället för SSO och ändrade loggar syns direkt i rött. Funktionschefen ser detaljerna, admin ser händelsen utan samtalsdetaljer. Larmen går inte att ta bort, och ett försök att ta bort ett larm blir ett nytt larm." },
+      { "type": "new", "text": "Så skyddas medarbetarsamtalen förklarar de sex skyddslagren: bara ni två, låsta deltagare, kontoändringar låser samtalet, logg med kontrollsummor, krypterat innehåll och inget i appens ändringslogg. Servern behöver en krypteringsnyckel, se README." }
+    ]
+  },
+  {
     "version": "1.27.0",
     "date": "2026-12-15",
     "title": "Ändrad sysselsättning syns i planeringen",

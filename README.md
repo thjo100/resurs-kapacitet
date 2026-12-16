@@ -227,6 +227,32 @@ rot-CA. Rot-certifikat är inte hemliga.
 
 **Byta hemligheten:** skriv över filen med kommandot i steg 2 och kör `docker-compose up -d --force-recreate app`.
 
+### Medarbetarsamtal (krypteringsnyckel)
+
+Från v1.28 finns Medarbetarsamtal. Innehållet sparas krypterat (AES-256-GCM), och nyckeln ligger som fil på servern,
+utanför databasen och säkerhetskopian. Utan nyckel är Medarbetarsamtal avstängda, och resten av appen fungerar som vanligt.
+
+**1. Skapa nyckeln en gång**, i katalogen med `compose.yaml`:
+
+```bash
+mkdir -p secrets && chmod 700 secrets
+```
+
+```bash
+openssl rand -base64 32 > secrets/samtal-nyckel && chmod 644 secrets/samtal-nyckel
+```
+
+**2. Spara nyckeln i lösenordshanteraren direkt** (`cat secrets/samtal-nyckel`). Utan nyckeln går samtalen inte att
+läsa, inte heller från en säkerhetskopia. Skicka den aldrig i mejl, chatt eller ärenden, och lägg den aldrig i Git.
+Byt den inte: samtal som är sparade med en nyckel går bara att läsa med samma nyckel.
+
+**3. Ta bort `#`** framför raden `- ./secrets/samtal-nyckel:/run/secrets/samtal-nyckel:ro,Z` under `volumes:` i
+`compose.yaml` (eller lägg till raden i en äldre `compose.yaml`) och kör `docker-compose up -d`. Loggen ska inte längre
+visa *Medarbetarsamtal är avstängda*.
+
+**4. Ge funktionscheferna tilläggsrollen Funktionschef** under Admin › Användare, och sätt chef på personsidorna
+(Fakta › Chef, för planerare och admin). Sedan skapar en funktionschef en samtalsperiod under Medarbetarsamtal.
+
 ### Gör aldrig
 
 - `docker-compose down -v`, `docker volume rm`, `docker volume prune` eller `docker system prune --volumes`. Det gäller

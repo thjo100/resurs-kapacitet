@@ -33,6 +33,8 @@ services:
       - resurs-data:/data
       # SSO: ta bort # på raden nedan när filen secrets/Oidc__ClientSecret finns (se README, Inloggning med SSO).
       # - ./secrets/Oidc__ClientSecret:/run/secrets/Oidc__ClientSecret:ro,Z
+      # Medarbetarsamtal: ta bort # på raden nedan när filen secrets/samtal-nyckel finns (se README, Medarbetarsamtal).
+      # - ./secrets/samtal-nyckel:/run/secrets/samtal-nyckel:ro,Z
       # Intern rot-CA: ta bort # på raden nedan och på SSL_CERT_FILE-raden ovan.
       # - ./certs/ca-bundle.crt:/certs/ca-bundle.crt:ro,Z
     restart: unless-stopped

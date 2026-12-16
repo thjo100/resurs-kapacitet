@@ -19,6 +19,8 @@ import {
   toast,
   loadFeedbackSummary,
   isCoordinator,
+  hasRole,
+  loadSecurityAlerts,
 } from './store.js'
 import { api } from './api.js'
 import { ROLES, fmtTime } from './utils/format.js'
@@ -46,7 +48,15 @@ const router = useRouter()
 
 const nav = computed(() =>
   [
-    { to: '/', name: 'overview', label: 'Översikt', icon: 'dashboard' },
+    {
+      to: '/',
+      name: 'overview',
+      label: 'Översikt',
+      icon: 'dashboard',
+      dot: store.security.new > 0,
+      dotLabel: 'Nya säkerhetslarm',
+      alarm: store.security.new > 0,
+    },
     { to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
     { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
     { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase', match: ['assignments', 'assignment'] },
@@ -61,6 +71,16 @@ const nav = computed(() =>
     },
     { to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
     isCoordinator.value && { to: '/kompetensplaner', name: 'competency-plans', label: 'Kompetensplaner', icon: 'target' },
+    // Medarbetarsamtal (v1.28): för funktionschefer, admin (bara perioderna) och den som har ett samtal.
+    store.me &&
+      import.meta.env.VITE_DEMO !== 'true' &&
+      (hasRole('Funktionschef') || hasRole('Admin') || store.conversationsMine > 0) && {
+        to: '/medarbetarsamtal',
+        name: 'conversations',
+        label: 'Medarbetarsamtal',
+        icon: 'message',
+        match: ['conversations', 'conversation', 'conversation-security'],
+      },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
@@ -80,6 +100,8 @@ function openFeedback() {
 }
 // Admin ser när det finns nya förslag att hantera.
 watch(() => store.me?.role, () => loadFeedbackSummary(), { immediate: true })
+// Säkerhetslarm och medarbetarsamtal (v1.28) för den inloggade.
+watch(() => store.me?.id, () => loadSecurityAlerts(), { immediate: true })
 
 const saveText = computed(() => {
   const s = store.save
@@ -293,7 +315,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         <span>{{ item.label }}</span>
       </RouterLink>
       <button class="bn-item" :class="{ active: moreOpen }" @click="moreOpen = true">
-        <span class="rel"><Icon name="menu" :size="20" /><span v-if="unseenReleases.length || store.feedbackNew" class="dot" /></span>
+        <span class="rel"><Icon name="menu" :size="20" /><span v-if="unseenReleases.length || store.feedbackNew || store.security.new" class="dot" /></span>
         <span>Mer</span>
       </button>
     </nav>

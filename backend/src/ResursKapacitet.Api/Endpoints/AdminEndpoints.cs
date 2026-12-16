@@ -102,7 +102,7 @@ public static class AdminEndpoints
         g.MapGet("/", async (AppDbContext db) =>
             (await db.Users.AsNoTracking().OrderBy(u => u.DisplayName).ToListAsync()).Select(ToDto));
 
-        g.MapPost("/", async (UserRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/", async (UserRequest req, AppDbContext db, ClaimsPrincipal user, SecurityAlerts alerts, HttpContext http) =>
         {
             var userName = (req.UserName ?? "").Trim().ToLowerInvariant();
             if (userName.Length < 2) return Results.Problem("Användarnamnet måste vara minst 2 tecken.", statusCode: 400);
@@ -132,10 +132,13 @@ public static class AdminEndpoints
             db.Log(user, "Användare", u.Id, "Skapad", $"Användare {u.DisplayName} ({Roles.Label(u.Role, extraRoles)}) skapades" +
                 (resourceName is null ? "" : $", kopplad till {resourceName}"), resourceId: resourceId);
             await db.SaveChangesAsync();
+            // Lager 3 (v1.28): ett nytt konto kopplat till en medarbetares resurs larmar funktionschefen.
+            if (resourceId is { } linked && await db.Resources.AnyAsync(r => r.Id == linked && r.ManagerUserId != null))
+                await AccountChanges.AlertAsync(db, alerts, u, user, AccountChanges.ResourceLink, http, linked);
             return Results.Ok(ToDto(u));
         });
 
-        g.MapPut("/{id:int}", async (int id, UserRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        g.MapPut("/{id:int}", async (int id, UserRequest req, AppDbContext db, ClaimsPrincipal user, SecurityAlerts alerts, HttpContext http) =>
         {
             var u = await db.Users.FindAsync(id);
             if (u is null) return Results.NotFound();
@@ -168,6 +171,10 @@ public static class AdminEndpoints
             u.Role = newRole;
             if (roleChanges.Count > 0) u.ExtraRoles = Roles.SerializeExtra(newExtra, u.ExtraRoles);
             u.IsActive = newActive;
+            // Lager 3 (v1.28): en ny resurskoppling eller ett nytt lösenord skrivs i kontots samtal och larmar funktionschefen.
+            var accountChanges = new List<string>();
+            int? oldResourceId = u.ResourceId;
+            if (newResourceId != u.ResourceId) accountChanges.Add(AccountChanges.ResourceLink);
             u.ResourceId = newResourceId;
             if (req.MustChangePassword is { } mcp) u.MustChangePassword = mcp;
             if (!string.IsNullOrEmpty(req.Password))
@@ -175,7 +182,9 @@ public static class AdminEndpoints
                 if (req.Password.Length < 6) return Results.Problem("Lösenordet måste vara minst 6 tecken.", statusCode: 400);
                 u.PasswordHash = Passwords.Hash(u, req.Password);
                 diff += (diff.Length > 0 ? ", " : "") + "lösenord återställt";
+                if (user.UserId() != u.Id) accountChanges.Add(AccountChanges.Password);
             }
+            foreach (var kind in accountChanges) await AccountChanges.RecordAsync(db, u, user, kind);
             // Bara tilläggsroller: "Anna Svensson fick tilläggsrollen Utbildningssamordnare".
             var summary = diff.Length == 0 && roleChanges.Count > 0
                 ? $"{u.DisplayName} {string.Join(" och ", roleChanges)}"
@@ -183,6 +192,9 @@ public static class AdminEndpoints
                   (diff.Length > 0 || roleChanges.Count > 0 ? ": " + string.Join(", ", roleChanges.Prepend(diff).Where(x => x.Length > 0)) : "");
             db.Log(user, "Användare", u.Id, "Ändrad", summary);
             await db.SaveChangesAsync();
+            foreach (var kind in accountChanges)
+                await AccountChanges.AlertAsync(db, alerts, u, user, kind, http,
+                    kind == AccountChanges.ResourceLink ? newResourceId ?? oldResourceId : null);
             return Results.Ok(ToDto(u));
         });
 
@@ -200,17 +212,21 @@ public static class AdminEndpoints
         });
 
         // SSO (v1.26): koppla ihop ett befintligt konto med ett konto som skapades vid en SSO-inloggning.
-        g.MapPost("/{id:int}/sso-link", async (int id, SsoLinkRequest req, AppDbContext db, ClaimsPrincipal user) =>
+        g.MapPost("/{id:int}/sso-link", async (int id, SsoLinkRequest req, AppDbContext db, ClaimsPrincipal user, SecurityAlerts alerts,
+            HttpContext http) =>
         {
             var target = await db.Users.FindAsync(id);
             var source = await db.Users.FindAsync(req.SsoUserId);
             if (target is null || source is null) return Results.NotFound();
             if (await Sso.LinkAsync(db, target, source, user) is { } error) return Results.Problem(error, statusCode: 400);
+            await AccountChanges.RecordAsync(db, target, user, AccountChanges.SsoLinked);
+            await db.SaveChangesAsync();
+            await AccountChanges.AlertAsync(db, alerts, target, user, AccountChanges.SsoLinked, http);
             return Results.Ok(ToDto(target));
         });
 
         // Ta bort SSO-kopplingen, t.ex. om fel konton kopplades ihop. Kontot måste ha ett lösenord för att kunna logga in.
-        g.MapDelete("/{id:int}/sso-link", async (int id, AppDbContext db, ClaimsPrincipal user) =>
+        g.MapDelete("/{id:int}/sso-link", async (int id, AppDbContext db, ClaimsPrincipal user, SecurityAlerts alerts, HttpContext http) =>
         {
             var u = await db.Users.FindAsync(id);
             if (u is null) return Results.NotFound();
@@ -220,7 +236,9 @@ public static class AdminEndpoints
                     statusCode: 400);
             u.ExternalSubject = null;
             db.Log(user, "Användare", u.Id, "Ändrad", $"SSO-kopplingen för {u.DisplayName} togs bort");
+            await AccountChanges.RecordAsync(db, u, user, AccountChanges.SsoUnlinked);
             await db.SaveChangesAsync();
+            await AccountChanges.AlertAsync(db, alerts, u, user, AccountChanges.SsoUnlinked, http);
             return Results.Ok(ToDto(u));
         });
 

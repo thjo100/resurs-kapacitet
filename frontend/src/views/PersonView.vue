@@ -4,7 +4,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store } from '../store.js'
+import { store, canEdit as canPlan, toast, toastError } from '../store.js'
+import { ACTION_STATUS } from '../utils/conversation.js'
 import { MONTHS, MONTH_NAMES, pct } from '../utils/calc.js'
 import { ROLES, STATUS, fmt, fmtDate, fmtDateTime, fmtRelative } from '../utils/format.js'
 import { sanitizeHtml } from '../utils/richtext.js'
@@ -126,6 +127,32 @@ watch(
   },
   { immediate: true },
 )
+// Medarbetarsamtal (v1.28): chefen sätts av planerare och admin. Överenskommelserna syns bara för personen och chefen
+// (servern svarar 204 för alla andra).
+const manager = ref(null)
+const conversationActions = ref(null)
+watch(
+  () => [person.value?.slug, store.me?.id],
+  async ([slug, me]) => {
+    manager.value = null
+    conversationActions.value = null
+    if (!slug || !me || import.meta.env.VITE_DEMO === 'true') return
+    const key = encodeURIComponent(slug)
+    api.get(`/api/people/${key}/conversation-actions`).then((r) => (conversationActions.value = r)).catch(() => {})
+    if (canPlan.value) api.get(`/api/people/${key}/manager`).then((r) => (manager.value = r)).catch(() => {})
+  },
+  { immediate: true },
+)
+async function setManager(id) {
+  try {
+    await api.put(`/api/people/${encodeURIComponent(person.value.slug)}/manager`, { managerUserId: id ? Number(id) : null })
+    manager.value = await api.get(`/api/people/${encodeURIComponent(person.value.slug)}/manager`)
+    toast(id ? `${manager.value.managerName} är chef för ${person.value.name}.` : 'Chefen är borttagen.')
+  } catch (e) {
+    toastError(e)
+  }
+}
+
 const planWishes = computed(() => {
   const p = competencyPlan.value
   if (!p) return []
@@ -322,6 +349,27 @@ const planWishes = computed(() => {
             </div>
           </section>
 
+          <section v-if="conversationActions" class="card">
+            <header class="card-head">
+              <h2>Överenskommelser från medarbetarsamtalet</h2>
+              <span class="muted small">{{ conversationActions.periodName }}</span>
+            </header>
+            <ul class="card-body conv-actions">
+              <li v-for="a in conversationActions.actions" :key="a.id" :class="{ struck: a.status === 'Struken' }">
+                <span class="a-text">{{ a.text }}</span>
+                <span class="muted small">
+                  {{ a.owner }}<template v-if="a.dueOn"> · senast {{ fmtDate(a.dueOn) }}</template> ·
+                  <span class="badge">{{ ACTION_STATUS[a.status] ?? a.status }}</span>
+                </span>
+              </li>
+              <li v-if="!conversationActions.actions.length" class="muted small">Inga överenskommelser.</li>
+            </ul>
+            <p class="card-body muted small">
+              Syns bara för {{ person.isSelf ? 'dig och din chef' : `${person.name} och dig` }}.
+              <RouterLink :to="`/medarbetarsamtal/${conversationActions.conversationId}`">Öppna samtalet</RouterLink>
+            </p>
+          </section>
+
           <section class="card">
             <header class="card-head"><h2>Fakta</h2></header>
             <dl class="card-body dl">
@@ -354,6 +402,16 @@ const planWishes = computed(() => {
                   <span v-for="a in person.absences" :key="`${a.year}-${a.month}`" class="abs">
                     {{ MONTH_NAMES[a.month - 1] }}{{ a.year !== new Date().getFullYear() ? ` ${a.year}` : '' }}: {{ a.reason ?? 'avvikande kapacitet' }} ({{ fmt(a.hours) }} h)
                   </span>
+                </dd>
+              </template>
+              <template v-if="manager">
+                <dt>Chef</dt>
+                <dd>
+                  <select class="input sm" :value="manager.managerUserId ?? ''" aria-label="Chef" @change="setManager($event.target.value)">
+                    <option value="">Ingen chef</option>
+                    <option v-for="c in manager.candidates" :key="c.id" :value="c.id">{{ c.name }}</option>
+                  </select>
+                  <small v-if="!manager.candidates.length" class="faint block">Ge någon tilläggsrollen Funktionschef under Admin först.</small>
                 </dd>
               </template>
               <template v-if="person.accountRole">
@@ -536,5 +594,19 @@ tfoot th {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+.conv-actions {
+  list-style: none;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.conv-actions li {
+  display: grid;
+  gap: 2px;
+}
+.conv-actions li.struck > .a-text {
+  text-decoration: line-through;
+  opacity: 0.6;
 }
 </style>

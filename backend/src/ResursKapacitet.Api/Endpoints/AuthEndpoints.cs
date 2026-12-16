@@ -39,12 +39,40 @@ public static class AuthEndpoints
     {
         var g = app.MapGroup("/api/auth");
 
-        g.MapPost("/login", async (LoginRequest req, AppDbContext db, HttpContext http) =>
+        g.MapPost("/login", async (LoginRequest req, AppDbContext db, HttpContext http, SecurityAlerts alerts, SsoOptions sso) =>
         {
             var userName = (req.UserName ?? "").Trim().ToLowerInvariant();
             var user = await db.Users.Include(u => u.Resource).FirstOrDefaultAsync(u => u.UserName == userName && u.IsActive);
             if (user is null || !Passwords.Verify(user, req.Password ?? ""))
+            {
+                // Säkerhetslarm (v1.28): fem misslyckade inloggningar på 15 minuter på en deltagares konto.
+                if (user is not null && SecurityAlerts.RecordFailure(user.Id, DateTime.UtcNow) &&
+                    await ConversationAccess.IsParticipantAsync(db, user.Id))
+                {
+                    var ip = http.Connection.RemoteIpAddress?.ToString();
+                    var detail = $"{SecurityAlerts.FailureLimit} misslyckade inloggningar på {SecurityAlerts.FailureWindow.TotalMinutes:0} minuter " +
+                                 $"på kontot för {user.DisplayName} ({user.UserName}), senast från {ip ?? "okänd adress"}.";
+                    await alerts.RaiseAsync(new SecurityAlert
+                    {
+                        Kind = SecurityAlerts.FailedLogins, Severity = SecurityAlertSeverity.Medel, SubjectUserId = user.Id,
+                        SubjectResourceId = user.ResourceId, Detail = detail, AdminDetail = detail, AuthMethod = "Lösenord", RemoteAddress = ip,
+                    });
+                }
                 return Results.Problem("Fel användarnamn eller lösenord.", statusCode: 401);
+            }
+            SecurityAlerts.ResetFailures(user.Id);
+            // Lösenord i stället för SSO på ett konto som brukar logga in med SSO, när samtal kräver SSO.
+            if (sso.Enabled && user.ExternalSubject is not null && await ConversationAccess.IsParticipantAsync(db, user.Id))
+            {
+                var detail = $"{user.DisplayName} ({user.UserName}) loggade in med lösenord, fast kontot brukar logga in med SSO. " +
+                             "Medarbetarsamtal öppnas inte med en sådan inloggning.";
+                await alerts.RaiseAsync(new SecurityAlert
+                {
+                    Kind = SecurityAlerts.PasswordInsteadOfSso, Severity = SecurityAlertSeverity.Medel, ActorUserId = user.Id,
+                    ActorName = user.DisplayName, SubjectUserId = user.Id, SubjectResourceId = user.ResourceId, Detail = detail,
+                    AdminDetail = detail, AuthMethod = "Lösenord", RemoteAddress = http.Connection.RemoteIpAddress?.ToString(),
+                });
+            }
 
             user.LastLoginAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
