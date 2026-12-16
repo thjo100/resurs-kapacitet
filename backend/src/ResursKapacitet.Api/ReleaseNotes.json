@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.29.0",
+    "date": "2026-12-16",
+    "title": "Appen heter nu PULS",
+    "items": [
+      { "type": "new", "text": "Resurs & Kapacitet heter nu PULS: Planering, Uppdrag, Lärande, Samtal. Namnet syns i menyn och på fliken i webbläsaren. Allt annat fungerar som förut." }
+    ]
+  },
+  {
     "version": "1.28.0",
     "date": "2026-12-16",
     "title": "Medarbetarsamtal och säkerhetslarm",

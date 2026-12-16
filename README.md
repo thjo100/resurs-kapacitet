@@ -1,4 +1,6 @@
-# Resurs & Kapacitet
+# PULS
+
+**P**lanering, **U**ppdrag, **L**ärande, **S**amtal. Tidigare Resurs & Kapacitet.
 
 Resurs- och kapacitetsplanering för systemutvecklare i team. Verktyget ersätter Excel-arket
 *Resurs | Tillhörighet | Uppdrag | Förvaltningsobjekt/Projekt | JAN–DEC*. Det har samma snabba Excel-känsla, men också

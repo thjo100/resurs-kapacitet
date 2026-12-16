@@ -65,7 +65,7 @@ async function load(slug) {
       coverPattern: p.coverPattern ?? 'lines',
       hidden: [...p.hiddenSections],
     })
-    document.title = `Redigera ${p.name} · Resurs & Kapacitet`
+    document.title = `Redigera ${p.name} · PULS`
   } catch (e) {
     error.value = e
   }

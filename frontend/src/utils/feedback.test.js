@@ -23,7 +23,7 @@ describe('förslag', () => {
   it('kopieras som en uppgift i Markdown', () => {
     expect(feedbackMarkdown([f], { task: true })).toBe(
       [
-        'Implementera förslaget nedan i Resurs & Kapacitet. Följ CLAUDE.md.',
+        'Implementera förslaget nedan i PULS. Följ CLAUDE.md.',
         '',
         '## Förslag #12: Exportera till PDF',
         '',

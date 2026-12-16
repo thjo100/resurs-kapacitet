@@ -34,7 +34,7 @@ async function load(slug) {
       links: editableLinks(t.links),
       hidden: [...t.hiddenSections],
     })
-    document.title = `Redigera ${t.name} · Resurs & Kapacitet`
+    document.title = `Redigera ${t.name} · PULS`
   } catch (e) {
     error.value = e
   }

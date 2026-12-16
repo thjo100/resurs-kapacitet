@@ -378,7 +378,7 @@ public static partial class Competency
             .Where(s => !string.IsNullOrWhiteSpace(s)));
         var lines = new List<string>
         {
-            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Resurs och Kapacitet//Kompetensmatris//SV", "METHOD:PUBLISH",
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//PULS//Kompetensmatris//SV", "METHOD:PUBLISH",
             "BEGIN:VEVENT", $"UID:kurs-{c.Id}@{host}", $"DTSTAMP:{Stamp(DateTime.UtcNow)}",
             $"DTSTART:{Stamp(c.Start)}", $"DTEND:{Stamp(end)}", $"SUMMARY:{Esc(c.Title)}",
         };
