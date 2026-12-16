@@ -370,7 +370,7 @@ public static class CompetencyPlanEndpoints
             var ctx = await LoadAsync(db, user, key, period, create: false);
             if (ctx.Result is { } result) return result;
             // Samma behörighet som hela planen: planerare (bara önskemålen) får 404.
-            if (ctx.Plan is null || ctx.Access != PlanAccess.Full) return Results.NotFound();
+            if (ctx.Plan is null || ctx.Access is not (PlanAccess.Full or PlanAccess.Read)) return Results.NotFound();
             var settings = await store.GetAsync();
             List<PrivateNote>? own = null;
             if (notes == true && ctx.IsSelf)
@@ -447,6 +447,14 @@ public static class CompetencyPlanEndpoints
         if (period is null) return Fail(periodId is null ? Results.NoContent() : Results.NotFound());
 
         var plan = await db.CompetencyPlans.WithDetails().FirstOrDefaultAsync(p => p.ResourceId == resource.Id && p.PeriodId == period.Id);
+        // Funktionschefen (v1.28) startar inga planer: utan plan i den öppna perioden visas personens senaste plan.
+        if (plan is null && access == PlanAccess.Read && periodId is null &&
+            await db.CompetencyPlans.Where(p => p.ResourceId == resource.Id).OrderByDescending(p => p.Period!.OpensOn)
+                .Select(p => p.Period).FirstOrDefaultAsync() is { } latest)
+        {
+            period = await db.CompetencyPeriods.FirstAsync(p => p.Id == latest.Id);
+            plan = await db.CompetencyPlans.WithDetails().FirstOrDefaultAsync(p => p.ResourceId == resource.Id && p.PeriodId == period.Id);
+        }
         var coordinator = CompetencyPlans.IsCoordinator(user);
         if (plan is null)
         {

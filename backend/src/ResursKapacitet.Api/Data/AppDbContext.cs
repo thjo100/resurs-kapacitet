@@ -48,6 +48,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CompetencyFollowUp> CompetencyFollowUps => Set<CompetencyFollowUp>();
     public DbSet<PrivateNote> PrivateNotes => Set<PrivateNote>();
     public DbSet<CourseInterest> CourseInterests => Set<CourseInterest>();
+    // Medarbetarsamtal och säkerhetslarm (v1.28). Se docs/plan-medarbetarsamtal.md.
+    public DbSet<ConversationTemplate> ConversationTemplates => Set<ConversationTemplate>();
+    public DbSet<ConversationQuestion> ConversationQuestions => Set<ConversationQuestion>();
+    public DbSet<ConversationPeriod> ConversationPeriods => Set<ConversationPeriod>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationAnswer> ConversationAnswers => Set<ConversationAnswer>();
+    public DbSet<ConversationAssignmentRating> ConversationAssignmentRatings => Set<ConversationAssignmentRating>();
+    public DbSet<ConversationAction> ConversationActions => Set<ConversationAction>();
+    public DbSet<ConversationAccessLog> ConversationAccessLogs => Set<ConversationAccessLog>();
+    public DbSet<ConversationRevision> ConversationRevisions => Set<ConversationRevision>();
+    public DbSet<AccountChange> AccountChanges => Set<AccountChange>();
+    public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -459,6 +471,97 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Row).WithMany().HasForeignKey(x => x.RowId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.Text).HasMaxLength(Services.CompetencyPlans.NoteMaxLength).IsRequired();
+        });
+
+        // ---- Medarbetarsamtal (v1.28) ----
+        // Texterna krypteras med AES-256-GCM (lager 5). Samtalen tas bort med resursen eller perioden, och då försvinner
+        // historiken och åtkomstloggen med dem. Säkerhetslarmen har inga främmande nycklar och tas aldrig bort.
+        var enc = new ConversationCrypto.Converter();
+        b.Entity<ConversationTemplate>(e => e.Property(x => x.Name).HasMaxLength(120).IsRequired());
+        b.Entity<ConversationQuestion>(e =>
+        {
+            e.HasOne(x => x.Template).WithMany(t => t.Questions).HasForeignKey(x => x.TemplateId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Group).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Text).HasMaxLength(400).IsRequired();
+            e.Property(x => x.Hint).HasMaxLength(1000);
+            e.Property(x => x.Options).HasMaxLength(2000);
+        });
+        b.Entity<ConversationPeriod>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.HasOne(x => x.Template).WithMany().HasForeignKey(x => x.TemplateId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Conversation>(e =>
+        {
+            e.HasIndex(x => new { x.PeriodId, x.ResourceId }).IsUnique();
+            e.HasIndex(x => x.EmployeeUserId);
+            e.HasIndex(x => x.ManagerUserId);
+            e.HasOne(x => x.Period).WithMany().HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.SnapshotJson).HasConversion(enc);
+            e.Property(x => x.JointNotes).HasConversion(enc);
+            e.Property(x => x.HiddenItems).HasMaxLength(8000);
+        });
+        b.Entity<ConversationAnswer>(e =>
+        {
+            e.HasIndex(x => new { x.ConversationId, x.QuestionId, x.Author }).IsUnique();
+            e.HasOne(x => x.Conversation).WithMany(c => c.Answers).HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Text).HasConversion(enc);
+        });
+        b.Entity<ConversationAssignmentRating>(e =>
+        {
+            e.HasOne(x => x.Conversation).WithMany(c => c.Ratings).HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Title).HasConversion(enc).IsRequired();
+            e.Property(x => x.Comment).HasConversion(enc);
+        });
+        b.Entity<ConversationAction>(e =>
+        {
+            e.HasOne(x => x.Conversation).WithMany(c => c.Actions).HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Text).HasConversion(enc).IsRequired();
+            e.Property(x => x.Owner).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Topic).HasMaxLength(80);
+        });
+        b.Entity<ConversationAccessLog>(e =>
+        {
+            e.HasIndex(x => new { x.ConversationId, x.Seq }).IsUnique();
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.UserName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(80).IsRequired();
+            e.Property(x => x.AuthMethod).HasMaxLength(20);
+            e.Property(x => x.Detail).HasConversion(enc);
+            e.Property(x => x.PrevHash).HasMaxLength(80);
+            e.Property(x => x.Hash).HasMaxLength(80);
+        });
+        b.Entity<ConversationRevision>(e =>
+        {
+            e.HasIndex(x => new { x.ConversationId, x.Seq }).IsUnique();
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            // Fältet kan innehålla en egen rads rubrik, så det krypteras också.
+            e.Property(x => x.Field).HasMaxLength(200).HasConversion(enc).IsRequired();
+            e.Property(x => x.UserName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.OldValue).HasConversion(enc);
+            e.Property(x => x.NewValue).HasConversion(enc);
+            e.Property(x => x.PrevHash).HasMaxLength(80);
+            e.Property(x => x.Hash).HasMaxLength(80);
+        });
+        b.Entity<AccountChange>(e =>
+        {
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.ByName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(60).IsRequired();
+        });
+        b.Entity<SecurityAlert>(e =>
+        {
+            e.HasIndex(x => x.AckOfAlertId);
+            e.Property(x => x.Kind).HasMaxLength(80).IsRequired();
+            e.Property(x => x.ActorName).HasMaxLength(120);
+            e.Property(x => x.Detail).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.AdminDetail).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(1000);
+            e.Property(x => x.AuthMethod).HasMaxLength(20);
+            e.Property(x => x.RemoteAddress).HasMaxLength(64);
+            e.Property(x => x.PrevHash).HasMaxLength(80);
+            e.Property(x => x.Hash).HasMaxLength(80);
         });
 
         b.Entity<AppSettings>(e =>

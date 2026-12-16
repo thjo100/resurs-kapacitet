@@ -11,11 +11,16 @@ public class ApiFactory : WebApplicationFactory<Program>
 {
     public string DataDir { get; } = Path.Combine(Path.GetTempPath(), "rk-tests-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>Krypteringsnyckeln för medarbetarsamtalen i testerna (32 byte som base64).</summary>
+    public const string TestKey = "dGVzdG55Y2tlbC1mb3ItbWVkYXJiZXRhcnNhbXRhbDE=";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("DATA_DIR", DataDir);
         builder.UseSetting("SEED_DEMO", "true");
         builder.UseSetting("ADMIN_PASSWORD", "hemligt1");
+        // Samma nyckel i alla tester: nyckeln är global i appen (ConversationCrypto.Current).
+        builder.UseSetting("Samtal:Nyckel", TestKey);
         builder.UseEnvironment("Testing");
     }
 

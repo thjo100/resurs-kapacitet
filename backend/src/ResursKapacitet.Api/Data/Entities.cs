@@ -123,6 +123,11 @@ public class Resource
     /// <summary>Perioder med annan sysselsättningsgrad än EmploymentPercent (v1.15).</summary>
     public List<EmploymentPeriod> EmploymentPeriods { get; set; } = [];
     public List<Allocation> Allocations { get; set; } = [];
+    /// <summary>
+    /// Chefen (v1.28): kontot med tilläggsrollen Funktionschef som håller personens medarbetarsamtal. Inget främmande
+    /// nyckelvillkor, så att ett borttaget konto inte tar resursen med sig.
+    /// </summary>
+    public int? ManagerUserId { get; set; }
 }
 
 /// <summary>
@@ -817,4 +822,233 @@ public class AppSettings
     public void SetMonthFactors(IEnumerable<double> factors) =>
         MonthFactors = string.Join(',', factors.Take(12).Select(f =>
             Math.Clamp(f, 0, 2).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
+}
+
+// ---------------- Medarbetarsamtal (v1.28) ----------------
+// Se docs/plan-medarbetarsamtal.md. Bara medarbetaren och samtalets chef kan öppna ett samtal (Services/ConversationAccess.cs).
+// Texterna sparas krypterade (Services/ConversationCrypto.cs). Inget om samtalen skrivs i appens ändringslogg.
+
+public enum ConversationQuestionKind { Text, Skala, Val, Checklista, Uppdrag, Kompetensplan, Onskemal }
+
+/// <summary>Vem som svarar på en fråga.</summary>
+public enum ConversationAudience { Bada, Medarbetare, Chef }
+
+public enum ConversationAuthor { Medarbetare, Chef }
+
+public enum ConversationStatus { Forbereder, Delat, Genomfort, Overens, Uppfoljt }
+
+public enum ConversationActionStatus { Planerad, Pagar, Klar, Struken }
+
+/// <summary>En mall: grupper med frågor. En ny version skapas när en mall som används ändras.</summary>
+public class ConversationTemplate
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Version { get; set; } = 1;
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<ConversationQuestion> Questions { get; set; } = [];
+}
+
+public class ConversationQuestion
+{
+    public int Id { get; set; }
+    public int TemplateId { get; set; }
+    public ConversationTemplate? Template { get; set; }
+    /// <summary>Gruppen, t.ex. "Tillbakablick" eller "Mående".</summary>
+    public string Group { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string? Hint { get; set; }
+    public ConversationQuestionKind Kind { get; set; } = ConversationQuestionKind.Text;
+    /// <summary>Valen för Val och Checklista, en per rad.</summary>
+    public string? Options { get; set; }
+    public ConversationAudience Audience { get; set; } = ConversationAudience.Medarbetare;
+    public int SortOrder { get; set; }
+}
+
+/// <summary>T.ex. Medarbetarsamtal 2027: datum, mall och uppföljning.</summary>
+public class ConversationPeriod
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Year { get; set; }
+    public DateOnly OpensOn { get; set; }
+    public DateOnly ClosesOn { get; set; }
+    public DateOnly? FollowUpOn { get; set; }
+    public int TemplateId { get; set; }
+    public ConversationTemplate? Template { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Ett medarbetarsamtal. Kontona för medarbetaren och chefen låses när samtalet skapas (lager 2): en ny chef på
+/// personsidan eller ett annat konto kopplat till resursen ger ingen åtkomst.
+/// </summary>
+public class Conversation
+{
+    public int Id { get; set; }
+    public int PeriodId { get; set; }
+    public ConversationPeriod? Period { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public int EmployeeUserId { get; set; }
+    public int ManagerUserId { get; set; }
+    /// <summary>Ny chef som väntar på att medarbetaren godkänner (lager 2).</summary>
+    public int? PendingManagerUserId { get; set; }
+    public DateTime? ScheduledAt { get; set; }
+    public ConversationStatus Status { get; set; } = ConversationStatus.Forbereder;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? SharedByEmployeeAt { get; set; }
+    public DateTime? SharedByManagerAt { get; set; }
+    public DateTime? HeldAt { get; set; }
+    public DateTime? AgreedByEmployeeAt { get; set; }
+    public DateTime? AgreedByManagerAt { get; set; }
+    public DateTime? FollowedUpAt { get; set; }
+    /// <summary>Underlaget fryst när medarbetaren delar (krypterad JSON).</summary>
+    public string? SnapshotJson { get; set; }
+    /// <summary>Gemensamma anteckningar (krypterade).</summary>
+    public string? JointNotes { get; set; }
+    /// <summary>Rader i underlaget som medarbetaren har dolt, som JSON-lista med nycklar.</summary>
+    public string? HiddenItems { get; set; }
+    public List<ConversationAnswer> Answers { get; set; } = [];
+    public List<ConversationAssignmentRating> Ratings { get; set; } = [];
+    public List<ConversationAction> Actions { get; set; } = [];
+}
+
+public class ConversationAnswer
+{
+    public int Id { get; set; }
+    public int ConversationId { get; set; }
+    public Conversation? Conversation { get; set; }
+    public int QuestionId { get; set; }
+    public ConversationAuthor Author { get; set; }
+    public int? Value { get; set; }
+    /// <summary>Krypterad.</summary>
+    public string? Text { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Medarbetarens bedömning av ett uppdrag: Hur gick det?, 1–5, och en kommentar. AssignmentId null = egen rad.</summary>
+public class ConversationAssignmentRating
+{
+    public int Id { get; set; }
+    public int ConversationId { get; set; }
+    public Conversation? Conversation { get; set; }
+    public int? AssignmentId { get; set; }
+    /// <summary>Krypterad (en egen rad kan beskriva något som inte syns i appen).</summary>
+    public string Title { get; set; } = "";
+    public int? Rating { get; set; }
+    /// <summary>Krypterad.</summary>
+    public string? Comment { get; set; }
+}
+
+/// <summary>En överenskommelse med ansvarig, datum och status.</summary>
+public class ConversationAction
+{
+    public int Id { get; set; }
+    public int ConversationId { get; set; }
+    public Conversation? Conversation { get; set; }
+    /// <summary>Krypterad.</summary>
+    public string Text { get; set; } = "";
+    /// <summary>Medarbetaren, Chefen eller Båda.</summary>
+    public string Owner { get; set; } = "Medarbetaren";
+    public DateOnly? DueOn { get; set; }
+    public ConversationActionStatus Status { get; set; } = ConversationActionStatus.Planerad;
+    public int? AssignmentId { get; set; }
+    public int? PlanRowId { get; set; }
+    /// <summary>T.ex. Arbetsbelastning, Kompetens eller Uppdrag.</summary>
+    public string? Topic { get; set; }
+    public bool ChangedAfterAgreement { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// Samtalets åtkomstlogg (lager 4): varje öppning, delning, ändring och export. Bara tillägg. Varje rad har en
+/// kontrollsumma som bygger på raden före (hashkedja), så att en ändrad eller borttagen rad syns.
+/// </summary>
+public class ConversationAccessLog
+{
+    public long Id { get; set; }
+    public int ConversationId { get; set; }
+    public int Seq { get; set; }
+    public int? UserId { get; set; }
+    /// <summary>Namnet när raden skrevs, så att raden går att läsa även om kontot byter namn.</summary>
+    public string UserName { get; set; } = "";
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string Action { get; set; } = "";
+    /// <summary>SSO eller Lösenord.</summary>
+    public string? AuthMethod { get; set; }
+    /// <summary>Krypterad detalj, t.ex. vad som ändrades (aldrig text ur samtalet).</summary>
+    public string? Detail { get; set; }
+    public string PrevHash { get; set; } = "";
+    public string Hash { get; set; } = "";
+}
+
+/// <summary>Ändringshistoriken (lager 4b): varje ändring av en text, med gammalt och nytt värde (krypterade). Bara tillägg.</summary>
+public class ConversationRevision
+{
+    public long Id { get; set; }
+    public int ConversationId { get; set; }
+    public int Seq { get; set; }
+    /// <summary>T.ex. "Svar: Arbetsbelastning" eller "Överenskommelse 3".</summary>
+    public string Field { get; set; } = "";
+    public int? UserId { get; set; }
+    public string UserName { get; set; } = "";
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public string PrevHash { get; set; } = "";
+    public string Hash { get; set; } = "";
+}
+
+/// <summary>
+/// Ändringar som admin gör på ett konto (lager 3): lösenord, SSO-koppling och resurskoppling. Samtalen läser tabellen
+/// och låses tills kontots ägare har bekräftat ändringen.
+/// </summary>
+public class AccountChange
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int? ByUserId { get; set; }
+    public string ByName { get; set; } = "";
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    /// <summary>Lösenord, SSO-koppling, SSO-koppling borttagen eller Resurskoppling.</summary>
+    public string Kind { get; set; } = "";
+    public DateTime? ConfirmedAt { get; set; }
+    /// <summary>true = "Ja, det var jag som bad om det", false = "Nej".</summary>
+    public bool? ConfirmedByOwner { get; set; }
+}
+
+public enum SecurityAlertSeverity { Medel, Hog, Kritisk }
+
+/// <summary>
+/// Säkerhetslarm (v1.28): misstänkta försök att ta sig in i en medarbetares samtal. Bara tillägg: tabellen har
+/// SQLite-triggers som stoppar UPDATE och DELETE, och varje rad har en kontrollsumma i en hashkedja. En kvittering är
+/// en ny rad (Kind = Kvittering, AckOfAlertId). Inga främmande nyckelvillkor, så att inget tas bort med en resurs.
+/// </summary>
+public class SecurityAlert
+{
+    public long Id { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    public string Kind { get; set; } = "";
+    public SecurityAlertSeverity Severity { get; set; } = SecurityAlertSeverity.Hog;
+    public int? ActorUserId { get; set; }
+    public string? ActorName { get; set; }
+    /// <summary>Resursen (medarbetaren) som larmet gäller. Bara funktionschefen och medarbetaren ser den.</summary>
+    public int? SubjectResourceId { get; set; }
+    /// <summary>Kontot som larmet gäller (ändrat konto, misslyckade inloggningar).</summary>
+    public int? SubjectUserId { get; set; }
+    /// <summary>Samtalet. Visas bara för funktionschefen och medarbetaren, aldrig för admin.</summary>
+    public int? ConversationId { get; set; }
+    /// <summary>Kvitteringen gäller det här larmet.</summary>
+    public long? AckOfAlertId { get; set; }
+    /// <summary>Vad som hände, utan text ur något samtal.</summary>
+    public string Detail { get; set; } = "";
+    /// <summary>Samma händelse utan samtalsdetaljer, för admin.</summary>
+    public string AdminDetail { get; set; } = "";
+    public string? Comment { get; set; }
+    public string? AuthMethod { get; set; }
+    public string? RemoteAddress { get; set; }
+    public string PrevHash { get; set; } = "";
+    public string Hash { get; set; } = "";
 }

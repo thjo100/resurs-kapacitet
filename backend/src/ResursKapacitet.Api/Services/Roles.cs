@@ -14,12 +14,16 @@ namespace ResursKapacitet.Api.Services;
 public static class Roles
 {
     public const string Utbildningssamordnare = "Utbildningssamordnare";
+    /// <summary>Funktionschef (v1.28): håller medarbetarsamtal med personerna där kontot är satt som chef.</summary>
+    public const string Funktionschef = "Funktionschef";
 
-    /// <summary>Tilläggsrollerna som går att ge, med vad rollen får. Funktionschef kommer senare.</summary>
+    /// <summary>Tilläggsrollerna som går att ge, med vad rollen får.</summary>
     public static readonly IReadOnlyList<(string Name, string Description)> Extra =
     [
         (Utbildningssamordnare,
             "Ser och kommenterar allas kompetensplaner, håller planperioderna och ändrar kompetensmatrisen och kurserna."),
+        (Funktionschef,
+            "Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare och säkerhetslarm om dem. Skapar samtalsperioder."),
     ];
 
     private static readonly string[] ExtraNames = Extra.Select(e => e.Name).ToArray();

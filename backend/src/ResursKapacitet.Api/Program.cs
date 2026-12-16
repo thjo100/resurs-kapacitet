@@ -31,6 +31,12 @@ var config = builder.Configuration;
 // Oidc:ClientSecret. Så hamnar hemligheten varken i compose.yaml, i miljövariablerna eller i säkerhetskopian.
 config.AddKeyPerFile(config["SECRETS_DIR"] is { Length: > 0 } secretsDir ? secretsDir : "/run/secrets", optional: true);
 var sso = SsoOptions.From(config);
+// Krypteringsnyckeln för medarbetarsamtalen (v1.28), som fil i /run/secrets/samtal-nyckel. Se Services/ConversationCrypto.cs.
+if (ConversationCrypto.Configure(config) is { } keyError)
+{
+    Console.Error.WriteLine($"FEL: {keyError}");
+    return 6;
+}
 
 // ---- Datakatalog (SQLite-databas, nycklar, backuper) ----
 var dataDir = config["DATA_DIR"];
@@ -51,6 +57,9 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connectionString));
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<AppInfo>();
 builder.Services.AddScoped<PlanningService>();
+// Säkerhetslarm (v1.28): skrivs i en egen anslutning och kontrolleras vid start och varje timme.
+builder.Services.AddSingleton<SecurityAlerts>();
+builder.Services.AddHostedService<SecurityAlertMonitor>();
 // endoflife.date (v1.24): bara när admin trycker Hämta eller kopplar ett värde.
 builder.Services.AddHttpClient<EndOfLifeClient>(c =>
 {
@@ -100,7 +109,9 @@ builder.Services.AddAuthorizationBuilder()
     // Tilläggsrollen Utbildningssamordnare (v1.18). Admin har samma åtkomst.
     // Utbildning: andras kompetensplaner och planperioderna. Kompetensmodell: kompetensmatrisen och kurserna.
     .AddPolicy("Utbildning", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)))
-    .AddPolicy("Kompetensmodell", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)));
+    .AddPolicy("Kompetensmodell", p => p.RequireRole(Roles.Utbildningssamordnare, nameof(UserRole.Admin)))
+    // Funktionschef (v1.28): Mina medarbetare och samtalsperioder. Samtalen själva styrs inte av någon roll.
+    .AddPolicy("Funktionschef", p => p.RequireRole(Roles.Funktionschef));
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -132,7 +143,11 @@ await using (var scope = app.Services.CreateAsyncScope())
     await Seed.RunAsync(db, config, logger);
     // Kompetenskatalogen (v1.16) byggs från texten där kopplingarna saknas eller skiljer sig.
     await SkillCatalog.SyncAsync(db, logger);
+    // Startmallen för medarbetarsamtal (v1.28).
+    await Conversations.EnsureTemplateAsync(db);
 }
+if (!ConversationCrypto.Available)
+    app.Logger.LogInformation("Medarbetarsamtal är avstängda: krypteringsnyckeln saknas (/run/secrets/samtal-nyckel, se README).");
 
 if (sso.Enabled)
     app.Logger.LogInformation("Inloggning med SSO är på ({Authority}, klient {ClientId})", sso.Authority, sso.ClientId);
@@ -221,6 +236,8 @@ app.MapCompetencyEndpoints();
 app.MapCompetencyPlanEndpoints();
 app.MapCompetencyInsightEndpoints();
 app.MapWishEndpoints();
+app.MapConversationEndpoints();
+app.MapSecurityAlertEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

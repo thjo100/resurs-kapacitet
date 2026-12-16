@@ -89,7 +89,8 @@ public record PlanFollowUpRequest(DateOnly? Date, string? Text, string? StatusAf
 public record PrivateNoteRequest(string? Text, int? RowId = null);
 
 /// <summary>Vad den inloggade får se av en persons plan.</summary>
-public enum PlanAccess { None, Wishes, Full }
+/// <summary>Read (v1.28): funktionschefen läser sina medarbetares planer men ändrar dem inte.</summary>
+public enum PlanAccess { None, Wishes, Full, Read }
 
 /// <summary>
 /// Kompetensplaner (v1.20): planperioder, planer, beräkningar och behörigheter. Samma beräkningar finns i
@@ -312,6 +313,10 @@ public static class CompetencyPlans
         if (user.Identity?.IsAuthenticated != true) return (PlanAccess.None, false);
         var self = await OwnResourceIdAsync(db, user) == resourceId;
         if (self || IsCoordinator(user)) return (PlanAccess.Full, self);
+        // Funktionschefen ser kompetensplan och önskemål för sina medarbetare (v1.28), aldrig Mina anteckningar.
+        if (user.IsInRole(Roles.Funktionschef) && user.UserId() is { } uid &&
+            await db.Resources.AsNoTracking().AnyAsync(r => r.Id == resourceId && r.ManagerUserId == uid))
+            return (PlanAccess.Read, false);
         return (IsPlanner(user) ? PlanAccess.Wishes : PlanAccess.None, false);
     }
 
@@ -595,9 +600,9 @@ public static class CompetencyPlans
     {
         var today = Today();
         var byId = nodes.ToDictionary(n => n.Id);
-        var full = access == PlanAccess.Full;
+        var full = access is PlanAccess.Full or PlanAccess.Read;
         var period = plan.Period!;
-        var canEdit = full && period.ClosedAt is null;
+        var canEdit = access == PlanAccess.Full && period.ClosedAt is null;
         PlanTreeRefDto? Ref(int? id) => id is { } i && byId.TryGetValue(i, out var n) ? new PlanTreeRefDto(n.Id, n.Title) : null;
         var periods = full
             ? await db.CompetencyPlans.AsNoTracking().Where(p => p.ResourceId == resource.Id)
@@ -608,7 +613,7 @@ public static class CompetencyPlans
         var skills = full ? await SkillsByNodeAsync(db, resource, isSelf, nodes) : null;
 
         return new CompetencyPlanDto(plan.Id, resource.Id, resource.Name, resource.Slug ?? "", resource.Team?.Name,
-            ToDto(period, today), full ? "full" : "wishes", isSelf, canEdit, full && coordinator,
+            ToDto(period, today), full ? "full" : "wishes", isSelf, canEdit, access == PlanAccess.Full && coordinator,
             full ? Ref(plan.TreeId) : null, full ? Ref(plan.OtherRoleTreeId) : null,
             full ? Roots(nodes).Select(r => new PlanTreeRefDto(r.Id, r.Title)).ToList() : [],
             full ? plan.Status : null, full ? plan.SubmittedAt : null, full ? plan.ReviewedAt : null,
