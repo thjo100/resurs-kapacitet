@@ -1,6 +1,6 @@
 # Plan: medarbetarsamtal med funktionschef
 
-Status 2026-12-16: **förslag, inte beslutat och inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
+Status 2026-12-16: **följdfrågorna 1–13 är besvarade (se Följdfrågor), inte byggt.** 14–17 om larmen är öppna. Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
 
 Senaste release när planen skrevs: v1.27.0. Planen ger fyra releaser, v1.28–v1.31, och **inga breaking changes**.
 
@@ -13,17 +13,17 @@ Tryck Play på skiss 1, 2 och 4 för att klicka runt. All data i skisserna är p
 
 | Skiss | Fil | Innehåll |
 |---|---|---|
-| 1 | `Main.dc.html` | Mitt medarbetarsamtal: medarbetarens förberedelse i fyra delar. Tillbakablick (uppdrag med timmar och bedömning, kompetensplan 2026, förra årets överenskommelser, reflektion), Mående (arbetssituation och mjuka värden, med beläggningen som underlag), Framåtblick (kompetensplan 2027, vilja från önskemålen, vilja mot planerade uppdrag, mål) och Sammanfattning med Dela. Klickbar |
-| 2 | `Chef.dc.html` | Funktionschefens översikt: samtalsperioden, status per medarbetare, signaler från appen och chefens egen förberedelse. Klickbar |
-| 3 | `Samtal.dc.html` | Samtalet: båda bilderna sida vid sida, gemensamma anteckningar, överenskommelser kopplade till uppdrag, förflyttning eller roll, och Vi är överens |
-| 4 | `Export.dc.html` | Exportera: mejl (Outlook-utkast), Excel, PDF och kopiera som text, med val av vad som tas med. Klickbar |
+| 1 | `Main.dc.html` | **Beslutat: b)** Alla. |
+| 2 | `Chef.dc.html` | **Beslutat: b)** En, Hur gick det?. |
+| 3 | `Samtal.dc.html` | **Beslutat: b)** Nej, bara samtalet. |
+| 4 | `Export.dc.html` | **Beslutat: a)** Ja, med Uppdatera underlaget fram till samtalet. |
 
 ## Önskemål
 
 - Skisser på medarbetarsamtal för kommande år, och en omvärldsspaning om vad man brukar ta upp.
 - **Allt ska skjutas in automatiskt** från appen:
   - kompetensplanen
-  - projekt och uppdrag som personen jobbat med, som en sammanställning, där personen bedömer leveransen och sin insats
+  - projekt och uppdrag som personen jobbat med, som en sammanställning, där personen bedömer hur det gick
   - viljan, från kompetensplanens önskemål
 - **Mjuka värden** ska med.
 - Både **blicka tillbaka och framåt**.
@@ -38,20 +38,20 @@ Vad svenska mallar och verktyg brukar ta upp, och vad vi tar med:
 | Område | Vanliga frågor | Källor | Hos oss |
 |---|---|---|---|
 | Uppföljning av förra året | Hur gick det med det vi kom överens om? Vad kvarstår, och varför? | KTH, ST, Culture Amp | **Automatiskt:** förra årets överenskommelser med status, och kompetensplanens Förra målet med Uppnått, Delvis eller Inte uppnått och Vad hindrade. |
-| Arbetsinsats och resultat | Vilka uppgifter, mål och utmaningar hade du? Vad är du nöjd med? | ST, SLU, KTH | **Automatiskt:** uppdragen från tilldelningarna med timmar, period och applikationer. Personen bedömer leveransen och sin insats, 1–5. |
+| Arbetsinsats och resultat | Vilka uppgifter, mål och utmaningar hade du? Vad är du nöjd med? | ST, SLU, KTH | **Automatiskt:** uppdragen från tilldelningarna med timmar, period och applikationer. Personen bedömer hur det gick, 1–5. |
 | Arbetsuppgifter och motivation | Vilka uppgifter motiverar dig mest och minst? Finns det hinder? | KTH | Reflektionsfrågor och Vill göra mer eller mindre från önskemålen. |
 | Arbetssituation och arbetsbelastning | Är arbetsmängden rimlig? Hinner du återhämta dig? | AFS 2023:2 (organisatorisk och social arbetsmiljö), KTH, Suntarbetsliv | Skala 1–5 med kommentar. **Beläggningen per månad** visas som underlag. |
 | Samarbete, information och delaktighet | Hur fungerar samarbetet? Får du den information du behöver? | KTH, AFS 2023:2 | Skala 1–5 med kommentar. |
 | Ledarskap | Får du det stöd och den återkoppling du behöver från din chef? | KTH, ST | Skala 1–5 med kommentar. Chefen får återkoppling på sitt ledarskap. |
 | Hälsa och balans | Balans mellan arbete och fritid, återhämtning | KTH, SLU | Skala 1–5 med kommentar. Inga hälsouppgifter (se Integritet). |
-| Mjuka värden (beteenden) | Samarbete, kommunikation, kunskapsdelning, ansvar, flexibilitet | Lattice, Culture Amp, karriärstegar | Personens och chefens bild, var för sig, jämförs i samtalet. |
+| Mjuka värden (beteenden) | Samarbete, kommunikation, kunskapsdelning, ansvar, flexibilitet | Lattice, Culture Amp, karriärstegar | Personens bild. Chefen tar upp sin syn i samtalet. |
 | Kompetensutveckling | Vilken kompetens behöver du? Konkret, skriftlig plan. | ST, KTH, Culture Amp | **Automatiskt:** kompetensplanen visas och fylls inte i två gånger. |
 | Vilja och karriär | Långsiktiga ambitioner. Vart vill du om 3–5 år? | KTH, Culture Amp | **Automatiskt:** önskemålen (Vill göra mer, mindre, inte, Roll jag vill utvecklas mot). **Vilja mot planerade uppdrag** visar om viljan får plats. |
 | Mål och nästa steg | 1–2 mål, hinder, nästa steg med datum | Culture Amp (goals, obstacles, next steps) | Mina 1–3 mål och överenskommelser med ansvarig och datum. |
 | Båda förbereder sig | Medarbetaren och chefen förbereder sig var för sig och delar före samtalet. | Simployer Dialog, ST | Svaren är dolda tills man väljer Dela. |
 | Dokumentera och följ upp | Dokumentera, gå igenom anteckningarna tillsammans, avstämningspunkter | ST, KTH | Gemensamma anteckningar, Vi är överens och uppföljning efter ett halvår. |
 | Arbetslogg ("brag document") | Utvecklare glömmer vad de gjort under året. En logg gör självvärderingen lättare. | Julia Evans, The Pragmatic Engineer | Uppdragslistan med timmar är loggen. Personen behöver inte minnas, bara kommentera. |
-| Underlag från andra (360) | Kollegor eller uppdragsansvariga ger återkoppling. | Lattice, Culture Amp | Senare: Be om underlag från uppdragsansvariga. |
+| Underlag från andra (360) | Kollegor eller uppdragsansvariga ger återkoppling. | Lattice, Culture Amp | Tas inte med (beslut 8). |
 | Lön | Lönesamtalet hålls skilt från utvecklingssamtalet. | ST, de flesta mallar | Lön hålls utanför appen. |
 
 Det vi medvetet inte gör:
@@ -78,7 +78,7 @@ Källor:
 | **Mall** | Grupper med frågor. Varje fråga är text, skala 1–5 eller val. Mallar har versioner. |
 | **Förberedelse** | Medarbetarens och chefens svar, var för sig, dolda tills man delar. |
 | **Ögonblicksbild** | Det som skjuts in automatiskt, fryst när personen delar (se nedan). |
-| **Uppdragsbedömning** | Leverans och Min insats, 1–5, plus en kommentar per uppdrag. Personen och chefen var för sig. |
+| **Uppdragsbedömning** | Hur gick det?, 1–5, plus en kommentar per uppdrag. Bara personen bedömer. |
 | **Överenskommelse** | En åtgärd med ansvarig, datum och status. Kan kopplas till ett uppdrag, en förflyttning, en roll eller ett område som arbetsbelastning. |
 
 ## Beslut och tolkningar (förslag)
@@ -87,7 +87,7 @@ Källor:
 
 | Del | Källa i appen | Hur |
 |---|---|---|
-| Uppdrag och projekt förra året | `AllocationMonth` för personen, året före samtalsperioden | Timmar per uppdrag, period (första och sista månad med timmar), objekt, typ (förvaltning, projekt, uppgradering) och kopplade applikationer. Uppdrag med minst 40 h visas en och en, resten samlas under Mindre uppdrag. |
+| Uppdrag och projekt förra året | `AllocationMonth` för personen, året före samtalsperioden | Timmar per uppdrag, period (första och sista månad med timmar), objekt, typ (förvaltning, projekt, uppgradering) och kopplade applikationer. Alla uppdrag visas en och en (beslut 1). |
 | Året i siffror | Samma tilldelningar och `CapacityCalculator` | Totalt antal timmar, antal uppdrag och applikationer, beläggning i snitt och månader över 100 %. |
 | Beläggning per månad | `CapacityCalculator`, med sysselsättningen i perioder | Visas vid frågan om arbetsbelastning. Samma nivåfärger som i planeringen. |
 | Kompetensplan förra året | Förra planperioden | Förra målet, Nu, Resultat och Vad hindrade. |
@@ -103,16 +103,16 @@ Källor:
 
 ### Bedömning av uppdragen
 
-- Per uppdrag: **Leveransen** (hur gick uppdraget) och **Min insats**, 1–5, och en kommentar *Det här vill jag lyfta*.
+- Per uppdrag: en skala, **Hur gick det?**, 1–5, och en kommentar *Det här vill jag lyfta* (beslut 2).
 - Skalan: 1 Gick inte som tänkt, 2 Delvis, 3 Som väntat, 4 Bra, 5 Över förväntan.
-- Chefen gör samma bedömning i sin förberedelse. I samtalet visas båda, och skillnader markeras med fetstil, eftersom det är där samtalet gör mest nytta.
+- Chefen gör ingen egen bedömning (beslut 3). Chefen ser personens bedömning när den delats och tar upp sin syn i samtalet.
 - Bedömningarna syns bara för personen och chefen. De sammanställs aldrig per person, och de visas inte på uppdraget.
 
 ### Mjuka värden
 
 - Fem förmågor från start: **Samarbete, Kommunikation, Kunskapsdelning, Ansvar och initiativ, Flexibilitet**. Varje förmåga har en kort beskrivning.
 - De ligger i mallen som en grupp, så de går att byta namn på och ändra.
-- Personen och chefen skattar var för sig, 1–5 med kommentar.
+- Personen skattar, 1–5 med kommentar. Chefen skattar inte (beslut 3), utan tar upp sin syn i samtalet.
 
 ### Mående och arbetssituation
 
@@ -147,7 +147,7 @@ Källor:
 
 | Format | Hur | Varför |
 |---|---|---|
-| **Mejl** | Appen gör en **.eml-fil** med HTML-sammanfattning (rubriker och tabeller), Till = personen och chefen (adresserna från kontona, `User.Email` från SSO), ämne *Medarbetarsamtal 2027 – Sara Berg – sammanfattning*. Filen öppnas som ett nytt mejl i Outlook. | **Ingen e-posttjänst behövs**, och appen skickar inget själv. Användaren ser och skickar mejlet. `mailto:` klarar inte tabeller och har en längdgräns. |
+| **Mejl** | En **`mailto:`-länk med kort text** (beslut 6): Till = personen och chefen (adresserna från kontona, `User.Email` från SSO), ämne *Medarbetarsamtal 2027 – Sara Berg – sammanfattning*, och i texten överenskommelserna med ansvarig och datum, valda delar i korthet och kontrollsumman från åtkomstloggen. Den fullständiga sammanfattningen bifogas som Excel eller PDF. | **Ingen e-posttjänst behövs**, och appen skickar inget själv. Användaren ser och skickar mejlet. `mailto:` är bara text och har en längdgräns (cirka 2 000 tecken), så texten hålls kort och kortas med *…se bifogad fil* om den blir för lång. |
 | **Excel** | `Medarbetarsamtal 2027 – Sara Berg.xlsx` med flikarna Samtal, Uppdrag, Åtgärder, Kompetensplan och Önskemål, med `XlsxWriter` och samma stil som kompetensplanen. | Beslutat i planen för kompetensplaner. |
 | **PDF** | En utskriftsvy, A4 stående, som webbläsaren sparar som PDF. | Inget PDF-bibliotek. |
 | **Kopiera** | Kopierar sammanfattningen som HTML och text till urklipp. | Klistra in i Teams eller Word. |
@@ -270,7 +270,7 @@ Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschef
 | `ConversationPeriod` | Id, Name, Year, OpensOn, ClosesOn, FollowUpOn, TemplateId |
 | `Conversation` | Id, PeriodId, ResourceId, EmployeeUserId, ManagerUserId (båda låsta när samtalet skapas), PendingManagerUserId, ScheduledAt, Status (Förbereder, Delat, Genomfört, Överens, Uppföljt), SharedByEmployeeAt, SharedByManagerAt, AgreedByEmployeeAt, AgreedByManagerAt, SnapshotJson, JointNotes, HiddenItems |
 | `ConversationAnswer` | Id, ConversationId, QuestionId, Author (Medarbetare, Chef), Value (int?), Text |
-| `ConversationAssignmentRating` | Id, ConversationId, AssignmentId (int?), Title, Author, Delivery (1–5), Effort (1–5), Comment |
+| `ConversationAssignmentRating` | Id, ConversationId, AssignmentId (int?), Title, Author, Rating (1–5, Hur gick det?), Comment. Bara medarbetaren skriver. |
 | `ConversationAccessLog` | Id, ConversationId, UserId, At, Action (Öppnade, Delade, Ändrade, Exporterade, Kontot ändrat av admin, Ny chef godkänd), AuthMethod (SSO, Lösenord), PrevHash, Hash. Bara tillägg. |
 | `ConversationRevision` | Id, ConversationId, Field (vilket svar, vilken anteckning eller åtgärd), UserId, At, OldValue och NewValue (krypterade), PrevHash, Hash. Bara tillägg. |
 | `ConversationAction` | Id, ConversationId, Text, Owner, DueOn, Status, AssignmentId?, PlanRowId?, Topic |
@@ -303,19 +303,18 @@ Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschef
 
 ### v1.30 · Samtalet, överenskommelser och uppföljning (storlek: medel)
 
-- Skiss 3: båda svaren sida vid sida, skillnader markerade, gemensamma anteckningar.
+- Skiss 3: personens svar och chefens förberedelse, gemensamma anteckningar.
 - Överenskommelser med koppling till uppdrag, förflyttning eller roll, Vi är överens och uppföljningsdatum.
 - Status och signaler i Mina medarbetare, sammanställningen för funktionen (minst 3 svar).
 - Överenskommelserna visas på personsidan för personen och chefen.
 
 ### v1.31 · Export (storlek: liten)
 
-- `.eml` med HTML-sammanfattning, Excel via `XlsxWriter` (ny `Services/Xlsx/ConversationXlsx.cs`), utskriftsvy och Kopiera (skiss 4).
+- `mailto:` med kort text, Excel via `XlsxWriter` (ny `Services/Xlsx/ConversationXlsx.cs`), utskriftsvy och Kopiera (skiss 4).
 - Dold i demoläget, som de andra exporterna.
 
 ### Senare (ingår inte)
 
-- **Be om underlag från uppdragsansvariga**: en kort fråga till den som är ansvarig för uppdraget (`Assignment.Responsible`), vars svar chefen ser.
 - Påminnelser via e-post. Kräver en e-posttjänst.
 - Halvårsuppföljning som eget kort samtal med samma överenskommelser.
 - Koppla Mina 1–3 mål till uppdrag i planeringen.
@@ -340,21 +339,21 @@ Kompetensplanerna körs i januari 2027 och avstäms från mitten av januari. Sam
 
 ## Följdfrågor
 
-| Nr | Fråga | Förslag |
+| Nr | Fråga | Svar (Thomas 2026-12-16) eller förslag |
 |---|---|---|
-| 1 | Vilka uppdrag visas en och en? | a) Minst 40 h under året, resten under Mindre uppdrag. b) Alla. c) De fem största. |
-| 2 | Två skalor per uppdrag (Leveransen och Min insats) eller en? | a) Två. b) En, Hur gick det?. |
-| 3 | Ska chefen göra en egen bedömning av uppdrag och mjuka värden? | a) Ja, var för sig, jämförs i samtalet. b) Nej, bara samtalet. |
-| 4 | Ska underlaget frysas när personen delar? | a) Ja, med Uppdatera underlaget fram till samtalet. b) Alltid levande. |
-| 5 | Sammanställningen för funktionen? | a) Snitt per fråga, minst 3 svar. b) Ingen sammanställning. |
-| 6 | Mejl? | a) .eml som öppnas i Outlook. b) `mailto:` med kort text. c) Riktig e-posttjänst (SMTP). |
-| 7 | Mående och mjuka värden i mejlet? | a) Av som standard, går att kryssa i. b) Aldrig. c) Alltid. |
-| 8 | Underlag från uppdragsansvariga? | a) Senare. b) I v1.30. |
-| 9 | När körs första samtalsperioden? | a) Februari–mars 2027. b) Hösten 2027. |
-| 10 | Vem skapar mallar och perioder? | a) Funktionschef och admin. b) Bara admin. |
+| 1 | Vilka uppdrag visas en och en? | **Beslutat: b)** Alla. |
+| 2 | Två skalor per uppdrag (Leveransen och Min insats) eller en? | **Beslutat: b)** En, Hur gick det?. |
+| 3 | Ska chefen göra en egen bedömning av uppdrag och mjuka värden? | **Beslutat: b)** Nej, bara samtalet. |
+| 4 | Ska underlaget frysas när personen delar? | **Beslutat: a)** Ja, med Uppdatera underlaget fram till samtalet. |
+| 5 | Sammanställningen för funktionen? | **Beslutat: a)** Snitt per fråga, minst 3 svar. |
+| 6 | Mejl? | **Beslutat: b)** `mailto:` med kort text. |
+| 7 | Mående och mjuka värden i mejlet? | **Beslutat: a)** Av som standard, går att kryssa i. |
+| 8 | Underlag från uppdragsansvariga? | **Beslutat: nej.** Tas inte med. |
+| 9 | När körs första samtalsperioden? | **Beslutat: a)** Februari–mars 2027. |
+| 10 | Vem skapar mallar och perioder? | **Beslutat: a)** Funktionschef och admin. |
 | 11 | Hur starkt skydd? | **Beslutat: a)** Lager 1–6 med krypteringsnyckel på servern, och transparenta, skyddade loggar. |
-| 12 | Samtal kräver SSO? | a) Ja, när SSO är på. b) Valfritt i inställningarna. |
-| 13 | Får admin se att samtal finns (antal per period)? | a) Bara antal, för gallringen. b) Inget alls. |
+| 12 | Samtal kräver SSO? | **Beslutat: a)** Ja, när SSO är på. |
+| 13 | Får admin se att samtal finns (antal per period)? | **Beslutat: a)** Bara antal, för gallringen. |
 | 14 | Ska admin se vilken medarbetare ett samtalslarm gäller? | a) Nej, bara vem som försökte och när (förslag). b) Ja. |
 | 15 | Hur länge sparas larmen? | a) För alltid, de tas aldrig bort (förslag, enligt kravet). b) Fem år, sedan gallras de med ett nytt larm om gallringen. |
 | 16 | Ska larm också gå som mejl? | a) Nej, bara Översikt och röd prick i menyn (förslag, appen skickar inget själv). b) Ja, via organisationens SMTP-server. |
