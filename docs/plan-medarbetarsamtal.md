@@ -131,6 +131,10 @@ Källor:
   - förbereder sin egen bild och håller samtalet
   - skriver överenskommelser, godkänner och följer upp
   - ser kompetensplan och önskemål för sina medarbetare, **aldrig Mina anteckningar**
+- **Checklista för chefen** i samtalet (från organisationens befintliga mall, Thomas 2026-12-16). Bara chefen bockar i, och medarbetaren ser att det är gjort:
+  - *Jag har informerat om riktlinjerna för bisysslor på intranätet.*
+  - *Säkerhetssamtal:* Ej aktuellt, Hållet vid samtalet eller Hålls vid annat tillfälle (datum). Gäller medarbetare med säkerhetsklassad tjänst.
+  - Punkterna ligger i mallen som en grupp med frågetypen Checklista (Audience Chef), så att de går att ändra. Ibockning loggas i åtkomstloggen som andra ändringar.
 - Byter en person chef, får den nya chefen åtkomst till pågående samtal först när personen godkänner det. Den gamla chefen behåller åtkomst till samtal där hen var chef.
 
 ### Flödet
@@ -266,7 +270,7 @@ Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschef
 |---|---|
 | `Resource` | `ManagerUserId` (int?, ny kolumn) |
 | `ConversationTemplate` | Id, Name, Version, IsActive |
-| `ConversationQuestion` | Id, TemplateId, Group, Text, Hint, Kind (Text, Skala, Val, Uppdrag, Kompetensplan, Önskemål), Options, Audience (Båda, Medarbetare), SortOrder |
+| `ConversationQuestion` | Id, TemplateId, Group, Text, Hint, Kind (Text, Skala, Val, Checklista, Uppdrag, Kompetensplan, Önskemål), Options, Audience (Båda, Medarbetare, Chef), SortOrder |
 | `ConversationPeriod` | Id, Name, Year, OpensOn, ClosesOn, FollowUpOn, TemplateId |
 | `Conversation` | Id, PeriodId, ResourceId, EmployeeUserId, ManagerUserId (båda låsta när samtalet skapas), PendingManagerUserId, ScheduledAt, Status (Förbereder, Delat, Genomfört, Överens, Uppföljt), SharedByEmployeeAt, SharedByManagerAt, AgreedByEmployeeAt, AgreedByManagerAt, SnapshotJson, JointNotes, HiddenItems |
 | `ConversationAnswer` | Id, ConversationId, QuestionId, Author (Medarbetare, Chef), Value (int?), Text |
@@ -305,6 +309,7 @@ Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschef
 
 - Skiss 3: personens svar och chefens förberedelse, gemensamma anteckningar.
 - Överenskommelser med koppling till uppdrag, förflyttning eller roll, Vi är överens och uppföljningsdatum.
+- Checklistan för chefen (bisysslor och säkerhetssamtal).
 - Status och signaler i Mina medarbetare, sammanställningen för funktionen (minst 3 svar).
 - Överenskommelserna visas på personsidan för personen och chefen.
 
