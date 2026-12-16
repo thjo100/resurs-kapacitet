@@ -2,14 +2,144 @@
 
 **P**lanering, **U**ppdrag, **L**ärande, **S**amtal. Tidigare Resurs & Kapacitet.
 
-Resurs- och kapacitetsplanering för systemutvecklare i team. Verktyget ersätter Excel-arket
-*Resurs | Tillhörighet | Uppdrag | Förvaltningsobjekt/Projekt | JAN–DEC*. Det har samma snabba Excel-känsla, men också
-beläggning, backlogg med drag-n-drop, sammanställningar, ändringslogg och admin.
+PULS är funktionens gemensamma verktyg för systemutvecklare i team. Det samlar fyra saker som förut låg i olika Excel-ark
+och dokument:
+
+- **Planering och kapacitet:** vem jobbar med vad, hur många timmar per månad, och räcker tiden?
+- **Uppdrag, team och personer:** uppdrag, förvaltningsobjekt, applikationer, teamsidor och personsidor.
+- **Lärande:** kompetensmatrisen, kurser och varje persons kompetensplan.
+- **Samtal:** medarbetarsamtal mellan medarbetaren och funktionschefen, krypterade och bara för de två.
+
+Inloggade användare hittar korta guider för varje del, och vad varje roll får göra, under **Kom igång** i menyn.
 
 - **Backend:** .NET 10 (ASP.NET Core minimal API), EF Core och SQLite.
 - **Frontend:** Vue 3 och Vite, i JavaScript.
 - **Leverans:** färdiga container-images på `ghcr.io/thjo100/resurs-kapacitet`, byggda i GitHub Actions.
 - **Drift:** `docker-compose` eller `podman-compose` med filen [`deploy/compose.yaml`](deploy/compose.yaml).
+
+## Innehåll
+
+- [Prova på en minut](#prova-på-en-minut)
+- [Funktioner](#funktioner)
+- [Roller och inloggning](#roller-och-inloggning)
+- [Drift på servern](#drift-på-servern)
+- [Utveckling](#utveckling)
+- [CI/CD och PR-miljöer](#cicd-och-pr-miljöer)
+- [Projektstruktur](#projektstruktur)
+- [Dokumentation](#dokumentation)
+
+## Prova på en minut
+
+```bash
+podman run --rm -p 8080:8080 -e SEED_DEMO=true ghcr.io/thjo100/resurs-kapacitet:latest
+```
+
+Öppna http://localhost:8080 och logga in med `admin`/`admin` eller `planerare`/`planerare` (demodata). Datan försvinner när
+containern stoppas. Det går också att köra helt utan server, se [Demoläge](#demoläge-utan-server).
+
+## Funktioner
+
+### Planering och kapacitet
+
+- **Planering som i Excel.** Varje resurs fälls ut till uppdragsrader med timmar per månad. Tab, Enter och piltangenterna
+  flyttar, block klistras in från Excel, Ctrl+Enter fyller till höger, Ctrl+Z ångrar och Ctrl+Y gör om. Allt sparas
+  automatiskt, och ändringar från andra syns direkt.
+- **Kvar att fördela** för vald rad (estimat, fördelat, kvar), Fördela efter ledig tid, jämnt eller efter kapacitet,
+  Flytta rad och Kommentar.
+- **Beläggning** per resurs, team och månad med färgnivåer (Ledigt, Bra, Överbelagd, Kraftigt överbelagd). Visa som
+  timmar, procent eller ledig tid.
+- **Kapacitet** = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs har 144 h en vanlig
+  månad och 36 h i juli. Frånvaro anges per månad, och sysselsättningsgraden kan variera i perioder (t.ex. 75 % under en
+  föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
+- **Backlogg.** Prioritera genom att dra korten, och dra ett uppdrag till en resurs för att tilldela det. Dialogen visar
+  personernas önskemål från kompetensplanen. *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
+- **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
+  kommande kurser, teknik som behöver uppgraderas och de senaste ändringarna.
+
+### Uppdrag, team och personer
+
+- **Uppdrag** per förvaltningsobjekt/projekt eller som lista, med estimat, fördelat och kvar.
+- **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål.
+- **Utvecklare och personsidor.** Om mig, kompetenser ur en gemensam katalog, upp till tre fokusområden, länkar, planerade
+  uppdrag, sysselsättning och chef. Personen redigerar sin egen sida och kan dölja delar. Filter på kompetens,
+  fokusområde och *Vill göra mer av*.
+- **Applikationsregister** med teknikfält, tidkoder, kontaktpersoner med ersättare och livscykel från
+  [endoflife.date](https://endoflife.date) (*Se över värden*).
+- **Sök** över allt: personer, team, uppdrag, applikationer, kompetenser, områden och kurser.
+- **Ändringslogg** som visar vem som ändrade vad och när.
+
+### Lärande: kompetensmatris och kompetensplaner
+
+- **Kompetensmatrisen** som karta eller lista: områden med prioritet, förväntad nivå, nyckelkompetenser, kopplade
+  kompetenser, fokusområden och kurser. Linserna *Behov och täckning* och *Nivåer*. Kod-vyn (F7) ändrar trädet som text.
+- **Kurser** med *Jag är intresserad*, Teams-länk och kalenderfil.
+- **Min kompetensplan** per planperiod: Nu och Mål 0–5 per nyckelkompetens, förflyttningar med Hur, uppföljningsdatum,
+  status och hinder, önskemål, privata anteckningar och export till Excel.
+- **Kompetensplaner** för utbildningssamordnaren: planperioder, status per person, Att följa upp, Flera vill samma,
+  Sårbarheter, matris med Excel-export och Hinder.
+
+### Samtal: medarbetarsamtal
+
+- Medarbetaren och funktionschefen förbereder sig var för sig. Underlaget hämtas automatiskt: förra årets uppdrag med
+  timmar, beläggningen per månad, kompetensplanen, önskemålen och förra årets överenskommelser.
+- I samtalet står svaren sida vid sida, med gemensamma anteckningar och överenskommelser som sedan syns på personsidan för
+  de två. Export som mejl, Excel eller utskrift.
+- *Mina medarbetare* för funktionschefen, med status, signaler och mående i funktionen (snitt när minst tre har delat).
+- **Sex skyddslager:** bara medarbetaren och chefen når ett samtal (alla andra får 404 och ett larm), låsta deltagare,
+  kontoändringar låser samtalet, hashkedjad logg, krypterat innehåll och inget i appens ändringslogg.
+- **Säkerhetslarm** på Översikt, som inte går att ändra eller ta bort.
+
+### Admin och övrigt
+
+- Resurser, team, objekt, uppdrag, kontaktpersoner, kompetenser, fokusområden, applikationsfält, användare och
+  inställningar (planeringstak, månadsfaktorer, färgnivåer, Kräv inloggning).
+- Import och export (Excel och JSON), kopiera ett års plan till ett annat och nedladdning av databasen.
+- *Ge förslag* för alla, som admin hanterar under Admin › Förslag.
+- **Nyheter** med release notes. Efter en uppgradering visas "Nytt i version X".
+- Responsiv med mobilmeny, ljust och mörkt tema, och visningsval som sparas i profilen.
+
+Mer i [docs/funktionsspec.md](docs/funktionsspec.md) och [docs/designspec.md](docs/designspec.md).
+
+## Roller och inloggning
+
+Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas av med *Kräv inloggning* under
+*Admin → Inställningar*. Kompetensplaner och medarbetarsamtal kräver alltid inloggning.
+
+Varje konto har en **grundroll**:
+
+| Grundroll | Kan |
+|---|---|
+| Läsare | se planeringen, uppdragen, teamen, utvecklarna, applikationerna och kompetensmatrisen, söka och exportera |
+| Teammedlem | som Läsare, och redigera sin egen personsida |
+| Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro och sysselsättning, redigera teamsidor, se önskemålen |
+| Admin | allt ovan, plus resurser, team, objekt, användare, roller, inställningar, import och säkerhetskopia |
+
+Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
+
+| Tilläggsroll | Kan |
+|---|---|
+| Utbildningssamordnare | ändra kompetensmatrisen och kurserna, skapa planperioder, se och stämma av allas kompetensplaner (inte Mina anteckningar). Admin har samma åtkomst. |
+| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem |
+
+Roller ges under *Admin → Användare* och gäller från nästa anrop. Chef sätts på personsidan under *Fakta → Chef* (planerare
+och admin). Admin ser aldrig innehållet i ett medarbetarsamtal.
+
+Kontot kopplas till en person (resurs) under *Admin → Användare*. Då får användaren *Min sida* och *Min kompetensplan* i
+menyn under sitt namn, och kan ha medarbetarsamtal med sin chef. Den egna kompetensplanen och de egna samtalen hänger på
+kopplingen, inte på grundrollen.
+
+Säkerheten i inloggningen:
+
+- Lösenorden lagras hashade med PBKDF2.
+- Inloggningen sparas i en cookie med `HttpOnly` och `SameSite=Strict`.
+- Inloggningsförsöken är begränsade till 10 per minut och IP-adress. Fem misslyckade försök på samma konto ger ett
+  säkerhetslarm.
+- Från v1.26 går det att logga in med SSO via OpenID Connect, se [Inloggning med SSO](#inloggning-med-sso-openid-connect).
+
+Första gången skapas kontot `admin`:
+
+- Är variabeln `ADMIN_PASSWORD` satt får kontot det lösenordet.
+- Annars får det lösenordet `admin`, som måste bytas vid första inloggningen.
 
 ## Drift på servern
 
@@ -255,6 +385,22 @@ visa *Medarbetarsamtal är avstängda*.
 **4. Ge funktionscheferna tilläggsrollen Funktionschef** under Admin › Användare, och sätt chef på personsidorna
 (Fakta › Chef, för planerare och admin). Sedan skapar en funktionschef en samtalsperiod under Medarbetarsamtal.
 
+### Miljövariabler
+
+| Variabel | Standard | Beskrivning |
+|---|---|---|
+| `DATA_DIR` | `/data` | Plats för SQLite-databas, nycklar och kopior före migrering. Montera som volym. |
+| `ADMIN_PASSWORD` | – | Lösenord för det första admin-kontot. |
+| `SEED_DEMO` | `false` | Skapa demodata om databasen är tom. Använd inte i produktion. |
+| `SEED_FILE` | – | JSON-fil med egen data som läses in när databasen är tom, se [docs/egen-data.md](docs/egen-data.md). |
+| `APP_ENV_LABEL` | – | Etikett i topbaren, t.ex. `PR #12` eller `Test`. |
+| `TZ` | `Europe/Stockholm` | Tidszon. |
+| `ConnectionStrings__Default` | – | Annan SQLite-sökväg vid behov. |
+| `Oidc__Authority`, `Oidc__ClientId`, `Oidc__…` | – | Inloggning med SSO, se *Inloggning med SSO*. I `compose.yaml` sätts de från `.env`. |
+| `SECRETS_DIR` | `/run/secrets` | Katalog där varje fil blir en inställning (filen `Oidc__ClientSecret` blir hemligheten). |
+
+Variabler läggs under `environment:` för tjänsten `app` i `compose.yaml`.
+
 ### Gör aldrig
 
 - `docker-compose down -v`, `docker volume rm`, `docker volume prune` eller `docker system prune --volumes`. Det gäller
@@ -278,83 +424,6 @@ Databasen kan också laddas ner från appen: *Admin → Import & export → Säk
 Knappen *Hämta från endoflife.date* under *Admin → Applikationsfält* (v1.24) behöver att servern når
 `https://endoflife.date` (utgående HTTPS). Gör den inte det visar appen att hämtningen inte gick, och datumen som
 redan finns gäller. Inget annat i appen påverkas.
-
-## Prova på en minut
-
-```bash
-podman run --rm -p 8080:8080 -e SEED_DEMO=true ghcr.io/thjo100/resurs-kapacitet:latest
-```
-
-Öppna http://localhost:8080 och logga in med `admin`/`admin` eller `planerare`/`planerare` (demodata). Datan försvinner när
-containern stoppas. Det går också att köra helt utan server, se [Demoläge](#demoläge-utan-server).
-
-## Funktioner
-
-- **Planering som i Excel.** Varje resurs kan fällas ut till uppdragsrader med timmar per månad.
-  - Du navigerar med Tab, Enter och piltangenterna och kan klistra in block direkt från Excel.
-  - Ctrl+Enter fyller till höger. Ctrl+Z ångrar och Ctrl+Y gör om.
-  - Ändringar sparas automatiskt.
-- **Kvar att fördela.** Visar estimat, fördelat och kvar för vald rad, och resursens lediga tid i månaden.
-- **Beläggning** per resurs, team och månad, med färgnivåer. Du kan växla mellan timmar, procent och ledig tid.
-- **Backlogg.** Prioritera genom att dra korten. Dra ett uppdrag till en resurs för att tilldela det. Timmarna fördelas efter ledig tid, jämnt eller efter kapacitet.
-- **Översikt.** Nyckeltal, diagram, en heatmap per team, varningar och de senaste ändringarna.
-- **Uppdragssammanställning** per förvaltningsobjekt/projekt.
-- **Ändringslogg.** Visar vem som ändrade vad och när. Den är sökbar, och ändringar från andra syns direkt.
-- **Frånvaro och semester** per resurs och månad, månadsfaktorer (t.ex. juli 25 %) och ett planeringstak.
-- **Admin.** Resurser, team, objekt, uppdrag, kontaktpersoner, användare och inställningar.
-  - Kontaktpersoner med ersättare. Ersättaren visas med en ikon överallt där kontaktpersonen står.
-  - Import och export (Excel och JSON).
-  - Nedladdning av databasen som säkerhetskopia.
-  - Kopiera ett års plan till ett annat år.
-- **Nyheter.** Release notes visas i appen, och efter en uppgradering visas "Nytt i version X".
-- **Mobil och tema.** Responsiv, med ljust och mörkt tema.
-
-Mer i [docs/funktionsspec.md](docs/funktionsspec.md) och [docs/designspec.md](docs/designspec.md).
-
-Planerat (förslag): teamsidor, personsidor, sök, applikationsregister och tidkoder, se [docs/plan-teamsidor-och-applikationer.md](docs/plan-teamsidor-och-applikationer.md).
-
-## Roller och inloggning
-
-Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas av under *Admin → Inställningar*.
-
-Varje konto har en grundroll:
-
-| Grundroll | Kan |
-|---|---|
-| Läsare | se allt (när inloggning krävs för läsning) |
-| Teammedlem | som Läsare, och redigera sin egen personsida |
-| Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro |
-| Admin | allt ovan, plus resurser, team, objekt, användare, inställningar och import |
-
-Ett konto kan också ha tilläggsroller ovanpå grundrollen (v1.18). Den första är **Utbildningssamordnare**, som ser allas kompetensplaner och ändrar kompetensmatrisen när de delarna kommer. Admin har samma åtkomst. Roller ges under *Admin → Användare*, och en ändrad roll gäller från nästa anrop.
-
-Inloggningen är medvetet enkel (en användartabell) eftersom appen ligger på intranätet. Säkerheten ser ut så här:
-
-- Lösenorden lagras hashade med PBKDF2.
-- Inloggningen sparas i en cookie med `HttpOnly` och `SameSite=Strict`.
-- Inloggningsförsöken är begränsade till 10 per minut och IP-adress.
-- Från v1.26 går det också att logga in med SSO via OpenID Connect, se *Inloggning med SSO* under *Drift på servern*.
-
-Första gången skapas kontot `admin`:
-
-- Är variabeln `ADMIN_PASSWORD` satt får kontot det lösenordet.
-- Annars får det lösenordet `admin`, som måste bytas vid första inloggningen.
-
-### Miljövariabler
-
-| Variabel | Standard | Beskrivning |
-|---|---|---|
-| `DATA_DIR` | `/data` | Plats för SQLite-databas, nycklar och kopior före migrering. Montera som volym. |
-| `ADMIN_PASSWORD` | – | Lösenord för det första admin-kontot. |
-| `SEED_DEMO` | `false` | Skapa demodata om databasen är tom. Använd inte i produktion. |
-| `SEED_FILE` | – | JSON-fil med egen data som läses in när databasen är tom, se [docs/egen-data.md](docs/egen-data.md). |
-| `APP_ENV_LABEL` | – | Etikett i topbaren, t.ex. `PR #12` eller `Test`. |
-| `TZ` | `Europe/Stockholm` | Tidszon. |
-| `ConnectionStrings__Default` | – | Annan SQLite-sökväg vid behov. |
-| `Oidc__Authority`, `Oidc__ClientId`, `Oidc__…` | – | Inloggning med SSO, se *Inloggning med SSO*. I `compose.yaml` sätts de från `.env`. |
-| `SECRETS_DIR` | `/run/secrets` | Katalog där varje fil blir en inställning (filen `Oidc__ClientSecret` blir hemligheten). |
-
-Variabler läggs under `environment:` för tjänsten `app` i `compose.yaml`.
 
 ## Utveckling
 
@@ -484,11 +553,33 @@ CI varnar i PR:en om versionen inte har höjts.
 backend/
   src/ResursKapacitet.Api/      .NET 10 API (Program.cs, Endpoints/, Data/, Services/, ReleaseNotes.json)
   tests/ResursKapacitet.Tests/  xUnit – API-, behörighets- och beräkningstester
-frontend/                        Vue 3 + Vite (src/views, src/components, src/styles, src/utils)
+frontend/                        Vue 3 + Vite
+  src/views/                     En vy per sida (Planering, Kompetensmatris, Medarbetarsamtal, Kom igång …)
+  src/components/                Delade komponenter
+  src/utils/                     Ren logik med tester (calc.js, competency.js, guides.js …)
+  src/styles/                    Designtokens (tokens.css) och gemensam CSS
+  src/demo/                      Demo-backend i webbläsaren för demoläget
 deploy/compose.yaml              Drift på servern (app och säkerhetskopia)
-docs/                            Funktions- och designspecifikation, lokal körning, egen data
+docs/                            Specifikationer, planer och underlag
 scripts/local.ps1                Lokal körning på Windows
 .github/workflows/               CI/CD (ci.yml, pr-cleanup.yml)
 .claude/agents/                  Expertagenter: resursplanerare och ux-designer
 Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NET runtime)
 ```
+
+## Dokumentation
+
+| Dokument | Innehåll |
+|---|---|
+| [docs/funktionsspec.md](docs/funktionsspec.md) | Datamodell, beräkningar och alla funktioner, version för version |
+| [docs/designspec.md](docs/designspec.md) | Design, färger och komponenter |
+| [docs/egen-data.md](docs/egen-data.md) | Läsa in egen verksamhetsdata från JSON |
+| [docs/lokal-windows.md](docs/lokal-windows.md) | Köra lokalt på Windows |
+| [docs/plan-teamsidor-och-applikationer.md](docs/plan-teamsidor-och-applikationer.md) | Teamsidor, personsidor, sök, applikationsregister och tidkoder |
+| [docs/plan-sysselsattning-och-kompetenser.md](docs/plan-sysselsattning-och-kompetenser.md) | Sysselsättning i perioder, kompetenskatalog och fokusområden |
+| [docs/plan-kompetensplaner.md](docs/plan-kompetensplaner.md) | Kompetensmatris, kompetensplaner och utbildningssamordnare |
+| [docs/plan-kompetenskoppling.md](docs/plan-kompetenskoppling.md) | Kompetenskatalogen kopplad till kompetensmatrisen |
+| [docs/plan-endoflife-date.md](docs/plan-endoflife-date.md) | Livscykel från endoflife.date och Se över värden |
+| [docs/plan-sso-oidc.md](docs/plan-sso-oidc.md) | Inloggning med SSO via OpenID Connect |
+| [docs/plan-medarbetarsamtal.md](docs/plan-medarbetarsamtal.md) | Medarbetarsamtal, skyddslagren och säkerhetslarm |
+| [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |
