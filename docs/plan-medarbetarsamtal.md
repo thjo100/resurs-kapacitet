@@ -1,6 +1,6 @@
 # Plan: medarbetarsamtal med funktionschef
 
-Status 2026-12-15: **förslag, inte beslutat och inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
+Status 2026-12-16: **förslag, inte beslutat och inte byggt.** Kravet att bara personen och chefen ser samtalet, inte admin, är beslutat. Planen bygger ut visionen i [plan-kompetensplaner.md](plan-kompetensplaner.md#vision-medarbetarsamtal-och-funktionschef). Följdfrågorna finns sist.
 
 Senaste release när planen skrevs: v1.27.0. Planen ger fyra releaser, v1.28–v1.31, och **inga breaking changes**.
 
@@ -195,6 +195,63 @@ Skyddet byggs i sex lager:
 - **Sidan "Så skyddas medarbetarsamtalen"** i appen, med tabellen ovan i vanlig svenska och länk till koden och testerna.
 - **Åtkomstloggen** som båda ser, och kontrollsumman i mejlet.
 
+### Larm vid misstänkt intrång
+
+Krav (Thomas 2026-12-16): de sex lagren räcker som skydd. Men **om något tyder på att någon försöker ta sig in i en medarbetares samtal, ska det synas direkt på Översikt**, framhävt för funktionschefen och separat för admin. **Larmen ska inte gå att ta bort.** Försöker någon ändå, skickas ett extra larm till funktionschefen.
+
+Larmen är inget sjunde skyddslager. De gör försök **synliga för fler än de två i samtalet**, även när försöket misslyckas.
+
+**Vad som larmar**
+
+| Händelse | Allvar | Funktionschefen ser | Admin ser |
+|---|---|---|---|
+| Någon som inte deltar öppnar eller anropar ett samtal (svaret blir 404, lager 1) | Hög | Vem, när, vilken medarbetare | Vem och när, *ett samtal som kontot inte deltar i* |
+| Admin ändrar lösenord, SSO-koppling eller resurskoppling på en deltagares konto (lager 3) | Hög | Vem, när, vilket konto, vad som ändrades | Samma |
+| Någon sätter sig själv som chef för en person med pågående samtal (lager 2) | Hög | Vem och vilken medarbetare | Samma |
+| Fem misslyckade inloggningar på 15 minuter på en deltagares konto | Medel | Vilket konto, antal, från vilken adress | Samma |
+| Inloggning med lösenord på ett konto som brukar logga in med SSO, när Samtal kräver SSO är på | Medel | Vilket konto och när | Samma |
+| Loggen har ändrats utanför appen (hashkedjan i lager 4 går inte ihop) | Kritisk | Vilket samtal | *Ett samtals logg har ändrats utanför appen* |
+| **Försök att ta bort eller ändra ett larm** (se nedan) | Kritisk, extra larm | Vem, när, vilket larm | Samma |
+
+- Admin ser aldrig **vilket samtal** eller vilken medarbetares samtal ett försök gällde, bara att ett försök gjordes och av vem. Annars skulle larmen visa admin att ett samtal finns, vilket lager 1 och 6 stänger. Undantaget är händelser på konton, som admin redan ser i Admin › Användare.
+- Funktionschefen ser larm som gäller **sina egna medarbetare** (`Resource.ManagerUserId`). Larm som inte gäller någon viss person (till exempel ändrad larmlogg) går till alla med rollen Funktionschef.
+- Medarbetaren ser samma händelse i samtalets åtkomstlogg (lager 4), som i dag.
+- Larmet skriver **ingen text ur samtalet**, bara vem, när, vad och hur (SSO eller lösenord). Det följer lager 6.
+
+**Så syns det på Översikt**
+
+Skiss: `sakerhetslarm/skiss-oversikt-larm.png` i projektets filer (funktionschefen till vänster, admin till höger).
+
+- Ett rött fält överst på Översikt för funktionschefen: *2 nya säkerhetslarm om dina medarbetare*. Under det raderna med allvar, vem, vad och när. Fältet ligger kvar tills funktionschefen kvitterat varje larm.
+- Admin får ett eget fält på Översikt: *Säkerhetslarm*, med samma rader utan samtalsdetaljer.
+- Larmen syns också med en röd prick i menyn, så att de märks även utanför Översikt.
+- **Kvittera** ändrar inte larmet. Det lägger till en ny rad, *Kvitterat av Maria 16 dec 08:12*, med en valfri kommentar. Ett kvitterat larm flyttar ner till Tidigare larm, men finns kvar.
+- Appen skickar inget mejl själv (samma princip som exporten). Följdfråga 16 tar upp mejl.
+
+**Larmen går inte att ta bort**
+
+| Skydd | Hur |
+|---|---|
+| **Inga vägar i appen** | Det finns ingen adress som ändrar eller tar bort larm, inte heller för admin. Larmen kommer inte med i gallringen, importen eller Återställ demodata. |
+| **Bara tillägg i databasen** | Tabellen `SecurityAlert` har SQLite-triggers som stoppar `UPDATE` och `DELETE` (`RAISE(ABORT)`). Kvitteringar är nya rader. Det stoppar misstag och vanliga verktyg som öppnar databasen. |
+| **Hashkedja** | Varje larm har en kontrollsumma som bygger på raden före, som åtkomstloggen i lager 4. |
+| **Kvitto utanför servern** | Funktionschefens webbläsare sparar senaste larmnumret och kontrollsumman. Är kedjan på servern kortare eller annorlunda vid nästa inloggning, har någon tagit bort eller ändrat larm. Det fångar också om hela tabellen töms eller en äldre backup läses in. |
+| **Kontroll vid start och varje timme** | Appen går igenom kedjan när den startar och en gång i timmen. |
+
+**Om någon ändå försöker ta bort larm**
+
+- **I appen:** ett anrop som försöker ändra eller ta bort ett larm (till exempel `DELETE` eller `PUT` mot `/api/security-alerts`) stoppas med 405, och ger ett nytt larm, *Försök att ta bort larm*, med vem och när. Det går till **alla funktionschefer** och admin.
+- **Utanför appen:** när triggern, kedjan eller kvittot i webbläsaren visar att rader saknas eller ändrats, skapas larmet *Larmloggen har ändrats utanför appen* till alla funktionschefer, med vilka nummer som saknas. Det larmet går inte att kvittera bort förrän en funktionschef har skrivit en kommentar.
+- **Ärligt om det som återstår:** den som har full åtkomst till servern kan ta bort triggern och raderna. Det går inte att förhindra i en app på en server, men det **syns**: kedjan går inte ihop, och kvittot i funktionschefens webbläsare visar det vid nästa inloggning. Samma text står i sidan Så skyddas medarbetarsamtalen.
+
+**Tester**
+
+- Varje händelse i tabellen ovan ger ett larm till rätt funktionschef och till admin, och admin får aldrig samtalets id eller medarbetarens namn när det gäller ett samtal.
+- Larm innehåller aldrig text ur ett samtal.
+- `UPDATE` och `DELETE` på `SecurityAlert` stoppas av triggern, och anrop som försöker ändra larm ger 405 och ett nytt larm.
+- En borttagen eller ändrad rad, och en tömd tabell, ger *Larmloggen har ändrats utanför appen*, både vid kontrollen på servern och mot kvittot i webbläsaren.
+- Fem misslyckade inloggningar larmar, fyra gör det inte.
+
 ### Integritet
 
 - Svaren är personuppgifter. Samma ruta "Vem ser vad" som i kompetensplanen.
@@ -217,6 +274,7 @@ Skyddet byggs i sex lager:
 | `ConversationAccessLog` | Id, ConversationId, UserId, At, Action (Öppnade, Delade, Ändrade, Exporterade, Kontot ändrat av admin, Ny chef godkänd), AuthMethod (SSO, Lösenord), PrevHash, Hash. Bara tillägg. |
 | `ConversationRevision` | Id, ConversationId, Field (vilket svar, vilken anteckning eller åtgärd), UserId, At, OldValue och NewValue (krypterade), PrevHash, Hash. Bara tillägg. |
 | `ConversationAction` | Id, ConversationId, Text, Owner, DueOn, Status, AssignmentId?, PlanRowId?, Topic |
+| `SecurityAlert` | Id, At, Kind (Försök att öppna samtal, Konto ändrat av admin, Satt sig själv som chef, Misslyckade inloggningar, Lösenord i stället för SSO, Logg ändrad utanför appen, Försök att ta bort larm, Kvittering), Severity, ActorUserId?, SubjectResourceId? (bara för funktionschefen), ConversationId? (bara för funktionschefen), AckOfAlertId?, Comment, AuthMethod, RemoteAddress, PrevHash, Hash. Bara tillägg, skyddad av triggers. |
 
 - Migreringarna `Funktionschef` (v1.28) och `Medarbetarsamtal` (v1.29).
 - Fälten med innehåll (`Text`, `JointNotes`, `SnapshotJson`, `Comment` och åtgärdens text) sparas krypterade med en EF-värdeomvandlare (`Services/ConversationCrypto.cs`).
@@ -224,18 +282,20 @@ Skyddet byggs i sex lager:
 
 ## Faser
 
-### v1.28 · Funktionschef och mina medarbetare (storlek: liten)
+### v1.28 · Funktionschef, mina medarbetare och säkerhetslarm (storlek: medel)
 
 - Tilläggsrollen `Funktionschef` och policyn.
 - `Resource.ManagerUserId`: fältet Chef på personsidan (planerare och admin sätter) och en kolumn i Admin › Användare.
 - Sidan **Medarbetarsamtal › Mina medarbetare** (skiss 2) utan samtal: personerna, deras kompetensplan, önskemål och beläggning.
 - Funktionschefen får läsa kompetensplan och önskemål för sina medarbetare (behörigheten i `CompetencyPlanEndpoints`).
 - Stäng vägarna in: ändring av lösenord, SSO-koppling och resurskoppling på ett konto skrivs i en ny tabell som samtalen läser (lager 3), och inställningen Samtal kräver SSO.
+- **Säkerhetslarm på Översikt** för funktionschef och admin, med tabellen `SecurityAlert`, triggers, hashkedja och kvittot i webbläsaren. I v1.28 larmar ändringar på konton, chefsbyten och misslyckade inloggningar. Se [Larm vid misstänkt intrång](#larm-vid-misstänkt-intrång).
 - Tester: vem ser vad, byte av chef.
 
 ### v1.29 · Förberedelse med automatiskt underlag (storlek: stor)
 
 - Samtalsperiod och mallen *Medarbetarsamtal 2027* med frågorna ovan som startmall.
+- Larm för samtalen: försök att öppna samtal man inte deltar i och ändrad åtkomstlogg.
 - `ConversationAccess`, låsta deltagare, åtkomstloggen med hashkedja och krypteringen (lager 1, 2, 4 och 5) byggs **först**, innan något innehåll sparas, med testerna i [Så går det att lita på](#bara-du-och-din-chef-så-blir-det-pålitligt). Nyckelfilen läggs till i `deploy/compose.yaml` som SSO-hemligheten.
 - Ny tjänst `Services/Conversations.cs` som bygger underlaget: uppdrag med timmar, året i siffror, beläggning per månad, kompetensplanerna, önskemålen, vilja mot planerade uppdrag och förra årets överenskommelser. Samma regler i `frontend/src/utils/conversation.js` för demoläget, med samma testfall.
 - Sidan **Mitt medarbetarsamtal** (skiss 1) med de fyra delarna, bedömning av uppdragen, mjuka värden och Dela. Ögonblicksbilden sparas vid Dela.
@@ -295,3 +355,7 @@ Kompetensplanerna körs i januari 2027 och avstäms från mitten av januari. Sam
 | 11 | Hur starkt skydd? | **Beslutat: a)** Lager 1–6 med krypteringsnyckel på servern, och transparenta, skyddade loggar. |
 | 12 | Samtal kräver SSO? | a) Ja, när SSO är på. b) Valfritt i inställningarna. |
 | 13 | Får admin se att samtal finns (antal per period)? | a) Bara antal, för gallringen. b) Inget alls. |
+| 14 | Ska admin se vilken medarbetare ett samtalslarm gäller? | a) Nej, bara vem som försökte och när (förslag). b) Ja. |
+| 15 | Hur länge sparas larmen? | a) För alltid, de tas aldrig bort (förslag, enligt kravet). b) Fem år, sedan gallras de med ett nytt larm om gallringen. |
+| 16 | Ska larm också gå som mejl? | a) Nej, bara Översikt och röd prick i menyn (förslag, appen skickar inget själv). b) Ja, via organisationens SMTP-server. |
+| 17 | Ska medarbetaren också se larm om sitt eget konto på Översikt? | a) Ja, samma rad som i åtkomstloggen (förslag). b) Nej, bara i samtalets logg. |
