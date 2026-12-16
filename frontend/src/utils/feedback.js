@@ -40,8 +40,8 @@ export function feedbackMarkdown(list, { task = false } = {}) {
   if (!items.length) return ''
   const head = task
     ? items.length === 1
-      ? 'Implementera förslaget nedan i Resurs & Kapacitet. Följ CLAUDE.md.'
-      : `Förslag från användarna av Resurs & Kapacitet (${items.length} st). Implementera dem enligt CLAUDE.md, ett i taget.`
+      ? 'Implementera förslaget nedan i PULS. Följ CLAUDE.md.'
+      : `Förslag från användarna av PULS (${items.length} st). Implementera dem enligt CLAUDE.md, ett i taget.`
     : `# Förslag (${items.length} st)`
   return [head, ...items.map(section)].join('\n\n') + '\n'
 }

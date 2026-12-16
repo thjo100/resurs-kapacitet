@@ -29,7 +29,7 @@ async function load(slug) {
   try {
     const t = await api.get(`/api/teams/page/${encodeURIComponent(slug)}`)
     team.value = t
-    document.title = `${t.name} · Resurs & Kapacitet`
+    document.title = `${t.name} · PULS`
     // Gammal adress eller id: visa teamets nuvarande adress.
     if (t.slug && t.slug !== slug) router.replace({ path: `/team/${t.slug}`, query: route.query, hash: route.hash })
   } catch (e) {

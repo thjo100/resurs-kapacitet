@@ -18,7 +18,7 @@ const showPassword = ref(false)
 // Felen som SSO-inloggningen skickar tillbaka i ?sso=.
 const ssoErrors = {
   'ingen-behorighet':
-    'Du har inte behörighet till Resurs & Kapacitet. Be en admin lägga till dig i rätt grupp.',
+    'Du har inte behörighet till PULS. Be en admin lägga till dig i rätt grupp.',
   inaktivt: 'Ditt konto är inaktiverat. Kontakta en admin.',
   fel: 'Inloggningen med SSO gick inte. Försök igen, eller kontakta en admin om felet finns kvar.',
 }

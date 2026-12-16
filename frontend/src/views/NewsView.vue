@@ -14,7 +14,7 @@ onMounted(markReleasesSeen)
       <div>
         <h1>Nyheter</h1>
         <p class="sub">
-          Vad som är nytt i Resurs &amp; Kapacitet. Du kör version <strong>{{ store.version?.version }}</strong>
+          Vad som är nytt i PULS. Du kör version <strong>{{ store.version?.version }}</strong>
           <template v-if="store.version?.commit"> ({{ store.version.commit.slice(0, 7) }})</template>.
         </p>
       </div>

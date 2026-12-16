@@ -28,7 +28,7 @@ async function load(slug = String(route.params.slug)) {
   try {
     const a = await api.get(`/api/applications/page/${encodeURIComponent(slug)}?year=${year.value}`)
     app.value = a
-    document.title = `${a.name} · Resurs & Kapacitet`
+    document.title = `${a.name} · PULS`
     // Gammal adress: visa applikationens nuvarande adress.
     if (a.slug && a.slug !== slug) router.replace({ path: `/applikationer/${a.slug}`, query: route.query })
   } catch (e) {

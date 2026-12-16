@@ -71,7 +71,7 @@ async function load() {
         Verksamhet: a.contacts.filter((c) => c.kind === 'Verksamhet').map((c) => ({ key: ++keySeq, name: c.name, role: c.role ?? '', email: c.email ?? '' })),
       }
       form.assignmentIds = a.assignments.map((x) => x.id)
-      document.title = `Redigera ${a.name} · Resurs & Kapacitet`
+      document.title = `Redigera ${a.name} · PULS`
     }
     ready.value = true
     if (route.hash) {

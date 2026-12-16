@@ -27,7 +27,7 @@ async function load(id = route.params.id) {
   try {
     const p = await api.get(`/api/assignments/${encodeURIComponent(id)}/page?year=${year.value}`)
     page.value = p
-    document.title = `${p.name} · Resurs & Kapacitet`
+    document.title = `${p.name} · PULS`
   } catch (e) {
     page.value = null
     error.value = e

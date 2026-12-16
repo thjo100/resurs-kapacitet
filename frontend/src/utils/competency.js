@@ -354,7 +354,7 @@ export function courseIcs(c, teacher = c.teacherResource?.name || c.teacherName)
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Resurs och Kapacitet//Kompetensmatris//SV',
+    'PRODID:-//PULS//Kompetensmatris//SV',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
     `UID:kurs-${c.id}@resurs-kapacitet`,

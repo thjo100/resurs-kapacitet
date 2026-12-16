@@ -34,7 +34,7 @@ async function load(slug, y = year.value) {
     const p = await api.get(`/api/people/${encodeURIComponent(slug)}?year=${y}`)
     person.value = p
     year.value = p.year
-    document.title = `${p.name} · Resurs & Kapacitet`
+    document.title = `${p.name} · PULS`
     if (p.slug && p.slug !== slug) router.replace({ path: `/person/${p.slug}`, query: route.query })
   } catch (e) {
     person.value = null

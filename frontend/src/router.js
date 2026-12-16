@@ -118,5 +118,5 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = `${to.meta.title ?? ''} · Resurs & Kapacitet`
+  document.title = `${to.meta.title ?? ''} · PULS`
 })

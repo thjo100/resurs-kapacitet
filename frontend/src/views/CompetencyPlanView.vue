@@ -64,7 +64,7 @@ async function load() {
       return
     }
     apply(p, true)
-    document.title = `${p.period.name} · ${p.resourceName} · Resurs & Kapacitet`
+    document.title = `${p.period.name} · ${p.resourceName} · PULS`
   } catch (e) {
     plan.value = null
     error.value = e

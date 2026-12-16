@@ -182,7 +182,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
       </button>
     </div>
     <header class="topbar">
-      <RouterLink to="/" class="brand" aria-label="Resurs & Kapacitet – startsida">
+      <RouterLink to="/" class="brand" aria-label="PULS – startsida">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
           <rect width="32" height="32" rx="7" fill="var(--accent)" />
           <rect x="6" y="18" width="4" height="8" rx="1" fill="var(--on-accent)" />
@@ -190,7 +190,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
           <rect x="18" y="8" width="4" height="18" rx="1" fill="var(--on-accent)" opacity=".85" />
           <rect x="24" y="14" width="3" height="12" rx="1" fill="var(--on-accent)" opacity=".7" />
         </svg>
-        <span class="brand-text">Resurs <span class="amp">&amp;</span> Kapacitet</span>
+        <span class="brand-text" title="Planering, Uppdrag, Lärande, Samtal">PULS</span>
       </RouterLink>
       <span v-if="envLabel" class="env" :title="`Testmiljö: ${envLabel}`">{{ envLabel }}</span>
 
@@ -419,8 +419,8 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
   letter-spacing: -0.01em;
   margin-right: var(--sp-2);
 }
-.amp {
-  color: var(--accent);
+.brand-text {
+  letter-spacing: 0.06em;
 }
 .env {
   background: var(--occ-near-bg);

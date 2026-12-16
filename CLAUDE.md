@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Resurs & Kapacitet: resurs- och kapacitetsplanering. Backend .NET 10 (minimal API, EF Core SQLite), frontend Vue 3 + Vite (JavaScript).
+PULS (Planering, Uppdrag, Lärande, Samtal, tidigare Resurs & Kapacitet): resurs- och kapacitetsplanering, kompetensplaner och medarbetarsamtal. Backend .NET 10 (minimal API, EF Core SQLite), frontend Vue 3 + Vite (JavaScript).
 UI-text och kodkommentarer skrivs på svenska.
 
 ## Kommandon
