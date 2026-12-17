@@ -82,6 +82,7 @@ const nav = computed(() =>
         match: ['conversations', 'conversation', 'conversation-security'],
       },
     { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
+    store.me && { to: '/kom-igang', name: 'guide', label: 'Kom igång', icon: 'info' },
     { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
   ].filter(Boolean),
@@ -250,6 +251,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
             </RouterLink>
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
               <Icon name="target" :size="16" /> Min kompetensplan
+            </RouterLink>
+            <RouterLink class="menu-item" to="/kom-igang" @click="userMenu = false">
+              <Icon name="info" :size="16" /> Kom igång
             </RouterLink>
             <button v-if="store.me.hasPassword !== false" class="menu-item" @click="((pwOpen = true), (userMenu = false))"><Icon name="key" :size="16" /> Byt lösenord</button>
             <button v-if="isDemo" class="menu-item" @click="resetDemo"><Icon name="refresh" :size="16" /> Återställ demodata</button>

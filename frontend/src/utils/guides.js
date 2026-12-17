@@ -1,0 +1,278 @@
+// Kom igång-guiderna (v1.30). Ren data och små hjälpfunktioner, så att texterna kan testas utan gränssnittet.
+// Varje steg har en målgrupp (who). Steget märks med målgruppen, och steg som inte gäller den inloggade tonas ned.
+import { userHasRole, userIsCoordinator } from './roles.js'
+
+/** Målgrupperna som ett steg kan gälla, med test mot det inloggade kontot. */
+export const AUDIENCES = {
+  alla: { label: 'Alla', test: () => true },
+  sjalv: { label: 'Du själv', hint: 'Kontot är kopplat till en person', test: (u) => !!u?.resourceSlug },
+  planerare: { label: 'Planerare', hint: 'Planerare och admin', test: (u) => userHasRole(u, 'Planerare') || userHasRole(u, 'Admin') },
+  samordnare: { label: 'Utbildningssamordnare', hint: 'Utbildningssamordnare och admin', test: (u) => userIsCoordinator(u) },
+  chef: { label: 'Funktionschef', test: (u) => userHasRole(u, 'Funktionschef') },
+  admin: { label: 'Admin', test: (u) => userHasRole(u, 'Admin') },
+}
+
+/** Gäller steget det här kontot? Ett steg utan who gäller alla. */
+export const stepApplies = (step, user) => (step.who ?? ['alla']).some((k) => AUDIENCES[k]?.test(user))
+
+/** Grundrollerna, med vad de får göra. Samma regler som Services/Roles.cs och rollmatrisen under Admin › Användare. */
+export const BASE_ROLES = [
+  {
+    key: 'Lasare',
+    label: 'Läsare',
+    text: 'Ser planeringen, uppdragen, teamen, utvecklarna, applikationerna och kompetensmatrisen. Kan söka och exportera till Excel.',
+  },
+  {
+    key: 'Teammedlem',
+    label: 'Teammedlem',
+    text: 'Som Läsare, och redigerar också sin egen personsida. Den egna kompetensplanen och de egna medarbetarsamtalen hänger på att kontot är kopplat till en person, inte på rollen.',
+  },
+  {
+    key: 'Planerare',
+    label: 'Planerare',
+    text: 'Fördelar tid i planeringen, prioriterar backloggen, lägger upp uppdrag, anger frånvaro och sysselsättning och redigerar teamsidor. Ser personernas önskemål.',
+  },
+  {
+    key: 'Admin',
+    label: 'Admin',
+    text: 'Allt ovan, plus resurser, team, objekt, användare och roller, inställningar, import, export och säkerhetskopia. Ser aldrig innehållet i medarbetarsamtal.',
+  },
+]
+
+/** Tilläggsroller läggs ovanpå grundrollen. */
+export const EXTRA_ROLE_GUIDE = [
+  {
+    key: 'Utbildningssamordnare',
+    label: 'Utbildningssamordnare',
+    text: 'Ändrar kompetensmatrisen och kurserna, skapar planperioder, ser och stämmer av allas kompetensplaner. Ser inte Mina anteckningar.',
+  },
+  {
+    key: 'Funktionschef',
+    label: 'Funktionschef',
+    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal och ser säkerhetslarm om sina medarbetare.',
+  },
+]
+
+/** Det som gäller det inloggade kontot: grundrollen och tilläggsrollerna, i fast ordning. */
+export function rolesOf(user) {
+  if (!user) return []
+  const base = BASE_ROLES.filter((r) => r.key === user.role)
+  const extra = EXTRA_ROLE_GUIDE.filter((r) => userHasRole(user, r.key) && r.key !== user.role)
+  return [...base, ...extra]
+}
+
+export const GUIDES = [
+  {
+    slug: 'planering',
+    tab: 'Planering',
+    title: 'Planering och resurser',
+    icon: 'table',
+    intro:
+      'Planeringen ersätter Excel-arket. Varje resurs är en rad som fälls ut till uppdragsrader med timmar per månad. Allt sparas direkt, och ändringar från andra syns utan att du laddar om.',
+    steps: [
+      {
+        title: 'Hitta rätt i planeringen',
+        who: ['alla'],
+        text: 'Välj år med pilarna högst upp. Filtrera på team, sök på namn eller visa inaktiva. Fäll ut en resurs för att se dess uppdrag, eller Expandera alla.',
+        link: { to: '/planering', label: 'Öppna Planering' },
+      },
+      {
+        title: 'Läs beläggningen',
+        who: ['alla'],
+        text: 'Färgen i varje månad visar beläggningen: Ledigt under 80 %, Bra 80–100 %, Överbelagd 100–110 % och Kraftigt överbelagd över 110 %. Visa som växlar mellan timmar, procent och ledig tid. En blå prick betyder att sysselsättningsgraden är en annan den månaden: håll musen över cellen.',
+      },
+      {
+        title: 'Fördela timmar som i Excel',
+        who: ['planerare'],
+        text: 'Skriv timmar direkt i cellen. Tab, Enter och piltangenterna flyttar, och du kan klistra in ett block från Excel. Ctrl+Enter kopierar månaden till resten av året. Ctrl+Z ångrar och Ctrl+Y gör om. Överst står Sparat när ändringen är sparad.',
+      },
+      {
+        title: 'Kvar att fördela, fördela och flytta',
+        who: ['planerare'],
+        text: 'Markera en uppdragsrad så visar panelen estimat, fördelat och kvar. Fördela timmar sprider timmarna efter ledig tid, jämnt eller efter kapacitet. Flytta byter resurs på raden, och Kommentar lägger en notis på den.',
+      },
+      {
+        title: 'Prioritera backloggen och tilldela',
+        who: ['planerare'],
+        text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela, för att fördela det. Dialogen visar personernas önskemål från kompetensplanen, så att den som vill göra mer av något hamnar först.',
+        link: { to: '/backlogg', label: 'Öppna Backlogg' },
+      },
+      {
+        title: 'Uppdrag, team och utvecklare',
+        who: ['alla'],
+        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
+        link: { to: '/utvecklare', label: 'Öppna Utvecklare' },
+      },
+      {
+        title: 'Håll din egen sida aktuell',
+        who: ['sjalv'],
+        text: 'Välj Min sida i menyn under ditt namn och sedan Redigera. Skriv Om mig, välj kompetenser och upp till tre fokusområden, lägg till länkar och välj vad du vill dölja.',
+      },
+      {
+        title: 'Se vem som ändrade vad',
+        who: ['alla'],
+        text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt.',
+        link: { to: '/andringar', label: 'Öppna Ändringslogg' },
+      },
+    ],
+  },
+  {
+    slug: 'kapacitet',
+    tab: 'Kapacitet',
+    title: 'Kapacitet',
+    icon: 'dashboard',
+    intro:
+      'Kapaciteten är den tid en person kan planeras på en månad. Den räknas fram, så du behöver bara ange det som avviker: frånvaro och sysselsättningsgrad.',
+    steps: [
+      {
+        title: 'Så räknas kapaciteten',
+        who: ['alla'],
+        text: 'Kapacitet = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs får 144 h en vanlig månad. Juli har månadsfaktorn 0,25 (36 h), juni och augusti 0,9 och december 0,85. Allt räknas i hela timmar.',
+      },
+      {
+        title: 'Ange frånvaro',
+        who: ['planerare'],
+        text: 'Fäll ut resursen i planeringen och klicka på månadens kapacitet. Där anger du tillgänglig tid för månaden och orsaken: Semester, Sjukdom, Föräldraledighet, Tjänstledighet eller Utbildning.',
+        link: { to: '/planering', label: 'Öppna Planering' },
+      },
+      {
+        title: 'Ändra sysselsättningsgrad i perioder',
+        who: ['planerare'],
+        text: 'Välj Ändra sysselsättningsgrad… i samma dialog, till exempel 75 % under en föräldraledighet. Förhandsvisningen visar kapacitet och planerat per månad innan du sparar. Den ordinarie graden ändras av admin under Admin › Resurser.',
+      },
+      {
+        title: 'Följ läget på Översikt',
+        who: ['alla'],
+        text: 'Översikt visar nyckeltal, Kapacitet och planerat per månad, Beläggning per team som heatmap, Överbelagda resursmånader och Att hålla koll på.',
+        link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
+        title: 'Räcker kapaciteten?',
+        who: ['alla'],
+        text: 'I Backlogg jämförs det som är kvar att fördela med den lediga tiden per team. Där ser du om nya uppdrag får plats.',
+        link: { to: '/backlogg', label: 'Öppna Backlogg' },
+      },
+      {
+        title: 'Ställ in standardvärdena',
+        who: ['admin'],
+        text: 'Under Admin › Inställningar ändrar du planeringstaket, månadsfaktorerna och gränserna för färgnivåerna. Ändringen gäller hela planeringen direkt.',
+        link: { to: '/admin', label: 'Öppna Admin' },
+      },
+    ],
+  },
+  {
+    slug: 'kompetens',
+    tab: 'Kompetens',
+    title: 'Kompetensmatris och kompetensplaner',
+    icon: 'tree',
+    intro:
+      'Kompetensmatrisen visar vad funktionen behöver kunna. Kompetensplanen är din egen plan för året: var du är nu, vart du vill och hur du kommer dit.',
+    steps: [
+      {
+        title: 'Bläddra i kompetensmatrisen',
+        who: ['alla'],
+        text: 'Välj Karta eller Lista och sök på ett område. Klicka på en ruta för att se beskrivning, prioritet med förväntad nivå, om det är en nyckelkompetens, vilka kompetenser som hör dit och kommande kurser. Linsen Behov och täckning visar var funktionen är sårbar.',
+        link: { to: '/kompetensmatris', label: 'Öppna Kompetensmatris' },
+      },
+      {
+        title: 'Gå på kurser',
+        who: ['sjalv'],
+        text: 'Remsan överst i matrisen visar kommande kurser. Klicka på Jag är intresserad, så ser samordnaren att det finns ett behov. Lägg till i kalender ger en kalenderinbjudan.',
+      },
+      {
+        title: 'Fyll i din kompetensplan',
+        who: ['sjalv'],
+        text: 'Välj Min kompetensplan i menyn under ditt namn när en planperiod är öppen. Ange Nu och Mål 0–5 för varje nyckelkompetens. Skriv Hur når jag dit?, ett datum för uppföljning och status där målet är högre. Fyll i önskemålen och klicka Lämna in. Mina anteckningar ser bara du.',
+      },
+      {
+        title: 'Följ upp under året',
+        who: ['sjalv'],
+        text: 'Lägg till uppföljningar på en förflyttning och ändra status när du kommer vidare. Vad hindrade? hjälper samordnaren att se vad som behövs. Exportera till Excel om du vill ha planen i en fil.',
+      },
+      {
+        title: 'Använd önskemålen i planeringen',
+        who: ['planerare'],
+        text: 'Planerare ser önskemålen, men inte resten av planen. De visas när du tilldelar ett uppdrag, i kortet Teamets önskemål på teamsidan och i filtret Vill göra mer av under Utvecklare.',
+      },
+      {
+        title: 'Håll planperioderna och stäm av',
+        who: ['samordnare'],
+        text: 'Under Kompetensplaner skapar du en planperiod med datum, instruktion och urval. Flikarna visar status per person, Att följa upp, Flera vill samma, Sårbarheter, Matris och Hinder. Öppna en plan och markera den som avstämd efter samtalet.',
+        link: { to: '/kompetensplaner', label: 'Öppna Kompetensplaner' },
+      },
+      {
+        title: 'Ändra matrisen och kurserna',
+        who: ['samordnare'],
+        text: 'I kompetensmatrisen lägger + till ett område, pennan ändrar det och du kan dra områden till en ny plats. Kod-vyn (F7) visar trädet som text för större ändringar. Kurser läggs till på ett område. Egna rader i en plan kan flyttas in i trädet.',
+      },
+    ],
+    who: {
+      title: 'Vem ser kompetensplanen?',
+      rows: [
+        ['Du själv', 'Hela planen och Mina anteckningar'],
+        ['Utbildningssamordnare och admin', 'Hela planen, inte Mina anteckningar'],
+        ['Planerare', 'Bara önskemålen'],
+        ['Andra', 'Ingenting'],
+      ],
+    },
+  },
+  {
+    slug: 'medarbetarsamtal',
+    tab: 'Medarbetarsamtal',
+    title: 'Medarbetarsamtal',
+    icon: 'message',
+    intro:
+      'Medarbetarsamtalet är mellan dig och din chef. Ni förbereder er var för sig, och underlaget hämtas från appen. Ingen annan ser samtalet, inte heller admin.',
+    steps: [
+      {
+        title: 'Förbered appen',
+        who: ['admin'],
+        text: 'Servern behöver krypteringsnyckeln (se README). Ge cheferna tilläggsrollen Funktionschef under Admin › Användare. Planerare och admin sätter sedan chef på varje personsida under Fakta › Chef.',
+        link: { to: '/admin/anvandare', label: 'Öppna Användare' },
+      },
+      {
+        title: 'Skapa en samtalsperiod',
+        who: ['chef'],
+        text: 'Under Medarbetarsamtal › Samtalsperioder skapar du till exempel Medarbetarsamtal 2027, med datum och år som samtalet gäller.',
+        link: { to: '/medarbetarsamtal', label: 'Öppna Medarbetarsamtal' },
+      },
+      {
+        title: 'Starta samtalen',
+        who: ['chef'],
+        text: 'Mina medarbetare visar alla där du är chef, med status, beläggning och signaler. Klicka Starta för att öppna ett samtal. Då får medarbetaren menyvalet Medarbetarsamtal.',
+      },
+      {
+        title: 'Förbered dig',
+        who: ['sjalv'],
+        text: 'Underlaget hämtas automatiskt: förra årets uppdrag med timmar, beläggningen per månad, kompetensplanen, önskemålen och förra årets överenskommelser. Bedöm varje uppdrag med Hur gick det? 1–5, svara på frågorna och dölj rader som chefen inte ska se. Dela när du är klar.',
+      },
+      {
+        title: 'Chefen förbereder sig',
+        who: ['chef'],
+        text: 'Skriv din egen bild var för dig. Checklistan för chefen har bisysslor och säkerhetssamtal. Ni ser varandras svar när båda har delat.',
+      },
+      {
+        title: 'Ha samtalet och kom överens',
+        who: ['sjalv', 'chef'],
+        text: 'Svaren står sida vid sida. Skriv gemensamma anteckningar och överenskommelser med ansvarig, datum och status. Båda klickar Vi är överens. Överenskommelserna syns sedan på personsidan, bara för er två.',
+      },
+      {
+        title: 'Följ upp och exportera',
+        who: ['sjalv', 'chef'],
+        text: 'Ändra status på överenskommelserna under året. Exportera sammanfattningen som mejl, Excel eller utskrift. Måendet följer bara med om du väljer det.',
+      },
+      {
+        title: 'Lita på skyddet',
+        who: ['alla'],
+        text: 'Innehållet är krypterat och syns aldrig i ändringsloggen. Försök att öppna någon annans samtal ger ett säkerhetslarm på Översikt, och larmen går inte att ta bort.',
+        link: { to: '/medarbetarsamtal/sa-skyddas', label: 'Så skyddas samtalen' },
+      },
+    ],
+  },
+]
+
+/** Guiden med adressen, eller den första. */
+export const findGuide = (slug) => GUIDES.find((g) => g.slug === slug) ?? GUIDES[0]
+
+/** Hur många steg i guiden som gäller kontot. */
+export const countFor = (guide, user) => guide.steps.filter((s) => stepApplies(s, user)).length

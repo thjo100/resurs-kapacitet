@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.30.0",
+    "date": "2026-12-16",
+    "title": "Kom igång",
+    "items": [
+      { "type": "new", "text": "Kom igång i menyn (för inloggade): korta guider för Planering och resurser, Kapacitet, Kompetensmatris och kompetensplaner och Medarbetarsamtal. Stegen som gäller din roll är markerade, och Visa bara det som gäller mig döljer resten." },
+      { "type": "new", "text": "Fliken Roller förklarar grundrollerna och tilläggsrollerna Utbildningssamordnare och Funktionschef, och visar vilka roller du har." }
+    ]
+  },
+  {
     "version": "1.29.0",
     "date": "2026-12-16",
     "title": "Appen heter nu PULS",

@@ -83,6 +83,13 @@ const routes = [
   },
   { path: '/sok', name: 'search', component: () => import('./views/SearchView.vue'), meta: { title: 'Sök' } },
   { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg' } },
+  // Kom igång (v1.30): guider och roller för den som är inloggad.
+  {
+    path: '/kom-igang',
+    name: 'guide',
+    component: () => import('./views/GuideView.vue'),
+    meta: { title: 'Kom igång', requiresLogin: true },
+  },
   { path: '/nyheter', name: 'news', component: () => import('./views/NewsView.vue'), meta: { title: 'Nyheter' } },
   { path: '/logga-in', name: 'login', component: () => import('./views/LoginView.vue'), meta: { title: 'Logga in' } },
   {
