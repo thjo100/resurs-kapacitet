@@ -221,8 +221,8 @@ const matrix = [
   { label: 'Exportera Excel', v: ['✓', '✓', '✓', '✓', '–'] },
   { label: 'Redigera egen personsida', v: ['–', '✓', 'Om kopplad', '✓', '–'] },
   { label: 'Ändra planering, uppdrag och teamsidor', v: ['–', '–', '✓', '✓', '–'] },
-  { label: 'Kompetensmatris och kurser: ändra', v: ['–', '–', '–', '✓', '✓'], soon: true },
-  { label: 'Andras kompetensplaner och planperioder', v: ['–', '–', '–', '✓', '✓'], soon: true },
+  { label: 'Kompetensmatris och kurser: ändra', v: ['–', '–', '–', '✓', '✓'] },
+  { label: 'Andras kompetensplaner och planperioder', v: ['–', '–', '–', '✓', '✓'] },
   { label: 'JSON, planeringsimport och backup', v: ['–', '–', '–', '✓', '–'] },
   { label: 'Användare, roller, inställningar', v: ['–', '–', '–', '✓', '–'] },
 ]
@@ -323,7 +323,7 @@ const matrix = [
           </table>
         </div>
         <div class="card-body stack faint small">
-          <p>Grundrollen avgör det mesta. En tilläggsroll lägger till behörigheter ovanpå grundrollen och kan kombineras med vilken grundroll som helst. Kolumnen + Samordnare visar vad tilläggsrollen Utbildningssamordnare lägger till. Kompetensmatrisen och kompetensplanerna kommer i nästa versioner.</p>
+          <p>Grundrollen avgör det mesta. En tilläggsroll lägger till behörigheter ovanpå grundrollen och kan kombineras med vilken grundroll som helst. Kolumnen + Samordnare visar vad tilläggsrollen Utbildningssamordnare lägger till. Tilläggsrollen Funktionschef ger medarbetarsamtalen och Mina medarbetare för de personer där kontot är satt som chef.</p>
           <p>En ändrad roll gäller direkt. Den som är inloggad ser ändringen i menyn när sidan laddas om.</p>
         </div>
       </section>
