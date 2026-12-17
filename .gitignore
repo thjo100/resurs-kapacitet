@@ -29,3 +29,9 @@ Thumbs.db
 # Claude Code lokala inställningar
 .claude/settings.local.json
 backups/
+docs/lathund/shots/
+docs/lathund/pages/
+docs/lathund/grid/
+docs/lathund/meta.json
+docs/lathund/lathund.html
+docs/lathund/lathund.pdf
