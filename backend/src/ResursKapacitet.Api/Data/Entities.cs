@@ -334,6 +334,8 @@ public class CompetencyPlan
     public int? OtherRoleTreeId { get; set; }
     public CompetencyPlanStatus Status { get; set; } = CompetencyPlanStatus.Utkast;
     public DateTime? SubmittedAt { get; set; }
+    /// <summary>När en inlämnad plan senast öppnades igen (v1.34). SubmittedAt ligger kvar som jämförelse för det som är nytt.</summary>
+    public DateTime? ReopenedAt { get; set; }
     public DateTime? ReviewedAt { get; set; }
     public string? ReviewedBy { get; set; }
     /// <summary>Anteckningar från avstämningen. Samordnaren skriver, personen läser.</summary>
@@ -377,6 +379,8 @@ public class CompetencyPlanRow
     public DateOnly? FollowUpOn { get; set; }
     public CompetencyMoveStatus? MoveStatus { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>När raden kom in i planen (v1.34). Null på rader från före v1.34. Rader som kommit in efter inlämningen märks som nya.</summary>
+    public DateTime? AddedAt { get; set; }
     public List<CompetencyFollowUp> FollowUps { get; set; } = [];
 }
 

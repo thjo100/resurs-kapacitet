@@ -19,7 +19,7 @@ public record PlanFollowUpDto(int Id, DateOnly Date, string AuthorName, string T
 public record PlanRowDto(int Id, CompetencyRowKind Kind, int? NodeId, string Title, string Group, CompetencyPriority? Priority,
     string? ExpectedLevel, int? Current, int? Target, int? PreviousCurrent, int? PreviousTarget, string? Result, string? Change,
     bool IsMove, string? HowText, CompetencyHindrance? Hindrance, string? HindranceText, DateOnly? FollowUpOn,
-    CompetencyMoveStatus? MoveStatus, List<PlanFollowUpDto> FollowUps, List<string>? Skills = null);
+    CompetencyMoveStatus? MoveStatus, List<PlanFollowUpDto> FollowUps, List<string>? Skills = null, bool IsNew = false);
 
 public record PlanWishDto(int Id, CompetencyWishKind Kind, int? NodeId, int? SkillId, int? ApplicationId, string Text,
     bool? StillRelevant);
@@ -37,12 +37,13 @@ public record CompetencyPlanDto(int Id, int ResourceId, string ResourceName, str
     bool ChangedAfterReview, DateTime? UpdatedAt, string? UpdatedBy, List<PlanRowDto> Rows, int? Moves,
     string? GoalNow, string? GoalTomorrow, string? GoalFuture, string? TargetRole,
     CompetencyTeachWillingness? TeachWillingness, string? TeachComment, Dictionary<string, string> WishComments,
-    List<PlanWishDto> Wishes, string? PreviousPeriodName, List<string> Levels, List<PlanPeriodRefDto> Periods);
+    List<PlanWishDto> Wishes, string? PreviousPeriodName, List<string> Levels, List<PlanPeriodRefDto> Periods,
+    DateTime? ReopenedAt = null, int NewRows = 0);
 
 /// <summary>En rad i samordnarens lista över planerna i en planperiod.</summary>
 public record PlanListItemDto(int ResourceId, string Name, string Slug, string? TeamName, int? PlanId, string Status,
     int Filled, int Total, int Moves, DateOnly? NextFollowUp, DateTime? SubmittedAt, DateTime? ReviewedAt,
-    bool ChangedAfterReview, bool HasAccount, bool InScope);
+    bool ChangedAfterReview, bool HasAccount, bool InScope, bool Reopened = false, int NewRows = 0);
 
 public record PlanListDto(PlanPeriodDto? Period, List<PlanPeriodDto> Periods, List<PlanListItemDto> Plans);
 
@@ -404,7 +405,7 @@ public static class CompetencyPlans
                     own.Title = k.Title;
                     own.Group = group(k);
                 }
-                else plan.Rows.Add(new CompetencyPlanRow { Kind = kind, NodeId = k.Id, Title = k.Title, Group = group(k) });
+                else plan.Rows.Add(new CompetencyPlanRow { Kind = kind, NodeId = k.Id, Title = k.Title, Group = group(k), AddedAt = DateTime.UtcNow });
             }
         }
 
@@ -510,7 +511,7 @@ public static class CompetencyPlans
                 plan.Rows.Add(new CompetencyPlanRow
                 {
                     Kind = r.Kind, NodeId = r.NodeId, Title = r.Title, Group = r.Group, SortOrder = r.SortOrder,
-                    PreviousCurrent = r.Current, PreviousTarget = r.Target,
+                    PreviousCurrent = r.Current, PreviousTarget = r.Target, AddedAt = DateTime.UtcNow,
                 });
             }
         }
@@ -548,8 +549,22 @@ public static class CompetencyPlans
     public static bool ChangedAfterReview(CompetencyPlan p) =>
         p.Status == CompetencyPlanStatus.Avstamd && p.ReviewedAt is { } r && p.UpdatedAt > r.AddSeconds(5);
 
+    /// <summary>
+    /// Nytt sedan inlämningen (v1.34): en rad från trädet som kom in i planen efter att den lämnades in, t.ex. en
+    /// nyckelkompetens som utbildningssamordnaren har lagt till. Egna rader räknas inte. Märket försvinner när planen
+    /// lämnas in igen.
+    /// </summary>
+    public static bool IsNewSinceSubmit(CompetencyPlan plan, CompetencyPlanRow r) =>
+        r.Kind != CompetencyRowKind.Egen && plan.SubmittedAt is { } s && r.AddedAt is { } a && a > s;
+
+    public static int NewRows(CompetencyPlan plan) => plan.Rows.Count(r => IsNewSinceSubmit(plan, r));
+
+    /// <summary>Planen har öppnats igen efter inlämningen och inte lämnats in på nytt.</summary>
+    public static bool IsReopened(CompetencyPlan plan) =>
+        plan.Status == CompetencyPlanStatus.Utkast && plan.ReopenedAt is not null && plan.SubmittedAt is not null;
+
     public static PlanRowDto ToDto(CompetencyPlanRow r, IReadOnlyDictionary<int, CompetencyNode> byId,
-        Func<int, List<string>>? skills = null)
+        Func<int, List<string>>? skills = null, CompetencyPlan? plan = null)
     {
         var priority = r.NodeId is { } n && byId.TryGetValue(n, out var node) ? node.Priority : null;
         return new PlanRowDto(r.Id, r.Kind, r.NodeId, r.Title, r.Group, priority, ExpectedLevel(priority), r.Current, r.Target,
@@ -557,7 +572,7 @@ public static class CompetencyPlans
             IsMove(r.Current, r.Target), r.HowText, r.Hindrance, r.HindranceText, r.FollowUpOn, r.MoveStatus,
             r.FollowUps.OrderBy(f => f.Date).ThenBy(f => f.Id)
                 .Select(f => new PlanFollowUpDto(f.Id, f.Date, f.AuthorName, f.Text, f.StatusAfter)).ToList(),
-            r.NodeId is { } id && skills is not null ? skills(id) : null);
+            r.NodeId is { } id && skills is not null ? skills(id) : null, plan is not null && IsNewSinceSubmit(plan, r));
     }
 
     /// <summary>
@@ -619,14 +634,15 @@ public static class CompetencyPlans
             full ? plan.Status : null, full ? plan.SubmittedAt : null, full ? plan.ReviewedAt : null,
             full ? plan.ReviewedBy : null, full ? plan.ReviewNotesHtml : null, full && ChangedAfterReview(plan),
             full ? plan.UpdatedAt : null, full ? plan.UpdatedBy : null,
-            full ? plan.Rows.OrderBy(r => r.SortOrder).Select(r => ToDto(r, byId, skills)).ToList() : [],
+            full ? plan.Rows.OrderBy(r => r.SortOrder).Select(r => ToDto(r, byId, skills, plan)).ToList() : [],
             full ? Moves(plan.Rows) : null,
             plan.GoalNow, plan.GoalTomorrow, plan.GoalFuture, plan.TargetRole, plan.TeachWillingness, plan.TeachComment,
             ReadComments(plan.WishComments),
             plan.Wishes.OrderBy(w => w.Kind).ThenBy(w => w.SortOrder)
                 .Select(w => new PlanWishDto(w.Id, w.Kind, w.NodeId, w.SkillId, w.ApplicationId, w.Text, w.StillRelevant)).ToList(),
             previousName, Competency.Levels(settings),
-            periods.Select(p => new PlanPeriodRefDto(p.Id, p.Name, IsOpen(p, today))).ToList());
+            periods.Select(p => new PlanPeriodRefDto(p.Id, p.Name, IsOpen(p, today))).ToList(),
+            full ? plan.ReopenedAt : null, full ? NewRows(plan) : 0);
     }
 
     // ---------------- Spara ----------------
@@ -665,7 +681,7 @@ public static class CompetencyPlans
                 }
                 else
                 {
-                    row = new CompetencyPlanRow { Kind = CompetencyRowKind.Egen, Group = OwnGroup };
+                    row = new CompetencyPlanRow { Kind = CompetencyRowKind.Egen, Group = OwnGroup, AddedAt = DateTime.UtcNow };
                     plan.Rows.Add(row);
                 }
                 // En egen rad som är kopplad till ett område (v1.23) har områdets namn.

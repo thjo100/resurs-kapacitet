@@ -104,6 +104,7 @@ function apply(p, full) {
     if (!r.followUpOn && s.followUpOn) r.followUpOn = s.followUpOn
     if (!r.moveStatus && s.moveStatus) r.moveStatus = s.moveStatus
     r.followUps = s.followUps
+    r.isNew = s.isNew
   }
   lastSent = JSON.stringify(payload())
 }
@@ -235,6 +236,29 @@ async function submit() {
   } catch (e) {
     toastError(e)
   }
+}
+
+// Öppna igen (v1.34): en inlämnad plan blir ett utkast, så att det som är nytt kan fyllas i och lämnas in igen.
+async function reopen() {
+  await flush()
+  try {
+    apply(await api.post(`${base.value}/reopen${periodQuery.value}`), false)
+    toast(newRows.value.length ? 'Planen är öppnad igen. Det nya är märkt med Ny.' : 'Planen är öppnad igen. Lämna in när du är klar.')
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+// Nytt sedan inlämningen: rader från trädet som kom in efter att planen lämnades in.
+const newRows = computed(() => state.rows.filter((r) => r.isNew))
+const reopened = computed(() => plan.value?.status === 'Utkast' && !!plan.value?.reopenedAt && !!plan.value?.submittedAt)
+function showRow(r) {
+  const el = document.getElementById(`plan-row-${r.id}`)
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.remove('flash')
+  void el.offsetWidth
+  el.classList.add('flash')
 }
 
 async function review(reviewed = true) {
@@ -457,7 +481,10 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
             <span v-if="canEdit && saveText" class="save-state" :class="saveState" aria-live="polite">
               <Icon v-if="saveState === 'saved'" name="check" :size="14" />{{ saveText }}
             </span>
-            <button v-if="canEdit && plan.status === 'Utkast'" class="btn primary" @click="submit">Lämna in</button>
+            <button v-if="canEdit && plan.status === 'Utkast'" class="btn primary" @click="submit">{{ plan.submittedAt ? 'Lämna in igen' : 'Lämna in' }}</button>
+            <button v-if="canEdit && plan.status === 'Inlamnad'" class="btn" title="Planen blir ett utkast igen, så att du kan ändra och lämna in på nytt" @click="reopen">
+              <Icon name="undo" :size="16" /> Öppna igen
+            </button>
             <button v-if="plan.canReview && canEdit && plan.status !== 'Avstamd'" class="btn" @click="review(true)">
               <Icon name="check" :size="16" /> Markera som avstämd
             </button>
@@ -477,7 +504,8 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
           </span>
           <span>{{ filled }} av {{ state.rows.length }} rader ifyllda</span>
           <span :class="{ warn: movesInfo.over }"><Icon v-if="movesInfo.over" name="alert" :size="14" /> {{ movesInfo.text }}</span>
-          <span v-if="plan.submittedAt" class="muted">Inlämnad {{ fmtDate(plan.submittedAt) }}</span>
+          <span v-if="plan.submittedAt" class="muted">{{ reopened ? 'Lämnades in' : 'Inlämnad' }} {{ fmtDate(plan.submittedAt) }}</span>
+          <span v-if="reopened" class="muted">Öppnad igen {{ fmtDate(plan.reopenedAt) }}</span>
           <span v-if="plan.reviewedAt" class="muted">Avstämd {{ fmtDate(plan.reviewedAt) }} av {{ plan.reviewedBy }}</span>
           <span v-if="plan.updatedBy" class="muted">Senast ändrad av {{ plan.updatedBy }}, {{ fmtDateTime(plan.updatedAt) }}</span>
         </div>
@@ -497,6 +525,27 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
               <option v-for="t in plan.trees.filter((t) => t.id !== plan.otherRoleTree?.id)" :key="t.id" :value="t.id">{{ t.title }}</option>
             </select>
           </label>
+        </div>
+        <!-- Nytt sedan inlämningen (v1.34) -->
+        <div v-if="full && newRows.length" class="news no-print" role="status">
+          <Icon name="sparkles" :size="18" class="news-icon" />
+          <div class="news-text">
+            <b>
+              {{ newRows.length === 1 ? 'En ny nyckelkompetens' : `${newRows.length} nya nyckelkompetenser` }} sedan
+              {{ plan.isSelf ? 'du lämnade in' : 'planen lämnades in' }}
+            </b>
+            <span class="news-list">
+              <button v-for="r in newRows" :key="r.id" type="button" class="news-chip" @click="showRow(r)">{{ r.title }}</button>
+            </span>
+            <span class="small">
+              <template v-if="plan.status === 'Inlamnad' && canEdit">Öppna planen igen för att fylla i dem, och lämna in när du är klar.</template>
+              <template v-else-if="plan.status === 'Utkast' && canEdit">De är märkta med Ny nedan. Märket försvinner när planen lämnas in igen.</template>
+              <template v-else>De är märkta med Ny nedan.</template>
+            </span>
+          </div>
+          <button v-if="plan.status === 'Inlamnad' && canEdit" class="btn primary sm" @click="reopen">
+            <Icon name="undo" :size="14" /> Öppna igen
+          </button>
         </div>
         <div v-if="instructions && full" class="instructions">
           <button class="btn ghost sm" :aria-expanded="showInstructions" @click="showInstructions = !showInstructions">
@@ -529,7 +578,12 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
               </div>
               <template v-for="g in groups" :key="g.group">
                 <div class="tr group-row" role="row">
-                  <span role="cell" class="group-title">{{ g.group }}</span>
+                  <span role="cell" class="group-title">
+                    {{ g.group }}
+                    <span v-if="g.rows.some((x) => x.isNew)" class="group-new">
+                      {{ g.rows.filter((x) => x.isNew).length }} {{ g.rows.filter((x) => x.isNew).length === 1 ? 'ny' : 'nya' }}
+                    </span>
+                  </span>
                   <button
                     v-if="g.rows[0].kind === 'AnnanRoll' && canEdit"
                     class="btn ghost sm no-print"
@@ -539,8 +593,11 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                   </button>
                 </div>
                 <template v-for="r in g.rows" :key="r.id || r">
-                  <div class="tr" :class="{ open: isOpen(r), move: r.isMove }" role="row">
+                  <div :id="r.id ? `plan-row-${r.id}` : null" class="tr" :class="{ open: isOpen(r), move: r.isMove, 'is-new': r.isNew }" role="row">
                     <span role="cell" class="c-title">
+                      <span v-if="r.isNew" class="new-pill" title="Nyckelkompetensen kom in i planen efter att den lämnades in">
+                        <Icon name="sparkles" :size="12" /> Ny
+                      </span>
                       <Icon v-if="r.kind !== 'Egen'" name="key" :size="14" class="keymark" />
                       <span v-else-if="r.nodeId && nodeOf(r.nodeId)" class="keymark" title="Kopplad till kompetensmatrisen">
                         <Icon name="tree" :size="14" />
@@ -619,7 +676,7 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
                     </span>
                   </div>
                   <!-- Hur, uppföljning och Så kan du lära dig. Hur visas alltid för en förflyttning. -->
-                  <div v-if="r.isMove" class="tr how-row" role="row">
+                  <div v-if="r.isMove" class="tr how-row" :class="{ 'is-new': r.isNew }" role="row">
                     <label class="field how" role="cell">
                       <span>{{ down(r) ? 'Varför vill du trappa ned?' : 'Hur når jag dit?' }}</span>
                       <textarea
@@ -886,6 +943,90 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
 .badge.changed {
   background: var(--mark-bg);
   color: var(--warning);
+}
+
+/* Nytt sedan inlämningen (v1.34): en egen färg, en remsa i kanten och märket Ny. */
+.news {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--new-bg);
+  color: var(--new-fg);
+  border-left: 4px solid var(--new-bar);
+  border-radius: var(--r-md);
+}
+.news-icon {
+  flex: none;
+}
+.news-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.news-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.news-chip {
+  border: 1px solid var(--new-bar);
+  background: var(--surface);
+  color: var(--new-fg);
+  border-radius: var(--r-full);
+  padding: 1px 10px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.news-chip:hover {
+  background: var(--new-bg);
+}
+.new-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: var(--r-full);
+  background: var(--new-bar);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.group-new {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: var(--r-full);
+  background: var(--new-bg);
+  color: var(--new-fg);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tr.is-new {
+  background: var(--new-bg);
+  box-shadow: inset 4px 0 0 var(--new-bar);
+}
+.tr.is-new.flash {
+  animation: new-flash 1.2s var(--ease-out);
+}
+@keyframes new-flash {
+  0%,
+  40% {
+    box-shadow: inset 4px 0 0 var(--new-bar), inset 0 0 0 2px var(--new-bar);
+  }
+  100% {
+    box-shadow: inset 4px 0 0 var(--new-bar), inset 0 0 0 2px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr.is-new.flash {
+    animation: none;
+  }
 }
 .head-pickers {
   display: flex;

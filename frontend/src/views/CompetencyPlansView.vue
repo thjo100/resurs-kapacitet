@@ -276,6 +276,10 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
                   <td>
                     <span class="badge plan-status" :class="`s-${p.status}`">{{ PLAN_STATUS[p.status] }}</span>
                     <span v-if="p.changedAfterReview" class="badge changed">Ändrad efter avstämningen</span>
+                    <span v-if="p.reopened" class="badge reopened" title="Planen var inlämnad och har öppnats igen">Öppnad igen</span>
+                    <span v-if="p.newRows" class="badge is-new" :title="`${p.newRows} ${p.newRows === 1 ? 'ny nyckelkompetens' : 'nya nyckelkompetenser'} sedan planen lämnades in`">
+                      <Icon name="sparkles" :size="12" /> {{ p.newRows }} {{ p.newRows === 1 ? 'ny' : 'nya' }}
+                    </span>
                   </td>
                   <td class="num">{{ p.planId ? `${p.filled} av ${p.total}` : '–' }}</td>
                   <td class="num" :class="{ warn: p.moves > period.recommendedMoves }">{{ p.planId ? p.moves : '–' }}</td>
@@ -653,6 +657,19 @@ const allTeams = computed(() => (store.planning?.teams ?? []).filter((t) => t.is
   margin-left: 6px;
   background: var(--mark-bg);
   color: var(--warning);
+}
+.badge.reopened {
+  margin-left: 6px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+.badge.is-new {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--new-bg);
+  color: var(--new-fg);
 }
 .periods {
   list-style: none;

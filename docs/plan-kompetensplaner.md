@@ -253,6 +253,7 @@ Planen ska fungera även för individuella planer, t.ex. för den som vill bli t
   - Svaren sammanställs för samordnaren. Till exempel: "6 av 14 hann inte på grund av uppdragen" är en signal till planeringen.
 - Status för planen: **Utkast**, **Inlämnad** (klar för avstämning) och **Avstämd** (samordnaren markerar efter samtalet, med datum).
   - Planen kan ändras även efter avstämningen. Ändringar därefter märks för samordnaren som *Ändrad efter avstämningen*.
+  - **Öppna igen (v1.34, byggt):** en inlämnad plan kan öppnas igen av personen, samordnaren eller admin (`POST .../competency-plan/reopen`). Den blir Utkast, och knappen heter *Lämna in igen*. En avstämd plan öppnas inte direkt: samordnaren ångrar avstämningen först. Rader från trädet som kommit in efter inlämningen (`CompetencyPlanRow.AddedAt` > `SubmittedAt`), t.ex. en ny kärn- eller breddkompetens, märks med *Ny* i en egen färg (`--new-*`), med en ruta överst och antal per kompetenstyp. Samordnarens lista visar *Öppnad igen* och antal nya. Märket försvinner när planen lämnas in igen.
 - **Samordnaren får ändra Nu och Mål** i någons plan, t.ex. under avstämningen (16a). Planen visar vem som ändrade senast, och ändringen loggas.
 
 ### Önskemål (frågorna a–h)
