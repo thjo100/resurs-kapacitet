@@ -47,6 +47,8 @@ const yearAllocated = computed(() => sum(allocated.value))
 const yearCapacity = computed(() => sum(capacity.value))
 const team = computed(() => (props.resource.teamId ? index.value?.teams.get(props.resource.teamId) : null))
 const absenceBy = computed(() => new Map(props.resource.absences.map((a) => [a.month - 1, a])))
+// Planerad frånvaro per månad (v1.32), bara för inloggade.
+const plannedBy = computed(() => new Map((props.resource.plannedAbsences ?? []).map((a) => [a.month - 1, a])))
 
 // Sysselsättning i perioder (v1.15): graden per månad det år som visas.
 const planYear = computed(() => store.planningYear ?? store.year)
@@ -258,6 +260,7 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
           :absence="absenceBy.get(m)?.reason || ''"
           :employment="empNotes[m] || ''"
           :current="m === currentMonth"
+          :planned="plannedBy.get(m) ?? null"
         />
       </div>
       <div class="c-year">

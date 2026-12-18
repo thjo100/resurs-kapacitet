@@ -249,7 +249,7 @@ public static class AssignmentEndpoints
 
     /// <summary>
     /// Tidkoder och applikationer från formuläret. Siffror och bokstäver A–Z, ProjKod och VHTKod (SpecKod valfri). Samma tidkod får finnas
-    /// på flera uppdrag (v1.31.1). Null i requesten = lämna orört.
+    /// på flera uppdrag (v1.33.1). Null i requesten = lämna orört.
     /// </summary>
     private static async Task<IResult?> LinksAsync(AppDbContext db, Assignment a, AssignmentRequest req)
     {

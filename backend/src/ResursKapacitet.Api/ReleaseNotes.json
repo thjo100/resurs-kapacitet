@@ -1,10 +1,20 @@
 [
   {
-    "version": "1.31.1",
+    "version": "1.33.1",
     "date": "2026-12-18",
     "title": "Samma tidkod på flera uppdrag",
     "items": [
       { "type": "improved", "text": "Samma tidkod kan nu användas på flera uppdrag, med eller utan SpecKod. Det gäller överallt där tidkoder skrivs in, även vid import." }
+    ]
+  },
+  {
+    "version": "1.33.0",
+    "date": "2026-12-18",
+    "title": "Planerad frånvaro",
+    "items": [
+      { "type": "new", "text": "Planera din egen semester och annan frånvaro under Frånvaro i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla team. Dialogen visar dina uppdrag under perioden, så att du kan stämma av med de ansvariga." },
+      { "type": "new", "text": "Kortare frånvaro godkänns direkt. Längre frånvaro, över 3 arbetsdagar, godkänns av teamledaren och chefen under Att hantera på Översikt, där de också kan planera om uppdragen." },
+      { "type": "new", "text": "Godkänd frånvaro drar ner kapaciteten på Planering och syns i cellen. Planerare kan lägga till frånvarovyer på Översikt, till exempel Julledigt, som visar hur många som är på plats varje dag." }
     ]
   },
   {

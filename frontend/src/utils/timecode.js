@@ -129,7 +129,7 @@ function partError(name, value, required = true) {
 
 /**
  * Kontrollerar raderna i formuläret. Returnerar ett felmeddelande per rad (null = ok) och de rensade koderna.
- * Samma tidkod får finnas på flera uppdrag (v1.31.1), så andra uppdrags koder kontrolleras inte.
+ * Samma tidkod får finnas på flera uppdrag (v1.33.1), så andra uppdrags koder kontrolleras inte.
  */
 export function checkTimeCodes(rows) {
   const errors = []

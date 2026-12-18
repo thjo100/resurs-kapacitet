@@ -269,7 +269,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var bad = await Send(c, HttpMethod.Post, "/api/assignments", Req(new { projKod = "71420", vhtKod = "31.0", specKod = "1" }), HttpStatusCode.BadRequest);
         Assert.Contains("bara innehålla siffror och bokstäver", Detail(bad));
-        // Samma tidkod får finnas på flera uppdrag (v1.31.1), även utan SpecKod.
+        // Samma tidkod får finnas på flera uppdrag (v1.33.1), även utan SpecKod.
         var shared = await Send(c, HttpMethod.Post, "/api/assignments", new
         {
             name = "Delar kod med UppdragX", estimatedHours = 10, timeCodes = new[] { new { projKod = "71420", vhtKod = "3120", specKod = "0418" } },
@@ -339,7 +339,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             new { projKod = "994169IT", vhtKod = "990", specKod = "Q103", label = "del1" }), HttpStatusCode.BadRequest);
         Assert.Contains("finns två gånger med beskrivningen del1", Detail(same));
 
-        // Koden får finnas på ett annat uppdrag också (v1.31.1).
+        // Koden får finnas på ett annat uppdrag också (v1.33.1).
         await Send(c, HttpMethod.Post, "/api/assignments", new
         {
             name = "Annat uppdrag", estimatedHours = 0,
@@ -837,7 +837,7 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
             .Content.ReadFromJsonAsync<JsonElement>();
         Assert.Contains(badApp.GetProperty("errors").EnumerateArray(), e => e.GetString()!.Contains("projKod: Projektkoden får bara"));
 
-        // Samma tidkod på ett annat uppdrag går bra (v1.31.1).
+        // Samma tidkod på ett annat uppdrag går bra (v1.33.1).
         const string shared = """{ "assignments": [ { "name": "UppdragZ", "timeCodes": [ { "projKod": "12345", "vhtKod": "0001", "specKod": "0099" } ] } ] }""";
         var ok = await (await c.PostAsync("/api/import/json?dryRun=false", new StringContent(shared, System.Text.Encoding.UTF8, "application/json")))
             .Content.ReadFromJsonAsync<JsonElement>();

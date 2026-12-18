@@ -48,6 +48,12 @@
   /* Ersättare (v1.14): märket bredvid en kontaktperson som har en ersättare. Följer temat via beläggningsfärgerna. */
   --subst-bg: var(--occ-near-bg);
   --subst-fg: var(--occ-near-fg);
+  /* Planerad frånvaro (v1.32): godkänd = fylld, väntar = randig. Helgdagar i kalendern. */
+  --abs: #6d4ee6;
+  --abs-soft: #efeafe;
+  --abs-stripe: #d8cdfd;
+  --on-abs: #fff;
+  --holiday-bg: #f7e9ea;
   color-scheme: light;
 
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -123,6 +129,11 @@
   --occ-over-bar: #f05252;
 
   --hatch: rgba(255, 255, 255, 0.06);
+  --abs: #8f78ff;
+  --abs-soft: #2c2547;
+  --abs-stripe: #3d3363;
+  --on-abs: #fff;
+  --holiday-bg: #3a2a2d;
   --shadow-edge: rgba(0, 0, 0, 0.5);
   --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --sh-2: 0 4px 12px rgba(0, 0, 0, 0.5);
@@ -169,6 +180,11 @@
     --occ-over-bar: #f05252;
 
     --hatch: rgba(255, 255, 255, 0.06);
+    --abs: #8f78ff;
+    --abs-soft: #2c2547;
+    --abs-stripe: #3d3363;
+    --on-abs: #fff;
+    --holiday-bg: #3a2a2d;
     --shadow-edge: rgba(0, 0, 0, 0.5);
     --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --sh-2: 0 4px 12px rgba(0, 0, 0, 0.5);

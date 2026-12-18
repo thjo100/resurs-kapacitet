@@ -2025,7 +2025,7 @@ function cleanCodes(list) {
   out.forEach((c) => (c.isDefault = c === first))
   return out
 }
-// Samma tidkod får finnas på flera uppdrag (v1.31.1). Rader som finns kvar behåller sitt id: först samma kod och
+// Samma tidkod får finnas på flera uppdrag (v1.33.1). Rader som finns kvar behåller sitt id: först samma kod och
 // beskrivning, sedan samma kod (beskrivningen ändrades).
 function setCodes(a, wanted) {
   const old = [...(a.timeCodes ?? [])]

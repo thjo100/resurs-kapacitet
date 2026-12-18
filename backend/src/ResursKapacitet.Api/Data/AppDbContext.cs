@@ -60,6 +60,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ConversationRevision> ConversationRevisions => Set<ConversationRevision>();
     public DbSet<AccountChange> AccountChanges => Set<AccountChange>();
     public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
+    // Planerad frånvaro (v1.32). Se docs/plan-franvaro.md.
+    public DbSet<Absence> Absences => Set<Absence>();
+    public DbSet<AbsenceApproval> AbsenceApprovals => Set<AbsenceApproval>();
+    public DbSet<AbsenceCheck> AbsenceChecks => Set<AbsenceCheck>();
+    public DbSet<AbsenceNotice> AbsenceNotices => Set<AbsenceNotice>();
+    public DbSet<AbsenceView> AbsenceViews => Set<AbsenceView>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -144,6 +150,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ContentType).HasMaxLength(40);
             e.HasOne(x => x.Resource).WithOne(r => r.Photo).HasForeignKey<ProfilePhoto>(x => x.ResourceId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Absence>(e =>
+        {
+            e.Property(x => x.Kind).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Label).HasMaxLength(80);
+            e.Property(x => x.CreatedBy).HasMaxLength(120);
+            e.Property(x => x.DecidedBy).HasMaxLength(120);
+            e.Property(x => x.DecisionComment).HasMaxLength(500);
+            e.HasIndex(x => new { x.ResourceId, x.StartDate });
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<AbsenceApproval>(e =>
+        {
+            e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            e.Property(x => x.UserName).HasMaxLength(120).IsRequired();
+            e.HasOne(x => x.Absence).WithMany(a => a.Approvals).HasForeignKey(x => x.AbsenceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<AbsenceCheck>(e =>
+        {
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasIndex(x => new { x.AbsenceId, x.AssignmentId }).IsUnique();
+            e.HasOne(x => x.Absence).WithMany(a => a.Checks).HasForeignKey(x => x.AbsenceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<AbsenceNotice>(e =>
+        {
+            e.Property(x => x.Text).HasMaxLength(400).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.SeenAt });
+        });
+
+        b.Entity<AbsenceView>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.Property(x => x.TeamIds).HasMaxLength(400);
         });
 
         b.Entity<CapacityOverride>(e =>
@@ -278,7 +321,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength).IsRequired();
             e.Property(x => x.Label).HasMaxLength(Services.TimeCodes.LabelMaxLength);
             e.Property(x => x.Description).HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
-            // Samma tidkod får finnas på flera uppdrag (v1.31.1) och flera gånger på samma uppdrag med olika
+            // Samma tidkod får finnas på flera uppdrag (v1.33.1) och flera gånger på samma uppdrag med olika
             // beskrivning (v1.14.1). Indexet är bara för sökning, inte unikt.
             e.HasIndex(x => new { x.ProjKod, x.VhtKod, x.SpecKod });
             e.HasOne(x => x.Assignment).WithMany(a => a.TimeCodes).HasForeignKey(x => x.AssignmentId)

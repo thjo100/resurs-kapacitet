@@ -15,6 +15,8 @@ const props = defineProps({
   // Annan sysselsättningsgrad än den ordinarie den här månaden: text för verktygstipset (v1.27).
   employment: { type: String, default: '' },
   current: { type: Boolean, default: false },
+  // Planerad frånvaro i månaden (v1.32): { days, pendingDays, share, text }. Godkänd drar redan ner kapaciteten.
+  planned: { type: Object, default: null },
   tag: { type: String, default: 'div' },
 })
 
@@ -34,7 +36,24 @@ const title = computed(() => {
   const head = [props.label, m].filter(Boolean).join(', ')
   const pctText = Number.isFinite(p.value) ? `${Math.round(p.value)} %` : 'ingen kapacitet'
   const freeText = free.value >= 0 ? `${fmt(free.value)} h ledigt` : `${fmt(-free.value)} h för mycket`
-  return `${head}: ${fmt(props.allocated)} av ${fmt(props.capacity)} h (${pctText}), ${freeText} – ${OCC_LABELS[level.value]}${props.absence ? ` · ${props.absence}` : ''}${props.employment ? `\n${props.employment}` : ''}`
+  return `${head}: ${fmt(props.allocated)} av ${fmt(props.capacity)} h (${pctText}), ${freeText} – ${OCC_LABELS[level.value]}${props.absence ? ` · ${props.absence}` : ''}${props.employment ? `\n${props.employment}` : ''}${plannedText.value ? `\n${plannedText.value}` : ''}`
+})
+
+// Planerad frånvaro: ett lila streck överst i cellen, lika brett som andelen lediga arbetsdagar. Randigt = väntar.
+const days = (n) => String(n).replace('.', ',')
+const plannedBadge = computed(() => {
+  const p = props.planned
+  if (!p || (!p.days && !p.pendingDays)) return null
+  const share = p.days ? p.share : p.pendingShare
+  return { width: `${Math.max(12, Math.round((share ?? 0) * 100))}%`, wait: !p.days }
+})
+const plannedText = computed(() => {
+  const p = props.planned
+  if (!plannedBadge.value) return ''
+  const parts = [p.text]
+  if (p.days) parts.push(`${days(p.days)} arbetsdagar ledig, kapaciteten är nedräknad`)
+  if (p.pendingDays) parts.push(`${days(p.pendingDays)} arbetsdagar väntar på godkännande och är inte avräknade`)
+  return parts.filter(Boolean).join('\n')
 })
 </script>
 
@@ -48,6 +67,7 @@ const title = computed(() => {
     role="img"
   >
     <span v-if="employment" class="emp-dot" aria-hidden="true" />
+    <span v-if="plannedBadge" class="abs" :class="{ wait: plannedBadge.wait }" :style="{ width: plannedBadge.width }" aria-hidden="true" />
     <span class="v num">{{ text }}</span>
     <span v-if="level === 'over' || level === 'near'" class="tri" aria-hidden="true">▲</span>
     <span class="bar" aria-hidden="true"><span :style="{ width: width + '%' }" /></span>
@@ -110,6 +130,18 @@ const title = computed(() => {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 1.5px var(--surface);
+}
+/* Planerad frånvaro (v1.32): streck överst i cellen. */
+.abs {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 4px;
+  border-radius: var(--r-sm) 0 2px 0;
+  background: var(--abs);
+}
+.abs.wait {
+  background: repeating-linear-gradient(90deg, var(--abs) 0 4px, transparent 4px 7px);
 }
 .lv-empty {
   color: var(--occ-empty-fg);

@@ -657,7 +657,7 @@ public static class JsonImport
         var label = $"uppdrag '{asg.Name}' timeCodes";
         var (codes, error) = TimeCodes.Clean(list.Select(c => new TimeCodeRequest(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ?? false, c.Description)));
         if (error is not null) { errors.Add($"{label}: {error}"); return; }
-        // Samma tidkod får finnas på flera uppdrag (v1.31.1).
+        // Samma tidkod får finnas på flera uppdrag (v1.33.1).
         TimeCodes.Replace(db, asg, codes);
     }
 
