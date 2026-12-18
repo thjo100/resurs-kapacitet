@@ -24,7 +24,7 @@ Från sidan "Det här behöver en app" (skärmbild i tråden):
 
 | Uppgift | Värde |
 |---|---|
-| Discovery-URL | `https://gottsnack.systemutveckling-labb.lansstyrelsen.se/api/oidc/.well-known/openid-configuration` |
+| Discovery-URL | `https://sso.example.se/api/oidc/.well-known/openid-configuration` |
 | Scopes | `openid profile email groups` |
 | Gruppclaim | `groups`, med gruppernas **namn** (Admin → Grupper hos IdP:n) |
 | Client ID och Client Secret | Finns hos Thomas. Skickas aldrig i chatten. |
@@ -114,9 +114,9 @@ Vanliga inställningar läggs under `environment:` i `compose.yaml` (de är inte
 
 | Variabel | Exempel | Beskrivning |
 |---|---|---|
-| `Oidc__Authority` | `https://gottsnack.systemutveckling-labb.lansstyrelsen.se/api/oidc` | Adressen före `/.well-known/openid-configuration`. Utan den är SSO avstängt. |
+| `Oidc__Authority` | `https://sso.example.se/api/oidc` | Adressen före `/.well-known/openid-configuration`. Utan den är SSO avstängt. |
 | `Oidc__ClientId` | `resurs-kapacitet` | Client ID. Inte hemligt. |
-| `Oidc__ButtonText` | `Logga in med Länsstyrelsen-konto` | Text på knappen. Standard: "Logga in med SSO". |
+| `Oidc__ButtonText` | `Logga in med jobbkontot` | Text på knappen. Standard: "Logga in med SSO". |
 | `Oidc__Groups__Admin` | `resurs-admin` | Gruppen som ger Admin. |
 | `Oidc__Groups__Planerare` | `resurs-planerare` | |
 | `Oidc__Groups__Teammedlem` | `resurs-team` | |
