@@ -13,8 +13,14 @@ public static class CapacityCalculator
     /// </summary>
     /// <param name="overrides">Avvikelser. Null = resursens egna (CapacityOverrides).</param>
     /// <param name="periods">Sysselsättningsperioder för flera resurser. Null = resursens egna (EmploymentPeriods).</param>
+    /// <param name="absentShare">
+    /// Planerad frånvaro (v1.32): andelen av månadens arbetsdagar som personen har godkänd frånvaro, per månad 1–12.
+    /// Månadsfaktorn är ett antagande om frånvaron (t.ex. 0,25 i juli). När personens egen frånvaro är känd används
+    /// det lägsta av månadsfaktorn och andelen på plats, så att samma semester inte dras av två gånger.
+    /// </param>
     public static int[] ForYear(Resource resource, AppSettings settings, int year,
-        IEnumerable<CapacityOverride>? overrides = null, IEnumerable<EmploymentPeriod>? periods = null)
+        IEnumerable<CapacityOverride>? overrides = null, IEnumerable<EmploymentPeriod>? periods = null,
+        IReadOnlyDictionary<int, double>? absentShare = null)
     {
         var factors = settings.GetMonthFactors();
         var full = (double)(resource.CapacityPerMonth ?? settings.StandardCapacity);
@@ -33,9 +39,12 @@ public static class CapacityCalculator
                 continue;
             }
 
+            var factor = factors[m - 1];
+            if (absentShare is not null && absentShare.TryGetValue(m, out var share) && share > 0)
+                factor = Math.Min(factor, Math.Max(0, 1 - share));
             result[m - 1] = ovr.TryGetValue(m, out var h)
                 ? h
-                : (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * factors[m - 1],
+                : (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * factor,
                     MidpointRounding.AwayFromZero);
         }
 

@@ -62,6 +62,7 @@ const capacity = computed(() =>
         props.settings,
         previewYear.value,
         sameYear.value ? props.absences : [],
+        sameYear.value ? props.resource.plannedAbsences : [],
       )
     : null,
 )

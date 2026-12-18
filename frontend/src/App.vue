@@ -21,6 +21,8 @@ import {
   isCoordinator,
   hasRole,
   loadSecurityAlerts,
+  loadAbsenceInbox,
+  absencesEnabled,
 } from './store.js'
 import { api } from './api.js'
 import { ROLES, fmtTime } from './utils/format.js'
@@ -70,6 +72,15 @@ const nav = computed(() =>
       match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
     },
     { to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
+    // Planerad frånvaro (v1.32), för inloggade. Pricken visar frånvaro att godkänna och nya notiser.
+    absencesEnabled.value && {
+      to: '/franvaro',
+      name: 'absences',
+      label: 'Frånvaro',
+      icon: 'calendar',
+      dot: (store.absenceInbox?.count ?? 0) > 0,
+      dotLabel: 'Frånvaro att hantera',
+    },
     isCoordinator.value && { to: '/kompetensplaner', name: 'competency-plans', label: 'Kompetensplaner', icon: 'target' },
     // Medarbetarsamtal (v1.28): för funktionschefer, admin (bara perioderna) och den som har ett samtal.
     store.me &&
@@ -103,6 +114,8 @@ function openFeedback() {
 watch(() => store.me?.role, () => loadFeedbackSummary(), { immediate: true })
 // Säkerhetslarm och medarbetarsamtal (v1.28) för den inloggade.
 watch(() => store.me?.id, () => loadSecurityAlerts(), { immediate: true })
+// Planerad frånvaro (v1.32): att godkänna och notiser.
+watch(() => store.me?.id, () => loadAbsenceInbox(), { immediate: true })
 
 const saveText = computed(() => {
   const s = store.save
@@ -268,6 +281,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
             </div>
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
               <Icon name="target" :size="16" /> Min kompetensplan
+            </RouterLink>
+            <RouterLink v-if="store.me.resourceSlug && absencesEnabled" class="menu-item" to="/franvaro?ny=1" @click="userMenu = false">
+              <Icon name="calendar" :size="16" /> Planera frånvaro
             </RouterLink>
             <RouterLink class="menu-item" to="/kom-igang" @click="userMenu = false">
               <Icon name="info" :size="16" /> Kom igång

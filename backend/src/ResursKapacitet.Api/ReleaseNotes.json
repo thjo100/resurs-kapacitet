@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.33.0",
+    "date": "2026-12-18",
+    "title": "Planerad frånvaro",
+    "items": [
+      { "type": "new", "text": "Planera din egen semester och annan frånvaro under Frånvaro i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla team. Dialogen visar dina uppdrag under perioden, så att du kan stämma av med de ansvariga." },
+      { "type": "new", "text": "Kortare frånvaro godkänns direkt. Längre frånvaro, över 3 arbetsdagar, godkänns av teamledaren och chefen under Att hantera på Översikt, där de också kan planera om uppdragen." },
+      { "type": "new", "text": "Godkänd frånvaro drar ner kapaciteten på Planering och syns i cellen. Planerare kan lägga till frånvarovyer på Översikt, till exempel Julledigt, som visar hur många som är på plats varje dag." }
+    ]
+  },
+  {
     "version": "1.31.0",
     "date": "2026-12-18",
     "title": "Flera ramverk per applikation",

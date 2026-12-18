@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api.js'
 import {
   store,
+  absencesEnabled,
   index,
   canEdit,
   isCoordinator,
@@ -18,6 +19,8 @@ import Expander from '../components/Expander.vue'
 import CapacityChart from '../components/CapacityChart.vue'
 import Icon from '../components/Icon.vue'
 import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
+import AbsenceInbox from '../components/AbsenceInbox.vue'
+import AbsenceViews from '../components/AbsenceViews.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
 import { unsupportedText } from '../utils/lifecycle.js'
@@ -233,6 +236,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
     </div>
 
     <SecurityAlertsPanel />
+    <!-- Planerad frånvaro (v1.32): att godkänna och notiser. -->
+    <AbsenceInbox v-if="absencesEnabled" />
 
     <div v-if="!p" class="kpis">
       <div v-for="i in 5" :key="i" class="skeleton" style="height: 92px; border-radius: 10px" />
@@ -266,6 +271,9 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           <span class="k-sub">över {{ thresholds?.thresholdHigh ?? 100 }} % av kapaciteten</span>
         </div>
       </section>
+
+      <!-- Frånvarovyer (v1.32), t.ex. Julledigt och Sommarsemester. -->
+      <AbsenceViews v-if="absencesEnabled" />
 
       <section v-if="lifecycle?.rows.length" class="card tech" aria-labelledby="tech-title">
         <header class="card-head">
