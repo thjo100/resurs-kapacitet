@@ -66,7 +66,7 @@ Tryck Play på skiss 1–3 för att klicka runt: byt lins och välj område i ma
 | B Nyckelkompetenser | arkitekten | T.ex. Utvecklingsmodell, Arbetssätt, Test, UI/UX, Karttjänster, Säkerhet, Databas, AI |
 | C Självskattning (0–5) | personen | Nivån i dag |
 | D Vill till nivå (1–5) | personen | Målet |
-| E Prioritet LST | arkitekten | Ingen, Låg, Medel eller Hög |
+| E Prioritet | arkitekten | Ingen, Låg, Medel eller Hög |
 | F Motsvarar nivå | räknas | Ingen 0, Låg 1–2, Medel 3, Hög 4–5 |
 | H Din kunskapsförändring | räknas | Ingen förändring, Liten/Medel/Stor ökad kunskap, Liten/Medel/Stor nedtrappning |
 | I Kommentarer | personen | Hur personen ska nå målet (kurs, länk), eller varför personen vill trappa ned |
@@ -139,7 +139,7 @@ Källor:
 | **Område** | En ruta i trädet, t.ex. Backend/server eller Async/await. | |
 | **Nyckelkompetens** | Ett område som är en rad i kompetensplanen. Utbildningssamordnaren väljer vilka. | B Nyckelkompetenser |
 | **Kompetenstyp** | Grupperingen i planen: **Kärnkompetens** och **Breddkompetens**. | A Område (Bas, Bredda min bas) |
-| **Vår prioritet** | Hur viktigt området är för verksamheten: Hög, Medel, Låg eller Ingen. | E Prioritet LST |
+| **Vår prioritet** | Hur viktigt området är för verksamheten: Hög, Medel, Låg eller Ingen. | E Prioritet |
 | **Förväntad nivå** | Räknas från prioriteten: Hög 4–5, Medel 3, Låg 1–2, Ingen 0. | F Motsvarar nivå |
 | **Nu** | Personens självskattning, 0–5. | C Självskattning |
 | **Mål** | Nivån personen vill nå, 0–5. | D Vill till nivå |

@@ -292,7 +292,7 @@ Hemligheten hamnar inte i `compose.yaml`, inte i miljÃ¶variablerna och inte i sÃ
 
 ```bash
 cat >> .env <<'SLUT'
-OIDC_AUTHORITY=https://gottsnack.systemutveckling-labb.lansstyrelsen.se/api/oidc
+OIDC_AUTHORITY=https://sso.example.se/api/oidc
 OIDC_CLIENT_ID=<ert client id>
 OIDC_BUTTON_TEXT=Logga in med jobbkontot
 OIDC_GROUP_ADMIN=resurs-admin
