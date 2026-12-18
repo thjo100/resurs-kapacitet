@@ -216,20 +216,6 @@ public static partial class TimeCodes
         $"Tidkoden {Text(c)} finns två gånger" + (c.Label is null ? "." : $" med beskrivningen {c.Label}.") +
         " Ge raderna olika beskrivning om koden ska finnas flera gånger.";
 
-    /// <summary>Felmeddelande om någon av koderna redan hör till ett annat uppdrag.</summary>
-    public static async Task<string?> ConflictAsync(AppDbContext db, int assignmentId, IEnumerable<AssignmentTimeCode> codes)
-    {
-        foreach (var c in codes)
-        {
-            var other = await db.TimeCodes.AsNoTracking()
-                .Where(x => x.ProjKod == c.ProjKod && x.VhtKod == c.VhtKod && x.SpecKod == c.SpecKod && x.AssignmentId != assignmentId)
-                .Select(x => x.Assignment!.Name).FirstOrDefaultAsync();
-            if (other is not null)
-                return $"Tidkoden {Text(c)} används redan av {other}. En tidkod kan bara höra till ett uppdrag.";
-        }
-        return null;
-    }
-
     /// <summary>
     /// Ersätter uppdragets tidkoder. Befintliga rader uppdateras på plats, så att en kod som finns kvar behåller
     /// sitt id. Först paras rader med samma kod och beskrivning ihop, sedan rader med samma kod (beskrivningen ändrades).

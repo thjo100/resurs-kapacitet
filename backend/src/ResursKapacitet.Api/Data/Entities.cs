@@ -528,7 +528,7 @@ public class Assignment
 
 /// <summary>
 /// Tidkod på ett uppdrag: ProjKod, VHTKod och SpecKod. Sparas som text så att nollor först behålls.
-/// En tidkod kan bara höra till ett uppdrag. Standardkoden visas först i listor.
+/// Samma tidkod får finnas på flera uppdrag (v1.31.1). Standardkoden visas först i listor.
 /// </summary>
 public class AssignmentTimeCode
 {

@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.31.1",
+    "date": "2026-12-18",
+    "title": "Samma tidkod på flera uppdrag",
+    "items": [
+      { "type": "improved", "text": "Samma tidkod kan nu användas på flera uppdrag, med eller utan SpecKod. Det gäller överallt där tidkoder skrivs in, även vid import." }
+    ]
+  },
+  {
     "version": "1.31.0",
     "date": "2026-12-18",
     "title": "Flera ramverk per applikation",
