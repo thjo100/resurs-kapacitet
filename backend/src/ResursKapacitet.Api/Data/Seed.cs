@@ -299,8 +299,9 @@ public static class Seed
             [".NET 10", "", "", "Ja"], ["Anna Svensson"], ["Karin Holm"], y, backlog[0]);
         App("Dokumentarkiv", team1, areaA, "Arkiv för ärendedokument.",
             [".NET Framework 4.8", "AngularJS", "", "Nej"], ["Erik Lindqvist"], ["Karin Holm"]);
+        // Ett NuGet-paket som byggs för flera .NET-versioner (v1.31): Ramverk har flera värden.
         App("Integrationsplattform", team2, areaB, "Meddelanden och API:er mellan systemen.",
-            [".NET 8", "", "", "Ja"], ["Mohammed Ali", "Joe Doe"], ["Per Ström"], integration, z);
+            [".NET 8; .NET 9; .NET 10", "", "", "Ja"], ["Mohammed Ali", "Joe Doe"], ["Per Ström"], integration, z);
         App("E-tjänster", team2, areaB, "Formulär och e-tjänster för invånare.",
             ["Java 21 (Spring Boot)", "React 18", "20", "Ja"], ["Joe Doe"], ["Per Ström"], z);
         App("Öppna data-API", team2, areaC, "Öppna data för externa utvecklare.",
@@ -329,6 +330,7 @@ public static class Seed
         }
         Lifecycle("Ramverk", ".NET 10", OptionLifecycle.Aktuell, "2028-11-14");
         var net8 = Lifecycle("Ramverk", ".NET 8", OptionLifecycle.Aktuell, "2026-11-10");
+        Lifecycle("Ramverk", ".NET 9", OptionLifecycle.Aktuell, "2026-11-10");
         Lifecycle("Ramverk", ".NET Framework 4.8", OptionLifecycle.Utgaende);
         Lifecycle("JS-ramverk (Frontend)", "AngularJS", OptionLifecycle.EjSupporterad, "2021-12-31");
         Lifecycle("JS-ramverk (Frontend)", "Vue 2", OptionLifecycle.EjSupporterad, "2023-12-31");
@@ -349,6 +351,7 @@ public static class Seed
         }
         Eol("Ramverk", ".NET 10", "dotnet", "10.0");
         Eol("Ramverk", ".NET 8", "dotnet", "8.0");
+        Eol("Ramverk", ".NET 9", "dotnet", "9.0");
         Eol("JS-ramverk (Frontend)", "Vue 2", "vue", "2");
         Eol("JS-ramverk (Frontend)", "AngularJS", "angularjs", "1");
         foreach (var o in fields.FirstOrDefault(f => f.Name == "Node-version")?.Options ?? []) o.EolSyncedAt = DateTime.UtcNow.AddDays(-12);

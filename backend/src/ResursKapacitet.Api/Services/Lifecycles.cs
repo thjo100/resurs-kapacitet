@@ -103,8 +103,7 @@ public static class LifecycleUses
             .ToListAsync();
         return options
             .Select(o => new LifecycleUse(o, Lifecycles.Effective(o, today),
-                apps.Where(a => a.FieldValues.Any(v => v.FieldId == o.FieldId &&
-                        string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase)))
+                apps.Where(a => a.FieldValues.Any(v => v.FieldId == o.FieldId && ApplicationViews.HasValue(v.Value, o.Value)))
                     .OrderBy(a => a.Name, ApplicationViews.Swedish).ToList()))
             .Where(u => u.Apps.Count > 0)
             .OrderByDescending(u => u.Effective).ThenByDescending(u => u.Apps.Count)

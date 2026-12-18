@@ -589,6 +589,11 @@ public class ApplicationField
     /// och kopplas av sig själva.
     /// </summary>
     public string? EolProduct { get; set; }
+    /// <summary>
+    /// Listfält där en applikation kan ha flera värden (v1.31), t.ex. Ramverk när ett NuGet-paket byggs för .NET 8, 9
+    /// och 10. Värdena sparas i samma rad, ett per rad (se ApplicationViews.ValuesOf).
+    /// </summary>
+    public bool Multiple { get; set; }
 }
 
 /// <summary>Ett värde i ett listfält, t.ex. "Node 24".</summary>
@@ -627,7 +632,10 @@ public class EndOfLifeCacheEntry
     public DateTime FetchedAt { get; set; }
 }
 
-/// <summary>En applikations värde i ett fält. För listfält är värdet texten på ett av fältets värden.</summary>
+/// <summary>
+/// En applikations värde i ett fält. För listfält är värdet texten på ett av fältets värden. I ett fält med flera
+/// värden (v1.31) står de ett per rad, så att en äldre version fortfarande kan läsa raden.
+/// </summary>
 public class ApplicationFieldValue
 {
     public int Id { get; set; }

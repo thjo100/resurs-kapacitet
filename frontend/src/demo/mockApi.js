@@ -2,7 +2,7 @@
 // Används bara när appen byggs med `npm run build:demo` (VITE_DEMO=true). Data sparas i webbläsarens localStorage.
 import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
-import { describeLifecycle, effectiveLifecycle, optionLabel } from '../utils/lifecycle.js'
+import { describeLifecycle, effectiveLifecycle, optionLabel, sortValues, valuesOf } from '../utils/lifecycle.js'
 import { defaultRelease, isIssue, isValidProduct, linkOf, matchRelease, parseValue, refOf, reviewItems, squash, syncShort } from '../utils/endoflife.js'
 import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
@@ -925,6 +925,8 @@ function migrate(d) {
   else if (!d.appFields.some((f) => f.options.some((o) => 'lifecycle' in o))) seedLifecycle(d)
   // Demodata från före v1.24 saknar kopplingarna till endoflife.date.
   if (d.appFields && !d.eolSeeded) seedEol(d)
+  // Demodata från före v1.31: Ramverk får flera värden, som i migreringen.
+  if (d.appFields && !d.appFields.some((f) => 'multiple' in f)) for (const f of d.appFields) f.multiple = f.name === 'Ramverk' && f.type === 'Lista'
   return d
 }
 function uniqueFrom(taken, base, fallback) {
@@ -1195,7 +1197,7 @@ on('GET', '/api/people/wishes', (q) => {
       .map((x) => ({
         id: x.id,
         name: x.name,
-        values: fields.filter((f) => x.values[f.id] != null).map((f) => ({ field: f.name, type: f.type, value: x.values[f.id] })),
+        values: fields.filter((f) => x.values[f.id] != null).flatMap((f) => valuesOf(x.values[f.id]).map((value) => ({ field: f.name, type: f.type, value }))),
       }))
     target = wishTarget(a, apps, a.upgradeOptionId ? (optionById(a.upgradeOptionId)?.o.value ?? null) : null)
   }
@@ -1821,7 +1823,7 @@ on('GET', '/api/search', (q) => {
     // Uppdragens tidkoder, och grund-tidkoden för uppdrag som saknar egen (v1.12).
     const linked = x.assignmentIds.map((id) => db.assignments.find((a) => a.id === id)).filter(Boolean)
     const codes = [...new Set([...linked.flatMap((a) => orderedCodes(a.timeCodes)).map(codeText), ...linked.map((a) => inheritedOf(a)?.text).filter(Boolean)])]
-    const tech = orderedFields().filter((f) => x.values[f.id] != null).map((f) => `${f.name}: ${x.values[f.id]}`)
+    const tech = orderedFields().filter((f) => x.values[f.id] != null).map((f) => `${f.name}: ${showValue(x.values[f.id])}`)
     const people = [...x.contacts].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'It' ? -1 : 1) || a.sortOrder - b.sortOrder).map((c) => c.name)
     cands.push({
       type: 'applikation', id: x.id, title: x.name, sub: [team?.name, o?.name].filter(Boolean).join(' · '), href: `/applikationer/${x.slug}`,
@@ -2079,21 +2081,37 @@ function appListDto(app) {
 }
 const appRef = (x) => ({ id: x.id, name: x.name, slug: x.slug, teamId: x.teamId ?? null, objectId: x.objectId ?? null, isActive: x.isActive })
 
+// Flera värden i samma fält (v1.31) sparas ett per rad, som i backend.
+const hasValue = (stored, value) => valuesOf(stored).some((v) => same(v, value))
+const replaceValue = (stored, old, next) => {
+  const out = []
+  for (const v of valuesOf(stored).map((v) => (same(v, old) ? next : v))) if (!out.some((x) => same(x, v))) out.push(v)
+  return out.join('\n')
+}
+const showValue = (stored, sep = ', ') => valuesOf(stored).join(sep) || null
+
 // Sätter ett fältvärde. Tomt tar bort det. I ett listfält läggs ett nytt värde till i listan. Returnerar ett fel eller null.
+// Ett fält med flera värden (v1.31) tar emot dem ett per rad eller avgränsade med semikolon.
 function setValue(app, field, raw, added) {
-  let value = cleanText(raw)
+  const parts = field.type === 'Lista' && field.multiple ? splitNames(raw) : [cleanText(raw)].filter(Boolean)
+  let value = parts[0]
   if (!value) {
     delete app.values[field.id]
     return null
   }
   if (field.type === 'Lista') {
-    if (value.length > 100) return `${field.name}: värdet får vara högst 100 tecken.`
-    let o = field.options.find((x) => same(x.value, value))
-    if (!o) {
-      field.options.push((o = { id: nextId('fieldOptions'), value, sortOrder: field.options.length + 1 }))
-      added?.push(`${field.name}: ${value}`)
+    const chosen = []
+    for (const part of parts) {
+      if (part.length > 100) return `${field.name}: värdet får vara högst 100 tecken.`
+      let o = field.options.find((x) => same(x.value, part))
+      if (!o) {
+        field.options.push((o = { id: nextId('fieldOptions'), value: part, sortOrder: field.options.length + 1 }))
+        added?.push(`${field.name}: ${part}`)
+      }
+      chosen.push(o.value)
     }
-    value = o.value
+    value = sortValues(chosen).join('\n')
+    if (value.length > 500) return `${field.name}: för många värden (högst 500 tecken sammanlagt).`
   } else if (field.type === 'Lank') {
     if (!isLinkUrl(value)) return `${field.name}: länken måste börja med https://, http:// eller mailto:.`
   } else if (value.length > 500) return `${field.name}: värdet får vara högst 500 tecken.`
@@ -2122,7 +2140,7 @@ const appSnapshot = (app) => [
   ['DevOps', app.devOpsUrl],
   ['Projektkod', app.projKod ?? null],
   ['Aktiv', app.isActive ? 'ja' : 'nej'],
-  ...orderedFields().map((f) => [f.name, app.values[f.id] ?? null]),
+  ...orderedFields().map((f) => [f.name, showValue(app.values[f.id])]),
   ['Kontaktpersoner IT', contactNames(app, 'It').join(', ')],
   ['Kontaktpersoner verksamheten', contactNames(app, 'Verksamhet').join(', ')],
   ['Uppdrag', app.assignmentIds.map((id) => nameOf(db.assignments, id)).filter(Boolean).sort(svSort).join(', ')],
@@ -2235,13 +2253,22 @@ on('GET', '/api/applications/page/([^/]+)', (q, __, slug) => {
     devOpsUrl: app.devOpsUrl ?? null, description: app.description ?? null,
     projKod: app.projKod ?? null, projKodDescription: app.projKodDescription ?? null,
     fields: orderedFields().map((f) => {
-      const value = app.values[f.id] ?? null
-      const o = f.type === 'Lista' && value != null ? f.options.find((x) => same(x.value, value)) : null
-      const lifecycle = o ? lcEffective(o) : null
+      const stored = app.values[f.id] ?? null
+      if (f.type !== 'Lista' || stored == null) return { fieldId: f.id, name: f.name, type: f.type, value: stored, multiple: !!f.multiple, values: null }
+      const views = valuesOf(stored).map((value) => {
+        const o = f.options.find((x) => same(x.value, value))
+        const lifecycle = o ? lcEffective(o) : null
+        return {
+          value, optionId: o?.id ?? null, lifecycle, supportEndsOn: o?.supportEndsOn ?? null,
+          lifecycleText: o ? describeLifecycle(lifecycle, o.supportEndsOn ?? null) : null,
+          eolRef: o && !o.eolPaused ? refOf(o, f) : null, eolSyncedAt: o?.eolSyncedAt ?? null,
+        }
+      })
+      // Larmet utgår från det värde som först når slutdatum.
+      const first = views.filter((v) => v.optionId).sort((a, b) => LC_RANK[b.lifecycle] - LC_RANK[a.lifecycle] || (a.supportEndsOn ?? '9999').localeCompare(b.supportEndsOn ?? '9999'))[0]
       return {
-        fieldId: f.id, name: f.name, type: f.type, value, optionId: o?.id ?? null, lifecycle, supportEndsOn: o?.supportEndsOn ?? null,
-        lifecycleText: o ? describeLifecycle(lifecycle, o.supportEndsOn ?? null) : null,
-        eolRef: o && !o.eolPaused ? refOf(o, f) : null, eolSyncedAt: o?.eolSyncedAt ?? null,
+        fieldId: f.id, name: f.name, type: f.type, optionId: null, lifecycle: null, supportEndsOn: null, lifecycleText: null, eolRef: null, eolSyncedAt: null,
+        ...first, value: showValue(stored), multiple: !!f.multiple, values: f.multiple || views.length > 1 ? views : null,
       }
     }),
     contacts: [...app.contacts]
@@ -2284,13 +2311,13 @@ function fieldDtos() {
   return orderedFields().map((f) => {
     const own = db.applications.map((a) => a.values[f.id]).filter((v) => v != null)
     return {
-      id: f.id, name: f.name, type: f.type, showInTable: f.showInTable, sortOrder: f.sortOrder, used: own.length, eolProduct: f.eolProduct ?? null,
+      id: f.id, name: f.name, type: f.type, showInTable: f.showInTable, sortOrder: f.sortOrder, used: own.length, eolProduct: f.eolProduct ?? null, multiple: !!f.multiple,
       options: [...f.options]
         .sort((a, b) => a.sortOrder - b.sortOrder || svSort(a.value, b.value))
         .map((o) => {
           const effective = lcEffective(o)
           return {
-            id: o.id, value: o.value, used: own.filter((v) => same(v, o.value)).length, lifecycle: o.lifecycle ?? 'Aktuell',
+            id: o.id, value: o.value, used: own.filter((v) => hasValue(v, o.value)).length, lifecycle: o.lifecycle ?? 'Aktuell',
             supportEndsOn: o.supportEndsOn ?? null, effective, text: describeLifecycle(effective, o.supportEndsOn ?? null),
             eolProduct: o.eolProduct ?? null, eolRelease: o.eolRelease ?? null, eolRef: o.eolPaused ? null : refOf(o, f), eolPaused: !!o.eolPaused,
             eolSyncedAt: o.eolSyncedAt ?? null, eolChangedAt: o.eolChangedAt ?? null, eolPreviousEndsOn: o.eolPreviousEndsOn ?? null,
@@ -2317,7 +2344,7 @@ function applyOptions(field, options, changes) {
   let removed = field.options.filter((x) => !wanted.some((w) => w.existing === x))
   for (const r of removed) {
     if (wanted.some((w) => !w.existing && same(w.value, r.value))) continue
-    const n = db.applications.filter((a) => same(a.values[field.id], r.value)).length
+    const n = db.applications.filter((a) => hasValue(a.values[field.id], r.value)).length
     if (n) fail(`Värdet ${r.value} används av ${n} ${n === 1 ? 'applikation' : 'applikationer'} och kan inte tas bort. Byt värde på dem först.`, 409)
   }
   wanted.forEach(({ existing, value, request }, i) => {
@@ -2333,7 +2360,7 @@ function applyOptions(field, options, changes) {
     removed = removed.filter((r) => r !== existing)
     if (existing.value !== value) {
       changes?.push(`${existing.value} → ${value}`)
-      db.applications.forEach((a) => a.values[field.id] === existing.value && (a.values[field.id] = value))
+      db.applications.forEach((a) => hasValue(a.values[field.id], existing.value) && (a.values[field.id] = replaceValue(a.values[field.id], existing.value, value)))
       existing.value = value
     }
     const before = lcLogText(existing.lifecycle, existing.supportEndsOn)
@@ -2368,7 +2395,7 @@ on('POST', '/api/applications/fields', (_, b) => {
   if (name.length > 60) fail('Namnet får vara högst 60 tecken.')
   if (db.appFields.length >= 40) fail('Högst 40 fält.')
   if (db.appFields.some((f) => same(f.name, name))) fail(`Det finns redan ett fält som heter ${name}.`, 409)
-  const f = { id: nextId('appFields'), name, type: b.type ?? 'Lista', showInTable: b.showInTable ?? true, sortOrder: Math.max(0, ...db.appFields.map((x) => x.sortOrder)) + 1, options: [] }
+  const f = { id: nextId('appFields'), name, type: b.type ?? 'Lista', showInTable: b.showInTable ?? true, multiple: (b.type ?? 'Lista') === 'Lista' && !!b.multiple, sortOrder: Math.max(0, ...db.appFields.map((x) => x.sortOrder)) + 1, options: [] }
   if (f.type === 'Lista') applyOptions(f, b.options)
   db.appFields.push(f)
   log('Applikationsfält', f.id, 'Skapad', `Fältet ${f.name} (${FIELD_TYPES[f.type]}) lades till i applikationsregistret`)
@@ -2389,7 +2416,11 @@ on('PUT', '/api/applications/fields/:id', (_, b, id) => {
   if (db.appFields.some((x) => x.id !== id && same(x.name, name))) fail(`Det finns redan ett fält som heter ${name}.`, 409)
   const type = b.type ?? f.type
   const changes = []
-  const d = diff(['Namn', f.name, name], ['Typ', FIELD_TYPES[f.type], FIELD_TYPES[type]], ['Kolumn i registret', f.showInTable, b.showInTable ?? f.showInTable])
+  const multiple = type === 'Lista' && (b.multiple ?? !!f.multiple)
+  // Flera värden kan bara stängas av när ingen applikation har mer än ett (v1.31).
+  const many = db.applications.filter((a) => valuesOf(a.values[id]).length > 1).length
+  if (f.multiple && !multiple && many) fail(`${many} ${many === 1 ? 'applikation har' : 'applikationer har'} flera värden i ${f.name}. Välj ett värde på dem först.`, 409)
+  const d = diff(['Namn', f.name, name], ['Typ', FIELD_TYPES[f.type], FIELD_TYPES[type]], ['Kolumn i registret', f.showInTable, b.showInTable ?? f.showInTable], ['Flera värden', !!f.multiple, multiple])
   if (d) changes.push(d)
   if (b.eolProduct != null) {
     const product = b.eolProduct.trim() || null
@@ -2401,10 +2432,10 @@ on('PUT', '/api/applications/fields/:id', (_, b, id) => {
   else if (type === 'Lista' && f.type !== 'Lista') {
     // Från text till lista: värdena som redan finns blir listans värden.
     const values = []
-    for (const v of db.applications.map((a) => a.values[id]).filter((v) => v && v.length <= 100)) if (!values.some((x) => same(x, v))) values.push(v)
+    for (const v of db.applications.flatMap((a) => valuesOf(a.values[id])).filter((v) => v.length <= 100)) if (!values.some((x) => same(x, v))) values.push(v)
     for (const v of values.sort(svSort)) if (!f.options.some((o) => same(o.value, v))) f.options.push({ id: nextId('fieldOptions'), value: v, sortOrder: f.options.length + 1 })
   }
-  Object.assign(f, { name, type, showInTable: b.showInTable ?? f.showInTable })
+  Object.assign(f, { name, type, showInTable: b.showInTable ?? f.showInTable, multiple })
   if (changes.length) log('Applikationsfält', f.id, 'Ändrad', `Fältet ${f.name} ändrades: ${changes.join(', ')}`)
   if (f.eolProduct && b.eolProduct != null) eolRun((o) => f.options.includes(o))
   return fieldDtos().find((x) => x.id === f.id)
@@ -2443,7 +2474,7 @@ const eolProduct = (p) => {
 }
 function eolReview() {
   const values = db.applications.flatMap((a) =>
-    db.appFields.filter((f) => a.values[f.id] != null).map((f) => ({ fieldId: f.id, value: a.values[f.id], appId: a.id, appName: a.name })),
+    db.appFields.filter((f) => a.values[f.id] != null).flatMap((f) => valuesOf(a.values[f.id]).map((value) => ({ fieldId: f.id, value, appId: a.id, appName: a.name }))),
   )
   const releases = Object.fromEntries(Object.keys(DEMO_EOL).map((p) => [p, eolProduct(p).releases]))
   return reviewItems(orderedFields(), values, releases)
@@ -2586,10 +2617,10 @@ on('POST', '/api/applications/fields/review/apply', (_, b) => {
   admin()
   const { f, o } = optionWithField(b.optionId)
   const old = o.value
-  const usedBy = (value) => db.applications.filter((a) => same(a.values[f.id], value))
+  const usedBy = (value) => db.applications.filter((a) => hasValue(a.values[f.id], value))
   const merge = (into) => {
     const apps = usedBy(o.value)
-    apps.forEach((a) => (a.values[f.id] = into.value))
+    apps.forEach((a) => (a.values[f.id] = replaceValue(a.values[f.id], o.value, into.value)))
     db.assignments.forEach((a) => a.upgradeOptionId === o.id && (a.upgradeOptionId = into.id))
     f.options = f.options.filter((x) => x !== o)
     return `${old} slogs ihop med ${into.value} (${apps.length} ${apps.length === 1 ? 'applikation' : 'applikationer'} flyttades)`
@@ -2602,7 +2633,7 @@ on('POST', '/api/applications/fields/review/apply', (_, b) => {
     const existing = f.options.find((x) => x !== o && same(x.value, value))
     if (existing) text = merge(existing)
     else {
-      usedBy(old).forEach((a) => (a.values[f.id] = value))
+      usedBy(old).forEach((a) => (a.values[f.id] = replaceValue(a.values[f.id], old, value)))
       o.value = value
       text = `${old} heter nu ${value}`
       if (b.product && isValidProduct(b.product)) {
@@ -2625,7 +2656,7 @@ on('POST', '/api/applications/fields/review/apply', (_, b) => {
     if (!chosen.length) fail('Välj version för minst en applikation.')
     const parts = []
     for (const [appId, value] of chosen) {
-      const a = db.applications.find((x) => x.id === appId && same(x.values[f.id], old))
+      const a = db.applications.find((x) => x.id === appId && hasValue(x.values[f.id], old))
       if (!a) continue
       let target = f.options.find((x) => same(x.value, value))
       if (!target) {
@@ -2634,7 +2665,7 @@ on('POST', '/api/applications/fields/review/apply', (_, b) => {
         const p = parseValue(value, f.eolProduct)
         if (!f.eolProduct && p.product && p.version) message = eolLink(f, target, p.product.slug, defaultRelease(p.product.slug, p.version)) ?? message
       }
-      a.values[f.id] = target.value
+      a.values[f.id] = replaceValue(a.values[f.id], old, target.value)
       parts.push(`${a.name}: ${target.value}`)
     }
     text = `${old} fick version per applikation (${parts.join(', ')})`
@@ -2671,7 +2702,7 @@ function lifecycleUses(teamId = null, applicationId = null) {
     .filter((f) => f.type === 'Lista')
     .flatMap((f) => f.options.map((o) => ({ f, o, effective: lcEffective(o) })))
     .filter((u) => u.effective !== 'Aktuell')
-    .map((u) => ({ ...u, apps: apps.filter((a) => same(a.values[u.f.id], u.o.value)).sort((a, b) => svSort(a.name, b.name)) }))
+    .map((u) => ({ ...u, apps: apps.filter((a) => hasValue(a.values[u.f.id], u.o.value)).sort((a, b) => svSort(a.name, b.name)) }))
     .filter((u) => u.apps.length)
     .sort((a, b) => LC_RANK[b.effective] - LC_RANK[a.effective] || b.apps.length - a.apps.length || svSort(lcLabel(a.f, a.o), lcLabel(b.f, b.o)))
 }
@@ -5168,7 +5199,8 @@ function seedRegister(d) {
     tech.forEach((v, i) => {
       if (!v) return
       const f = d.appFields[i]
-      if (!f.options.some((o) => o.value === v)) f.options.push({ id: id('fieldOptions'), value: v, sortOrder: f.options.length + 1 })
+      // Flera värden (v1.31) står ett per rad.
+      for (const x of v.split('\n')) if (!f.options.some((o) => o.value === x)) f.options.push({ id: id('fieldOptions'), value: x, sortOrder: f.options.length + 1 })
       a.values[f.id] = v
     })
     for (const [kind, names] of [['It', it], ['Verksamhet', business]])
@@ -5182,7 +5214,7 @@ function seedRegister(d) {
   app('Rapporttjänst', t1, 'Område C', 'Rapporter och uttag för verksamheten.', ['.NET 8', 'Vue 3', '20', 'Ja'], ['Kalle Anka'], ['Karin Holm'], ['Rapportmodul'])
   app('Inloggningstjänst', t1, 'Område A', 'Inloggning med e-legitimation för interna och externa tjänster.', ['.NET 10', '', '', 'Ja'], ['Anna Svensson'], ['Karin Holm'], ['UppdragY', 'Ny inloggningstjänst (e-legitimation)'])
   app('Dokumentarkiv', t1, 'Område A', 'Arkiv för ärendedokument.', ['.NET Framework 4.8', 'AngularJS', '', 'Nej'], ['Erik Lindqvist'], ['Karin Holm'])
-  app('Integrationsplattform', t2, 'Område B', 'Meddelanden och API:er mellan systemen.', ['.NET 8', '', '', 'Ja'], ['Mohammed Ali', 'Joe Doe'], ['Per Ström'], ['Integrationsplattform', 'UppdragZ'])
+  app('Integrationsplattform', t2, 'Område B', 'Meddelanden och API:er mellan systemen.', ['.NET 8\n.NET 9\n.NET 10', '', '', 'Ja'], ['Mohammed Ali', 'Joe Doe'], ['Per Ström'], ['Integrationsplattform', 'UppdragZ'])
   app('E-tjänster', t2, 'Område B', 'Formulär och e-tjänster för invånare.', ['Java 21 (Spring Boot)', 'React 18', '20', 'Ja'], ['Joe Doe'], ['Per Ström'], ['UppdragZ'])
   app('Öppna data-API', t2, 'Område C', 'Öppna data för externa utvecklare.', ['.NET 10', '', '', 'Ja'], ['Mohammed Ali'], [])
   app('Mina sidor', t3, 'Projekt Nova', 'Kundportalen där invånare ser sina ärenden.', ['.NET 10', 'Vue 3', '22', 'Ja'], ['Johan Ek', 'Lisa Berg'], ['Ola Dahl'], ['Kundportal 2.0'])
@@ -5216,6 +5248,7 @@ function seedEol(d) {
   }
   link('Ramverk', '.NET 10', 'dotnet', '10.0')
   link('Ramverk', '.NET 8', 'dotnet', '8.0')
+  link('Ramverk', '.NET 9', 'dotnet', '9.0')
   link('JS-ramverk (Frontend)', 'Vue 2', 'vue', '2')
   link('JS-ramverk (Frontend)', 'AngularJS', 'angularjs', '1')
 }
@@ -5232,6 +5265,7 @@ function seedLifecycle(d) {
   for (const f of d.appFields) for (const o of f.options) o.lifecycle ??= 'Aktuell'
   set('Ramverk', '.NET 10', 'Aktuell', '2028-11-14')
   const net8 = set('Ramverk', '.NET 8', 'Aktuell', '2026-11-10')
+  set('Ramverk', '.NET 9', 'Aktuell', '2026-11-10')
   set('Ramverk', '.NET Framework 4.8', 'Utgaende')
   set('JS-ramverk (Frontend)', 'AngularJS', 'EjSupporterad', '2021-12-31')
   set('JS-ramverk (Frontend)', 'Vue 2', 'EjSupporterad', '2023-12-31')

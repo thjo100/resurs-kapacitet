@@ -72,11 +72,17 @@ public static class Wishes
     /// Texten som ett teknikfält matchas på. Länkar räknas inte. Ja blir fältets namn (Container: Ja ger Container) och
     /// Nej räknas inte. Ett värde utan bokstäver får fältets namn före, så att Node-version 22 matchar Node.
     /// </summary>
-    public static string? TechText(ApplicationFieldValue v)
+    public static string? TechText(ApplicationFieldValue v) => TechTexts(v).FirstOrDefault();
+
+    /// <summary>Texterna för alla värden i fältet: ett fält med flera värden (v1.31) ger en text per värde.</summary>
+    public static IEnumerable<string> TechTexts(ApplicationFieldValue v) =>
+        ApplicationViews.ValuesOf(v.Value).Select(x => TechText(v.Field, x)).OfType<string>();
+
+    private static string? TechText(ApplicationField? f, string raw)
     {
-        var value = v.Value.Trim();
-        var field = v.Field?.Name.Trim() ?? "";
-        if (value.Length == 0 || v.Field?.Type == ApplicationFieldType.Lank) return null;
+        var value = raw.Trim();
+        var field = f?.Name.Trim() ?? "";
+        if (value.Length == 0 || f?.Type == ApplicationFieldType.Lank) return null;
         if (value.Equals("Ja", StringComparison.OrdinalIgnoreCase)) return field.Length > 0 ? field : null;
         if (value.Equals("Nej", StringComparison.OrdinalIgnoreCase)) return null;
         return value.Any(char.IsLetter) || field.Length == 0 ? value : $"{field} {value}";
@@ -91,7 +97,7 @@ public static class Wishes
             t.Applications[app.Id] = app.Name;
             t.Add(app.Name, app.Name);
             foreach (var v in app.FieldValues.OrderBy(v => v.Field?.SortOrder ?? 0))
-                if (TechText(v) is { } tech) t.Add(tech, $"{tech} i {app.Name}");
+                foreach (var tech in TechTexts(v)) t.Add(tech, $"{tech} i {app.Name}");
         }
         if (a.UpgradeOption?.Value is { } from) t.Add(from, $"uppgraderar från {from}");
         t.Add(a.Name, "uppdragets namn");

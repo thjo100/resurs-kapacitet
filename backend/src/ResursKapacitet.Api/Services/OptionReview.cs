@@ -57,7 +57,7 @@ public static class OptionReview
             if (fp is null && options.All(o => o.EolProduct is null && parsed[o.Id].Product is null)) continue;
 
             List<ReviewAppDto> AppsOf(ApplicationFieldOption o) => values
-                .Where(v => v.FieldId == f.Id && string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase))
+                .Where(v => v.FieldId == f.Id && ApplicationViews.HasValue(v.Value, o.Value))
                 .OrderBy(v => v.AppName, ApplicationViews.Swedish).Select(v => new ReviewAppDto(v.AppId, v.AppName)).ToList();
             string? CanonicalOf(ApplicationFieldOption o) => EndOfLife.Canonical(parsed[o.Id], fp is not null);
             string KeyOf(ApplicationFieldOption o) =>

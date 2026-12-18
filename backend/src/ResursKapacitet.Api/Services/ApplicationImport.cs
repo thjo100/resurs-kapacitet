@@ -193,12 +193,16 @@ public static class ApplicationImport
 
             foreach (var (i, field) in fieldOf)
             {
-                var value = ApplicationViews.Clean(i < row.Count ? row[i] : null);
+                var cell = i < row.Count ? row[i] : null;
+                // Flera värden (v1.31): avgränsade med semikolon eller ett per rad i cellen.
+                var value = field is { Type: ApplicationFieldType.Lista, Multiple: true }
+                    ? ApplicationViews.Display(ApplicationViews.JoinValues(ApplicationViews.SplitValues(cell)), "; ")
+                    : ApplicationViews.Clean(cell);
                 if (value is null || value is "–" or "-") continue;
-                var old = app.FieldValues.FirstOrDefault(v => v.Field == field || (field.Id != 0 && v.FieldId == field.Id))?.Value;
+                var old = ApplicationViews.Display(app.FieldValues.FirstOrDefault(v => v.Field == field || (field.Id != 0 && v.FieldId == field.Id))?.Value, "; ");
                 if (string.Equals(old, value, StringComparison.OrdinalIgnoreCase)) continue;
-                var isNewOption = field.Type == ApplicationFieldType.Lista &&
-                                  field.Options.All(o => !string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+                var isNewOption = field.Type == ApplicationFieldType.Lista && ApplicationViews.SplitValues(value)
+                    .Any(part => field.Options.All(o => !string.Equals(o.Value, part, StringComparison.OrdinalIgnoreCase)));
                 var added = new List<string>();
                 if (ApplicationViews.SetValue(db, app, field, value, added) is { } err) { warnings.Add(err + " Värdet hoppas över."); continue; }
                 if (isNewOption && field.Id != 0)

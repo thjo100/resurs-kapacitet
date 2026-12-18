@@ -66,10 +66,19 @@ const devOpsHost = (url) => {
 }
 const filledFields = computed(() => (app.value?.fields ?? []).filter((f) => f.value))
 const emptyFields = computed(() => (app.value?.fields ?? []).filter((f) => !f.value))
+// En rad per värde (v1.31): ett fält med flera värden, t.ex. Ramverk med .NET 8, 9 och 10, visar livscykeln för
+// varje version. Fältets namn står på första raden.
+const techRows = computed(() =>
+  filledFields.value.flatMap((f) =>
+    f.values?.length
+      ? f.values.map((v, i) => ({ ...f, ...v, key: `${f.fieldId}-${i}`, first: i === 0, span: f.values.length }))
+      : [{ ...f, key: `${f.fieldId}`, first: true, span: 1 }],
+  ),
+)
 
 // Tekniska val som är utgående eller inte längre supporteras, de allvarligaste först.
 const outdated = computed(() =>
-  filledFields.value
+  techRows.value
     .filter((f) => f.optionId && f.lifecycle && f.lifecycle !== 'Aktuell')
     .map((f) => ({ ...f, label: optionLabel(f.name, f.value) }))
     .sort((a, b) => lcRank(b.lifecycle) - lcRank(a.lifecycle)),
@@ -267,8 +276,8 @@ function editAssignment(id) {
             <div v-if="!app.fields.length" class="card-body muted">Det finns inga fält i registret.</div>
             <table v-else class="table">
               <tbody>
-                <tr v-for="f in filledFields" :key="f.fieldId">
-                  <th scope="row" class="f-name">{{ f.name }}</th>
+                <tr v-for="f in techRows" :key="f.key" :class="{ 'f-more': !f.first }">
+                  <th v-if="f.first" scope="row" class="f-name" :rowspan="f.span">{{ f.name }}</th>
                   <td>
                     <a v-if="f.type === 'Lank'" :href="f.value" target="_blank" rel="noopener noreferrer">{{ f.value }}</a>
                     <LifecycleChip v-else-if="f.optionId" :value="f.value" :lifecycle="f.lifecycle" :text="f.lifecycleText" plain />
@@ -441,6 +450,7 @@ function editAssignment(id) {
   letter-spacing: 0;
   font-size: var(--fs-table);
   position: static;
+  vertical-align: top;
 }
 .f-lc {
   text-align: right;

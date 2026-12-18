@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeLifecycle, effectiveLifecycle, lifecycleIndex, lifecycleOf, optionLabel, unsupportedText } from './lifecycle.js'
+import { describeLifecycle, effectiveLifecycle, lifecycleIndex, lifecycleOf, optionLabel, optionsOf, sortValues, unsupportedText, valuesOf } from './lifecycle.js'
 
 const today = '2026-12-04'
 
@@ -39,5 +39,40 @@ describe('livscykel', () => {
     expect(lifecycleOf(idx, 1, '.net 8')?.id).toBe(5)
     expect(lifecycleOf(idx, 1, '.NET 10')).toBeNull()
     expect(lifecycleOf(idx, 2, 'x')).toBeNull()
+  })
+})
+
+describe('flera värden i ett fält (v1.31)', () => {
+  const index = lifecycleIndex([
+    {
+      id: 1, name: 'Ramverk', type: 'Lista',
+      options: [
+        { value: '.NET 8', effective: 'Utgaende', supportEndsOn: '2026-11-10' },
+        { value: '.NET 9', effective: 'Utgaende', supportEndsOn: '2026-05-12' },
+        { value: '.NET 10', effective: 'Aktuell', supportEndsOn: '2028-11-14' },
+        { value: '.NET Framework 4.8', effective: 'EjSupporterad' },
+      ],
+    },
+  ])
+
+  it('delar upp värdena per rad och sorterar versioner som tal', () => {
+    expect(valuesOf(' .NET 8 \n\n.NET 10')).toEqual(['.NET 8', '.NET 10'])
+    expect(valuesOf(null)).toEqual([])
+    expect(sortValues(['.NET 10', '.NET 8', '.NET 9'])).toEqual(['.NET 8', '.NET 9', '.NET 10'])
+  })
+
+  it('larmet utgår från det värde som först når slutdatum', () => {
+    expect(lifecycleOf(index, 1, '.NET 8\n.NET 9\n.NET 10').value).toBe('.NET 9')
+    expect(lifecycleOf(index, 1, '.NET 8\n.NET Framework 4.8').value).toBe('.NET Framework 4.8')
+    expect(lifecycleOf(index, 1, '.NET 10')).toBeNull()
+    // Ett ensamt värde fungerar som förut.
+    expect(lifecycleOf(index, 1, '.net 8').value).toBe('.NET 8')
+  })
+
+  it('ger varje värde sin option', () => {
+    expect(optionsOf(index, 1, '.NET 8\nOkänt').map((x) => [x.value, x.option?.effective ?? null])).toEqual([
+      ['.NET 8', 'Utgaende'],
+      ['Okänt', null],
+    ])
   })
 })

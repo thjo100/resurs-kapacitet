@@ -105,7 +105,7 @@ public static class ImportExportEndpoints
             foreach (var a in apps.OrderBy(a => a.Name, ApplicationViews.Swedish))
             {
                 var head = new[] { a.Name, a.Team?.Name, a.Object?.Name }
-                    .Concat(fields.Select(f => a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value))
+                    .Concat(fields.Select(f => ApplicationViews.Display(a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value, "; ")))
                     .Concat([a.DevOpsUrl, ContactCell(a, ContactKind.It), ContactCell(a, ContactKind.Verksamhet)]);
                 var assignments = ApplicationViews.OrderedAssignments(a).ToList();
                 foreach (var asg in assignments.DefaultIfEmpty())

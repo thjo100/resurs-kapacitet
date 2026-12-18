@@ -61,7 +61,7 @@ public record DatasetEol(string? Product = null, string? Release = null, bool? P
 /// Lifecycle (v1.9): livscykel för de värden som inte är Aktuell utan slutdatum.
 /// </summary>
 public record DatasetApplicationField(string Name, string? Type = null, bool? ShowInTable = null, List<string>? Options = null,
-    List<DatasetOptionLifecycle>? Lifecycle = null, DatasetEol? Eol = null);
+    List<DatasetOptionLifecycle>? Lifecycle = null, DatasetEol? Eol = null, bool? Multiple = null);
 public record DatasetContact(string Name, string? Role = null, string? Email = null);
 /// <summary>
 /// Applikation (v1.8). Fields: fältnamn → värde (tomt värde tar bort). Kontaktlistorna ersätter dem som finns när de är med.
@@ -512,6 +512,8 @@ public static class JsonImport
         }
         if (f.Type is not null) field.Type = ParseEnum(f.Type, field.Type, errors, $"{label} type");
         if (f.ShowInTable is { } show) field.ShowInTable = show;
+        // Flera värden per applikation (v1.31), bara i listfält. Stängs aldrig av här, så att inga värden försvinner.
+        if (f.Multiple == true && field.Type == ApplicationFieldType.Lista) field.Multiple = true;
         if (f.Eol?.Product is { } fieldProduct)
         {
             var product = fieldProduct.Trim().ToLowerInvariant();
@@ -946,7 +948,7 @@ public static class JsonImport
             allocs,
             fields.Select(f => new DatasetApplicationField(f.Name, f.Type.ToString(), f.ShowInTable,
                 f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList(),
-                LifecycleOf(f), f.EolProduct is null ? null : new DatasetEol(f.EolProduct))).ToList(),
+                LifecycleOf(f), f.EolProduct is null ? null : new DatasetEol(f.EolProduct), f.Multiple ? true : null)).ToList(),
             apps.OrderBy(a => a.Name, ApplicationViews.Swedish).Select(a => new DatasetApplication(a.Name, a.Slug, a.Team?.Name,
                 a.Object?.Name, a.DevOpsUrl, a.Description, a.IsActive,
                 a.FieldValues.Count == 0 ? null : a.FieldValues.OrderBy(v => v.Field!.SortOrder).ToDictionary(v => v.Field!.Name, v => (string?)v.Value),

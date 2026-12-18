@@ -194,7 +194,7 @@ public static class EndOfLifeEndpoints
                     text = Merge(db, field, option, existing, values);
                     break;
                 }
-                foreach (var v in values.Where(v => string.Equals(v.Value, old, StringComparison.OrdinalIgnoreCase))) v.Value = value;
+                foreach (var v in values.Where(v => ApplicationViews.HasValue(v.Value, old))) v.Value = ApplicationViews.ReplaceValue(v.Value, old, value);
                 option.Value = value;
                 text = $"{old} heter nu {value}";
                 if (req.Product is { } p && EndOfLife.IsValidProduct(p))
@@ -234,7 +234,7 @@ public static class EndOfLifeEndpoints
                 {
                     var value = raw!;
                     if (value.Length > ApplicationViews.OptionMaxLength) return Bad($"{value[..20]}… är för långt.");
-                    var fv = values.FirstOrDefault(v => v.ApplicationId == appId && string.Equals(v.Value, old, StringComparison.OrdinalIgnoreCase));
+                    var fv = values.FirstOrDefault(v => v.ApplicationId == appId && ApplicationViews.HasValue(v.Value, old));
                     if (fv is null) continue;
                     var target = field.Options.FirstOrDefault(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
                     if (target is null)
@@ -246,11 +246,11 @@ public static class EndOfLifeEndpoints
                             message = await EndOfLifeSync.LinkAsync(db, client, field, target, prod.Slug,
                                 EndOfLife.DefaultRelease(prod.Slug, ver), ct) ?? message;
                     }
-                    fv.Value = target.Value;
+                    fv.Value = ApplicationViews.ReplaceValue(fv.Value, old, target.Value);
                     parts.Add($"{fv.Application?.Name}: {target.Value}");
                 }
                 text = $"{old} fick version per applikation ({string.Join(", ", parts)})";
-                if (values.All(v => !string.Equals(v.Value, old, StringComparison.OrdinalIgnoreCase)))
+                if (values.All(v => !ApplicationViews.HasValue(v.Value, old)))
                 {
                     field.Options.Remove(option);
                     db.ApplicationFieldOptions.Remove(option);
@@ -271,8 +271,8 @@ public static class EndOfLifeEndpoints
     private static string Merge(AppDbContext db, ApplicationField field, ApplicationFieldOption from, ApplicationFieldOption into,
         List<ApplicationFieldValue> values)
     {
-        var moved = values.Where(v => string.Equals(v.Value, from.Value, StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var v in moved) v.Value = into.Value;
+        var moved = values.Where(v => ApplicationViews.HasValue(v.Value, from.Value)).ToList();
+        foreach (var v in moved) v.Value = ApplicationViews.ReplaceValue(v.Value, from.Value, into.Value);
         // Uppgraderingsuppdrag som pekar på värdet följer med.
         foreach (var a in db.Assignments.Where(a => a.UpgradeOptionId == from.Id)) a.UpgradeOptionId = into.Id;
         field.Options.Remove(from);

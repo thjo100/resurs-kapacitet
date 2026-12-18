@@ -23,7 +23,7 @@ const typeLabel = (t) => TYPES.find((x) => x.value === t)?.label ?? t
 
 const fields = ref(null)
 const selectedId = ref(null)
-const form = reactive({ name: '', type: 'Lista', showInTable: true, eolProduct: '', options: [] })
+const form = reactive({ name: '', type: 'Lista', showInTable: true, multiple: false, eolProduct: '', options: [] })
 const busy = ref(false)
 let keySeq = 0
 
@@ -47,6 +47,7 @@ function select(f) {
     name: f.name,
     type: f.type,
     showInTable: f.showInTable,
+    multiple: !!f.multiple,
     eolProduct: f.eolProduct ?? '',
     options: f.options.map((o) => ({
       key: ++keySeq,
@@ -60,7 +61,7 @@ function select(f) {
 }
 function startNew() {
   selectedId.value = 'new'
-  Object.assign(form, { name: '', type: 'Lista', showInTable: true, eolProduct: '', options: [newOption()] })
+  Object.assign(form, { name: '', type: 'Lista', showInTable: true, multiple: false, eolProduct: '', options: [newOption()] })
 }
 const newOption = () => ({ key: ++keySeq, id: null, value: '', used: 0, lifecycle: 'Aktuell', supportEndsOn: '' })
 const addOption = () => form.options.push(newOption())
@@ -81,6 +82,8 @@ async function save() {
       name: form.name,
       type: form.type,
       showInTable: form.showInTable,
+      // Flera värden per applikation (v1.31), bara för listor.
+      multiple: form.type === 'Lista' && form.multiple,
       // Fältets produkt på endoflife.date (v1.24). Tom text tar bort den.
       eolProduct: selectedId.value !== 'new' && form.type === 'Lista' ? form.eolProduct.trim() : null,
       // Byter ett textfält till lista skickas inga värden: servern gör de värden som redan finns till listans värden.
@@ -332,7 +335,7 @@ async function move(f, d) {
                 {{ issueCount(f) }} otolkade
               </span>
             </span>
-            <span class="muted small">{{ typeLabel(f.type) }}{{ f.eolProduct ? ` · följer ${f.eolProduct}` : '' }} · {{ f.used }} {{ f.used === 1 ? 'applikation' : 'applikationer' }}{{ f.showInTable ? '' : ' · dold kolumn' }}</span>
+            <span class="muted small">{{ typeLabel(f.type) }}{{ f.eolProduct ? ` · följer ${f.eolProduct}` : '' }} · {{ f.used }} {{ f.used === 1 ? 'applikation' : 'applikationer' }}{{ f.multiple ? ' · flera värden' : '' }}{{ f.showInTable ? '' : ' · dold kolumn' }}</span>
           </button>
           <span class="f-move">
             <button type="button" class="btn ghost icon sm" :disabled="i === 0" :aria-label="`Flytta ${f.name} upp`" @click="move(f, -1)"><Icon name="arrow-up" :size="13" /></button>
@@ -364,6 +367,10 @@ async function move(f, d) {
           </label>
         </div>
         <label class="checkbox"><input v-model="form.showInTable" type="checkbox" /> Visas som kolumn i registret</label>
+        <div v-if="form.type === 'Lista'" class="stack tight">
+          <label class="checkbox"><input v-model="form.multiple" type="checkbox" /> En applikation kan ha flera värden</label>
+          <small class="faint">T.ex. ett NuGet-paket som byggs för .NET 8, 9 och 10. Varningen utgår från det värde som först når slutdatum.</small>
+        </div>
         <p v-if="selected && selected.type !== 'Lista' && form.type === 'Lista'" class="faint small">Värdena som applikationerna redan har blir listans värden.</p>
 
         <div v-if="form.type === 'Lista' && selected?.type === 'Lista'" class="eol-field">

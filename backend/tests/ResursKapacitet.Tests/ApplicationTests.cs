@@ -79,6 +79,24 @@ public class TimeCodeRuleTests
     }
 
     [Fact]
+    public void Flera_värden_sparas_ett_per_rad()
+    {
+        Assert.Equal([".NET 8", ".NET 10"], ApplicationViews.ValuesOf(" .NET 8 \n\n.NET 10"));
+        Assert.Equal([".NET 8"], ApplicationViews.ValuesOf(".NET 8"));
+        Assert.Empty(ApplicationViews.ValuesOf(null));
+        Assert.True(ApplicationViews.HasValue(".NET 8\n.NET 10", ".net 10"));
+        Assert.False(ApplicationViews.HasValue(".NET 8\n.NET 10", ".NET 1"));
+        Assert.Equal([".NET 8", ".NET 9", "Vue"], ApplicationViews.SplitValues(" .NET 8 ;.NET 9\r\n.net 8; ; Vue"));
+        Assert.Equal(".NET 10\n.NET 9", ApplicationViews.ReplaceValue(".NET 8\n.NET 9", ".net 8", ".NET 10"));
+        // Finns det nya värdet redan blir det inte två.
+        Assert.Equal(".NET 9", ApplicationViews.ReplaceValue(".NET 8\n.NET 9", ".NET 8", ".NET 9"));
+        Assert.Equal(".NET 8; .NET 9", ApplicationViews.Display(".NET 8\n.NET 9", "; "));
+        Assert.Null(ApplicationViews.Display(""));
+        Assert.Equal([".NET 8", ".NET 9", ".NET 10"],
+            new[] { ".NET 10", ".NET 8", ".NET 9" }.OrderBy(ApplicationViews.NaturalKey, ApplicationViews.Swedish));
+    }
+
+    [Fact]
     public void Applikationens_projektkod_följer_reglerna_för_ProjKod()
     {
         Assert.Null(TimeCodes.AppProjKodError(""));
@@ -564,6 +582,84 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/applications/fields/{fid}")).StatusCode);
         Assert.DoesNotContain((await Get(c, "/api/applications/page/rapporttjanst")).GetProperty("fields").EnumerateArray(),
             f => f.GetProperty("name").GetString() == "Databas");
+    }
+
+    [Fact]
+    public async Task Ett_fält_kan_ha_flera_värden_och_larmet_utgår_från_det_som_först_når_slutdatum()
+    {
+        var c = await Admin();
+        // Ramverk har flera värden från början (v1.31).
+        Assert.True(ByName(await Get(c, "/api/applications/fields"), "Ramverk").GetProperty("multiple").GetBoolean());
+
+        var field = await Send(c, HttpMethod.Post, "/api/applications/fields", new
+        {
+            name = "Målramverk", type = "Lista", multiple = true,
+            options = new object[]
+            {
+                new { value = "Plattform 10", lifecycle = "Aktuell", supportEndsOn = "2099-11-01" },
+                new { value = "Plattform 8", lifecycle = "Aktuell", supportEndsOn = "2098-11-01" },
+                new { value = "Plattform 6", lifecycle = "Utgaende" },
+            },
+        });
+        Assert.True(field.GetProperty("multiple").GetBoolean());
+        var fid = field.GetProperty("id").GetInt32();
+        var opts = field.GetProperty("options").EnumerateArray().ToDictionary(o => o.GetProperty("value").GetString()!, o => o.GetProperty("id").GetInt32());
+
+        var created = await Send(c, HttpMethod.Post, "/api/applications", new
+        {
+            name = "NuGet-paketet", fields = new Dictionary<int, string> { [fid] = "plattform 10; Plattform 6\nPlattform 8; Plattform 10" },
+        });
+        var slug = created.GetProperty("slug").GetString();
+
+        // Värdena står i versionsordning, en gång var och med listans stavning.
+        var list = ByName(await Get(c, "/api/applications"), "NuGet-paketet");
+        Assert.Equal("Plattform 6\nPlattform 8\nPlattform 10", list.GetProperty("fields").GetProperty(fid.ToString()).GetString());
+        var view = ByName((await Get(c, $"/api/applications/page/{slug}")).GetProperty("fields"), "Målramverk");
+        Assert.Equal(["Plattform 6", "Plattform 8", "Plattform 10"],
+            view.GetProperty("values").EnumerateArray().Select(v => v.GetProperty("value").GetString()));
+        // Det strängaste värdet styr larmet.
+        Assert.Equal(opts["Plattform 6"], view.GetProperty("optionId").GetInt32());
+        Assert.Equal("Utgaende", view.GetProperty("lifecycle").GetString());
+        // Varje värde räknas som använt.
+        var fieldDto = ByName(await Get(c, "/api/applications/fields"), "Målramverk");
+        Assert.All(fieldDto.GetProperty("options").EnumerateArray(), o => Assert.Equal(1, o.GetProperty("used").GetInt32()));
+
+        // Utan det utgående värdet styr det som först når slutdatum.
+        var id = list.GetProperty("id").GetInt32();
+        await Send(c, HttpMethod.Put, $"/api/applications/{id}", new { name = "NuGet-paketet", fields = new Dictionary<int, string> { [fid] = "Plattform 8\nPlattform 10" } });
+        view = ByName((await Get(c, $"/api/applications/page/{slug}")).GetProperty("fields"), "Målramverk");
+        Assert.Equal(opts["Plattform 8"], view.GetProperty("optionId").GetInt32());
+        Assert.Equal("2098-11-01", view.GetProperty("supportEndsOn").GetString());
+        Assert.Equal("Plattform 8, Plattform 10", view.GetProperty("value").GetString());
+
+        // Ett nytt namn på ett värde ändras bara i det värdet.
+        await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new
+        {
+            options = new object[]
+            {
+                new { id = opts["Plattform 10"], value = "Plattform 10" },
+                new { id = opts["Plattform 8"], value = "Plattform 8 LTS" },
+                new { id = opts["Plattform 6"], value = "Plattform 6" },
+            },
+        });
+        list = ByName(await Get(c, "/api/applications"), "NuGet-paketet");
+        Assert.Equal("Plattform 8 LTS\nPlattform 10", list.GetProperty("fields").GetProperty(fid.ToString()).GetString());
+        var log = await Get(c, "/api/changes?take=10");
+        Assert.Contains(log.EnumerateArray(), x => x.GetProperty("summary").GetString()!
+            .Contains("Målramverk: Plattform 6, Plattform 8, Plattform 10 → Plattform 8, Plattform 10"));
+
+        // Flera värden går inte att stänga av så länge en applikation har mer än ett.
+        var refused = await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new { multiple = false }, HttpStatusCode.Conflict);
+        Assert.Equal("1 applikation har flera värden i Målramverk. Välj ett värde på dem först.", Detail(refused));
+        await Send(c, HttpMethod.Put, $"/api/applications/{id}", new { name = "NuGet-paketet", fields = new Dictionary<int, string> { [fid] = "Plattform 10" } });
+        var off = await Send(c, HttpMethod.Put, $"/api/applications/fields/{fid}", new { multiple = false });
+        Assert.False(off.GetProperty("multiple").GetBoolean());
+        // Utan flera värden är semikolon en del av värdet, som förut.
+        await Send(c, HttpMethod.Put, $"/api/applications/{id}", new { name = "NuGet-paketet", fields = new Dictionary<int, string> { [fid] = "A; B" } });
+        Assert.Equal("A; B", ByName(await Get(c, "/api/applications"), "NuGet-paketet").GetProperty("fields").GetProperty(fid.ToString()).GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/applications/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await c.DeleteAsync($"/api/applications/fields/{fid}")).StatusCode);
     }
 
     [Fact]
