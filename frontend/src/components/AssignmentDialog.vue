@@ -41,12 +41,7 @@ function toggleDescription(c) {
 if (!codes.value.length) codes.value.push({ ...emptyCode(), isDefault: true })
 const appIds = ref([...(a.applicationIds ?? props.defaults.applicationIds ?? [])])
 const addApp = ref('')
-const otherCodes = computed(() =>
-  (store.planning?.assignments ?? [])
-    .filter((x) => x.id !== props.assignment?.id)
-    .flatMap((x) => (x.timeCodes ?? []).map((c) => ({ ...c, assignmentName: x.name }))),
-)
-const check = computed(() => checkTimeCodes(codes.value, otherCodes.value))
+const check = computed(() => checkTimeCodes(codes.value))
 const shownCodes = computed(() => codes.value.filter((c) => c.projKod || c.vhtKod || c.specKod))
 const preview = computed(() => (check.value.ok ? check.value.codes : []))
 // Utan egen tidkod gäller grund-tidkoden från objektet (v1.12).

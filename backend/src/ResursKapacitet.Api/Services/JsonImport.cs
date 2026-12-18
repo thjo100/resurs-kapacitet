@@ -319,7 +319,7 @@ public static class JsonImport
             if (a.Requester is not null) asg.Requester = a.Requester;
             if (a.Responsible is not null) asg.Responsible = a.Responsible;
             if (a.Description is not null) asg.Description = a.Description;
-            if (a.TimeCodes is not null) ApplyTimeCodes(db, asg, a.TimeCodes, assignments, errors);
+            if (a.TimeCodes is not null) ApplyTimeCodes(db, asg, a.TimeCodes, errors);
             if (a.Upgrade is { } up)
             {
                 var field = fields.FirstOrDefault(f => Same(f.Name, up.Field));
@@ -652,19 +652,12 @@ public static class JsonImport
         return isNew;
     }
 
-    private static void ApplyTimeCodes(AppDbContext db, Assignment asg, List<DatasetTimeCode> list, List<Assignment> assignments, List<string> errors)
+    private static void ApplyTimeCodes(AppDbContext db, Assignment asg, List<DatasetTimeCode> list, List<string> errors)
     {
         var label = $"uppdrag '{asg.Name}' timeCodes";
         var (codes, error) = TimeCodes.Clean(list.Select(c => new TimeCodeRequest(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ?? false, c.Description)));
         if (error is not null) { errors.Add($"{label}: {error}"); return; }
-        foreach (var c in codes)
-        {
-            var other = assignments.FirstOrDefault(a => a != asg &&
-                a.TimeCodes.Any(x => x.ProjKod == c.ProjKod && x.VhtKod == c.VhtKod && x.SpecKod == c.SpecKod));
-            if (other is null) continue;
-            errors.Add($"{label}: tidkoden {TimeCodes.Text(c)} används redan av {other.Name}. En tidkod kan bara höra till ett uppdrag.");
-            return;
-        }
+        // Samma tidkod får finnas på flera uppdrag (v1.33.1).
         TimeCodes.Replace(db, asg, codes);
     }
 

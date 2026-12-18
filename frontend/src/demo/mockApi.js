@@ -2025,13 +2025,9 @@ function cleanCodes(list) {
   out.forEach((c) => (c.isDefault = c === first))
   return out
 }
-// Samma tidkod kan inte finnas på två uppdrag. Rader som finns kvar behåller sitt id: först samma kod och
+// Samma tidkod får finnas på flera uppdrag (v1.33.1). Rader som finns kvar behåller sitt id: först samma kod och
 // beskrivning, sedan samma kod (beskrivningen ändrades).
 function setCodes(a, wanted) {
-  for (const c of wanted) {
-    const other = db.assignments.find((x) => x.id !== a.id && (x.timeCodes ?? []).some((y) => sameCode(y, c)))
-    if (other) fail(`Tidkoden ${codeText(c)} används redan av ${other.name}. En tidkod kan bara höra till ett uppdrag.`, 409)
-  }
   const old = [...(a.timeCodes ?? [])]
   const take = (same) => (w) => {
     const i = old.findIndex((o) => same(o, w))
