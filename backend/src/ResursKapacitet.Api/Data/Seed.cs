@@ -627,6 +627,9 @@ public static class Seed
             p.ReviewedBy = "Pia Planerare";
             p.ReviewNotesHtml = "<p>Bra plan. Vi tittar på testkursen igen i vår.</p>";
         });
+        // Demons rader fanns med när planerna lämnades in, så att inget märks som nytt (v1.32).
+        foreach (var seeded in new[] { anna, lisa })
+            if (seeded is not null) foreach (var row in seeded.Rows) row.AddedAt = seeded.SubmittedAt!.Value.AddDays(-1);
         if (anna is not null) { anna.UpdatedAt = anna.SubmittedAt!.Value; }
         if (lisa is not null) { lisa.UpdatedAt = lisa.ReviewedAt!.Value; }
         // Lisa är intresserad av kursen i async/await.

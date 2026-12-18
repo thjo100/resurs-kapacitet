@@ -143,7 +143,8 @@ public static class CompetencyPlanEndpoints
                     return new PlanListItemDto(r.Id, r.Name, r.Slug ?? "", r.Team?.Name, plan?.Id, status, filled,
                         plan?.Rows.Count ?? 0, plan is null ? 0 : CompetencyPlans.Moves(plan.Rows), next, plan?.SubmittedAt,
                         plan?.ReviewedAt, plan is not null && CompetencyPlans.ChangedAfterReview(plan), accounts.Contains(r.Id),
-                        CompetencyPlans.InScope(current, r));
+                        CompetencyPlans.InScope(current, r), plan is not null && CompetencyPlans.IsReopened(plan),
+                        plan is null ? 0 : CompetencyPlans.NewRows(plan));
                 })
                 .OrderBy(i => i.TeamName ?? "￿", ApplicationViews.Swedish).ThenBy(i => i.Name, ApplicationViews.Swedish).ToList();
             return Results.Ok(new PlanListDto(CompetencyPlans.ToDto(current, today, plans.Count), periodDtos, items));
@@ -321,11 +322,31 @@ public static class CompetencyPlanEndpoints
             if (ctx.Result is { } result) return result;
             var plan = ctx.Plan!;
             if (plan.Status != CompetencyPlanStatus.Utkast) return Problem("Planen är redan inlämnad.");
+            var again = plan.SubmittedAt is not null;
             plan.Status = CompetencyPlanStatus.Inlamnad;
             plan.SubmittedAt = DateTime.UtcNow;
             db.Log(user, CompetencyPlans.EntityType, plan.Id, "Inlämnad",
-                ctx.IsSelf ? $"{ctx.Resource!.Name} lämnade in {plan.Period!.Name}"
-                    : $"{plan.Period!.Name} för {ctx.Resource!.Name} lämnades in", resourceId: plan.ResourceId);
+                ctx.IsSelf ? $"{ctx.Resource!.Name} lämnade in {plan.Period!.Name}{(again ? " igen" : "")}"
+                    : $"{plan.Period!.Name} för {ctx.Resource!.Name} lämnades in{(again ? " igen" : "")}", resourceId: plan.ResourceId);
+            await db.SaveChangesAsync();
+            return Results.Ok(await DtoAsync(db, store, ctx));
+        });
+
+        // Öppna igen (v1.32): en inlämnad plan går tillbaka till Utkast, så att personen kan fylla i det som är nytt och
+        // lämna in igen. Inlämningsdatumet ligger kvar, så att rader som kommit in efter det märks som nya.
+        // En avstämd plan öppnas inte här: samordnaren ångrar avstämningen först.
+        g.MapPost("/reopen", async (string key, int? period, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
+        {
+            var ctx = await LoadAsync(db, user, key, period, create: false, write: true);
+            if (ctx.Result is { } result) return result;
+            var plan = ctx.Plan!;
+            if (plan.Status == CompetencyPlanStatus.Utkast) return Problem("Planen är inte inlämnad.");
+            if (plan.Status == CompetencyPlanStatus.Avstamd) return Problem("Planen är avstämd. Ångra avstämningen först.");
+            plan.Status = CompetencyPlanStatus.Utkast;
+            plan.ReopenedAt = DateTime.UtcNow;
+            db.Log(user, CompetencyPlans.EntityType, plan.Id, "Öppnad igen",
+                ctx.IsSelf ? $"{ctx.Resource!.Name} öppnade {plan.Period!.Name} igen"
+                    : $"{plan.Period!.Name} för {ctx.Resource!.Name} öppnades igen", resourceId: plan.ResourceId);
             await db.SaveChangesAsync();
             return Results.Ok(await DtoAsync(db, store, ctx));
         });
@@ -354,7 +375,9 @@ public static class CompetencyPlanEndpoints
             }
             else
             {
-                plan.Status = plan.SubmittedAt is null ? CompetencyPlanStatus.Utkast : CompetencyPlanStatus.Inlamnad;
+                // Var planen öppnad igen när den stämdes av, blir den ett utkast igen (v1.32).
+                plan.Status = plan.SubmittedAt is null || plan.ReopenedAt > plan.SubmittedAt
+                    ? CompetencyPlanStatus.Utkast : CompetencyPlanStatus.Inlamnad;
                 plan.ReviewedAt = null;
                 plan.ReviewedBy = null;
                 summary = $"Avstämningen av {plan.Period!.Name} för {ctx.Resource!.Name} ångrades";

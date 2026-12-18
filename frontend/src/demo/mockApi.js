@@ -3979,7 +3979,7 @@ function cpSync(plan) {
       const own = plan.rows.find((r) => r.kind === 'Egen' && r.nodeId === k.id)
       if (own) Object.assign(own, { kind, title: k.title, group: group(k) })
       else
-        plan.rows.push({ id: nextId('cpRows'), kind, nodeId: k.id, title: k.title, group: group(k), current: null, target: null, previousCurrent: null, previousTarget: null, howText: null, hindrance: null, hindranceText: null, followUpOn: null, moveStatus: null, followUps: [], sortOrder: 0 })
+        plan.rows.push({ id: nextId('cpRows'), kind, nodeId: k.id, title: k.title, group: group(k), current: null, target: null, previousCurrent: null, previousTarget: null, howText: null, hindrance: null, hindranceText: null, followUpOn: null, moveStatus: null, followUps: [], sortOrder: 0, addedAt: nowIso() })
     }
   }
   sync('Trad', plan.treeId, (n) => n.competencyType || 'Nyckelkompetenser')
@@ -4050,6 +4050,9 @@ function cpCreate(period, resourceId) {
   db.cpPlans.push(plan)
   return plan
 }
+// Nytt sedan inlämningen (v1.32): rader från trädet som kom in efter att planen lämnades in.
+const cpIsNew = (plan, r) => r.kind !== 'Egen' && !!plan.submittedAt && !!r.addedAt && new Date(r.addedAt) > new Date(plan.submittedAt)
+const cpReopened = (p) => p.status === 'Utkast' && !!p.reopenedAt && !!p.submittedAt
 const cpChanged = (p) => p.status === 'Avstamd' && p.reviewedAt && new Date(p.updatedAt) - new Date(p.reviewedAt) > 5000
 // Personens kompetenser som hör till området eller områden under det (v1.25), i personens ordning.
 function cpRowSkills(resource, nodeId, self) {
@@ -4061,7 +4064,7 @@ function cpRowSkills(resource, nodeId, self) {
     return s && ids.has(s.id)
   })
 }
-function cpRowDto(r, resource = null, self = false) {
+function cpRowDto(r, resource = null, self = false, plan = null) {
   const node = r.nodeId ? db.cmNodes.find((n) => n.id === r.nodeId) : null
   const priority = node?.priority ?? null
   return {
@@ -4073,6 +4076,7 @@ function cpRowDto(r, resource = null, self = false) {
     result: planResult(r.previousCurrent, r.previousTarget, r.current),
     followUps: [...(r.followUps ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id),
     skills: cpRowSkills(resource, r.nodeId, self),
+    isNew: !!plan && cpIsNew(plan, r),
   }
 }
 function cpDto(plan, access, self) {
@@ -4104,7 +4108,9 @@ function cpDto(plan, access, self) {
     changedAfterReview: full && cpChanged(plan),
     updatedAt: full ? plan.updatedAt : null,
     updatedBy: full ? plan.updatedBy : null,
-    rows: full ? plan.rows.map((x) => cpRowDto(x, r, self)) : [],
+    rows: full ? plan.rows.map((x) => cpRowDto(x, r, self, plan)) : [],
+    reopenedAt: full ? (plan.reopenedAt ?? null) : null,
+    newRows: full ? plan.rows.filter((x) => cpIsNew(plan, x)).length : 0,
     moves: full ? countMoves(plan.rows) : null,
     goalNow: plan.goalNow,
     goalTomorrow: plan.goalTomorrow,
@@ -4256,6 +4262,8 @@ on('GET', '/api/competency/plans', (q) => {
         changedAfterReview: !!plan && cpChanged(plan),
         hasAccount: db.users.some((u) => u.isActive && u.resourceId === r.id),
         inScope: cpInScope(period, r),
+        reopened: !!plan && cpReopened(plan),
+        newRows: plan ? plan.rows.filter((x) => cpIsNew(plan, x)).length : 0,
       }
     })
     .sort((a, b) => (a.teamName ?? '￿').localeCompare(b.teamName ?? '￿', 'sv') || a.name.localeCompare(b.name, 'sv'))
@@ -4417,8 +4425,17 @@ on('POST', '/api/people/([^/]+)/competency-plan/other-role', (q, b, key) => {
 on('POST', '/api/people/([^/]+)/competency-plan/submit', (q, _, key) => {
   const { r, plan, period, access, self } = cpLoad(key, q, { write: true })
   if (plan.status !== 'Utkast') fail('Planen är redan inlämnad.')
+  const again = plan.submittedAt ? ' igen' : ''
   Object.assign(plan, { status: 'Inlamnad', submittedAt: nowIso() })
-  log('Kompetensplan', plan.id, 'Inlämnad', self ? `${r.name} lämnade in ${period.name}` : `${period.name} för ${r.name} lämnades in`, { resourceId: r.id })
+  log('Kompetensplan', plan.id, 'Inlämnad', self ? `${r.name} lämnade in ${period.name}${again}` : `${period.name} för ${r.name} lämnades in${again}`, { resourceId: r.id })
+  return cpDto(plan, access, self)
+})
+on('POST', '/api/people/([^/]+)/competency-plan/reopen', (q, _, key) => {
+  const { r, plan, period, access, self } = cpLoad(key, q, { write: true })
+  if (plan.status === 'Utkast') fail('Planen är inte inlämnad.')
+  if (plan.status === 'Avstamd') fail('Planen är avstämd. Ångra avstämningen först.')
+  Object.assign(plan, { status: 'Utkast', reopenedAt: nowIso() })
+  log('Kompetensplan', plan.id, 'Öppnad igen', self ? `${r.name} öppnade ${period.name} igen` : `${period.name} för ${r.name} öppnades igen`, { resourceId: r.id })
   return cpDto(plan, access, self)
 })
 on('POST', '/api/people/([^/]+)/competency-plan/review', (q, b, key) => {
@@ -4429,7 +4446,8 @@ on('POST', '/api/people/([^/]+)/competency-plan/review', (q, b, key) => {
     Object.assign(plan, { status: 'Avstamd', submittedAt: plan.submittedAt ?? nowIso(), reviewedAt: nowIso(), reviewedBy: me().displayName })
     log('Kompetensplan', plan.id, 'Avstämd', `${period.name} för ${r.name} stämdes av`, { resourceId: r.id })
   } else {
-    Object.assign(plan, { status: plan.submittedAt ? 'Inlamnad' : 'Utkast', reviewedAt: null, reviewedBy: null })
+    const draft = !plan.submittedAt || (plan.reopenedAt && new Date(plan.reopenedAt) > new Date(plan.submittedAt))
+    Object.assign(plan, { status: draft ? 'Utkast' : 'Inlamnad', reviewedAt: null, reviewedBy: null })
     log('Kompetensplan', plan.id, 'Avstämd', `Avstämningen av ${period.name} för ${r.name} ångrades`, { resourceId: r.id })
   }
   return cpDto(plan, access, self)

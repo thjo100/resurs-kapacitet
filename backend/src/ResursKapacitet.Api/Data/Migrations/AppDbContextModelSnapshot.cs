@@ -801,6 +801,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("PeriodId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ReopenedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ResourceId")
                         .HasColumnType("INTEGER");
 
@@ -864,6 +867,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AddedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("Current")
                         .HasColumnType("INTEGER");

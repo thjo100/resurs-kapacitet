@@ -40,6 +40,10 @@
   --sh-3: 0 12px 32px rgba(16, 24, 40, 0.18);
   --shimmer: rgba(255, 255, 255, 0.4);
   --mark-bg: #fdf1d8;
+  /* Nytt sedan inlämningen (v1.32): egen färg, så att det inte blandas ihop med förflyttningar eller varningar. */
+  --new-bg: #f2ecfe;
+  --new-fg: #5b30b8;
+  --new-bar: #7c4ddb;
   /* Omslag på personsidor: mönster ovanpå vald färg, och text på teamfärg. */
   --cover-line: rgba(255, 255, 255, 0.16);
   --cover-dot: rgba(255, 255, 255, 0.28);
@@ -129,6 +133,9 @@
   --sh-3: 0 12px 32px rgba(0, 0, 0, 0.6);
   --shimmer: rgba(255, 255, 255, 0.06);
   --mark-bg: #3a2c0b;
+  --new-bg: #2a2142;
+  --new-fg: #c9b3ff;
+  --new-bar: #9b7bf0;
   color-scheme: dark;
 }
 
@@ -175,6 +182,9 @@
     --sh-3: 0 12px 32px rgba(0, 0, 0, 0.6);
     --shimmer: rgba(255, 255, 255, 0.06);
     --mark-bg: #3a2c0b;
+    --new-bg: #2a2142;
+    --new-fg: #c9b3ff;
+    --new-bar: #9b7bf0;
     color-scheme: dark;
   }
 }
