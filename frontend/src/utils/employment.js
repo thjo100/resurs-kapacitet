@@ -69,9 +69,10 @@ export function monthPercents(ordinary, periods, year) {
 
 /**
  * Planeringsbar kapacitet per månad, som CapacityCalculator.ForYear. absences = [{ month (1–12), hours }] för året;
- * en avvikelse ersätter det beräknade värdet en månad då resursen är anställd.
+ * en avvikelse ersätter det beräknade värdet en månad då resursen är anställd. planned = resursens planerade frånvaro
+ * (v1.32, [{ month, share }]): det lägsta av månadsfaktorn och andelen på plats används, som på servern.
  */
-export function capacityForYear(r, periods, settings, year, absences = []) {
+export function capacityForYear(r, periods, settings, year, absences = [], planned = []) {
   const full = r.capacityPerMonth ?? settings.standardCapacity
   const ceiling = settings.planningCeilingPercent / 100
   return Array.from({ length: 12 }, (_, i) => {
@@ -79,7 +80,10 @@ export function capacityForYear(r, periods, settings, year, absences = []) {
     if (!isEmployedInMonth(r, year, m)) return 0
     const a = (absences ?? []).find((x) => x.month === m)
     if (a) return a.hours
-    return Math.round(full * monthFactor(r, periods, year, m) * ceiling * (settings.monthFactors?.[i] ?? 1))
+    let factor = settings.monthFactors?.[i] ?? 1
+    const share = (planned ?? []).find((x) => x.month === m)?.share ?? 0
+    if (share > 0) factor = Math.min(factor, Math.max(0, 1 - share))
+    return Math.round(full * monthFactor(r, periods, year, m) * ceiling * factor)
   })
 }
 

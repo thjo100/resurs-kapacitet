@@ -11,7 +11,7 @@ using ResursKapacitet.Api.Data;
 namespace ResursKapacitet.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261218133455_OppnaPlanIgen")]
+    [Migration("20261218141500_OppnaPlanIgen")]
     partial class OppnaPlanIgen
     {
         /// <inheritdoc />

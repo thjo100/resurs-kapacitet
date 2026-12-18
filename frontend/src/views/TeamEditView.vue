@@ -15,6 +15,7 @@ const route = useRoute()
 const router = useRouter()
 const team = ref(null)
 const error = ref(null)
+const leadUser = ref(null) // { userId, candidates, initial }
 const busy = ref(false)
 const form = reactive({ name: '', lead: '', description: '', color: '', slug: '', about: '', orderInfo: '', links: [], hidden: [] })
 
@@ -35,6 +36,13 @@ async function load(slug) {
       hidden: [...t.hiddenSections],
     })
     document.title = `Redigera ${t.name} · PULS`
+    // Teamledarens konto (v1.32), för godkännande av frånvaro.
+    try {
+      const lu = await api.get(`/api/teams/${t.id}/lead-user`)
+      leadUser.value = { ...lu, initial: lu.userId }
+    } catch {
+      leadUser.value = null
+    }
   } catch (e) {
     error.value = e
   }
@@ -67,6 +75,8 @@ async function save() {
   if (slugError.value || form.links.some(linkError)) return toast('Rätta det som är markerat först.', { type: 'error' })
   busy.value = true
   try {
+    if (leadUser.value && leadUser.value.userId !== leadUser.value.initial)
+      await api.put(`/api/teams/${team.value.id}/lead-user`, { userId: leadUser.value.userId })
     const res = await api.put(`/api/teams/${team.value.id}/page`, {
       name: form.name,
       lead: form.lead,
@@ -120,6 +130,14 @@ async function save() {
           <label class="field">
             <span>Teamledare</span>
             <ContactInput v-model="form.lead" :extra="people" :maxlength="100" />
+          </label>
+          <label v-if="leadUser" class="field">
+            <span>Teamledarens konto</span>
+            <select v-model.number="leadUser.userId" class="input">
+              <option :value="null">Inget konto</option>
+              <option v-for="u in leadUser.candidates" :key="u.id" :value="u.id">{{ u.name }}</option>
+            </select>
+            <small class="muted">Godkänner teamets frånvaro och får notiser om den.</small>
           </label>
           <label class="field full">
             <span>Adress</span>

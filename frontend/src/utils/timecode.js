@@ -129,9 +129,9 @@ function partError(name, value, required = true) {
 
 /**
  * Kontrollerar raderna i formuläret. Returnerar ett felmeddelande per rad (null = ok) och de rensade koderna.
- * others: tidkoder på andra uppdrag, [{ projKod, vhtKod, specKod, assignmentName }].
+ * Samma tidkod får finnas på flera uppdrag (v1.33.1), så andra uppdrags koder kontrolleras inte.
  */
-export function checkTimeCodes(rows, others = []) {
+export function checkTimeCodes(rows) {
   const errors = []
   const codes = []
   rows.forEach((r) => {
@@ -150,8 +150,7 @@ export function checkTimeCodes(rows, others = []) {
       partError('SpecKod', c.specKod, false) ??
       (c.label && c.label.length > LABEL_MAX ? `Beskrivningen får vara högst ${LABEL_MAX} tecken.` : null) ??
       (c.description && c.description.length > DESCRIPTION_MAX ? `Anteckningen får vara högst ${DESCRIPTION_MAX} tecken.` : null) ??
-      (codes.some((x) => sameRow(x, c)) ? duplicateError(c) : null) ??
-      ((o) => (o ? `Används redan av ${o.assignmentName}. En tidkod kan bara höra till ett uppdrag.` : null))(others.find((o) => sameCode(o, c)))
+      (codes.some((x) => sameRow(x, c)) ? duplicateError(c) : null)
     errors.push(err)
     if (!err) codes.push(c)
   })

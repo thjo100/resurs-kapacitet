@@ -332,7 +332,7 @@ public static class CompetencyPlanEndpoints
             return Results.Ok(await DtoAsync(db, store, ctx));
         });
 
-        // Öppna igen (v1.32): en inlämnad plan går tillbaka till Utkast, så att personen kan fylla i det som är nytt och
+        // Öppna igen (v1.34): en inlämnad plan går tillbaka till Utkast, så att personen kan fylla i det som är nytt och
         // lämna in igen. Inlämningsdatumet ligger kvar, så att rader som kommit in efter det märks som nya.
         // En avstämd plan öppnas inte här: samordnaren ångrar avstämningen först.
         g.MapPost("/reopen", async (string key, int? period, AppDbContext db, SettingsStore store, ClaimsPrincipal user) =>
@@ -375,7 +375,7 @@ public static class CompetencyPlanEndpoints
             }
             else
             {
-                // Var planen öppnad igen när den stämdes av, blir den ett utkast igen (v1.32).
+                // Var planen öppnad igen när den stämdes av, blir den ett utkast igen (v1.34).
                 plan.Status = plan.SubmittedAt is null || plan.ReopenedAt > plan.SubmittedAt
                     ? CompetencyPlanStatus.Utkast : CompetencyPlanStatus.Inlamnad;
                 plan.ReviewedAt = null;

@@ -45,8 +45,6 @@ describe('tidkoder', () => {
     // Gemener och versaler är samma kod, i alla delar.
     expect(checkTimeCodes([{ projKod: '994144IT', vhtKod: '1' }, { projKod: '994144it', vhtKod: '1' }]).errors[1]).toMatch(/två gånger/)
     expect(checkTimeCodes([{ projKod: '1', vhtKod: 'IT', specKod: 'A' }, { projKod: '1', vhtKod: 'it', specKod: 'a' }]).errors[1]).toMatch(/två gånger/)
-    const others = [{ projKod: '994144IT', vhtKod: 'IT20', specKod: '', assignmentName: 'UppdragX' }]
-    expect(checkTimeCodes([{ projKod: '994144it', vhtKod: 'it20' }], others).errors[0]).toMatch(/UppdragX/)
   })
 
   it('tidkoden kan ha en beskrivning', () => {
@@ -87,17 +85,13 @@ describe('tidkoder', () => {
     expect(r.codes).toHaveLength(1)
   })
 
-  it('hittar dubbletter och koder på andra uppdrag', () => {
-    const others = [{ projKod: '1', vhtKod: '2', specKod: '3', assignmentName: 'UppdragX' }]
-    const r = checkTimeCodes(
-      [
-        { projKod: '1', vhtKod: '2', specKod: '3' },
-        { projKod: '4', vhtKod: '5', specKod: '6' },
-        { projKod: '4', vhtKod: '5', specKod: '6' },
-      ],
-      others,
-    )
-    expect(r.errors[0]).toMatch(/används redan av UppdragX/i)
+  it('hittar dubbletter på samma uppdrag, men samma kod får finnas på andra uppdrag', () => {
+    const r = checkTimeCodes([
+      { projKod: '9997202', vhtKod: '990115' },
+      { projKod: '4', vhtKod: '5', specKod: '6' },
+      { projKod: '4', vhtKod: '5', specKod: '6' },
+    ])
+    expect(r.errors[0]).toBeNull()
     expect(r.errors[2]).toMatch(/två gånger/)
   })
 

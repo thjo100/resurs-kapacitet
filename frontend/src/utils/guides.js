@@ -136,6 +136,24 @@ export const GUIDES = [
         link: { to: '/planering', label: 'Öppna Planering' },
       },
       {
+        title: 'Planera din frånvaro',
+        who: ['sjalv', 'planerare'],
+        text: 'Under Frånvaro i menyn, eller Planera frånvaro i menyn under ditt namn, väljer du typ och period. Dialogen visar dina uppdrag under perioden: stäm av med de ansvariga och bocka för Avstämt. Upp till 3 arbetsdagar godkänns direkt, längre frånvaro godkänns av teamledaren och din chef. Godkänd frånvaro drar ner kapaciteten på Planering. Planerare och admin kan lägga in frånvaro för alla.',
+        link: { to: '/franvaro', label: 'Öppna Frånvaro' },
+      },
+      {
+        title: 'Godkänn frånvaro',
+        who: ['chef', 'planerare'],
+        text: 'Teamledaren (kontot sätts under Redigera teamsidan) och chefen godkänner frånvaro under Att hantera på Översikt. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',
+        link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
+        title: 'Frånvarovyer på Översikt',
+        who: ['planerare'],
+        text: 'Välj Ny frånvarovy på Översikt och ge den ett namn, till exempel Julledigt 2026, en period och team. Vyn visar vilka som är lediga dag för dag och varnar när för få är på plats. Alla fäller ihop eller öppnar vyerna själva.',
+        link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
         title: 'Ändra sysselsättningsgrad i perioder',
         who: ['planerare'],
         text: 'Välj Ändra sysselsättningsgrad… i samma dialog, till exempel 75 % under en föräldraledighet. Förhandsvisningen visar kapacitet och planerat per månad innan du sparar. Den ordinarie graden ändras av admin under Admin › Resurser.',

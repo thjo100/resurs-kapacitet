@@ -99,3 +99,13 @@ describe('markering i planeringen', () => {
     )
   })
 })
+
+describe('planerad frånvaro (v1.32)', () => {
+  it('drar inte av semestern två gånger', () => {
+    const s = { standardCapacity: 160, planningCeilingPercent: 100, monthFactors: [1, 1, 1, 1, 1, 1, 0.25, 1, 1, 1, 1, 1] }
+    const cap = capacityForYear({ employmentPercent: 100 }, [], s, 2027, [], [{ month: 7, share: 0.1 }, { month: 8, share: 0.5 }])
+    expect(cap[6]).toBe(40)
+    expect(cap[7]).toBe(80)
+    expect(cap[8]).toBe(160)
+  })
+})

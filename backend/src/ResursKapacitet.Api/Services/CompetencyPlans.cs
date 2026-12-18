@@ -550,7 +550,7 @@ public static class CompetencyPlans
         p.Status == CompetencyPlanStatus.Avstamd && p.ReviewedAt is { } r && p.UpdatedAt > r.AddSeconds(5);
 
     /// <summary>
-    /// Nytt sedan inlämningen (v1.32): en rad från trädet som kom in i planen efter att den lämnades in, t.ex. en
+    /// Nytt sedan inlämningen (v1.34): en rad från trädet som kom in i planen efter att den lämnades in, t.ex. en
     /// nyckelkompetens som utbildningssamordnaren har lagt till. Egna rader räknas inte. Märket försvinner när planen
     /// lämnas in igen.
     /// </summary>

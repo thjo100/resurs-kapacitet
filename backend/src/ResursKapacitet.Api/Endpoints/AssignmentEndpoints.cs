@@ -248,8 +248,8 @@ public static class AssignmentEndpoints
     }
 
     /// <summary>
-    /// Tidkoder och applikationer från formuläret. Siffror och bokstäver A–Z, ProjKod och VHTKod (SpecKod valfri), och samma tidkod får inte
-    /// finnas på ett annat uppdrag. Null i requesten = lämna orört.
+    /// Tidkoder och applikationer från formuläret. Siffror och bokstäver A–Z, ProjKod och VHTKod (SpecKod valfri). Samma tidkod får finnas
+    /// på flera uppdrag (v1.33.1). Null i requesten = lämna orört.
     /// </summary>
     private static async Task<IResult?> LinksAsync(AppDbContext db, Assignment a, AssignmentRequest req)
     {
@@ -257,7 +257,6 @@ public static class AssignmentEndpoints
         {
             var (codes, error) = TimeCodes.Clean(req.TimeCodes);
             if (error is not null) return Results.Problem(error, statusCode: 400);
-            if (await TimeCodes.ConflictAsync(db, a.Id, codes) is { } conflict) return Results.Problem(conflict, statusCode: 409);
             TimeCodes.Replace(db, a, codes);
         }
         if (req.ApplicationIds is not null)

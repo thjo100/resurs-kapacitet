@@ -20,10 +20,12 @@ public record SettingsDto(
         s.RequireLoginToView, s.ChangeLogRetentionMonths);
 }
 
+/// <summary>LeadUserId (v1.32): teamledarens konto, som godkänner frånvaro.</summary>
 public record TeamDto(int Id, string Name, string? Lead, string? Description, string Color, int SortOrder, bool IsActive,
-    string? Slug = null)
+    string? Slug = null, int? LeadUserId = null)
 {
-    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive, t.Slug);
+    public static TeamDto From(Team t) => new(t.Id, t.Name, t.Lead, t.Description, t.Color, t.SortOrder, t.IsActive, t.Slug,
+        t.LeadUserId);
 }
 
 public record AbsenceDto(int Month, int Hours, string? Reason);
@@ -35,13 +37,16 @@ public record AbsenceDto(int Month, int Hours, string? Reason);
 public record ResourceDto(
     int Id, string Name, int? TeamId, string? Role, ResourceType Type, int? CapacityPerMonth,
     int EmploymentPercent, DateOnly? StartDate, DateOnly? EndDate, bool IsActive, string? Notes, int SortOrder,
-    int[] Capacity, List<AbsenceDto> Absences, string? Slug = null, List<EmploymentPeriodDto>? EmploymentPeriods = null)
+    int[] Capacity, List<AbsenceDto> Absences, string? Slug = null, List<EmploymentPeriodDto>? EmploymentPeriods = null,
+    List<PlannedMonthDto>? PlannedAbsences = null)
 {
+    /// <param name="planned">Planerad frånvaro per månad (v1.32), bara för inloggade.</param>
     public static ResourceDto From(Resource r, int[] capacity, List<AbsenceDto> absences,
-        IEnumerable<EmploymentPeriod>? periods = null, bool includeNotes = false) => new(r.Id, r.Name,
+        IEnumerable<EmploymentPeriod>? periods = null, bool includeNotes = false, List<PlannedMonthDto>? planned = null) => new(r.Id, r.Name,
         r.TeamId, r.Role, r.Type, r.CapacityPerMonth, r.EmploymentPercent, r.StartDate, r.EndDate, r.IsActive,
         r.Notes, r.SortOrder, capacity, absences, r.Slug,
-        Employment.Ordered(periods ?? r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, includeNotes)).ToList());
+        Employment.Ordered(periods ?? r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, includeNotes)).ToList(),
+        planned ?? []);
 }
 
 /// <summary>TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod.</summary>
@@ -78,7 +83,9 @@ public record PlanningDto(
 public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 {
     /// <param name="includeNotes">Ta med anteckningarna på sysselsättningsperioderna (bara för planerare och admin).</param>
-    public async Task<PlanningDto> BuildAsync(int year, CancellationToken ct = default, bool includeNotes = false)
+    /// <param name="includeAbsences">Ta med planerad frånvaro per månad (v1.32, bara för inloggade).</param>
+    public async Task<PlanningDto> BuildAsync(int year, CancellationToken ct = default, bool includeNotes = false,
+        bool includeAbsences = false)
     {
         var settings = await settingsStore.GetAsync(ct);
 
@@ -88,6 +95,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == year).ToListAsync(ct);
         var periods = await db.EmploymentPeriods.AsNoTracking().ToListAsync(ct);
         var periodsBy = periods.ToLookup(p => p.ResourceId);
+        var shares = await Absences.SharesAsync(db, [year], null, ct);
+        var planned = includeAbsences ? await Absences.PlannedForYearAsync(db, year, includeNotes, ct) : [];
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync(ct);
         var assignments = await db.Assignments.AsNoTracking().OrderBy(a => a.Priority).ThenBy(a => a.Name)
             .ToListAsync(ct);
@@ -143,11 +152,11 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             SettingsDto.From(settings),
             teams.Select(TeamDto.From).ToList(),
             resources.Select(r => ResourceDto.From(r,
-                CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id]),
+                CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id], shares.GetValueOrDefault((r.Id, year))),
                 overrides.Where(o => o.ResourceId == r.Id)
                     .OrderBy(o => o.Month)
                     .Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
-                periodsBy[r.Id], includeNotes)).ToList(),
+                periodsBy[r.Id], includeNotes, planned.GetValueOrDefault(r.Id))).ToList(),
             objects.Select(ObjectDto.From).ToList(),
             assignments.Select(a => ToDto(a, totalByAssignment.GetValueOrDefault(a.Id),
                 yearByAssignment.GetValueOrDefault(a.Id), codes.GetValueOrDefault(a.Id) ?? [], appIds.GetValueOrDefault(a.Id) ?? [],

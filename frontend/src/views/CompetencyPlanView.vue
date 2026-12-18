@@ -238,7 +238,7 @@ async function submit() {
   }
 }
 
-// Öppna igen (v1.32): en inlämnad plan blir ett utkast, så att det som är nytt kan fyllas i och lämnas in igen.
+// Öppna igen (v1.34): en inlämnad plan blir ett utkast, så att det som är nytt kan fyllas i och lämnas in igen.
 async function reopen() {
   await flush()
   try {
@@ -526,7 +526,7 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
             </select>
           </label>
         </div>
-        <!-- Nytt sedan inlämningen (v1.32) -->
+        <!-- Nytt sedan inlämningen (v1.34) -->
         <div v-if="full && newRows.length" class="news no-print" role="status">
           <Icon name="sparkles" :size="18" class="news-icon" />
           <div class="news-text">
@@ -945,7 +945,7 @@ const moveRows = computed(() => state.rows.filter((r) => r.isMove && r.id))
   color: var(--warning);
 }
 
-/* Nytt sedan inlämningen (v1.32): en egen färg, en remsa i kanten och märket Ny. */
+/* Nytt sedan inlämningen (v1.34): en egen färg, en remsa i kanten och märket Ny. */
 .news {
   display: flex;
   align-items: center;

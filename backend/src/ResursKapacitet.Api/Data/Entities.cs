@@ -43,6 +43,11 @@ public class Team
     public string? HiddenSections { get; set; }
     public List<Resource> Resources { get; set; } = [];
     public List<TeamLink> Links { get; set; } = [];
+    /// <summary>
+    /// Teamledarens konto (v1.32): godkänner frånvaro och får notiser om teamets frånvaro. Lead är fortfarande namnet
+    /// som visas. Inget främmande nyckelvillkor, så att ett borttaget konto inte tar teamet med sig.
+    /// </summary>
+    public int? LeadUserId { get; set; }
 }
 
 /// <summary>Länk på en teamsida (board, Teams-kanal, wiki …).</summary>
@@ -329,7 +334,7 @@ public class CompetencyPlan
     public int? OtherRoleTreeId { get; set; }
     public CompetencyPlanStatus Status { get; set; } = CompetencyPlanStatus.Utkast;
     public DateTime? SubmittedAt { get; set; }
-    /// <summary>När en inlämnad plan senast öppnades igen (v1.32). SubmittedAt ligger kvar som jämförelse för det som är nytt.</summary>
+    /// <summary>När en inlämnad plan senast öppnades igen (v1.34). SubmittedAt ligger kvar som jämförelse för det som är nytt.</summary>
     public DateTime? ReopenedAt { get; set; }
     public DateTime? ReviewedAt { get; set; }
     public string? ReviewedBy { get; set; }
@@ -374,7 +379,7 @@ public class CompetencyPlanRow
     public DateOnly? FollowUpOn { get; set; }
     public CompetencyMoveStatus? MoveStatus { get; set; }
     public int SortOrder { get; set; }
-    /// <summary>När raden kom in i planen (v1.32). Null på rader från före v1.32. Rader som kommit in efter inlämningen märks som nya.</summary>
+    /// <summary>När raden kom in i planen (v1.34). Null på rader från före v1.34. Rader som kommit in efter inlämningen märks som nya.</summary>
     public DateTime? AddedAt { get; set; }
     public List<CompetencyFollowUp> FollowUps { get; set; } = [];
 }
@@ -532,7 +537,7 @@ public class Assignment
 
 /// <summary>
 /// Tidkod på ett uppdrag: ProjKod, VHTKod och SpecKod. Sparas som text så att nollor först behålls.
-/// En tidkod kan bara höra till ett uppdrag. Standardkoden visas först i listor.
+/// Samma tidkod får finnas på flera uppdrag (v1.33.1). Standardkoden visas först i listor.
 /// </summary>
 public class AssignmentTimeCode
 {
@@ -818,6 +823,8 @@ public class AppSettings
     public DateTime? EndOfLifeLastRun { get; set; }
     public string? EndOfLifeLastRunBy { get; set; }
     public string? EndOfLifeLastResult { get; set; }
+    /// <summary>Planerad frånvaro (v1.32): längre än så här många arbetsdagar kräver godkännande. 0 = all frånvaro.</summary>
+    public int AbsenceApprovalDays { get; set; } = 3;
 
     public double[] GetMonthFactors()
     {
@@ -1063,4 +1070,93 @@ public class SecurityAlert
     public string? RemoteAddress { get; set; }
     public string PrevHash { get; set; } = "";
     public string Hash { get; set; } = "";
+}
+
+// ---------------- Planerad frånvaro (v1.32) ----------------
+// Se docs/plan-franvaro.md. Personen planerar själv. Längre frånvaro godkänns av teamledaren och chefen. Godkänd
+// frånvaro drar ner kapaciteten (Services/CapacityCalculator.cs). Andra än personen, godkännarna, planerare och admin
+// ser bara att personen är ledig, inte typen.
+
+public enum AbsenceStatus { Vantar, Godkand, InteGodkand }
+
+/// <summary>En period då personen är ledig, med första och sista dagen. Halvdagar räknas som en halv arbetsdag.</summary>
+public class Absence
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Typen, en av Absences.Kinds, t.ex. Semester.</summary>
+    public string Kind { get; set; } = "Semester";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public bool HalfDayStart { get; set; }
+    public bool HalfDayEnd { get; set; }
+    /// <summary>Benämning i fritext, t.ex. Sommarsemester.</summary>
+    public string? Label { get; set; }
+    public AbsenceStatus Status { get; set; } = AbsenceStatus.Vantar;
+    /// <summary>Godkänd direkt eftersom den var kortare än gränsen.</summary>
+    public bool AutoApproved { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? CreatedBy { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Den som satte Inte godkänd, när och varför.</summary>
+    public string? DecidedBy { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    public string? DecisionComment { get; set; }
+    public List<AbsenceApproval> Approvals { get; set; } = [];
+    public List<AbsenceCheck> Checks { get; set; } = [];
+}
+
+/// <summary>Ett godkännande: av teamledaren, chefen eller (när ingen av dem finns) en planerare.</summary>
+public class AbsenceApproval
+{
+    public int Id { get; set; }
+    public int AbsenceId { get; set; }
+    public Absence? Absence { get; set; }
+    /// <summary>Teamledare, Chef eller Planerare.</summary>
+    public string Role { get; set; } = "";
+    public int? UserId { get; set; }
+    public string UserName { get; set; } = "";
+    public DateTime At { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Avstämt: personen har pratat med den ansvariga för ett uppdrag som har timmar under frånvaron.</summary>
+public class AbsenceCheck
+{
+    public int Id { get; set; }
+    public int AbsenceId { get; set; }
+    public Absence? Absence { get; set; }
+    public int AssignmentId { get; set; }
+    public bool Done { get; set; }
+    public string? Note { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Notis i Att hantera på Översikt, till ett konto. Försvinner från listan när kontot trycker Sett.</summary>
+public class AbsenceNotice
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int? AbsenceId { get; set; }
+    public string Text { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? SeenAt { get; set; }
+}
+
+/// <summary>Frånvarovy på Översikt, t.ex. Julledigt 2026: en period och vilka team som visas.</summary>
+public class AbsenceView
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    /// <summary>Teamens id, kommaseparerade. Null = alla team.</summary>
+    public string? TeamIds { get; set; }
+    /// <summary>Varna när färre än så här många i ett team är på plats en arbetsdag. Null = ingen varning.</summary>
+    public int? MinPresent { get; set; }
+    /// <summary>Öppen från början. Varje användare kan sedan fälla ihop den själv.</summary>
+    public bool OpenByDefault { get; set; } = true;
+    public bool IsArchived { get; set; }
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
