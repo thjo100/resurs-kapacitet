@@ -242,13 +242,30 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
         </button>
         <Transition name="pop">
           <div v-if="userMenu" class="menu" @mouseleave="userMenu = false">
-            <div class="menu-head">
+            <!-- Namnet leder till den egna personsidan när kontot är kopplat till en person -->
+            <RouterLink
+              v-if="store.me.resourceSlug"
+              class="menu-head menu-head-link"
+              :to="`/person/${store.me.resourceSlug}`"
+              title="Till din personsida"
+              @click="userMenu = false"
+            >
+              <strong>{{ store.me.displayName }}</strong>
+              <span class="muted small">{{ store.me.userName }} · {{ roleLabel(store.me, ROLES) }}</span>
+            </RouterLink>
+            <div v-else class="menu-head">
               <strong>{{ store.me.displayName }}</strong>
               <span class="muted small">{{ store.me.userName }} · {{ roleLabel(store.me, ROLES) }}</span>
             </div>
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}`" @click="userMenu = false">
               <Icon name="user" :size="16" /> Min sida
             </RouterLink>
+            <div v-else class="menu-note">
+              <span class="menu-note-title"><Icon name="user" :size="16" /> Min sida</span>
+              <span class="muted small">Ditt konto är inte kopplat till någon person ännu, så du har ingen egen sida.</span>
+              <RouterLink v-if="hasRole('Admin')" class="small" to="/admin/anvandare" @click="userMenu = false">Koppla under Admin › Användare</RouterLink>
+              <span v-else class="muted small">Be en admin koppla kontot.</span>
+            </div>
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
               <Icon name="target" :size="16" /> Min kompetensplan
             </RouterLink>
@@ -508,6 +525,29 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
   padding: 8px 10px 10px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 4px;
+}
+.menu-head-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.menu-head-link:hover {
+  background: var(--surface-2);
+}
+.menu-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.menu-note-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
 }
 .menu-item {
   display: flex;
