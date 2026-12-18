@@ -78,12 +78,37 @@ export function lifecycleIndex(fields) {
   return map
 }
 
-/** Värdets option om den inte är aktuell, annars null. */
+/**
+ * Värdena i ett fältvärde från servern. Ett fält med flera värden (v1.31), t.ex. Ramverk för ett NuGet-paket som
+ * byggs för .NET 8, 9 och 10, har dem ett per rad.
+ */
+export const valuesOf = (value) =>
+  String(value ?? '')
+    .split('\n')
+    .map((v) => v.trim())
+    .filter(Boolean)
+
+/** Sorterar värden som servern gör: tal jämförs som tal, så .NET 8 kommer före .NET 10. */
+export const sortValues = (values) => [...values].sort(new Intl.Collator('sv', { numeric: true, sensitivity: 'base' }).compare)
+
+/**
+ * Värdets option om den inte är aktuell, annars null. Har fältet flera värden gäller det som först når slutdatum:
+ * strängast livscykel, sedan tidigast supportslut.
+ */
 export function lifecycleOf(index, fieldId, value) {
-  if (!value) return null
-  const o = index.get(fieldId)?.get(String(value).toLowerCase())
-  return o && o.effective && o.effective !== 'Aktuell' ? o : null
+  const field = index.get(fieldId)
+  let worst = null
+  for (const v of valuesOf(value)) {
+    const o = field?.get(v.toLowerCase())
+    if (!o || !o.effective || o.effective === 'Aktuell') continue
+    if (!worst || lcRank(o.effective) > lcRank(worst.effective) ||
+      (lcRank(o.effective) === lcRank(worst.effective) && (o.supportEndsOn ?? '9999') < (worst.supportEndsOn ?? '9999'))) worst = o
+  }
+  return worst
 }
+
+/** Varje värde med sin option (eller null), för att visa en livscykel per värde. */
+export const optionsOf = (index, fieldId, value) => valuesOf(value).map((v) => ({ value: v, option: index.get(fieldId)?.get(v.toLowerCase()) ?? null }))
 
 /**
  * Varningstext för en applikation med tekniska val som inte längre supporteras:

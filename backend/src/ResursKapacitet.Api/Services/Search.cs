@@ -170,7 +170,7 @@ public static class Search
             var codes = linked.SelectMany(x => TimeCodes.Ordered(x.TimeCodes)).Select(TimeCodes.Text)
                 .Concat(linked.Select(x => TimeCodes.Inherited(x, x.ObjectId is { } xo ? objectBy.GetValueOrDefault(xo) : null)?.Text).OfType<string>())
                 .Distinct().ToList();
-            var tech = app.FieldValues.OrderBy(v => v.Field!.SortOrder).Select(v => $"{v.Field!.Name}: {v.Value}");
+            var tech = app.FieldValues.OrderBy(v => v.Field!.SortOrder).Select(v => $"{v.Field!.Name}: {ApplicationViews.Display(v.Value)}");
             candidates.Add(new Candidate("applikation", app.Id, app.Name,
                 string.Join(" · ", new[] { team?.Name, obj?.Name }.Where(s => s is not null)),
                 $"/applikationer/{app.Slug}",

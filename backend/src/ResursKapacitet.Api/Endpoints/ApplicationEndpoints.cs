@@ -30,15 +30,22 @@ public record FieldOptionDto(int Id, string Value, int Used, OptionLifecycle Lif
     DateTime? EolSyncedAt = null, DateTime? EolChangedAt = null, DateOnly? EolPreviousEndsOn = null, bool EolIgnore = false,
     string? Issue = null, string? IssueHint = null);
 
-/// <summary>EolProduct (v1.24): produkten på endoflife.date för hela fältet.</summary>
+/// <summary>EolProduct (v1.24): produkten på endoflife.date för hela fältet. Multiple (v1.31): flera värden per applikation.</summary>
 public record ApplicationFieldDto(
     int Id, string Name, ApplicationFieldType Type, bool ShowInTable, int SortOrder, int Used, List<FieldOptionDto> Options,
-    string? EolProduct = null);
+    string? EolProduct = null, bool Multiple = false);
 
-/// <summary>Ett fält på applikationssidan. För listfält även värdets livscykel som den gäller i dag (v1.9).</summary>
+/// <summary>Ett av värdena i ett listfält på applikationssidan, med livscykeln som den gäller i dag.</summary>
+public record AppFieldValueViewDto(string Value, int? OptionId = null, OptionLifecycle? Lifecycle = null,
+    DateOnly? SupportEndsOn = null, string? LifecycleText = null, string? EolRef = null, DateTime? EolSyncedAt = null);
+
+/// <summary>
+/// Ett fält på applikationssidan. För listfält även värdets livscykel som den gäller i dag (v1.9). Har fältet flera
+/// värden (v1.31) står de i Values, och livscykeln överst är den som först når slutdatum.
+/// </summary>
 public record AppFieldViewDto(int FieldId, string Name, ApplicationFieldType Type, string? Value, int? OptionId = null,
     OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null, string? LifecycleText = null,
-    string? EolRef = null, DateTime? EolSyncedAt = null);
+    string? EolRef = null, DateTime? EolSyncedAt = null, bool Multiple = false, List<AppFieldValueViewDto>? Values = null);
 
 public record AppContactDto(int Id, ContactKind Kind, string Name, string? Role, string? Email);
 
@@ -71,10 +78,10 @@ public record ApplicationRequest(
 /// </summary>
 public record FieldOptionRequest(int? Id, string? Value, OptionLifecycle? Lifecycle = null, DateOnly? SupportEndsOn = null);
 
-/// <summary>EolProduct (v1.24): null lämnar fältets produkt orörd, tom text tar bort den.</summary>
+/// <summary>EolProduct (v1.24): null lämnar fältets produkt orörd, tom text tar bort den. Multiple (v1.31): null lämnar det orört.</summary>
 public record ApplicationFieldRequest(
     string? Name, ApplicationFieldType? Type = null, bool? ShowInTable = null, List<FieldOptionRequest>? Options = null,
-    string? EolProduct = null);
+    string? EolProduct = null, bool? Multiple = null);
 
 /// <summary>Applikationsregistret: /api/applications och fälten som admin styr.</summary>
 public static class ApplicationEndpoints
@@ -204,16 +211,27 @@ public static class ApplicationEndpoints
         }).RequireAuthorization("Planner");
     }
 
-    private static AppFieldViewDto FieldView(ApplicationField f, string? value, DateOnly today)
+    private static AppFieldViewDto FieldView(ApplicationField f, string? stored, DateOnly today)
     {
-        var option = f.Type == ApplicationFieldType.Lista && value is not null
-            ? f.Options.FirstOrDefault(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase))
-            : null;
-        if (option is null) return new AppFieldViewDto(f.Id, f.Name, f.Type, value);
-        var effective = Lifecycles.Effective(option, today);
-        var eolRef = option.EolPaused ? null : EndOfLifeSync.RefOf(option, f);
-        return new AppFieldViewDto(f.Id, f.Name, f.Type, value, option.Id, effective, option.SupportEndsOn,
-            Lifecycles.Describe(effective, option.SupportEndsOn, today), eolRef, eolRef is null ? null : option.EolSyncedAt);
+        if (f.Type != ApplicationFieldType.Lista || stored is null) return new AppFieldViewDto(f.Id, f.Name, f.Type, stored);
+        var values = ApplicationViews.ValuesOf(stored).Select(v =>
+        {
+            var option = f.Options.FirstOrDefault(o => string.Equals(o.Value, v, StringComparison.OrdinalIgnoreCase));
+            if (option is null) return (View: new AppFieldValueViewDto(v), Option: (ApplicationFieldOption?)null);
+            var effective = Lifecycles.Effective(option, today);
+            var eolRef = option.EolPaused ? null : EndOfLifeSync.RefOf(option, f);
+            return (View: new AppFieldValueViewDto(v, option.Id, effective, option.SupportEndsOn,
+                Lifecycles.Describe(effective, option.SupportEndsOn, today), eolRef, eolRef is null ? null : option.EolSyncedAt), Option: (ApplicationFieldOption?)option);
+        }).ToList();
+        // Larmet utgår från det värde som först når slutdatum: strängast livscykel, sedan tidigast supportslut.
+        var first = values.Where(x => x.Option is not null)
+            .OrderByDescending(x => x.View.Lifecycle).ThenBy(x => x.View.SupportEndsOn ?? DateOnly.MaxValue).Select(x => x.View)
+            .FirstOrDefault();
+        var text = ApplicationViews.Display(stored);
+        var list = f.Multiple || values.Count > 1 ? values.Select(x => x.View).ToList() : null;
+        if (first is null) return new AppFieldViewDto(f.Id, f.Name, f.Type, text, Multiple: f.Multiple, Values: list);
+        return new AppFieldViewDto(f.Id, f.Name, f.Type, text, first.OptionId, first.Lifecycle, first.SupportEndsOn,
+            first.LifecycleText, first.EolRef, first.EolSyncedAt, f.Multiple, list);
     }
 
     /// <summary>Läsbar bild av en applikation, fält för fält, för ändringsloggen.</summary>
@@ -227,7 +245,7 @@ public static class ApplicationEndpoints
         ("DevOps", a.DevOpsUrl),
         ("Projektkod", a.ProjKod),
         ("Aktiv", a.IsActive ? "ja" : "nej"),
-        .. fields.Select(f => (f.Name, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value)),
+        .. fields.Select(f => (f.Name, ApplicationViews.Display(a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value))),
         ("Kontaktpersoner IT", ApplicationViews.Names(a.Contacts, ContactKind.It)),
         ("Kontaktpersoner verksamheten", ApplicationViews.Names(a.Contacts, ContactKind.Verksamhet)),
         ("Uppdrag", string.Join(", ", a.Assignments.Select(x => assignments.GetValueOrDefault(x.AssignmentId)).OfType<string>()
@@ -376,6 +394,7 @@ public static class ApplicationEndpoints
             var field = new ApplicationField
             {
                 Name = name, Type = req.Type ?? ApplicationFieldType.Lista, ShowInTable = req.ShowInTable ?? true,
+                Multiple = (req.Type ?? ApplicationFieldType.Lista) == ApplicationFieldType.Lista && req.Multiple == true,
                 SortOrder = all.Count == 0 ? 1 : all.Max(f => f.SortOrder) + 1,
             };
             if (field.Type == ApplicationFieldType.Lista && OptionError(field, req.Options, []) is { } err)
@@ -401,9 +420,15 @@ public static class ApplicationEndpoints
             var type = req.Type ?? field.Type;
             var values = await db.ApplicationFieldValues.Where(v => v.FieldId == id).ToListAsync();
             var log = new List<string>();
+            var multiple = type == ApplicationFieldType.Lista && (req.Multiple ?? field.Multiple);
+            // Flera värden kan bara stängas av när ingen applikation har mer än ett (v1.31).
+            if (field.Multiple && !multiple && values.Count(v => ApplicationViews.ValuesOf(v.Value).Count > 1) is var many and > 0)
+                return Results.Problem($"{many} {(many == 1 ? "applikation har" : "applikationer har")} flera värden i {field.Name}. " +
+                                       "Välj ett värde på dem först.", statusCode: 409);
             var diff = ChangeLog.Diff(("Namn", field.Name, name),
                 ("Typ", ApplicationViews.FieldTypeNames[field.Type], ApplicationViews.FieldTypeNames[type]),
-                ("Kolumn i registret", field.ShowInTable, req.ShowInTable ?? field.ShowInTable));
+                ("Kolumn i registret", field.ShowInTable, req.ShowInTable ?? field.ShowInTable),
+                ("Flera värden", field.Multiple, multiple));
             if (diff.Length > 0) log.Add(diff);
 
             if (type == ApplicationFieldType.Lista && req.Options is not null)
@@ -414,7 +439,7 @@ public static class ApplicationEndpoints
             else if (type == ApplicationFieldType.Lista && field.Type != ApplicationFieldType.Lista)
             {
                 // Från text till lista: värdena som redan finns blir listans värden.
-                foreach (var v in values.Select(v => v.Value).Where(v => v.Length <= ApplicationViews.OptionMaxLength)
+                foreach (var v in values.SelectMany(v => ApplicationViews.ValuesOf(v.Value)).Where(v => v.Length <= ApplicationViews.OptionMaxLength)
                              .DistinctBy(v => v.ToLowerInvariant()).Order(ApplicationViews.Swedish))
                     if (field.Options.All(o => !string.Equals(o.Value, v, StringComparison.OrdinalIgnoreCase)))
                         field.Options.Add(new ApplicationFieldOption { Value = v, SortOrder = field.Options.Count + 1 });
@@ -423,6 +448,7 @@ public static class ApplicationEndpoints
             field.Name = name;
             field.Type = type;
             field.ShowInTable = req.ShowInTable ?? field.ShowInTable;
+            field.Multiple = multiple;
 
             // Produkten för hela fältet (v1.24). Värdena hämtas direkt, så att datumen syns.
             var productChanged = false;
@@ -498,7 +524,7 @@ public static class ApplicationEndpoints
         {
             // Finns samma text kvar som nytt värde räknas det inte som borttaget.
             if (wanted.Any(w => w.Existing is null && string.Equals(w.Value, r.Value, StringComparison.OrdinalIgnoreCase))) continue;
-            var used = values.Count(v => string.Equals(v.Value, r.Value, StringComparison.OrdinalIgnoreCase));
+            var used = values.Count(v => ApplicationViews.HasValue(v.Value, r.Value));
             if (used > 0)
                 return $"Värdet {r.Value} används av {used} {(used == 1 ? "applikation" : "applikationer")} och kan inte tas bort. Byt värde på dem först.";
         }
@@ -521,7 +547,8 @@ public static class ApplicationEndpoints
             if (existing.Value != v)
             {
                 log?.Add($"{existing.Value} → {v}");
-                foreach (var val in values.Where(x => x.Value == existing.Value)) val.Value = v;
+                foreach (var val in values.Where(x => ApplicationViews.HasValue(x.Value, existing.Value)))
+                    val.Value = ApplicationViews.ReplaceValue(val.Value, existing.Value, v);
                 existing.Value = v;
             }
             var before = Lifecycles.LogText(existing.Lifecycle, existing.SupportEndsOn);
@@ -584,12 +611,12 @@ public static class ApplicationEndpoints
                         var effective = Lifecycles.Effective(o, today);
                         var issue = review.GetValueOrDefault(o.Id);
                         return new FieldOptionDto(o.Id, o.Value,
-                            own.Count(v => string.Equals(v.Value, o.Value, StringComparison.OrdinalIgnoreCase)),
+                            own.Count(v => ApplicationViews.HasValue(v.Value, o.Value)),
                             o.Lifecycle, o.SupportEndsOn, effective, Lifecycles.Describe(effective, o.SupportEndsOn, today),
                             o.EolProduct, o.EolRelease, EndOfLifeSync.RefOf(o, f), o.EolPaused, o.EolSyncedAt, o.EolChangedAt,
                             o.EolPreviousEndsOn, o.EolIgnore, issue?.Kind, issue is null ? null : Hint(issue));
                     })
-                    .ToList(), f.EolProduct);
+                    .ToList(), f.EolProduct, f.Multiple);
         }).ToList();
     }
 }

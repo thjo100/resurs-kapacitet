@@ -9,6 +9,7 @@ import { isValidSlug, slugify } from '../utils/richtext.js'
 import { STATUS } from '../utils/format.js'
 import { appProjKodError, defaultCode, DESCRIPTION_MAX } from '../utils/timecode.js'
 import { confirmDialog } from '../components/dialogs.js'
+import { sortValues } from '../utils/lifecycle.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
@@ -35,6 +36,9 @@ const form = reactive({
   projKodDescription: '',
   isActive: true,
   values: {},
+  // Fält med flera värden (v1.31): fält-id → lista med värden, och det som skrivs i rutan för att lägga till.
+  multi: {},
+  adding: {},
   contacts: { It: [], Verksamhet: [] },
   assignmentIds: [],
 })
@@ -48,6 +52,8 @@ async function load() {
       app.value = null
       Object.assign(form, { name: '', slug: '', teamId: route.query.team ? Number(route.query.team) : null, objectId: null, devOpsUrl: '', description: '', projKod: '', projKodDescription: '', isActive: true })
       form.values = {}
+      form.multi = {}
+      form.adding = {}
       form.contacts = { It: [], Verksamhet: [] }
       form.assignmentIds = []
     } else {
@@ -66,6 +72,8 @@ async function load() {
         isActive: a.isActive,
       })
       form.values = Object.fromEntries(a.fields.map((f) => [f.fieldId, f.value ?? '']))
+      form.multi = Object.fromEntries(a.fields.map((f) => [f.fieldId, f.values?.map((v) => v.value) ?? (f.value ? [f.value] : [])]))
+      form.adding = {}
       form.contacts = {
         It: a.contacts.filter((c) => c.kind === 'It').map((c) => ({ key: ++keySeq, name: c.name, role: c.role ?? '', email: c.email ?? '' })),
         Verksamhet: a.contacts.filter((c) => c.kind === 'Verksamhet').map((c) => ({ key: ++keySeq, name: c.name, role: c.role ?? '', email: c.email ?? '' })),
@@ -110,6 +118,20 @@ const isNewOption = (f) => {
   const v = (form.values[f.id] ?? '').trim().toLowerCase()
   return f.type === 'Lista' && v && !f.options.some((o) => o.value.toLowerCase() === v)
 }
+// Flera värden (v1.31): välj i listan eller skriv ett nytt och tryck Enter.
+const chosen = (f) => form.multi[f.id] ?? []
+const optionMatch = (f, text) => f.options.find((o) => o.value.toLowerCase() === text.trim().toLowerCase())
+function addValue(f, text = form.adding[f.id] ?? '') {
+  const v = text.trim()
+  if (!v) return
+  const value = optionMatch(f, v)?.value ?? v
+  if (!chosen(f).some((x) => x.toLowerCase() === value.toLowerCase())) form.multi[f.id] = sortValues([...chosen(f), value])
+  form.adding[f.id] = ''
+}
+// Ett val i listan läggs till direkt, ett nytt värde när man trycker Enter.
+const pickValue = (f) => optionMatch(f, form.adding[f.id] ?? '') && addValue(f)
+const removeValue = (f, value) => (form.multi[f.id] = chosen(f).filter((x) => x !== value))
+const isNewMulti = (f) => chosen(f).some((v) => !optionMatch(f, v))
 const addContact = (kind) => form.contacts[kind].push({ key: ++keySeq, name: '', role: '', email: '' })
 
 async function save() {
@@ -129,7 +151,9 @@ async function save() {
       projKod: form.projKod,
       projKodDescription: form.projKodDescription,
       isActive: form.isActive,
-      fields: Object.fromEntries(fields.value.map((f) => [f.id, (form.values[f.id] ?? '').trim() || null])),
+      fields: Object.fromEntries(
+        fields.value.map((f) => [f.id, f.multiple && f.type === 'Lista' ? chosen(f).join('\n') || null : (form.values[f.id] ?? '').trim() || null]),
+      ),
       contacts: ['It', 'Verksamhet'].flatMap((kind) =>
         form.contacts[kind].filter((c) => c.name.trim() || c.role.trim() || c.email.trim()).map((c) => ({ kind, name: c.name, role: c.role, email: c.email })),
       ),
@@ -268,7 +292,30 @@ function onAssignmentSaved(saved) {
         </header>
         <div v-if="!fields.length" class="card-body muted">Det finns inga fält i registret.</div>
         <div v-else class="card-body form-grid">
-          <label v-for="f in fields" :key="f.id" class="field">
+          <template v-for="f in fields" :key="f.id">
+          <div v-if="f.type === 'Lista' && f.multiple" class="field" role="group" :aria-labelledby="`multi-${f.id}`">
+            <span :id="`multi-${f.id}`">{{ f.name }} <span class="faint xs">· flera värden</span></span>
+            <div v-if="chosen(f).length" class="tags multi-tags">
+              <span v-for="v in chosen(f)" :key="v" class="tag removable">
+                {{ v }}
+                <button type="button" :aria-label="`Ta bort ${v}`" :title="`Ta bort ${v}`" @click="removeValue(f, v)"><Icon name="x" :size="12" /></button>
+              </span>
+            </div>
+            <input
+              v-model="form.adding[f.id]"
+              class="input"
+              :list="`opts-${f.id}`"
+              maxlength="100"
+              :placeholder="chosen(f).length ? 'Lägg till fler' : 'Välj eller skriv'"
+              :aria-label="`Lägg till värde i ${f.name}`"
+              @input="pickValue(f)"
+              @keydown.enter.prevent="addValue(f)"
+              @blur="addValue(f)"
+            />
+            <datalist :id="`opts-${f.id}`"><option v-for="o in f.options.filter((o) => !chosen(f).includes(o.value))" :key="o.id" :value="o.value" /></datalist>
+            <small v-if="isNewMulti(f)" class="faint">Nya värden läggs till i listan.</small>
+          </div>
+          <label v-else class="field">
             <span>{{ f.name }}</span>
             <template v-if="f.type === 'Lista'">
               <input v-model="form.values[f.id]" class="input" :list="`opts-${f.id}`" maxlength="100" placeholder="Välj eller skriv" />
@@ -280,6 +327,7 @@ function onAssignmentSaved(saved) {
               <small v-if="fieldError(f)" class="danger-text">{{ fieldError(f) }}</small>
             </template>
           </label>
+          </template>
         </div>
       </section>
 
@@ -449,5 +497,8 @@ function onAssignmentSaved(saved) {
   .asg-row {
     flex-wrap: wrap;
   }
+}
+.multi-tags {
+  margin-bottom: 6px;
 }
 </style>

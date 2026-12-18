@@ -250,16 +250,16 @@ public class EndOfLifeSyncTests(EolApiFactory factory) : EolTestBase(factory), I
 
         var before = await Get(admin, "/api/applications/endoflife/status");
         Assert.Equal(JsonValueKind.Null, before.GetProperty("lastRun").ValueKind);
-        Assert.Equal(8, before.GetProperty("linked").GetInt32());
+        Assert.Equal(9, before.GetProperty("linked").GetInt32());
 
         // .NET 8 har fått ett nytt datum på endoflife.date (12 nov i stället för 10 nov). Resten är som förut.
         var status = await Send(admin, HttpMethod.Post, "/api/applications/endoflife/sync", null);
         var result = status.GetProperty("lastResult");
         Assert.Equal("Administratör", status.GetProperty("lastRunBy").GetString());
-        Assert.Equal(8, result.GetProperty("checked").GetInt32());
+        Assert.Equal(9, result.GetProperty("checked").GetInt32());
         Assert.Equal(4, result.GetProperty("products").GetInt32());
         Assert.Equal(1, result.GetProperty("newDates").GetInt32());
-        Assert.Equal(7, result.GetProperty("unchanged").GetInt32());
+        Assert.Equal(8, result.GetProperty("unchanged").GetInt32());
         Assert.Equal(0, result.GetProperty("failed").GetInt32());
         var change = result.GetProperty("changes")[0];
         Assert.Equal(".NET 8", change.GetProperty("label").GetString());
@@ -275,7 +275,7 @@ public class EndOfLifeSyncTests(EolApiFactory factory) : EolTestBase(factory), I
         // Ändringsloggen har en läsbar rad.
         var log = await Get(admin, "/api/changes?take=5");
         Assert.Contains(log.EnumerateArray(), e => e.GetProperty("summary").GetString()!
-            .StartsWith("Livscykeln hämtades från endoflife.date: 8 värden kontrollerade, 1 nytt datum"));
+            .StartsWith("Livscykeln hämtades från endoflife.date: 9 värden kontrollerade, 1 nytt datum"));
 
         // Sammanfattningen finns kvar vid nästa visning.
         var again = await Get(admin, "/api/applications/endoflife/status");
@@ -286,7 +286,7 @@ public class EndOfLifeSyncTests(EolApiFactory factory) : EolTestBase(factory), I
         try
         {
             var down = (await Send(admin, HttpMethod.Post, "/api/applications/endoflife/sync", null)).GetProperty("lastResult");
-            Assert.Equal(8, down.GetProperty("failed").GetInt32());
+            Assert.Equal(9, down.GetProperty("failed").GetInt32());
             Assert.Equal(0, down.GetProperty("newDates").GetInt32());
             Assert.Contains("Datumet från förra hämtningen gäller", down.GetProperty("errors")[0].GetProperty("reason").GetString());
             Assert.Equal("2026-11-12", (await Option(admin, "Ramverk", ".NET 8")).GetProperty("supportEndsOn").GetString());
@@ -302,7 +302,7 @@ public class EndOfLifeSyncTests(EolApiFactory factory) : EolTestBase(factory), I
 
         var paused = (await Send(admin, HttpMethod.Post, "/api/applications/endoflife/sync", null)).GetProperty("lastResult");
         Assert.Equal(1, paused.GetProperty("paused").GetInt32());
-        Assert.Equal(7, paused.GetProperty("checked").GetInt32());
+        Assert.Equal(8, paused.GetProperty("checked").GetInt32());
         Assert.Equal(0, paused.GetProperty("newDates").GetInt32());
         Assert.Equal("2026-11-10", (await Option(admin, "Ramverk", ".NET 8")).GetProperty("supportEndsOn").GetString());
     }

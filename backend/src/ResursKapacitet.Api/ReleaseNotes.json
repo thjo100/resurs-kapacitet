@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.31.0",
+    "date": "2026-12-18",
+    "title": "Flera ramverk per applikation",
+    "items": [
+      { "type": "new", "text": "En applikation kan ha flera ramverk, till exempel ett NuGet-paket som byggs för .NET 8, 9 och 10. Varje version visas med sin egen livscykel, och varningen utgår från den version som först når slutdatum. Admin kan slå på flera värden för andra listfält under Admin › Applikationsfält." }
+    ]
+  },
+  {
     "version": "1.30.2",
     "date": "2026-12-18",
     "title": "Till din egen sida från namnet",

@@ -92,15 +92,52 @@ public static partial class ApplicationViews
     }
 
     /// <summary>
-    /// Sätter ett fältvärde. Tomt värde tar bort det. I ett listfält läggs ett nytt värde till i listan.
+    /// Värdena i ett sparat fältvärde. Ett fält med flera värden (v1.31) sparar dem ett per rad i samma rad i
+    /// databasen, så ett vanligt fält ger ett värde.
+    /// </summary>
+    public static List<string> ValuesOf(string? stored) =>
+        (stored ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>Om det sparade fältvärdet innehåller värdet (stora och små bokstäver räknas som samma).</summary>
+    public static bool HasValue(string? stored, string value) =>
+        ValuesOf(stored).Any(v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Sparade värden ihop, i den form de sparas.</summary>
+    public static string JoinValues(IEnumerable<string> values) =>
+        string.Join('\n', values.DistinctBy(v => v.ToLowerInvariant()));
+
+    /// <summary>Byter ett värde mot ett annat i ett sparat fältvärde. Finns det nya redan blir det inte två.</summary>
+    public static string ReplaceValue(string stored, string old, string replacement) =>
+        JoinValues(ValuesOf(stored).Select(v => string.Equals(v, old, StringComparison.OrdinalIgnoreCase) ? replacement : v));
+
+    /// <summary>Läsbar text för ändringsloggen, sökningen och exporten: "A, B" (eller med vald avgränsare).</summary>
+    public static string? Display(string? stored, string separator = ", ") =>
+        ValuesOf(stored) is { Count: > 0 } list ? string.Join(separator, list) : null;
+
+    /// <summary>Sorteringsnyckel där tal jämförs som tal: .NET 8 före .NET 10.</summary>
+    public static string NaturalKey(string value) => Digits().Replace(value, m => m.Value.PadLeft(8, '0'));
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex Digits();
+
+    /// <summary>Värden ur en cell eller ett formulär: ett per rad eller avgränsade med semikolon.</summary>
+    public static List<string> SplitValues(string? raw) =>
+        (raw ?? "").Split(['\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Clean).OfType<string>().DistinctBy(v => v.ToLowerInvariant()).ToList();
+
+    /// <summary>
+    /// Sätter ett fältvärde. Tomt värde tar bort det. I ett listfält läggs ett nytt värde till i listan. Ett fält med
+    /// flera värden (v1.31) tar emot dem ett per rad eller avgränsade med semikolon.
     /// Returnerar ett fel om värdet inte går att använda.
     /// </summary>
     public static string? SetValue(AppDbContext db, Application app, ApplicationField field, string? raw, List<string>? addedOptions = null)
     {
-        var value = Clean(raw);
+        var parts = field is { Type: ApplicationFieldType.Lista, Multiple: true }
+            ? SplitValues(raw)
+            : Clean(raw) is { } single ? [single] : [];
         // Nya fält (från importen) har inget id ännu, så de jämförs på objektet.
         var existing = app.FieldValues.FirstOrDefault(v => v.Field == field || (field.Id != 0 && v.FieldId == field.Id));
-        if (value is null)
+        if (parts.Count == 0)
         {
             if (existing is not null)
             {
@@ -110,23 +147,33 @@ public static partial class ApplicationViews
             return null;
         }
 
+        string value;
         switch (field.Type)
         {
             case ApplicationFieldType.Lista:
-                if (value.Length > OptionMaxLength) return $"{field.Name}: värdet får vara högst {OptionMaxLength} tecken.";
-                var option = field.Options.FirstOrDefault(o => string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
-                if (option is null)
+                var chosen = new List<string>();
+                foreach (var part in parts)
                 {
-                    option = new ApplicationFieldOption { Value = value, SortOrder = field.Options.Count + 1 };
-                    field.Options.Add(option);
-                    addedOptions?.Add($"{field.Name}: {value}");
+                    if (part.Length > OptionMaxLength) return $"{field.Name}: värdet får vara högst {OptionMaxLength} tecken.";
+                    var option = field.Options.FirstOrDefault(o => string.Equals(o.Value, part, StringComparison.OrdinalIgnoreCase));
+                    if (option is null)
+                    {
+                        option = new ApplicationFieldOption { Value = part, SortOrder = field.Options.Count + 1 };
+                        field.Options.Add(option);
+                        addedOptions?.Add($"{field.Name}: {part}");
+                    }
+                    chosen.Add(option.Value);
                 }
-                value = option.Value;
+                // Flera värden står i versionsordning, så att t.ex. .NET 8, 9 och 10 alltid står likadant.
+                value = JoinValues(chosen.OrderBy(NaturalKey, Swedish));
+                if (value.Length > ValueMaxLength) return $"{field.Name}: för många värden (högst {ValueMaxLength} tecken sammanlagt).";
                 break;
             case ApplicationFieldType.Lank:
+                value = parts[0];
                 if (!IsLink(value)) return $"{field.Name}: länken måste börja med https://, http:// eller mailto:.";
                 break;
             default:
+                value = parts[0];
                 if (value.Length > ValueMaxLength) return $"{field.Name}: värdet får vara högst {ValueMaxLength} tecken.";
                 break;
         }

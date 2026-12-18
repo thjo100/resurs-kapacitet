@@ -10,7 +10,7 @@ import { highlight } from '../utils/search.js'
 import Icon from '../components/Icon.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
-import { LC_CLASS, LC_ICON, LC_NAMES, lifecycleIndex, lifecycleOf } from '../utils/lifecycle.js'
+import { LC_CLASS, LC_ICON, LC_NAMES, lifecycleIndex, lifecycleOf, optionsOf, valuesOf } from '../utils/lifecycle.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -152,8 +152,10 @@ const groups = computed(() => {
       for (const x of a.assignments) add(x.id, x.name, null, r)
     } else {
       const id = Number(groupBy.value.slice(1))
-      const v = a.fields[id]
-      add(v ?? '', v ?? 'Inget värde', null, r)
+      const values = valuesOf(a.fields[id])
+      if (!values.length) add('', 'Inget värde', null, r)
+      // Har applikationen flera värden (v1.31) syns den i varje grupp, som med uppdragen.
+      for (const v of values) add(v.toLowerCase(), v, null, r)
     }
   }
   const coll = new Intl.Collator('sv')
@@ -171,6 +173,9 @@ const inactiveCount = computed(() => (apps.value ?? []).filter((a) => !a.isActiv
 const outdatedCount = computed(() => (apps.value ?? []).filter((a) => (a.isActive || showInactive.value) && outdatedFieldsOf(a).length).length)
 const colCount = computed(() => 1 + visible.value.size + extraFields.value.length)
 const fieldValue = (a, f) => a.fields[f.id]
+// Varje värde för sig (v1.31): ett fält som Ramverk kan ha .NET 8, 9 och 10, var och en med sin livscykel.
+const cellValues = (a, f) =>
+  optionsOf(lcIndex.value, f.id, a.fields[f.id]).map((x) => ({ ...x, lc: x.option?.effective && x.option.effective !== 'Aktuell' ? x.option.effective : null }))
 const mark = (text) => highlight(text, q.value.trim())
 </script>
 
@@ -286,10 +291,17 @@ const mark = (text) => highlight(text, q.value.trim())
                 <td v-for="f in visibleFields" :key="f.id">
                   <template v-if="fieldValue(r.a, f)">
                     <a v-if="f.type === 'Lank'" :href="fieldValue(r.a, f)" target="_blank" rel="noopener noreferrer" class="ellipsis">{{ fieldValue(r.a, f) }}</a>
-                    <span v-else-if="lcOf(r.a, f)" class="val lc" :class="LC_CLASS[lcOf(r.a, f).effective]" :title="lcOf(r.a, f).text">
-                      <span><template v-for="(p, i) in mark(fieldValue(r.a, f))" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
-                      <Icon :name="LC_ICON[lcOf(r.a, f).effective]" :size="12" />
-                      <span class="sr-only">({{ LC_NAMES[lcOf(r.a, f).effective] }})</span>
+                    <span v-else-if="f.type === 'Lista'" class="vals">
+                      <template v-for="x in cellValues(r.a, f)" :key="x.value">
+                        <span v-if="x.lc" class="val lc" :class="LC_CLASS[x.lc]" :title="x.option.text">
+                          <span><template v-for="(p, i) in mark(x.value)" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+                          <Icon :name="LC_ICON[x.lc]" :size="12" />
+                          <span class="sr-only">({{ LC_NAMES[x.lc] }})</span>
+                        </span>
+                        <span v-else class="val">
+                          <template v-for="(p, i) in mark(x.value)" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
+                        </span>
+                      </template>
                     </span>
                     <span v-else class="val">
                       <template v-for="(p, i) in mark(fieldValue(r.a, f))" :key="i"><mark v-if="p.mark">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
@@ -465,6 +477,13 @@ tr.inactive td {
   padding: var(--sp-6) var(--sp-4);
   text-align: center;
   color: var(--text-muted);
+}
+/* Flera värden i samma cell (v1.31), t.ex. .NET 8, .NET 9 och .NET 10. */
+.vals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .lc-legend {
   display: flex;
