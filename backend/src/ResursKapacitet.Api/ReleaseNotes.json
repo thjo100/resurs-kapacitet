@@ -8,11 +8,19 @@
     ]
   },
   {
+    "version": "1.30.3",
+    "date": "2026-12-18",
+    "title": "Kortare nyheter",
+    "items": [
+      { "type": "improved", "text": "Nyheterna är kortare och beskriver vad som är nytt på en mer övergripande nivå." }
+    ]
+  },
+  {
     "version": "1.30.2",
     "date": "2026-12-18",
     "title": "Till din egen sida från namnet",
     "items": [
-      { "type": "improved", "text": "Menyn under ditt namn uppe till höger: klicka på namnet överst i menyn eller på Min sida för att komma till din personsida. Om kontot inte är kopplat till någon person står det varför Min sida saknas, och en admin får en länk till Admin › Användare där kopplingen görs." }
+      { "type": "improved", "text": "Klicka på ditt namn i menyn uppe till höger för att komma till din personsida. Saknas kopplingen till en person står det varför." }
     ]
   },
   {
@@ -20,7 +28,7 @@
     "date": "2026-12-17",
     "title": "Rollerna under Admin › Användare",
     "items": [
-      { "type": "fix", "text": "Admin › Användare: tabellen över roller visar inte längre Kommer vid Kompetensmatris och kurser och Andras kompetensplaner och planperioder, som finns sedan länge. Texten under tabellen nämner tilläggsrollen Funktionschef." }
+      { "type": "fix", "text": "Rolltabellen under Admin › Användare visar rätt för alla roller." }
     ]
   },
   {
@@ -28,8 +36,8 @@
     "date": "2026-12-16",
     "title": "Kom igång",
     "items": [
-      { "type": "new", "text": "Kom igång i menyn (för inloggade): korta guider för Planering och resurser, Kapacitet, Kompetensmatris och kompetensplaner och Medarbetarsamtal. Stegen som gäller din roll är markerade, och Visa bara det som gäller mig döljer resten." },
-      { "type": "new", "text": "Fliken Roller förklarar grundrollerna och tilläggsrollerna Utbildningssamordnare och Funktionschef, och visar vilka roller du har." }
+      { "type": "new", "text": "Kom igång i menyn: korta guider för planering, kapacitet, kompetens och medarbetarsamtal, med det som gäller din roll markerat." },
+      { "type": "new", "text": "Fliken Roller förklarar rollerna och visar vilka du har." }
     ]
   },
   {
@@ -37,20 +45,18 @@
     "date": "2026-12-16",
     "title": "Appen heter nu PULS",
     "items": [
-      { "type": "new", "text": "Resurs & Kapacitet heter nu PULS: Planering, Uppdrag, Lärande, Samtal. Namnet syns i menyn och på fliken i webbläsaren. Allt annat fungerar som förut." }
+      { "type": "new", "text": "Resurs & Kapacitet heter nu PULS: Planering, Uppdrag, Lärande, Samtal. Allt annat fungerar som förut." }
     ]
   },
   {
     "version": "1.28.0",
     "date": "2026-12-16",
-    "title": "Medarbetarsamtal och säkerhetslarm",
+    "title": "Medarbetarsamtal",
     "items": [
-      { "type": "new", "text": "Medarbetarsamtal: medarbetaren och chefen förbereder sig var för sig och delar när de är klara. Underlaget hämtas automatiskt: uppdragen förra året med timmar, beläggningen per månad, kompetensplanen, önskemålen och förra årets överenskommelser. Medarbetaren bedömer uppdragen 1–5 och kan dölja rader för chefen." },
-      { "type": "new", "text": "I samtalet ser båda varandras svar, skriver gemensamma anteckningar och överenskommelser med ansvarig, datum och status, och klickar Vi är överens. Överenskommelserna syns på personsidan, bara för personen och chefen. Checklistan för chefen har bisysslor och säkerhetssamtal." },
-      { "type": "new", "text": "Mina medarbetare för funktionschefen: starta samtal, se status och signaler, och snitt för mående i funktionen när minst tre har delat. Exportera ett samtal som mejl, Excel eller utskrift, med eller utan mående." },
-      { "type": "new", "text": "Ny tilläggsroll Funktionschef. Planerare och admin sätter chef på personsidan under Fakta. Byts chefen under ett pågående samtal får den nya chefen åtkomst först när medarbetaren säger ja." },
-      { "type": "new", "text": "Säkerhetslarm på Översikt: försök att öppna någon annans samtal, kontoändringar som medarbetaren inte kände till, fem misslyckade inloggningar, lösenord i stället för SSO och ändrade loggar syns direkt i rött. Funktionschefen ser detaljerna, admin ser händelsen utan samtalsdetaljer. Larmen går inte att ta bort, och ett försök att ta bort ett larm blir ett nytt larm." },
-      { "type": "new", "text": "Så skyddas medarbetarsamtalen förklarar de sex skyddslagren: bara ni två, låsta deltagare, kontoändringar låser samtalet, logg med kontrollsummor, krypterat innehåll och inget i appens ändringslogg. Servern behöver en krypteringsnyckel, se README." }
+      { "type": "new", "text": "Medarbetarsamtal: medarbetaren och chefen förbereder sig var för sig, går igenom underlaget tillsammans och skriver överenskommelser som följs upp." },
+      { "type": "new", "text": "Mina medarbetare ger funktionschefen en överblick över samtalen i funktionen. Ett samtal kan exporteras." },
+      { "type": "new", "text": "Ny tilläggsroll Funktionschef. Chefen sätts på personsidan." },
+      { "type": "new", "text": "Samtalen är skyddade och når bara medarbetaren och chefen. Ovanliga händelser visas som larm på Översikt för de som berörs." }
     ]
   },
   {
@@ -58,7 +64,7 @@
     "date": "2026-12-15",
     "title": "Ändrad sysselsättning syns i planeringen",
     "items": [
-      { "type": "new", "text": "Planering: en månad där en resurs har en annan sysselsättningsgrad än den ordinarie får en blå prick i beläggningscellen. Håll över cellen för att se månadens grad, den ordinarie och perioden med anteckning." }
+      { "type": "new", "text": "Planeringen markerar månader där en resurs har en annan sysselsättningsgrad än den ordinarie." }
     ]
   },
   {
@@ -66,11 +72,8 @@
     "date": "2026-12-15",
     "title": "Logga in med SSO",
     "items": [
-      { "type": "new", "text": "Inloggningssidan har knappen Logga in med SSO när admin har ställt in en OpenID Connect-leverantör. Lösenordsinloggningen finns kvar under Logga in med lösenord." },
-      { "type": "new", "text": "Första SSO-inloggningen kopplas till kontot med samma e-post, annars skapas ett nytt konto. Ett nytt konto får rollen från gruppen hos leverantören, och sedan ändras rollen under Admin › Användare som förut." },
-      { "type": "new", "text": "Admin › Användare: kolumnen visar vilka som loggar in med SSO och deras e-post. Koppla ihop med ett SSO-konto ger ett befintligt konto SSO-inloggningen och behåller roll, historik och personsida. Det nya kontot blir inaktivt. Koppla bort SSO tar bort kopplingen." },
-      { "type": "new", "text": "Admin › Inställningar: Inloggning med SSO visar leverantören, omdirigerings-URI:n, grupperna och om hemligheten är satt. Inställningarna görs på servern, se README." },
-      { "type": "new", "text": "Logga ut loggar ut även hos leverantören när man har loggat in med SSO. Byt lösenord visas bara för konton som har ett lösenord." }
+      { "type": "new", "text": "Det går att logga in med organisationens gemensamma inloggning (SSO). Lösenordsinloggningen finns kvar." },
+      { "type": "new", "text": "Admin kan koppla befintliga konton till SSO så att roller och historik behålls." }
     ]
   },
   {
@@ -78,10 +81,8 @@
     "date": "2026-12-15",
     "title": "Kompetenserna i kompetensmatrisens struktur",
     "items": [
-      { "type": "new", "text": "Kompetensväljaren på Redigera min sida: Bläddra bland alla grupperas efter kompetensmatrisen, med en grupp per nyckelkompetens och en rad per område. Det som inte hör till matrisen ligger sist, per kategori, och knappen Kategori visar den gamla grupperingen. Förslagen medan man skriver visar området, t.ex. Vue · Frontend/klient › Ramverk." },
-      { "type": "new", "text": "Admin › Kompetenser: kolumnen Område i kompetensmatrisen och filtret Inte kopplade. Områdena väljs i dialogen för en kompetens. Det är samma koppling som Kopplade kompetenser på ett område, och ändringen skrivs i ändringsloggen." },
-      { "type": "new", "text": "Kompetensplanen: varje rad visar de kompetenser personen har valt som hör till nyckelkompetensen eller områden under den, som underlag när man sätter Nu och Mål. Ingen nivå räknas fram ur dem." },
-      { "type": "new", "text": "Personsidan: med fem kompetenser eller fler grupperas de under nyckelkompetenserna i matrisen, med Övrigt sist. Varje kompetens visar sitt område när man håller över den." }
+      { "type": "new", "text": "Kompetenskatalogen följer kompetensmatrisens struktur, både när du väljer kompetenser, i kompetensplanen och på personsidan." },
+      { "type": "new", "text": "Admin › Kompetenser visar vilket område i matrisen varje kompetens hör till." }
     ]
   },
   {
@@ -89,11 +90,8 @@
     "date": "2026-12-14",
     "title": "Livscykel från endoflife.date",
     "items": [
-      { "type": "new", "text": "Admin › Applikationsfält: knappen Hämta från endoflife.date hämtar supportdatumen för de kopplade värdena. Bredvid knappen står när någon senast hämtade och vem, och efteråt visas hur många värden som kontrollerades, fick nytt datum, ändrade livscykel och inte gick att hämta, med en rad per ändring." },
-      { "type": "new", "text": "Ett värde kopplas till en produkt och version på endoflife.date med Koppla i kolumnen Källa, med förslag utifrån värdets namn. Ett fält kan också följa en produkt, till exempel Node-version som följer nodejs, och då kopplas varje version av sig själv." },
-      { "type": "new", "text": "Ett nytt datum från endoflife.date gäller direkt och skrivs i ändringsloggen. Kortet Ändrat på endoflife.date visar vad som flyttats, och Ta över och behåll sparar det gamla datumet. Ändrar du ett hämtat datum för hand tar du över det värdet, och Koppla igen lämnar tillbaka det." },
-      { "type": "new", "text": "Se över värden: värden som inte går att tolka markeras (dubblett, namnet, version saknas, två tekniker, okänd) med förslag att byta namn, slå ihop, ange version per applikation eller koppla. Inget ändras förrän du trycker Använd, och allt skrivs i ändringsloggen." },
-      { "type": "new", "text": "Applikationssidan och översikten visar när ett datum kommer från endoflife.date. JSON-importen och exporten tar med kopplingarna." }
+      { "type": "new", "text": "Supportdatum för teknik kan hämtas från endoflife.date, så att livscykeln hålls aktuell." },
+      { "type": "new", "text": "Se över värden hittar dubbletter och oklara värden i applikationsfälten och föreslår hur de rättas." }
     ]
   },
   {
@@ -101,10 +99,8 @@
     "date": "2026-12-14",
     "title": "Flytta in egna rader i kompetensmatrisen",
     "items": [
-      { "type": "new", "text": "Kompetensplanen: utbildningssamordnare och admin kan flytta in en egen rad i trädet med knappen bredvid raden. Raden blir ett nytt område i kompetensmatrisen, med prioritet och gärna som nyckelkompetens, eller kopplas till ett område som redan finns." },
-      { "type": "new", "text": "Blir området en nyckelkompetens i planens träd flyttar raden upp bland nyckelkompetenserna, och Nu, Mål, Hur når jag dit? och uppföljningarna följer med. Egna rader med samma namn i andra planer, i planperioder som inte är stängda, kopplas också, så att ingen får samma rad två gånger." },
-      { "type": "new", "text": "En egen rad som är kopplad till ett område som inte är nyckelkompetens står kvar under Egna rader, men får områdets namn och prioritet. Görs området till nyckelkompetens senare flyttar raden upp." },
-      { "type": "fix", "text": "Kompetensplanen: en kompetenstyp delas inte längre i två grupper när en nyckelkompetens ligger sist i trädet." }
+      { "type": "new", "text": "Egna rader i kompetensplanen kan flyttas in i kompetensmatrisen, och planerna med samma rad följer med." },
+      { "type": "fix", "text": "Kompetensplanen grupperar kompetenstyperna rätt." }
     ]
   },
   {
@@ -112,10 +108,8 @@
     "date": "2026-12-14",
     "title": "Önskemål i planeringen",
     "items": [
-      { "type": "new", "text": "Tilldela uppdrag: för planerare visas önskemålen från kompetensplanerna som matchar uppdraget, till exempel Vill göra mer: Vue (Vue 3 i Ärendehantering) eller Vill göra mindre: .NET. Önskemålen matchas mot uppdragets applikationer, deras teknik i applikationsregistret och uppdragets namn, och kompetensernas andra stavningar räknas med." },
-      { "type": "new", "text": "Listan med resurser i Tilldela uppdrag visar önskemålen bredvid namnet och sorteras så att de som vill göra mer av det uppdraget har kommer först. Sorteringen kan stängas av." },
-      { "type": "new", "text": "Teamsidan har kortet Teamets önskemål för planerare och admin: vad teamet vill göra mer och mindre av, vill hjälpa till att bygga upp och kan hålla kurser i, och vilken roll var och en vill utvecklas mot." },
-      { "type": "new", "text": "Utvecklare: planerare och admin kan filtrera på Vill göra mer av, till exempel /utvecklare?villmer=Vue. Märkena under Vill göra mer på teamsidan leder dit." }
+      { "type": "new", "text": "Önskemålen från kompetensplanerna syns när uppdrag tilldelas, så att den som vill göra mer av något kommer först." },
+      { "type": "new", "text": "Teamsidan visar teamets önskemål, och Utvecklare kan filtreras på vad man vill göra mer av." }
     ]
   },
   {
@@ -123,15 +117,9 @@
     "date": "2026-12-14",
     "title": "Uppföljning och översikt för utbildningssamordnaren",
     "items": [
-      { "type": "new", "text": "Sidan Kompetensplaner har nya flikar: Planperioden (status per person och team), Att följa upp (förflyttningar vars uppföljning har passerat eller infaller inom 14 dagar, med Lägg till uppföljning direkt i listan), Flera vill samma, Sårbarheter, Matris och Hinder." },
-      { "type": "new", "text": "Flera vill samma: områden där minst 3 vill höja sig, med de som har sagt att de kan hålla kurs och knappen Skapa kurs. Där syns också hur många som vill mot en annan roll. Gränsen och antalet dagar för Att följa upp ändras under Kompetensmatris › Inställningar." },
-      { "type": "new", "text": "Sårbarheter: nyckelkompetenser med prioritet Hög eller Medel där högst en person har nivå 4 eller mer, nu och efter de planerade förflyttningarna, till exempel när den enda experten vill trappa ned." },
-      { "type": "new", "text": "Matris: personer mot nyckelkompetenser med Nu → Mål, färgad efter nivån, med filter på team och kompetenstyp och en summering med antal på nivå 4 eller mer och förväntad nivå. Exportera till Excel ger filen Kompetensmatris med flikarna Sammanfattning, Matris, Planer och Uppföljningar." },
-      { "type": "new", "text": "Kompetensmatrisen har linser. Behov och täckning visar hur många som har områdets kopplade kompetenser och markerar områden med prioritet Hög eller Medel och högst en person. Nivåer visar fördelningen av Nu och hur många som vill höja sig: samordnare och admin ser vilka, planerare bara siffrorna och först när minst 3 har svarat." },
-      { "type": "new", "text": "Jag är intresserad på kurser: den som är inloggad och kopplad till en person kan anmäla intresse. Alla ser antalet, och samordnaren ser vilka." },
-      { "type": "new", "text": "I kompetensplanen visas Kursen passar din förflyttning på rader som ska höjas när det finns en kommande kurs i området." },
-      { "type": "improved", "text": "Översikten: Att hålla koll på visar för utbildningssamordnaren uppföljningar som har passerat, planer som inte är inlämnade och områden där flera vill höja sig. Ett nytt kort visar kommande kurser." },
-      { "type": "improved", "text": "Sökningen hittar områden i kompetensmatrisen och kurser. En träff öppnar området eller kursen i matrisen." }
+      { "type": "new", "text": "Sidan Kompetensplaner har fått överblick för utbildningssamordnaren: status per person och team, uppföljningar, områden där flera vill höja sig och sårbarheter." },
+      { "type": "new", "text": "Matrisvy med export till Excel, och linser i kompetensmatrisen för behov och nivåer." },
+      { "type": "new", "text": "Intresseanmälan på kurser, och tips i kompetensplanen när en kurs passar." }
     ]
   },
   {
@@ -139,14 +127,9 @@
     "date": "2026-12-14",
     "title": "Min kompetensplan",
     "items": [
-      { "type": "new", "text": "Min kompetensplan: varje utvecklare fyller i sin plan på sin personsida (länken Min kompetensplan i användarmenyn). Nyckelkompetenserna i kompetensmatrisen blir rader med Nu och Mål 0–5, nivåtexten under, förväntad nivå efter prioriteten och förändringen (Liten, Medel eller Stor ökad kunskap). Allt sparas automatiskt." },
-      { "type": "new", "text": "En rad där Mål skiljer sig från Nu är en förflyttning. Den får fältet Hur når jag dit?, ett datum för uppföljning, status (Planerad, Pågår, Klar, Pausad, Struken), vad som kan stå i vägen och förslag på delområden och kurser i matrisen. Uppföljningar skrivs i en logg på raden. Upp till 5 egna rader och rader mot en annan roll kan läggas till." },
-      { "type": "new", "text": "Önskemål: mål på 6 månader, 1–2 år och 5–10 år, roll att utvecklas mot, vad jag inte vill jobba med, vill göra mindre eller mer av, vill hjälpa till att bygga upp och kurser jag kan hålla. Önskemålen syns också för planerare, resten av planen bara för personen, utbildningssamordnare och admin." },
-      { "type": "new", "text": "Mina anteckningar: privata anteckningar på planen, som bara du ser. De hamnar inte i ändringsloggen och följer bara med i Excel-filen när du själv exporterar." },
-      { "type": "new", "text": "Lämna in, Markera som avstämd och anteckningar från avstämningen. Appen frågar innan en plan lämnas in med förflyttningar utan Hur eller med fler förflyttningar än rekommenderat. Nästa planperiod tar med målen, önskemålen och egna rader, och visar förra målet med Uppnått, Delvis eller Inte uppnått." },
-      { "type": "new", "text": "Ny sida Kompetensplaner för utbildningssamordnare och admin: alla planer i planperioden med status, ifyllda rader, förflyttningar och nästa uppföljning, och fliken Planperioder där perioder skapas, stängs och öppnas igen, med instruktion, sista dag, rekommenderat antal förflyttningar, resurstyper och team." },
-      { "type": "new", "text": "Exportera till Excel: planen som en .xlsx-fil med flikarna Kompetensplan, Önskemål, Uppföljning, Avstämning och Nivåskala, färdig att skriva ut. Skriv ut finns också direkt i webbläsaren." },
-      { "type": "improved", "text": "Personsidan visar ett kort med kompetensplanen för den som får se den. Ändringsloggen visar rader om kompetensplaner bara för personen själv, utbildningssamordnare och admin, och bara att planen ändrades, inte vad." }
+      { "type": "new", "text": "Min kompetensplan: varje utvecklare sätter nuläge och mål mot kompetensmatrisen, planerar hur målen nås och skriver önskemål." },
+      { "type": "new", "text": "Utbildningssamordnaren följer alla planer och planperioder på sidan Kompetensplaner." },
+      { "type": "new", "text": "Planen kan exporteras till Excel och skrivas ut." }
     ]
   },
   {
@@ -154,14 +137,9 @@
     "date": "2026-12-14",
     "title": "Kompetensmatrisen flyttar in",
     "items": [
-      { "type": "new", "text": "Ny sida Kompetensmatris i menyn. Trädet visas som en karta med sök, zoom, Expandera alla och Fäll ihop. Finns flera träd väljs de i en meny. Läget Lista visar trädet som en indragen lista, också för skärmläsare, och på mobil visas alltid listan." },
-      { "type": "new", "text": "Ett klick på en ruta öppnar en panel med beskrivning, länkar, prioritet med förväntad nivå, nyckelkompetens och kompetenstyp, kopplade kompetenser med antal personer, fokusområde med områdesansvariga och kommande kurser." },
-      { "type": "new", "text": "Utbildningssamordnare och admin ändrar matrisen: + lägger till ett underområde direkt i trädet (klistra in flera rader för att lägga till många), pilarna eller dra och släpp flyttar, och pennan öppnar dialogen med prioritet (Hög, Medel, Låg, Ingen), beskrivning, länkar, nyckelkompetens med kompetenstyp, kopplade kompetenser från katalogen och fokusområde. En nyckelkompetens kan inte ligga under en annan." },
-      { "type": "new", "text": "Kod-vyn (F7) visar trädet som text med indrag. Tab och Skift+Tab ändrar nivån, [Hög], [Medel] och [Låg] sätter prioritet, och [1], [2], [3] fungerar också. Innan något sparas visas vad som ändras, och appen frågar innan områden tas bort. Områden som byter namn eller flyttas behåller beskrivning, kopplingar och kurser." },
-      { "type": "new", "text": "Kurser: etikett på rutan och en remsa överst med kommande kurser. Popupen har Anslut i Teams, Lägg till i kalender (.ics) och Tidigare kurser. Kursledaren kan vara fritext eller en person, som då länkas till personsidan." },
-      { "type": "new", "text": "Fliken Inställningar på sidan: texterna för nivåerna 0–5 och kompetenstyperna (från start Kärnkompetens och Breddkompetens). En typ som byter namn ändras på alla områden." },
-      { "type": "new", "text": "Admin › Import och export: Kompetensmatris (JSON från den gamla appen). Förhandsvisningen visar antal områden och kurser, hur prioriteterna översätts (1 Hög, 2 Medel, 3 Låg) och noderna Områdesansvarig med förslag på fokusområde. Importen kan köras igen utan dubbletter." },
-      { "type": "improved", "text": "JSON-exporten och importen har den nya delen competencyModel med områden och kurser. När kompetenser slås ihop i Admin › Kompetenser följer kopplingarna i matrisen med." }
+      { "type": "new", "text": "Kompetensmatrisen finns nu i appen, som karta eller lista, med beskrivning, prioritet och kurser för varje område." },
+      { "type": "new", "text": "Utbildningssamordnare och admin redigerar matrisen direkt i trädet eller som text." },
+      { "type": "new", "text": "Kompetensmatrisen kan importeras från den tidigare lösningen." }
     ]
   },
   {
@@ -169,8 +147,7 @@
     "date": "2026-12-12",
     "title": "Rättningar i Backlogg och Tilldela uppdrag",
     "items": [
-      { "type": "fix", "text": "Rutan Räcker kapaciteten? i Backloggen visas igen som vanliga siffror, utan blå randig bakgrund." },
-      { "type": "fix", "text": "Tilldela uppdrag varnar inte längre för överbeläggning innan någon resurs är vald." }
+      { "type": "fix", "text": "Mindre rättningar i Backlogg och Tilldela uppdrag." }
     ]
   },
   {
@@ -178,10 +155,8 @@
     "date": "2026-12-12",
     "title": "Tilläggsroller och Utbildningssamordnare",
     "items": [
-      { "type": "new", "text": "Tilläggsroller: ett konto kan ha flera roller. Grundrollen är som förut Läsare, Teammedlem, Planerare eller Admin, och ovanpå den kan admin ge tilläggsroller under Admin › Användare. Den första är Utbildningssamordnare, som ska se allas kompetensplaner och ändra kompetensmatrisen när de delarna kommer. Admin har samma åtkomst." },
-      { "type": "new", "text": "Admin › Användare: listan har kolumnen Tilläggsroller och kan filtreras på både grundroll och tilläggsroll. Formuläret har kryssrutor för tilläggsrollerna med en rad om vad rollen får. Rollmatrisen visar vad Utbildningssamordnare lägger till. Ändringarna skrivs i ändringsloggen, till exempel \"Anna Svensson fick tilläggsrollen Utbildningssamordnare\"." },
-      { "type": "improved", "text": "En ändrad roll gäller direkt, från nästa anrop. Den som är inloggad behöver inte logga ut och in igen, men ser ändringen i menyn när sidan laddas om. Ett konto som görs inaktivt eller tas bort loggas ut direkt." },
-      { "type": "improved", "text": "Användarmenyn visar alla dina roller, till exempel Planerare + Utbildningssamordnare." }
+      { "type": "new", "text": "Ett konto kan ha tilläggsroller utöver grundrollen. Den första är Utbildningssamordnare." },
+      { "type": "improved", "text": "Ändrade roller gäller direkt, och användarmenyn visar alla dina roller." }
     ]
   },
   {
@@ -189,9 +164,7 @@
     "date": "2026-12-11",
     "title": "Bredare uppdragskolumn",
     "items": [
-      { "type": "improved", "text": "Uppdrag: dra i kanten på rubriken Uppdrag för att göra kolumnen bredare eller smalare. Bredden sparas till nästa gång. Dubbelklicka på kanten för standardbredd. Med tangentbordet: markera kanten med Tab och använd piltangenterna." },
-      { "type": "improved", "text": "Uppdrag: det som inte får plats i uppdragskolumnen ritas inte längre över Estimat och Fördelat. Tidkodens beskrivning kortas först, och hela texten syns när du håller muspekaren över den." },
-      { "type": "new", "text": "Uppdrag per objekt: knappen Fäll ihop fäller ihop alla objekt, så att bara summaraderna syns. Expandera fäller ut alla igen. Vilka objekt som är ihopfällda sparas tills du kommer tillbaka." }
+      { "type": "improved", "text": "Uppdragskolumnen kan göras bredare eller smalare, och objekten i Uppdrag kan fällas ihop." }
     ]
   },
   {
@@ -199,11 +172,8 @@
     "date": "2026-12-10",
     "title": "Fokusområden och områdesansvar",
     "items": [
-      { "type": "new", "text": "Fokusområden: välj upp till tre områden där du har din tyngdpunkt, till exempel Frontend, Integration eller Arkitektur, under Redigera min sida. De visas under namnet i Utvecklare, på teamsidan och på personsidan." },
-      { "type": "new", "text": "Utvecklare: filtrera på fokusområde. Beskrivningen och områdesansvariga visas ovanför träffarna, och de områdesansvariga står först. Filtret står i adressen, till exempel /utvecklare?fokus=frontend." },
-      { "type": "new", "text": "Områdesansvarig: planerare utser en eller flera områdesansvariga under Admin › Fokusområden. Den som är områdesansvarig märks på sin sida och i listorna, och området räknas in bland personens tre. Personen kan inte välja bort det själv, och den som slutar vara ansvarig behåller området som fokusområde." },
-      { "type": "new", "text": "Admin › Fokusområden: admin lägger till, ändrar, sorterar, gör inaktiva och tar bort fokusområden. Listan är tom från början. Lägg till förslagen lägger in nio vanliga områden som du sedan kan ändra. Alla ändringar skrivs i ändringsloggen." },
-      { "type": "improved", "text": "Sökningen har en ny grupp, Fokusområden, och hittar personer på deras fokusområden. JSON-exporten och -importen tar med fokusområdena i focusAreas och personernas val i profile.focusAreas." }
+      { "type": "new", "text": "Fokusområden: välj upp till tre områden där du har din tyngdpunkt. De syns på personsidan och kan användas som filter." },
+      { "type": "new", "text": "Planerare kan utse områdesansvariga, och admin hanterar fokusområdena." }
     ]
   },
   {
@@ -211,8 +181,8 @@
     "date": "2026-12-10",
     "title": "Kompetenser i teamet",
     "items": [
-      { "type": "new", "text": "Teamsidan har ett nytt kort, Kompetenser i teamet. Det visar vad medlemmarna kan och hur många som kan varje sak, de vanligaste först. Håll muspekaren över en kompetens för att se vilka som har den, eller klicka för att se dem under Utvecklare. Den som döljer sina kompetenser räknas inte. Kortet kan döljas under Redigera sidan." },
-      { "type": "new", "text": "Admin › Kompetenser: under Liknande namn kan du välja Inte samma för två kompetenser som bara liknar varandra, till exempel Java och JavaScript. Paret föreslås då inte igen, för någon. Ångra direkt i meddelandet eller under Markerade som olika." }
+      { "type": "new", "text": "Teamsidan visar teamets kompetenser." },
+      { "type": "improved", "text": "Kompetenser som bara liknar varandra kan markeras som olika." }
     ]
   },
   {
@@ -220,11 +190,8 @@
     "date": "2026-12-10",
     "title": "Kompetenskatalog och filter",
     "items": [
-      { "type": "new", "text": "Kompetenserna på personsidorna samlas i en gemensam katalog. När du skriver in dina kompetenser föreslås de som redan finns, med hur många som har dem och kategorin. Skriver du en annan stavning, till exempel VueJS, sparas den som Vue. Finns kompetensen inte läggs den till som ny. Under Bläddra bland alla ser du hela katalogen grupperad per kategori." },
-      { "type": "new", "text": "Utvecklare: filtrera på en eller flera kompetenser. Bara de som har alla valda kompetenser visas, och de valda står först på korten. Under fältet visas de vanligaste kompetenserna i urvalet. Filtret står i adressen, så att du kan dela länken." },
-      { "type": "new", "text": "Admin › Kompetenser för planerare: byt namn, välj kategori, lägg till andra stavningar, slå ihop och ta bort kompetenser. Liknande namn, till exempel React 18 och React, föreslås för sammanslagning. Ändringarna slår igenom på allas personsidor och skrivs i ändringsloggen." },
-      { "type": "improved", "text": "Kompetenserna på en personsida är länkar till alla som kan samma sak. Sökningen har en ny grupp, Kompetenser, som också hittar på andra stavningar, till exempel MSSQL för SQL Server." },
-      { "type": "improved", "text": "Den som döljer sina kompetenser räknas inte i antalen som andra ser och hittas inte via kompetensfiltret. Befintliga kompetenser kopplas till katalogen när den nya versionen startar. Kompetenser som ingen har tas bort automatiskt, utom de som har en kategori eller andra stavningar. JSON-exporten och -importen tar med katalogen i fältet skills." }
+      { "type": "new", "text": "Kompetenserna samlas i en gemensam katalog med förslag medan du skriver." },
+      { "type": "new", "text": "Utvecklare kan filtreras på kompetenser, och planerare kan städa katalogen." }
     ]
   },
   {
@@ -232,11 +199,8 @@
     "date": "2026-12-10",
     "title": "Sysselsättning i perioder",
     "items": [
-      { "type": "new", "text": "En resurs kan ha olika sysselsättningsgrad under året. Utöver den ordinarie graden lägger du till perioder med från-datum, till-datum eller tills vidare, grad och en kort anteckning, till exempel 75 % 15 mars – 31 augusti för föräldraledighet på deltid. Perioderna får inte överlappa. Utanför perioderna gäller den ordinarie graden." },
-      { "type": "new", "text": "Perioderna läggs in under Admin › Resurser eller i Planeringen via kapacitetsdialogen och Ändra sysselsättningsgrad…, där planerare också kan ändra dem. Medan du ändrar visar en förhandsvisning grad, kapacitet och planerade timmar per månad och varnar för månader som blir överbelagda. Ändringen kan ångras." },
-      { "type": "improved", "text": "Planeringen visar spannet, till exempel 75–100 %, vid resursens namn. Månader med en annan grad än den ordinarie är understrukna, och verktygstipset visar graden och anteckningen. Personsidan visar graden i dag, nästa ändring och kommande perioder, och teamsidan visar graden i dag." },
-      { "type": "improved", "text": "Kapaciteten räknas per vardag. Börjar eller slutar en period eller en anställning mitt i en månad får månaden en del av kapaciteten efter antalet vardagar, i stället för att räknas som hel eller noll. Siffrorna kan därför ändras något för de månader där någon börjar eller slutar." },
-      { "type": "improved", "text": "Anteckningen på en period syns bara för planerare och admin och för personen själv, och den skrivs aldrig i ändringsloggen. JSON-exporten och -importen tar med perioderna i fältet employmentPeriods." }
+      { "type": "new", "text": "En resurs kan ha olika sysselsättningsgrad i olika perioder, till exempel vid föräldraledighet på deltid." },
+      { "type": "improved", "text": "Kapaciteten räknas per vardag, så att den blir rätt när någon börjar eller slutar mitt i en månad." }
     ]
   },
   {
@@ -244,9 +208,7 @@
     "date": "2026-12-08",
     "title": "Beskrivningen är en del av tidkoden",
     "items": [
-      { "type": "improved", "text": "Benämningen på en tidkod heter nu Beskrivning, som i tidrapporten där man kan filtrera på den. Den står inne i tidkodens ruta efter SpecKod, på uppdragssidan och i listorna, och kopieras med ett klick precis som ProjKod, VHTKod och SpecKod." },
-      { "type": "improved", "text": "Beskrivningen är tom om du inte fyller i den. Fältet i formuläret har ingen exempeltext, och i Kopiera alla är kolumnen Beskrivning tom för grund-tidkoden. När ett uppdrag har flera tidkoder märks standardkoden med Standard." },
-      { "type": "improved", "text": "Den längre texten om en tidkod, som tidigare också hette beskrivning, heter nu Anteckning, både på uppdraget och för grund-tidkoden. Sökningen hittar uppdragen på tidkodens beskrivning." }
+      { "type": "improved", "text": "Tidkodens benämning heter nu Beskrivning, som i tidrapporten, och kopieras som resten av koden." }
     ]
   },
   {
@@ -254,8 +216,7 @@
     "date": "2026-12-08",
     "title": "Samma tidkod flera gånger med olika benämning",
     "items": [
-      { "type": "improved", "text": "Ett uppdrag kan ha samma tidkod flera gånger om raderna har olika benämning, till exempel Del1 och Del2. Två rader med samma kod och samma benämning, eller utan benämning, går fortfarande inte. En tidkod kan som förut bara höra till ett uppdrag." },
-      { "type": "improved", "text": "Benämningen står efter SpecKod: på uppdragssidan, när du håller muspekaren över en tidkod och i Kopiera alla, där kolumnerna nu är Uppdrag, ProjKod, VHTKod, SpecKod och Benämning." }
+      { "type": "improved", "text": "Ett uppdrag kan ha samma tidkod flera gånger med olika benämning." }
     ]
   },
   {
@@ -263,11 +224,8 @@
     "date": "2026-12-08",
     "title": "Kontaktpersoner med ersättare",
     "items": [
-      { "type": "new", "text": "Admin › Kontaktpersoner: ett register över kontaktpersonerna med roll, organisation, e-post och telefon. Kryssa i Har ersättare och välj ersättaren i listan som dyker upp, till exempel när någon är föräldraledig. Listan visar också var varje kontaktperson används, med länkar dit." },
-      { "type": "new", "text": "Har en kontaktperson en ersättare visas ersättaren med ersättningsikonen överallt där personen står: som teamledare, objektägare, beställare och ansvarig, på team-, person-, uppdrags- och applikationssidorna, i tabellerna under Admin och i sökningen." },
-      { "type": "new", "text": "Fälten för teamledare, objektägare, beställare, ansvarig och applikationernas kontaktpersoner föreslår kontaktpersonerna medan du skriver. Under fältet syns roll, organisation och ersättaren. Du kan fortfarande skriva ett namn som inte finns i registret." },
-      { "type": "improved", "text": "Namn som används men saknas bland kontaktpersonerna listas under registret och kan läggas till ett och ett eller alla på en gång. Byter du namn på en kontaktperson ändras namnet också överallt där det används." },
-      { "type": "improved", "text": "Applikationssidan hämtar e-post, telefon och roll från kontaktregistret när de inte är ifyllda på applikationen. Sökningen hittar kontaktpersonerna på roll, organisation, e-post, telefon och ersättare, och JSON-exporten och -importen tar med registret." }
+      { "type": "new", "text": "Register över kontaktpersoner, med ersättare som visas överallt där personen står." },
+      { "type": "improved", "text": "Fälten för kontaktpersoner föreslår namn ur registret." }
     ]
   },
   {
@@ -275,9 +233,7 @@
     "date": "2026-12-08",
     "title": "Sortering och gruppering sparas",
     "items": [
-      { "type": "new", "text": "Sortering och gruppering som du väljer gäller nästa gång du öppnar sidan: Gruppera på och Kolumner under Applikationer, Sortera under Utvecklare, Per objekt eller Lista och Sortera under Uppdrag och Visa som (Timmar, % eller Ledigt) i Planeringen." },
-      { "type": "new", "text": "Är du inloggad sparas valen i din profil och följer med till andra datorer och webbläsare. Utan inloggning sparas de i webbläsaren. Det du valt i webbläsaren innan du loggade in sparas också i profilen, och val du gjort tidigare finns kvar." },
-      { "type": "improved", "text": "En länk med en gruppering eller sortering, till exempel /applikationer?grupp=team, visar listan så utan att ändra det du själv har valt." }
+      { "type": "new", "text": "Sortering och gruppering som du väljer sparas till nästa gång, och följer med ditt konto när du är inloggad." }
     ]
   },
   {
@@ -285,7 +241,7 @@
     "date": "2026-12-08",
     "title": "VHTKod och SpecKod kan ha bokstäver",
     "items": [
-      { "type": "fix", "text": "VHTKod och SpecKod får nu ha bokstäver A–Z, precis som ProjKod, till exempel 994144IT IT20 A1. Bokstäverna sparas med versaler, så it20 och IT20 är samma kod. Det gäller tidkoderna på uppdrag, grund-tidkoden på objekt och projekt, importen av uppdragsmatrisen och JSON-filer och sökningen." }
+      { "type": "fix", "text": "VHTKod och SpecKod får innehålla bokstäver." }
     ]
   },
   {
@@ -293,13 +249,9 @@
     "date": "2026-12-08",
     "title": "Projektkod på applikationer och grund-tidkod på objekt och projekt",
     "items": [
-      { "type": "new", "text": "En applikation kan ha en egen projektkod, till exempel 994144IT, och en beskrivning av den. Fyll i dem under Grunduppgifter när du redigerar applikationen. Projektkoden visas på applikationssidan och kan kopieras med ett klick." },
-      { "type": "new", "text": "Förvaltningsobjekt och projekt kan ha en grund-tidkod under Admin › Objekt & projekt: ProjKod, VHTKod, SpecKod om den behövs och en beskrivning. Grund-tidkoden gäller för uppdragen i objektet som inte har en egen tidkod. På uppdragssidan, i vyn Uppdrag och på team-, person- och applikationssidorna visas den märkt med från projektet eller från objektet, och den kopieras som vilken tidkod som helst. Så fort uppdraget får en egen tidkod gäller den i stället." },
-      { "type": "new", "text": "Uppdragssidan visar projektkoden för applikationerna som uppdraget gäller, under Kopplingar bredvid vilket team som förvaltar applikationen. Där syns också grund-tidkoden för förvaltningsobjektet eller projektet." },
-      { "type": "new", "text": "En tidkod kan ha en beskrivning, till exempel vad som ska rapporteras på den. Det behövs sällan: klicka på pennan på tidkodens rad i uppdragsformuläret. Beskrivningen visas under koden på uppdragssidan och när du håller muspekaren över koden." },
-      { "type": "improved", "text": "Sökningen hittar applikationer på projektkoden, objekt och projekt på grund-tidkoden och uppdrag som använder grund-tidkoden. Den söker också i beskrivningarna. Kopiera tidkoder i vyn Uppdrag tar med grund-tidkoden för uppdrag utan egen tidkod. JSON-exporten och -importen tar med projektkoden, grund-tidkoden och beskrivningarna." },
-      { "type": "improved", "text": "Rubrikerna för sifferkolumner i tabellerna, till exempel Budget h/år och Planerat, står till höger ovanför siffrorna." },
-      { "type": "fix", "text": "ProjKod kan ha bokstäver, till exempel 994144IT. Koden sparas med versaler, så 994144it och 994144IT är samma tidkod. Det gäller i uppdragsformuläret, när uppdragsmatrisen importeras och i sökningen. VHTKod och SpecKod är fortfarande bara siffror." }
+      { "type": "new", "text": "Applikationer kan ha en projektkod, och objekt och projekt en grund-tidkod som gäller för uppdrag utan egen tidkod." },
+      { "type": "improved", "text": "Sökningen och exporten tar med de nya koderna." },
+      { "type": "fix", "text": "ProjKod får innehålla bokstäver." }
     ]
   },
   {
@@ -307,13 +259,8 @@
     "date": "2026-12-07",
     "title": "Ge förslag och visa uppdrag",
     "items": [
-      { "type": "new", "text": "Knappen Ge förslag högst upp: tipsa om en ny funktion, en förbättring eller ett fel med en rubrik och en kort beskrivning. Sidan du är på och versionen skickas med. Är du inloggad följer du dina förslag, deras status och svaret på dem under Mina förslag." },
-      { "type": "new", "text": "Admin › Förslag samlar alla förslag. Filtrera på status och typ, sök, sätt status (Ny, Planerad, Pågår, Klar, Avvisad), skriv ett svar och ange i vilken version förslaget blev klart. Kopiera som uppgift ger en färdig text att implementera förslaget utifrån, och alla öppna förslag kan kopieras eller laddas ned som Markdown. En prick i menyn visar när det finns nya förslag." },
-      { "type": "new", "text": "Uppdragssidan: klicka på ett uppdrag för att visa det. Där finns estimat, fördelat och kvar att fördela, bemanningen månad för månad, fakta om uppdraget, kopplingarna till applikationer, team och förvaltningsobjekt, och de senaste ändringarna. Redigera öppnar formuläret som förut." },
-      { "type": "new", "text": "Tidkoderna på uppdragssidan kopieras enkelt: klicka på ProjKod, VHTKod eller SpecKod för ett fält, Hela koden för hela koden, eller Kopiera alla för en tabell som kan klistras in i Excel." },
-      { "type": "improved", "text": "Uppdragsnamnen i planeringen, backloggen, vyn Uppdrag, översikten, sökningen och på team-, person- och applikationssidorna leder till uppdragssidan. Pennan bredvid namnet redigerar uppdraget, och radmenyn i planeringen har fått Visa uppdraget och Redigera uppdraget." },
-      { "type": "improved", "text": "Vyn Uppdrag har fått Kopiera tidkoder: tidkoderna för uppdragen som visas, som en tabell att klistra in i Excel." },
-      { "type": "improved", "text": "Ändringsloggen kan visa ändringarna för ett enskilt uppdrag, via Visa alla på uppdragssidan." }
+      { "type": "new", "text": "Ge förslag: tipsa om nya funktioner och fel direkt i appen och följ dina förslag." },
+      { "type": "new", "text": "Varje uppdrag har en egen sida med bemanning, fakta och tidkoder som kopieras med ett klick." }
     ]
   },
   {
@@ -321,12 +268,8 @@
     "date": "2026-12-04",
     "title": "Utvecklare, egna länkar och uppdrag i en lista",
     "items": [
-      { "type": "new", "text": "Menyvalet Utvecklare visar alla personer: roll, team, Just nu, kompetenser och beläggning de kommande tre månaderna. Sök på namn, roll eller kompetens, filtrera på team och typ och sortera på namn, team eller mest ledig tid. Klicka på ett kort för att komma till personsidan." },
-      { "type": "new", "text": "Egna länkar på personsidan: lägg till till exempel GitHub, din kalender eller en blogg under Redigera min sida. Länkarna visas i rutan Länkar och öppnas i en ny flik. Admin kan också lägga till länkar åt andra." },
-      { "type": "new", "text": "Vyn Uppdrag kan visa alla uppdrag i en lista i stället för grupperade per förvaltningsobjekt och projekt. Välj Per objekt eller Lista uppe till höger, och sortera listan på prioritet, namn, objekt, mest kvar eller störst estimat. Valet sparas till nästa gång." },
-      { "type": "improved", "text": "Personerna i ett utfällt uppdrag och initialerna på uppdragsraden länkar till personsidan." },
-      { "type": "improved", "text": "JSON-exporten och -importen tar med personernas egna länkar." },
-      { "type": "fix", "text": "Teamkorten under Team blev för breda på mobilen." }
+      { "type": "new", "text": "Utvecklare visar alla personer med kompetenser och beläggning." },
+      { "type": "new", "text": "Egna länkar på personsidan, och vyn Uppdrag kan visas som lista." }
     ]
   },
   {
@@ -334,16 +277,8 @@
     "date": "2026-12-04",
     "title": "Livscykel och uppgraderingar",
     "items": [
-      { "type": "new", "text": "Livscykel för tekniska val: admin anger under Admin › Applikationsfält om ett värde, till exempel .NET 8 eller Node-version 20, är Aktuellt, Utgående eller Ej supporterat och när supporten upphör. Ett år innan datumet blir värdet utgående och när datumet passerats ej supporterat." },
-      { "type": "new", "text": "Översikten visar Teknik som behöver uppgraderas: vilka applikationer och team som berörs och om det finns ett uppdrag för uppgraderingen. Applikationer som kör teknik som inte längre supporteras syns också under Att hålla koll på." },
-      { "type": "new", "text": "Skapa uppgraderingsuppdrag direkt från översikten eller applikationssidan: ett per applikation, ett per team eller ett samlat. Uppdragen läggs i backloggen, överst eller sist, och kopplas till applikationerna. Finns redan ett uppgraderingsuppdrag för samma objekt föreslås att applikationen kopplas dit. Ångra direkt om det blev fel." },
-      { "type": "improved", "text": "Applikationssidan varnar för teknik som är utgående eller inte supporteras och visar livscykeln i Teknik. I registret färgas sådana värden, och filtret Bara teknik som behöver uppgraderas visar bara de applikationerna. Teamsidan har fått Teknik att uppgradera." },
-      { "type": "improved", "text": "Backloggen kan filtreras på applikation, och korten visar vilka applikationer ett uppdrag gäller och vilken teknik som uppgraderas." },
-      { "type": "improved", "text": "JSON-exporten och -importen tar med livscykeln på fältvärdena och vilken teknik ett uppgraderingsuppdrag gäller." },
-      { "type": "improved", "text": "SpecKod är valfri. En tidkod kan vara bara ProjKod och VHTKod, till exempel 123456 · 12300, både i formuläret och när uppdragsmatrisen importeras." },
-      { "type": "improved", "text": "Tidkoden kopieras fält för fält: klicka på ProjKod, VHTKod eller SpecKod för att kopiera just det fältet och klistra in det i tidrapporten." },
-      { "type": "improved", "text": "Knappen som minimerar eller fäster menyn är nu en liten knapp högst upp i menyn." },
-      { "type": "fix", "text": "Uppdragen i vyn Uppdrag går att fälla ut igen för att se vilka resurser som arbetar med dem." }
+      { "type": "new", "text": "Livscykel för teknik: appen visar vilka applikationer som behöver uppgraderas och kan skapa uppgraderingsuppdrag." },
+      { "type": "improved", "text": "Tidkoder kopieras fält för fält, och SpecKod är valfri." }
     ]
   },
   {
@@ -351,14 +286,8 @@
     "date": "2026-12-03",
     "title": "Applikationsregister och tidkoder",
     "items": [
-      { "type": "new", "text": "Applikationsregistret under Applikationer samlar alla teams uppdragsmatriser på ett ställe. Filtrera på team, sök på namn, teknik, tidkod eller kontaktperson, gruppera på team, förvaltningsobjekt, uppdrag eller ett tekniskt fält och välj vilka kolumner som visas." },
-      { "type": "new", "text": "Varje applikation har en egen sida med uppdrag och tidkoder, grunduppgifter, teknik, kontaktpersoner inom IT och verksamheten och senaste ändringar. Planerare och admin lägger till och ändrar applikationer." },
-      { "type": "new", "text": "Tidkoder på uppdrag: ProjKod, VHTKod och SpecKod visas som 71420 · 3120 · 0418 och kopieras med knappen bredvid som 71420 3120 0418. Ett uppdrag kan ha flera tidkoder med benämning, och en av dem är standard. Appen kontrollerar att koderna bara innehåller siffror, att alla tre finns och att samma tidkod inte finns på två uppdrag." },
-      { "type": "new", "text": "Importera uppdragsmatrisen: markera tabellen i Excel eller Word, klistra in, koppla kolumnerna och granska innan något sparas. Applikationer matchas på namn och kopplas till det uppdrag som har samma tidkod. Saknas uppdraget kan det skapas i backloggen." },
-      { "type": "new", "text": "Admin styr fälten i registret under Admin → Applikationsfält, till exempel Ramverk, JS-ramverk, Node-version och Container. Nya värden i listfälten läggs till automatiskt, och byter du namn på ett värde ändras det på alla applikationer." },
-      { "type": "improved", "text": "Tidkoderna syns på uppdragssidan, teamsidan och personsidan. Teamsidan visar också vilka applikationer teamet förvaltar." },
-      { "type": "improved", "text": "Sökningen hittar applikationer, tidkoder (med eller utan punkter) och teknik, och personer som är kontaktpersoner för en applikation." },
-      { "type": "improved", "text": "Excel-filen för uppdrag har fått kolumnerna Tidkod och Applikationer sist. Registret kan laddas ner som Excel och importeras igen. JSON-exporten och -importen tar med applikationerna och tidkoderna." }
+      { "type": "new", "text": "Applikationsregistret samlar alla teams applikationer med teknik, kontaktpersoner och tidkoder." },
+      { "type": "new", "text": "Tidkoder på uppdrag, och import av uppdragsmatrisen från Excel eller Word." }
     ]
   },
   {
@@ -366,14 +295,9 @@
     "date": "2026-12-03",
     "title": "Teamsidor, personsidor och sök",
     "items": [
-      { "type": "new", "text": "Varje team har fått en egen sida under Team. Där syns vilka som är med, hur belagda de är de närmaste tre månaderna, vilka uppdrag teamet arbetar med, länkar och hur man beställer arbete av teamet. Planerare och admin redigerar sidan och kan ge den en egen adress, till exempel /team/plattform." },
-      { "type": "new", "text": "Varje person har fått en egen sida med bild, omslag, Just nu-status, Om mig, kompetenser, uppdrag, beläggning över året och senaste ändringar. Klicka på ett namn i översikten eller planeringen för att komma dit." },
-      { "type": "new", "text": "Redigera min sida: den som har ett konto kopplat till sin resurs kan själv lägga upp bild, skriva om sig själv, välja kompetenser och bestämma vilka delar av sidan som visas för andra. Admin kan redigera allas sidor." },
-      { "type": "new", "text": "Sök i allt: sökrutan i toppmenyn (Ctrl K) hittar personer, kontaktpersoner, team, uppdrag och objekt. Träffar på namn visas först, sedan träffar i till exempel kompetenser och roller. Alla träffar finns på sidan Sök." },
-      { "type": "new", "text": "Ny roll: Teammedlem. En teammedlem ser samma sak som en läsare och kan dessutom redigera sin egen personsida." },
-      { "type": "improved", "text": "Användaradmin är omgjord. Ett konto kan kopplas till en resurs, och under Resurser utan konto skapas konton för flera personer på en gång med engångslösenord." },
-      { "type": "improved", "text": "Gamla adresser fortsätter att fungera när ett team eller en person byter namn eller adress." },
-      { "type": "improved", "text": "JSON-exporten och -importen tar med team- och personsidorna (fälten page och profile). Excel-filen är oförändrad." }
+      { "type": "new", "text": "Team och personer har fått egna sidor." },
+      { "type": "new", "text": "Sök i allt från toppmenyn." },
+      { "type": "new", "text": "Ny roll Teammedlem, som kan redigera sin egen personsida." }
     ]
   },
   {
@@ -381,21 +305,15 @@
     "date": "2026-12-03",
     "title": "Enklare drift",
     "items": [
-      { "type": "improved", "text": "Driften är förenklad. Servern uppdateras med docker-compose eller podman-compose, och innan dess tas en säkerhetskopia med ett enda kommando. Fliken Säkerhetskopior och de nattliga kopiorna är borttagna. Databasen kan fortfarande laddas ner under Admin → Import & export → Säkerhetskopia av databasen." },
-      { "type": "fix", "text": "Får appen inte skriva i databasfilen, till exempel för att filen har fel ägare på servern, stoppar den direkt med ett tydligt meddelande om hur det rättas. Tidigare kraschade den med ett svårbegripligt fel. Ingen data ändras." }
+      { "type": "improved", "text": "Driften är förenklad." }
     ]
   },
   {
     "version": "1.5.0",
     "date": "2026-12-01",
-    "title": "Nattliga säkerhetskopior och säkrare uppgraderingar",
+    "title": "Säkerhetskopior",
     "items": [
-      { "type": "new", "text": "Databasen säkerhetskopieras automatiskt varje natt kl 02:00. Varje kopia kontrolleras, och kopior sparas 14 dagar, 8 veckor och 12 månader bakåt." },
-      { "type": "new", "text": "Admin har fått fliken Säkerhetskopior. Där syns när den senaste kopian togs och alla sparade kopior, som går att ladda ner. Där kan du också ta en kopia direkt." },
-      { "type": "new", "text": "Fliken varnar om nattkopian uteblivit, om kopiorna ligger på samma disk som databasen och om konton som admin eller planerare har kvar sitt standardlösenord." },
-      { "type": "improved", "text": "Uppgraderingarna har blivit säkrare. En kopia tas före varje uppgradering, och om den nya versionen inte startar återgår servern automatiskt till den förra versionen och datan." },
-      { "type": "improved", "text": "En äldre version startar inte mot en databas som redan uppgraderats av en nyare version. Två instanser kan inte heller skriva i samma databas samtidigt." },
-      { "type": "improved", "text": "Återställningar och manuella säkerhetskopior visas i ändringsloggen under Databas." }
+      { "type": "new", "text": "Bättre stöd för säkerhetskopior och säkrare uppgraderingar." }
     ]
   },
   {
@@ -403,11 +321,7 @@
     "date": "2026-11-28",
     "title": "Ångra och gör om i planeringen",
     "items": [
-      { "type": "new", "text": "Knapparna Ångra och Gör om finns i planeringens verktygsfält. Kortkommandona är Ctrl+Z och Ctrl+Y (eller Ctrl+Skift+Z), och de fungerar även när fokus inte står i en cell. Håll muspekaren över knappen för att se vad som ångras." },
-      { "type": "improved", "text": "Nollställ rad, Fyll höger, Fördela och inklistring ångras i ett svep. Förut ångrade Ctrl+Z bara enstaka celler och hoppade över de här åtgärderna." },
-      { "type": "improved", "text": "Toasten efter Nollställ visar hur många timmar som togs bort och har en Ångra-knapp som syns i 10 sekunder. Knappen fungerar även om du hunnit ändra något annat." },
-      { "type": "improved", "text": "Ändrad kapacitet/frånvaro och kommentarer på rader kan också ångras." },
-      { "type": "improved", "text": "Ångra ändrar aldrig celler som någon annan har ändrat efter dig, och historiken gäller bara det planeringsår som visas. Esc avbryter pågående inmatning i en cell." }
+      { "type": "new", "text": "Ångra och Gör om i planeringen, med kortkommandon." }
     ]
   },
   {
@@ -415,7 +329,7 @@
     "date": "2026-11-28",
     "title": "Resurstypen Praktikant",
     "items": [
-      { "type": "new", "text": "Resurser kan ha typen Praktikant (förutom Intern och Konsult). Praktikanter märks med ett P i planeringen." }
+      { "type": "new", "text": "Ny resurstyp Praktikant." }
     ]
   },
   {
@@ -423,11 +337,7 @@
     "date": "2026-11-28",
     "title": "Indragbara menyer",
     "items": [
-      { "type": "new", "text": "Sidomenyn kan minimeras till en ikonrad och fästas öppen igen. Vid hover eller tangentbordsfokus expanderar den över innehållet." },
-      { "type": "new", "text": "Översta menyn kan döljas för mer plats. Den fälls ned när du för musen till övre kanten, och fästs igen med knappen i kanten eller med nålen." },
-      { "type": "improved", "text": "Planeringen har en enda knapp som växlar mellan Expandera och Fäll ihop alla." },
-      { "type": "improved", "text": "Backloggens lista över övriga uppdrag har statusfilter (Planerad, Pågående, Pausad, Klar) och val för att visa fullt fördelade uppdrag, så att pausade uppdrag går att hitta." },
-      { "type": "improved", "text": "Valen sparas per webbläsare." }
+      { "type": "new", "text": "Sidomenyn och toppmenyn kan döljas för mer plats." }
     ]
   },
   {
@@ -435,9 +345,7 @@
     "date": "2026-11-28",
     "title": "Exportera och importera verksamhetsdata som JSON",
     "items": [
-      { "type": "new", "text": "Admin kan läsa in team, resurser, objekt, uppdrag och fördelning från en JSON-fil. Torrkörning visar vad som skulle ändras innan något sparas." },
-      { "type": "new", "text": "Admin → Import/export: exportera hela verksamhetsdatan som JSON, redigera filen och importera den igen." },
-      { "type": "new", "text": "Appen kan läsa in en JSON-fil vid första start (SEED_FILE), så att en ny installation kan börja med egen data istället för demodata." }
+      { "type": "new", "text": "Admin kan exportera och importera verksamhetsdata som JSON." }
     ]
   },
   {
@@ -445,14 +353,7 @@
     "date": "2026-11-27",
     "title": "Första versionen av Resurs & Kapacitet",
     "items": [
-      { "type": "new", "text": "Planeringsvy som i Excel – resurser × månader med uppdragsrader, tangentbordsnavigering och inklistring direkt från Excel." },
-      { "type": "new", "text": "Beläggning per resurs och team med färgkodning (ledigt, ok, överbelagd) och 'kvar att fördela' per uppdrag." },
-      { "type": "new", "text": "Backlogg med drag-n-drop: prioritera i listan och dra uppdrag direkt till en resurs." },
-      { "type": "new", "text": "Uppdragssammanställning per förvaltningsobjekt/projekt med estimat, fördelat och kvar." },
-      { "type": "new", "text": "Ändringslogg som visar vem som ändrade vad och när." },
-      { "type": "new", "text": "Admin för resurser, team, objekt, uppdrag, användare och inställningar (kapacitet, månadsfaktorer, trösklar)." },
-      { "type": "new", "text": "Frånvaro/semester per resurs och månad, import och export i Excel-format." },
-      { "type": "new", "text": "Mörkt och ljust tema, fungerar på mobil och surfplatta." }
+      { "type": "new", "text": "Planering av resurser per månad, beläggning per resurs och team, backlogg, uppdragssammanställning och ändringslogg." }
     ]
   }
 ]
