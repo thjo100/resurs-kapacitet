@@ -729,7 +729,13 @@ public class SecurityAlertTests(ApiFactory factory) : ConversationTestBase(facto
     private static long Id64(JsonElement e) => e.GetProperty("id").GetInt64();
 }
 
+/// <summary>Räknaren för misslyckade inloggningar är gemensam för hela processen och nollställs när någon loggar in rätt.
+/// Andra tester loggar in som Kalle samtidigt, så den här samlingen körs ensam.</summary>
+[CollectionDefinition(nameof(FailedLoginAlertTests), DisableParallelization = true)]
+public class FailedLoginAlertCollection;
+
 /// <summary>Misslyckade inloggningar på en deltagares konto. Egen databas, så att begränsningen av inloggningar inte påverkar andra tester.</summary>
+[Collection(nameof(FailedLoginAlertTests))]
 public class FailedLoginAlertTests(ApiFactory factory) : ConversationTestBase(factory), IClassFixture<ApiFactory>
 {
     [Fact]
