@@ -381,6 +381,19 @@ button.chip[aria-pressed='true'] {
   background: var(--surface-2);
   color: var(--text-faint);
 }
+/* Planerad frånvaro (v1.32). */
+.badge.abs-ok {
+  background: var(--abs-soft);
+  color: var(--abs);
+}
+.badge.abs-wait {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+}
+.badge.abs-no {
+  background: var(--occ-over-bg);
+  color: var(--occ-over-fg);
+}
 /* Status på förslag (v1.11). */
 .fb-st {
   display: inline-flex;

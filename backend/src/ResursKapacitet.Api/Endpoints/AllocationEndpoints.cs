@@ -26,7 +26,8 @@ public static class AllocationEndpoints
     public static void MapAllocationEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/planning", async (int? year, PlanningService planning, ClaimsPrincipal user, CancellationToken ct) =>
-            Results.Ok(await planning.BuildAsync(year ?? DateTime.Now.Year, ct, PageEndpoints.IsPlanner(user))));
+            Results.Ok(await planning.BuildAsync(year ?? DateTime.Now.Year, ct, PageEndpoints.IsPlanner(user),
+                user.Identity?.IsAuthenticated == true)));
 
         var g = app.MapGroup("/api/allocations").RequireAuthorization("Planner");
 

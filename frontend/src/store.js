@@ -49,6 +49,7 @@ export const store = reactive({
   // Säkerhetslarm (v1.28): larmen som den inloggade ser, och antal okvitterade. Visas på Översikt.
   security: { alerts: [], new: 0, chainOk: true, loaded: false },
   conversationsMine: 0, // samtal där den inloggade är medarbetare eller chef (visar Medarbetarsamtal i menyn)
+  absenceInbox: null, // planerad frånvaro (v1.32): att godkänna, notiser och egen frånvaro framåt
 })
 
 // ---------- Visningsval ----------
@@ -151,6 +152,23 @@ export async function loadSecurityAlerts() {
 export async function ackSecurityAlert(id, comment) {
   await api.post(`/api/security-alerts/${id}/ack`, { comment: comment || null })
   await loadSecurityAlerts()
+}
+
+// ---------- Planerad frånvaro (v1.32) ----------
+/** Planerad frånvaro finns bara i den riktiga installationen, för inloggade. */
+export const absencesEnabled = computed(() => !isDemo && !!store.me)
+
+/** Att hantera: frånvaro att godkänna, notiser och den egna frånvaron framåt. Siffran syns vid Frånvaro i menyn. */
+export async function loadAbsenceInbox() {
+  if (isDemo || !store.me) {
+    store.absenceInbox = null
+    return
+  }
+  try {
+    store.absenceInbox = await api.get('/api/absences/inbox')
+  } catch {
+    /* ignoreras: hämtas igen vid nästa ändring */
+  }
 }
 
 // ---------- Tema ----------
