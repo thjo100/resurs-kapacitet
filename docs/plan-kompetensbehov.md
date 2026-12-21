@@ -1,6 +1,6 @@
 # Plan: kompetensbehov på uppdrag och matchning
 
-Status 2026-12-21: **spanat, inte byggt.** Förslaget ger v1.37 (fas 1) och v1.38 (fas 2). De rekommenderade svaren på följdfrågorna gäller om inget annat sägs.
+Status 2026-12-21: **spanat, inte byggt.** Beslut 21 dec: Måste och Bra att ha, utan nivåer (följdfråga 1 och 3). Förslaget ger v1.37 (fas 1) och v1.38 (fas 2). De rekommenderade svaren på följdfrågorna gäller om inget annat sägs.
 
 ## Skisser
 
@@ -86,9 +86,9 @@ Källor:
 
 ## Följdfrågor (rekommendation i fetstil)
 
-1. Måste och Bra att ha, eller bara en lista? **Måste och Bra att ha.** Det är det som gör sorteringen begriplig.
+1. ~~Måste och Bra att ha, eller bara en lista?~~ **Beslutat 21 dec: Måste och Bra att ha.** Det är det som gör sorteringen begriplig.
 2. Behov per uppdrag eller per tilldelning (roll)? **Per uppdrag.** Ett uppdrag har oftast 1–3 personer; roller per uppdrag kan komma senare.
-3. Nivåer på kompetenserna? **Inte nu.** Kräver en självskattad nivå i katalogen som planerare får se, vilket är ett eget beslut om integritet.
+3. ~~Nivåer på kompetenserna?~~ **Beslutat 21 dec: inte nu.** Kräver en självskattad nivå i katalogen som planerare får se, vilket är ett eget beslut om integritet.
 4. Ska behov kunna läggas på applikationen, så att alla uppdrag på den ärver dem? **Nej, förslag räcker.** Applikationens teknikfält ger redan förslagen.
 5. Ska fokusområden räknas in i matchningen? **Ja, som Varför-chip** ("Fokus: Frontend") när ett behov hör till ett område med samma fokusområde, men inte i ordningen.
 6. Ska konsulter visas i förslagen? **Ja, med märket Konsult**, som i dag.
