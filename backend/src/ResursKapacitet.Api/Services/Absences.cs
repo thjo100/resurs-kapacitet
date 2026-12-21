@@ -55,23 +55,28 @@ public static class Absences
 
     public static string Days(double d) => d == 1 ? "1 arbetsdag" : $"{d.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"))} arbetsdagar";
 
-    /// <summary>Frånvarons arbetsdagar per månad. En halvdag på en arbetsdag räknas som 0,5.</summary>
-    public static Dictionary<(int Year, int Month), double> DaysByMonth(DateOnly start, DateOnly end, bool halfStart, bool halfEnd)
+    /// <summary>
+    /// Frånvarons arbetsdagar per månad. En halvdag på en arbetsdag räknas som 0,5. Klämdagar räknas inte (v1.35).
+    /// weighted = en förkortad dag väger timmar / normal arbetsdag, för andelen av kapaciteten.
+    /// </summary>
+    public static Dictionary<(int Year, int Month), double> DaysByMonth(DateOnly start, DateOnly end, bool halfStart, bool halfEnd,
+        WorkCalendar cal, bool weighted = false)
     {
         var result = new Dictionary<(int, int), double>();
         for (var d = start; d <= end; d = d.AddDays(1))
         {
-            if (!Holidays.IsWorkday(d)) continue;
+            if (!cal.IsWorkday(d)) continue;
             var v = (d == start && halfStart) || (d == end && halfEnd) ? 0.5 : 1.0;
+            if (weighted) v *= cal.Weight(d);
             result[(d.Year, d.Month)] = result.GetValueOrDefault((d.Year, d.Month)) + v;
         }
         return result;
     }
 
-    public static double Workdays(DateOnly start, DateOnly end, bool halfStart, bool halfEnd) =>
-        DaysByMonth(start, end, halfStart, halfEnd).Values.Sum();
+    public static double Workdays(DateOnly start, DateOnly end, bool halfStart, bool halfEnd, WorkCalendar cal) =>
+        DaysByMonth(start, end, halfStart, halfEnd, cal).Values.Sum();
 
-    public static double Workdays(Absence a) => Workdays(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd);
+    public static double Workdays(Absence a, WorkCalendar cal) => Workdays(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd, cal);
 
     /// <summary>
     /// Andelen av månadens arbetsdagar med godkänd frånvaro, per resurs, år och månad. Används av
@@ -86,12 +91,14 @@ public static class Absences
         var to = new DateOnly(years.Max(), 12, 31);
         var q = db.Absences.AsNoTracking().Where(a => a.Status == AbsenceStatus.Godkand && a.StartDate <= to && a.EndDate >= from);
         if (resourceIds is not null) q = q.Where(a => resourceIds.Contains(a.ResourceId));
+        var cal = await WorkCalendar.LoadAsync(db, ct);
+        // Viktat efter timmar (v1.35): en förkortad dag väger mindre både i frånvaron och i månadens totala tid.
         foreach (var a in await q.ToListAsync(ct))
-        foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd))
+        foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd, cal, weighted: true))
         {
             if (!years.Contains(y)) continue;
             if (!result.TryGetValue((a.ResourceId, y), out var months)) result[(a.ResourceId, y)] = months = [];
-            var total = Holidays.WorkdaysInMonth(y, m);
+            var total = cal.WeightedDaysInMonth(y, m);
             months[m] = Math.Min(1, months.GetValueOrDefault(m) + (total == 0 ? 0 : days / total));
         }
         return result;
@@ -106,12 +113,13 @@ public static class Absences
         var list = await db.Absences.AsNoTracking()
             .Where(a => a.Status != AbsenceStatus.InteGodkand && a.StartDate <= to && a.EndDate >= from)
             .OrderBy(a => a.StartDate).ToListAsync(ct);
+        var cal = await WorkCalendar.LoadAsync(db, ct);
         var result = new Dictionary<int, List<PlannedMonthDto>>();
         foreach (var group in list.GroupBy(a => a.ResourceId))
         {
             var months = new SortedDictionary<int, (double Days, double Pending, List<string> Texts)>();
             foreach (var a in group)
-            foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd))
+            foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd, cal))
             {
                 if (y != year) continue;
                 var cur = months.GetValueOrDefault(m, (0, 0, new List<string>()));
@@ -123,7 +131,7 @@ public static class Absences
             }
             result[group.Key] = months.Select(kv =>
             {
-                var total = Holidays.WorkdaysInMonth(year, kv.Key);
+                var total = cal.WorkdaysInMonth(year, kv.Key);
                 return new PlannedMonthDto(kv.Key, kv.Value.Days, kv.Value.Pending,
                     total == 0 ? 0 : Math.Min(1, kv.Value.Days / total), string.Join("\n", kv.Value.Texts),
                     total == 0 ? 0 : Math.Min(1, kv.Value.Pending / total));
@@ -222,7 +230,7 @@ public static class Absences
     public static async Task<List<AbsenceCheckDto>> AffectedAsync(AppDbContext db, int resourceId, DateOnly start, DateOnly end,
         IReadOnlyCollection<AbsenceCheck>? checks = null, CancellationToken ct = default)
     {
-        var months = DaysByMonth(start, end, false, false).Keys.ToHashSet();
+        var months = DaysByMonth(start, end, false, false, WorkCalendar.Plain).Keys.ToHashSet();
         if (months.Count == 0) return [];
         var years = months.Select(m => m.Year).Distinct().ToList();
         var rows = await db.AllocationMonths.AsNoTracking()
@@ -250,7 +258,7 @@ public static class Absences
         var r = a.Resource ?? await db.Resources.AsNoTracking().FirstAsync(x => x.Id == a.ResourceId, ct);
         var lead = r.TeamId is { } tid ? await db.Teams.AsNoTracking().Where(t => t.Id == tid).Select(t => t.LeadUserId).FirstOrDefaultAsync(ct) : null;
         var details = SeesDetails(v, r, lead);
-        var workdays = Workdays(a);
+        var workdays = Workdays(a, await WorkCalendar.LoadAsync(db, ct));
         if (!details || !full)
             return Basic(a, r, workdays, details);
 

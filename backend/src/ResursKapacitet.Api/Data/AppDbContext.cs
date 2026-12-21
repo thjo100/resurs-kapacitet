@@ -62,6 +62,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
     // Planerad frånvaro (v1.32). Se docs/plan-franvaro.md.
     public DbSet<Absence> Absences => Set<Absence>();
+    public DbSet<WorkdayException> WorkdayExceptions => Set<WorkdayException>();
     public DbSet<AbsenceApproval> AbsenceApprovals => Set<AbsenceApproval>();
     public DbSet<AbsenceCheck> AbsenceChecks => Set<AbsenceCheck>();
     public DbSet<AbsenceNotice> AbsenceNotices => Set<AbsenceNotice>();
@@ -150,6 +151,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ContentType).HasMaxLength(40);
             e.HasOne(x => x.Resource).WithOne(r => r.Photo).HasForeignKey<ProfilePhoto>(x => x.ResourceId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<WorkdayException>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => x.Date).IsUnique();
         });
 
         b.Entity<Absence>(e =>

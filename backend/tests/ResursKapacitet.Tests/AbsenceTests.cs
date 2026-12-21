@@ -22,11 +22,11 @@ public class HolidayTests
     public void Arbetsdagar_utan_helger_och_helgdagar()
     {
         Assert.Equal(22, Holidays.WorkdaysInMonth(2027, 7));
-        Assert.Equal(20, Absences.Workdays(new DateOnly(2027, 7, 5), new DateOnly(2027, 7, 30), false, false));
+        Assert.Equal(20, Absences.Workdays(new DateOnly(2027, 7, 5), new DateOnly(2027, 7, 30), false, false, WorkCalendar.Plain));
         // 21 dec 2026 – 8 jan 2027: julafton, juldagen, annandag jul (lördag), nyårsafton, nyårsdagen och trettondagen räknas bort.
-        Assert.Equal(10, Absences.Workdays(new DateOnly(2026, 12, 21), new DateOnly(2027, 1, 8), false, false));
-        Assert.Equal(1.5, Absences.Workdays(new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 2), true, false));
-        Assert.Equal(0.5, Absences.Workdays(new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 1), true, true));
+        Assert.Equal(10, Absences.Workdays(new DateOnly(2026, 12, 21), new DateOnly(2027, 1, 8), false, false, WorkCalendar.Plain));
+        Assert.Equal(1.5, Absences.Workdays(new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 2), true, false, WorkCalendar.Plain));
+        Assert.Equal(0.5, Absences.Workdays(new DateOnly(2027, 3, 1), new DateOnly(2027, 3, 1), true, true, WorkCalendar.Plain));
     }
 
     [Fact]

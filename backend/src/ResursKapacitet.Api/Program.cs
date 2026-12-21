@@ -239,6 +239,7 @@ app.MapWishEndpoints();
 app.MapConversationEndpoints();
 app.MapSecurityAlertEndpoints();
 app.MapAbsenceEndpoints();
+app.MapWorkdayEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

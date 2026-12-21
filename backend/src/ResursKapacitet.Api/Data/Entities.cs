@@ -825,6 +825,8 @@ public class AppSettings
     public string? EndOfLifeLastResult { get; set; }
     /// <summary>Planerad frånvaro (v1.32): längre än så här många arbetsdagar kräver godkännande. 0 = all frånvaro.</summary>
     public int AbsenceApprovalDays { get; set; } = 3;
+    /// <summary>Avvikande arbetsdagar (v1.35): timmar en vanlig arbetsdag för heltid. En förkortad dag jämförs med den.</summary>
+    public int NormalWorkdayHours { get; set; } = 8;
 
     public double[] GetMonthFactors()
     {
@@ -1159,4 +1161,18 @@ public class AbsenceView
     public bool IsArchived { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Avvikande arbetsdag (v1.35): en klämdag (0 timmar) eller en förkortad arbetsdag (1 till normal arbetsdag − 1 timmar)
+/// för hela organisationen. Admin lägger in dem år för år under Admin › Inställningar. Se docs/plan-klamdagar.md.
+/// </summary>
+public class WorkdayException
+{
+    public int Id { get; set; }
+    public DateOnly Date { get; set; }
+    /// <summary>Arbetade timmar för heltid. 0 = klämdag (alla är lediga).</summary>
+    public int Hours { get; set; }
+    /// <summary>Benämning i fritext, t.ex. Klämdag efter Kristi himmelsfärd eller Trettondagsafton.</summary>
+    public string Name { get; set; } = "";
 }
