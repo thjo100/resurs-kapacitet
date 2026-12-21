@@ -51,6 +51,13 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Kapacitet** = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs har 144 h en vanlig
   månad och 36 h i juli. Frånvaro anges per månad, och sysselsättningsgraden kan variera i perioder (t.ex. 75 % under en
   föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
+- **Planerad frånvaro** under *Frånvaro* i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla. Upp till 3
+  arbetsdagar godkänns direkt, längre frånvaro godkänns av teamledaren och chefen under *Att hantera* på Översikt, där de
+  också kan planera om uppdragen. Godkänd frånvaro drar ner kapaciteten. *Frånvarovyer* på Översikt (t.ex. Julledigt)
+  visar vilka som är lediga dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
+- **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
+  (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
+  sänkts används det lägsta, så att inget dras av två gånger. Svenska helgdagar räknas fram automatiskt.
 - **Backlogg.** Prioritera genom att dra korten, och dra ett uppdrag till en resurs för att tilldela det. Dialogen visar
   personernas önskemål från kompetensplanen. *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
@@ -59,6 +66,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 ### Uppdrag, team och personer
 
 - **Uppdrag** per förvaltningsobjekt/projekt eller som lista, med estimat, fördelat och kvar.
+- **Ansvarigt team eller ansvarig resurs** på varje objekt (aldrig båda), vald under Admin › Objekt & projekt. Den
+  ansvariga syns på objektets uppdrag och i listan Uppdrag, och går att söka på.
 - **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål.
 - **Utvecklare och personsidor.** Om mig, kompetenser ur en gemensam katalog, upp till tre fokusområden, länkar, planerade
   uppdrag, sysselsättning och chef. Personen redigerar sin egen sida och kan dölja delar. Filter på kompetens,
@@ -74,7 +83,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   kompetenser, fokusområden och kurser. Linserna *Behov och täckning* och *Nivåer*. Kod-vyn (F7) ändrar trädet som text.
 - **Kurser** med *Jag är intresserad*, Teams-länk och kalenderfil.
 - **Min kompetensplan** per planperiod: Nu och Mål 0–5 per nyckelkompetens, förflyttningar med Hur, uppföljningsdatum,
-  status och hinder, önskemål, privata anteckningar och export till Excel.
+  status och hinder, önskemål, privata anteckningar och export till Excel. En inlämnad plan kan öppnas igen, och
+  nyckelkompetenser som har tillkommit sedan dess märks med *Ny*.
 - **Kompetensplaner** för utbildningssamordnaren: planperioder, status per person, Att följa upp, Flera vill samma,
   Sårbarheter, matris med Excel-export och Hinder.
 
@@ -92,7 +102,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 ### Admin och övrigt
 
 - Resurser, team, objekt, uppdrag, kontaktpersoner, kompetenser, fokusområden, applikationsfält, användare och
-  inställningar (planeringstak, månadsfaktorer, färgnivåer, Kräv inloggning).
+  inställningar (planeringstak, månadsfaktorer, färgnivåer, avvikande arbetsdagar, Kräv inloggning).
 - Import och export (Excel och JSON), kopiera ett års plan till ett annat och nedladdning av databasen.
 - *Ge förslag* för alla, som admin hanterar under Admin › Förslag.
 - **Nyheter** med release notes. Efter en uppgradering visas "Nytt i version X".
@@ -582,4 +592,6 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-endoflife-date.md](docs/plan-endoflife-date.md) | Livscykel från endoflife.date och Se över värden |
 | [docs/plan-sso-oidc.md](docs/plan-sso-oidc.md) | Inloggning med SSO via OpenID Connect |
 | [docs/plan-medarbetarsamtal.md](docs/plan-medarbetarsamtal.md) | Medarbetarsamtal, skyddslagren och säkerhetslarm |
+| [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
+| [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |
