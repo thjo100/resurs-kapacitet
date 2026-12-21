@@ -94,8 +94,14 @@ export const GUIDES = [
       {
         title: 'Prioritera backloggen och tilldela',
         who: ['planerare'],
-        text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela, för att fördela det. Dialogen visar personernas önskemål från kompetensplanen, så att den som vill göra mer av något hamnar först.',
+        text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela, för att fördela det. Dialogen visar resurserna som en tabell sorterad på Bäst matchning mot kompetensbehoven, med ledig tid i perioden och varför: Jobbat med appen, fokusområde och önskemål från kompetensplanen.',
         link: { to: '/backlogg', label: 'Öppna Backlogg' },
+      },
+      {
+        title: 'Ange kompetensbehov på uppdragen',
+        who: ['planerare'],
+        text: 'På uppdragssidan väljer du under Kompetensbehov vilka kompetenser ur katalogen som är Måste och vilka som är Bra att ha. Förslag kommer från de kopplade applikationernas teknik. Kortet Förslag på personer visar vem som har behoven och ledig tid. Bara katalogen räknas, aldrig nivåerna i kompetensplanerna.',
+        link: { to: '/uppdrag', label: 'Öppna Uppdrag' },
       },
       {
         title: 'Uppdrag, team och utvecklare',

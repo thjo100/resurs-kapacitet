@@ -1,6 +1,6 @@
 # Plan: kompetensbehov på uppdrag och matchning
 
-Status 2026-12-21: **spanat, inte byggt.** Beslut 21 dec: Måste och Bra att ha, utan nivåer (följdfråga 1 och 3). Förslaget ger v1.37 (fas 1) och v1.38 (fas 2). De rekommenderade svaren på följdfrågorna gäller om inget annat sägs.
+Status 2026-12-21: **fas 1 byggd i v1.37.0** (fas 2 är inte byggd). Avvikelser: filtret Saknar behov i Backloggen och fokusområden i demoläget är inte med. Koden: `Services/SkillNeeds.cs`, `Endpoints/AssignmentEndpoints.cs`, `frontend/src/utils/match.js`, `components/SkillNeedsCard.vue`, `SkillMatchCard.vue`, `NeedBoxes.vue`, `ReasonChips.vue` och `AllocationDialog.vue`. Tester: `SkillNeedTests.cs` och `match.test.js`. Beslut 21 dec: Måste och Bra att ha, utan nivåer (följdfråga 1 och 3). Förslaget ger v1.37 (fas 1) och v1.38 (fas 2). De rekommenderade svaren på följdfrågorna gäller om inget annat sägs.
 
 ## Skisser
 

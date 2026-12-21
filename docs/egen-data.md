@@ -97,6 +97,18 @@ Tidkoderna skrivs som text så att nollor först behålls. Samma regler som i ap
 A–Z i alla delar, till exempel 994144IT IT20, som sparas med versaler (VHTKod och SpecKod från v1.12.1), ProjKod och VHTKod måste finnas (SpecKod är valfri från v1.9, utelämna den eller lämna den tom) och samma tidkod inte på två
 uppdrag. På samma uppdrag kan koden finnas flera gånger om `label` skiljer (v1.14.1). Värden i listfält som inte finns läggs till i listan.
 
+## Kompetensbehov på uppdrag (från v1.37)
+
+Ett uppdrag kan ha `skills`: kompetenser ur katalogen som uppdraget behöver. `required: true` betyder Måste, annars Bra
+att ha. En kompetens som inte finns läggs till i katalogen, och andra stavningar blir samma kompetens. Finns listan
+ersätter den uppdragets behov, saknas den lämnas behoven orörda. Högst 30 per uppdrag.
+
+```jsonc
+"assignments": [
+  { "name": "UppdragX", "skills": [{ "name": "C#", "required": true }, { "name": "Vue" }] }
+]
+```
+
 Applikationens `projKod` (v1.12) följer samma regler som ProjKod men är inte en tidkod och kopplar inte till något
 uppdrag. Utelämnad lämnas den orörd, tom text tar bort den. `projKodDescription` kräver en `projKod`. Beskrivningarna
 får vara högst 500 tecken.

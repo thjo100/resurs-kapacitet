@@ -507,6 +507,23 @@ public static class Seed
                 if (catalog.Find(name) is { } skill) Node(title).Skills.Add(new CompetencyNodeSkill { Skill = skill });
 
         db.CompetencyNodes.AddRange(created);
+
+        // Kompetensbehov på några uppdrag (v1.37). Måste först.
+        foreach (var (assignment, needs) in new[]
+                 {
+                     ("UppdragX", new[] { ("C#", true), ("Vue", false), ("SQL Server", false) }),
+                     ("Ny inloggningstjänst (e-legitimation)", [(".NET", true), ("OpenID Connect", true), ("Tillgänglighet", false)]),
+                     ("Tillgänglighetsanpassning webb", [("Tillgänglighet", true), ("Vue", false), ("React", false)]),
+                     ("Migrering till .NET 10", [(".NET", true), ("Azure DevOps", false)]),
+                 })
+        {
+            var asg = await db.Assignments.FirstOrDefaultAsync(a => a.Name == assignment);
+            if (asg is null) continue;
+            var order = 0;
+            foreach (var (name, required) in needs)
+                db.AssignmentSkills.Add(new AssignmentSkill { Assignment = asg, Skill = catalog.Resolve(name), IsRequired = required, SortOrder = ++order });
+        }
+
         var kalle = await db.Resources.FirstOrDefaultAsync(r => r.Name == "Kalle Anka");
         var nextWeek = DateTime.Today.AddDays(7 - (int)DateTime.Today.DayOfWeek + 2); // tisdag nästa vecka
         db.Courses.AddRange(

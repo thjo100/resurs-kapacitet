@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { store, index, assignmentAllocatedTotal, canEdit } from '../store.js'
 import { fmt, STATUS } from '../utils/format.js'
+import { needsText, orderedNeeds } from '../utils/match.js'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -20,6 +21,9 @@ const apps = computed(() => {
   const byId = new Map((store.planning?.applications ?? []).map((a) => [a.id, a]))
   return ids.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'sv'))
 })
+// Kompetensbehov (v1.37): antal Måste och Bra att ha, med namnen när man håller över.
+const needs = computed(() => orderedNeeds(props.assignment.skills))
+const needsTitle = computed(() => needs.value.map((n) => `${n.name}${n.required ? ' (Måste)' : ''}`).join(', '))
 const allocated = computed(() => assignmentAllocatedTotal(props.assignment))
 const remaining = computed(() => props.assignment.estimatedHours - allocated.value)
 const progress = computed(() =>
@@ -57,6 +61,7 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
         <span v-if="assignment.upgradeFrom" class="chip upg" :title="`Uppgraderingsuppdrag: uppgraderar bort ${assignment.upgradeFrom}`">
           <Icon name="refresh" :size="11" />{{ assignment.upgradeFrom }}
         </span>
+        <span v-if="needs.length" class="chip need" :title="`Kompetensbehov: ${needsTitle}`"><Icon name="target" :size="11" />{{ needsText(needs) }}</span>
         <span v-if="showStatus" class="badge" :class="`st-${assignment.status}`">{{ STATUS[assignment.status] }}</span>
         <span class="spacer" />
         <span class="chip kvar" :class="kvarClass" :title="`Estimat ${fmt(assignment.estimatedHours)} h, fördelat ${fmt(allocated)} h`">

@@ -673,6 +673,27 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("Assignments");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.AssignmentSkill", b =>
+                {
+                    b.Property<int>("AssignmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsRequired")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("AssignmentId", "SkillId");
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("AssignmentSkills");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.AssignmentTimeCode", b =>
                 {
                     b.Property<int>("Id")
@@ -2653,6 +2674,25 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("UpgradeOption");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.AssignmentSkill", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Assignment", "Assignment")
+                        .WithMany("Skills")
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ResursKapacitet.Api.Data.Skill", "Skill")
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
+
+                    b.Navigation("Skill");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.AssignmentTimeCode", b =>
                 {
                     b.HasOne("ResursKapacitet.Api.Data.Assignment", "Assignment")
@@ -3122,6 +3162,8 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Navigation("Allocations");
 
                     b.Navigation("Applications");
+
+                    b.Navigation("Skills");
 
                     b.Navigation("TimeCodes");
                 });

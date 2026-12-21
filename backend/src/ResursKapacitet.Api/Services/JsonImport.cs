@@ -43,7 +43,13 @@ public record DatasetTimeCode(string? ProjKod, string? VhtKod, string? SpecKod, 
 public record DatasetAssignment(
     string Name, string? Object, int? EstimatedHours, int? Priority, string? Status, string? StartDate,
     string? EndDate, string? Requester, string? Responsible, string? Description,
-    List<DatasetTimeCode>? TimeCodes = null, List<string>? Applications = null, DatasetUpgrade? Upgrade = null);
+    List<DatasetTimeCode>? TimeCodes = null, List<string>? Applications = null, DatasetUpgrade? Upgrade = null,
+    List<DatasetAssignmentSkill>? Skills = null);
+/// <summary>
+/// Kompetensbehov på ett uppdrag (v1.37): en kompetens i katalogen, som läggs till om den saknas. Required: Måste,
+/// annars Bra att ha. Finns listan ersätter den uppdragets behov; saknas den lämnas behoven orörda.
+/// </summary>
+public record DatasetAssignmentSkill(string Name, bool? Required = null);
 /// <summary>Uppgraderingsuppdrag (v1.9): värdet i ett listfält som uppdraget uppgraderar bort från.</summary>
 public record DatasetUpgrade(string Field, string Value);
 /// <summary>
@@ -152,7 +158,8 @@ public static class JsonImport
         var focusAreas = await db.FocusAreas.Include(a => a.Resources).ThenInclude(l => l.Resource).AsSplitQuery().ToListAsync();
         var nFocus = ds.FocusAreas is { Count: > 0 } ? ApplyFocusAreas(db, ds.FocusAreas, focusAreas, errors) : 0;
         var objects = await db.Objects.ToListAsync();
-        var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications).AsSplitQuery().ToListAsync();
+        var assignments = await db.Assignments.Include(a => a.TimeCodes).Include(a => a.Applications)
+            .Include(a => a.Skills).ThenInclude(l => l.Skill).AsSplitQuery().ToListAsync();
         var allocations = await db.Allocations.Include(a => a.Months).ToListAsync();
         var fields = await db.ApplicationFields.Include(f => f.Options).ToListAsync();
         var apps = await db.Applications.Include(a => a.FieldValues).Include(a => a.Contacts).AsSplitQuery().ToListAsync();
@@ -347,6 +354,41 @@ public static class JsonImport
                 }
                 foreach (var app in wanted.Where(w => w.Id == 0 || asg.Applications.All(l => l.ApplicationId != w.Id)))
                     asg.Applications.Add(new ApplicationAssignment { Application = app, ApplicationId = app.Id });
+            }
+            if (a.Skills is not null)
+            {
+                var wanted = new List<(Skill Skill, bool Required)>();
+                foreach (var need in a.Skills)
+                {
+                    if (SkillCatalog.CleanName(need.Name) is not { } name)
+                    {
+                        errors.Add($"uppdrag '{a.Name}' skills: en kompetens saknar namn.");
+                        continue;
+                    }
+                    var skill = catalog.Resolve(name);
+                    var i = wanted.FindIndex(w => w.Skill == skill);
+                    if (i >= 0) wanted[i] = (skill, wanted[i].Required || need.Required == true);
+                    else wanted.Add((skill, need.Required == true));
+                }
+                if (wanted.Count > SkillNeeds.MaxNeeds)
+                {
+                    errors.Add($"uppdrag '{a.Name}' skills: högst {SkillNeeds.MaxNeeds} kompetensbehov, resten hoppades över.");
+                    wanted = wanted.Take(SkillNeeds.MaxNeeds).ToList();
+                }
+                bool SameSkill(AssignmentSkill l, Skill sk) => ReferenceEquals(l.Skill, sk) || (sk.Id != 0 && l.SkillId == sk.Id);
+                foreach (var link in asg.Skills.Where(l => !wanted.Any(w => SameSkill(l, w.Skill))).ToList())
+                {
+                    asg.Skills.Remove(link);
+                    db.AssignmentSkills.Remove(link);
+                }
+                var order = 1;
+                foreach (var (skill, required) in wanted)
+                {
+                    var link = asg.Skills.FirstOrDefault(l => SameSkill(l, skill));
+                    if (link is null) asg.Skills.Add(link = new AssignmentSkill { Skill = skill });
+                    link.IsRequired = required;
+                    link.SortOrder = order++;
+                }
             }
         }
 
@@ -878,6 +920,7 @@ public static class JsonImport
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync();
         var assignments = await db.Assignments.AsNoTracking().Include(a => a.Object).Include(a => a.TimeCodes)
             .Include(a => a.Applications).ThenInclude(l => l.Application)
+            .Include(a => a.Skills).ThenInclude(l => l.Skill)
             .Include(a => a.UpgradeOption).ThenInclude(o => o!.Field)
             .AsSplitQuery().OrderBy(a => a.Priority).ToListAsync();
         var fields = await db.ApplicationFields.AsNoTracking().Include(f => f.Options).OrderBy(f => f.SortOrder).ThenBy(f => f.Name).ToListAsync();
@@ -937,7 +980,9 @@ public static class JsonImport
                 a.TimeCodes.Count == 0 ? null : TimeCodes.Ordered(a.TimeCodes)
                     .Select(c => new DatasetTimeCode(c.ProjKod, c.VhtKod, c.SpecKod, c.Label, c.IsDefault ? true : null, c.Description)).ToList(),
                 a.Applications.Count == 0 ? null : a.Applications.Select(l => l.Application!.Name).Order(ApplicationViews.Swedish).ToList(),
-                a.UpgradeOption is { } uo ? new DatasetUpgrade(uo.Field!.Name, uo.Value) : null)).ToList(),
+                a.UpgradeOption is { } uo ? new DatasetUpgrade(uo.Field!.Name, uo.Value) : null,
+                a.Skills.Count == 0 ? null : a.Skills.OrderByDescending(l => l.IsRequired).ThenBy(l => l.SortOrder)
+                    .Select(l => new DatasetAssignmentSkill(l.Skill!.Name, l.IsRequired ? true : null)).ToList())).ToList(),
             allocs,
             fields.Select(f => new DatasetApplicationField(f.Name, f.Type.ToString(), f.ShowInTable,
                 f.Options.Count == 0 ? null : f.Options.OrderBy(o => o.SortOrder).ThenBy(o => o.Value).Select(o => o.Value).ToList(),
