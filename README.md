@@ -58,14 +58,19 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
   (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
   sänkts används det lägsta, så att inget dras av två gånger. Svenska helgdagar räknas fram automatiskt.
-- **Backlogg.** Prioritera genom att dra korten, och dra ett uppdrag till en resurs för att tilldela det. Dialogen visar
-  personernas önskemål från kompetensplanen. *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
+- **Backlogg.** Prioritera genom att dra korten, och dra ett uppdrag till en resurs för att tilldela det. Korten visar
+  antal kompetensbehov. *Tilldela* visar resurserna i en tabell som sorteras på *Bäst matchning* mot behoven, *Mest
+  ledig tid* eller *Namn*, med ledig tid i perioden och varför (Jobbat med appen, fokusområde, önskemål från
+  kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
   kommande kurser, teknik som behöver uppgraderas och de senaste ändringarna.
 
 ### Uppdrag, team och personer
 
 - **Uppdrag** per förvaltningsobjekt/projekt eller som lista, med estimat, fördelat och kvar.
+- **Kompetensbehov på uppdrag.** På uppdragssidan väljer planerare vilka kompetenser ur katalogen som är *Måste* och
+  *Bra att ha*, med förslag från de kopplade applikationernas teknik. *Förslag på personer* visar vem som har behoven
+  och ledig tid i uppdragets period. Bara katalogen räknas, aldrig nivåerna i de privata kompetensplanerna.
 - **Ansvarigt team eller ansvarig resurs** på varje objekt (aldrig båda), vald under Admin › Objekt & projekt. Den
   ansvariga syns på objektets uppdrag och i listan Uppdrag, och går att söka på.
 - **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål.
@@ -594,4 +599,5 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-medarbetarsamtal.md](docs/plan-medarbetarsamtal.md) | Medarbetarsamtal, skyddslagren och säkerhetslarm |
 | [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
+| [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |

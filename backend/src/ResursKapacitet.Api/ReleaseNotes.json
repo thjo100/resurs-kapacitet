@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.37.1",
+    "date": "2026-12-21",
+    "title": "Kom igång om kompetensbehov",
+    "items": [
+      { "type": "improved", "text": "Kom igång beskriver nu hur du anger kompetensbehov på uppdrag, hur Förslag på personer och Tilldela matchar, och att önskemålen syns där men aldrig nivåerna i kompetensplanerna." }
+    ]
+  },
+  {
     "version": "1.37.0",
     "date": "2026-12-21",
     "title": "Kompetensbehov på uppdrag",

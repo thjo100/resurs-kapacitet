@@ -100,13 +100,13 @@ export const GUIDES = [
       {
         title: 'Ange kompetensbehov på uppdragen',
         who: ['planerare'],
-        text: 'På uppdragssidan väljer du under Kompetensbehov vilka kompetenser ur katalogen som är Måste och vilka som är Bra att ha. Förslag kommer från de kopplade applikationernas teknik. Kortet Förslag på personer visar vem som har behoven och ledig tid. Bara katalogen räknas, aldrig nivåerna i kompetensplanerna.',
+        text: 'På uppdragssidan väljer du Ändra under Kompetensbehov och lägger till kompetenser ur katalogen som Måste eller Bra att ha. Förslagen kommer från de kopplade applikationernas teknik och uppdragets namn, och + lägger till ett förslag. Förslag på personer visar vem som har behoven, ledig tid i uppdragets period och varför. Ingen har ett Måste? Då står det under kortet, som underlag för kompetensplanerna.',
         link: { to: '/uppdrag', label: 'Öppna Uppdrag' },
       },
       {
         title: 'Uppdrag, team och utvecklare',
         who: ['alla'],
-        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Bredvid objektet står dess ansvariga team eller resurs, som du också kan söka på. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
+        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Bredvid objektet står dess ansvariga team eller resurs, som du också kan söka på. På uppdragssidan ser alla kompetensbehoven och Förslag på personer. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
         link: { to: '/utvecklare', label: 'Öppna Utvecklare' },
       },
       {
@@ -228,7 +228,7 @@ export const GUIDES = [
       {
         title: 'Använd önskemålen i planeringen',
         who: ['planerare'],
-        text: 'Planerare ser önskemålen, men inte resten av planen. De visas när du tilldelar ett uppdrag, i kortet Teamets önskemål på teamsidan och i filtret Vill göra mer av under Utvecklare.',
+        text: 'Planerare ser önskemålen, men inte resten av planen. De visas som Vill mer och Vill inte under Varför när du tilldelar ett uppdrag och i Förslag på personer, i kortet Teamets önskemål på teamsidan och i filtret Vill göra mer av under Utvecklare. Nivåerna Nu och Mål används aldrig i matchningen.',
       },
       {
         title: 'Håll planperioderna och stäm av',
