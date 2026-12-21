@@ -43,6 +43,8 @@ function openForm(item = null) {
   // En tidkod (type: 'timecode', v1.12) redigeras som ProjKod, VHTKod, SpecKod och beskrivning.
   for (const f of props.fields) if (f.type === 'timecode') data[f.key] = baseCodeForm(item?.[f.key])
   // Sysselsättningsperioder (type: 'employment', v1.15) redigeras som en lista.
+  // Fält som sparas som flera värden (t.ex. ansvarigt team eller resurs, v1.36) läses med toForm.
+  for (const f of props.fields) if (f.toForm) data[f.key] = f.toForm(item)
   for (const f of props.fields)
     if (f.type === 'employment') data[f.key] = (item?.[f.key] ?? []).map((p) => ({ startDate: p.startDate, endDate: p.endDate, percent: p.percent, note: p.note }))
   Object.assign(form, { open: true, item, data, busy: false })
@@ -64,6 +66,11 @@ async function save() {
       if (f.type === 'number') body[f.key] = body[f.key] === '' || body[f.key] === null ? null : Number(body[f.key])
       if (f.type === 'date' && !body[f.key]) body[f.key] = null
       if (f.type === 'employment') body[f.key] = cleanPeriods(body[f.key])
+      if (f.toBody) {
+        const value = body[f.key]
+        delete body[f.key]
+        Object.assign(body, f.toBody(value))
+      }
     }
     const res = form.item ? await api.put(`${props.endpoint}/${form.item.id}`, body) : await api.post(props.endpoint, body)
     // Servern kan berätta mer, t.ex. att ett nytt namn också ändrades där kontaktpersonen används.
@@ -173,7 +180,13 @@ async function remove(item) {
             <span>{{ f.label }}{{ f.required ? ' *' : '' }}</span>
             <select v-if="f.type === 'select'" v-model="form.data[f.key]" class="input">
               <option v-if="f.nullable" :value="null">{{ f.nullLabel ?? '– Inget –' }}</option>
-              <option v-for="o in typeof f.options === 'function' ? f.options(form.item, form.data) : f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+              <template v-for="o in typeof f.options === 'function' ? f.options(form.item, form.data) : f.options" :key="o.value ?? o.group">
+                <!-- En grupp i listan, t.ex. Team och Resurser (v1.36). -->
+                <optgroup v-if="o.group" :label="o.group">
+                  <option v-for="x in o.options" :key="x.value" :value="x.value">{{ x.label }}</option>
+                </optgroup>
+                <option v-else :value="o.value">{{ o.label }}</option>
+              </template>
             </select>
             <!-- Namn som kan vara en kontaktperson (v1.14): förslag ur kontaktregistret och ersättaren under fältet. -->
             <ContactInput v-else-if="f.type === 'contact'" v-model="form.data[f.key]" :maxlength="f.maxlength ?? 120" :extra="f.extra ? f.extra() : []" />

@@ -270,6 +270,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.VhtKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
             e.Property(x => x.SpecKod).HasMaxLength(Services.TimeCodes.PartMaxLength);
             e.Property(x => x.CodeDescription).HasColumnName("ProjKodDescription").HasMaxLength(Services.TimeCodes.DescriptionMaxLength);
+            // Ansvarigt team eller ansvarig resurs (v1.36). Tas teamet eller resursen bort blir objektet utan ansvarig.
+            e.HasOne(x => x.ResponsibleTeam).WithMany().HasForeignKey(x => x.ResponsibleTeamId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ResponsibleResource).WithMany().HasForeignKey(x => x.ResponsibleResourceId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<Assignment>(e =>

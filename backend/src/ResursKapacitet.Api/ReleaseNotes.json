@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.36.0",
+    "date": "2026-12-21",
+    "title": "Ansvarigt team eller resurs på objekt",
+    "items": [
+      { "type": "new", "text": "Ett förvaltningsobjekt eller projekt kan ha ett ansvarigt team eller en ansvarig resurs, aldrig båda. Admin väljer i en lista under Admin › Objekt, där team och resurser står i var sin grupp." },
+      { "type": "new", "text": "Den ansvariga syns på varje uppdrag i objektet: överst och under Om uppdraget på uppdragssidan, och bredvid objektet i listan Uppdrag. Du kan också söka på namnet i listan." }
+    ]
+  },
+  {
     "version": "1.35.0",
     "date": "2026-12-21",
     "title": "Avvikande arbetsdagar: klämdagar och förkortade dagar",

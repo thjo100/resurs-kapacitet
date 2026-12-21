@@ -56,6 +56,13 @@ const period = computed(() => {
   if (!p?.startDate && !p?.endDate) return null
   return `${p.startDate ? fmtDate(p.startDate) : '…'} – ${p.endDate ? fmtDate(p.endDate) : '…'}`
 })
+// Ansvarigt team eller ansvarig resurs från objektet (v1.36).
+const responsible = computed(() => {
+  const o = page.value?.object
+  if (o?.responsibleTeam) return { label: 'Ansvarigt team', team: o.responsibleTeam }
+  if (o?.responsiblePerson) return { label: 'Ansvarig resurs', person: o.responsiblePerson }
+  return null
+})
 const peopleTotal = computed(() => (page.value?.people ?? []).reduce((s, p) => s + p.totalHours, 0))
 
 // ---- Kopiera ----
@@ -121,6 +128,7 @@ function removed() {
             <p class="muted">
               <template v-if="page.object">{{ OBJECT_TYPES[page.object.type] }} <strong>{{ page.object.name }}</strong></template>
               <template v-else>Inget förvaltningsobjekt eller projekt</template>
+              <template v-if="responsible"> · {{ responsible.label.toLowerCase() }} <strong>{{ (responsible.team ?? responsible.person).name }}</strong></template>
               <template v-if="page.backlogRank"> · plats {{ page.backlogRank }} i backloggen</template>
               <template v-if="period"> · {{ period }}</template>
             </p>
@@ -275,6 +283,18 @@ function removed() {
                 </template>
                 <span v-else class="faint">–</span>
               </dd>
+              <!-- Ansvarigt team eller ansvarig resurs, satt på objektet (v1.36). -->
+              <template v-if="responsible">
+                <dt>{{ responsible.label }}</dt>
+                <dd class="resp">
+                  <RouterLink v-if="responsible.team" :to="`/team/${responsible.team.slug}`" class="chip dot team-chip" :style="{ '--chip-color': responsible.team.color }">{{ responsible.team.name }}</RouterLink>
+                  <RouterLink v-else :to="`/person/${responsible.person.slug}`" class="person-chip">
+                    <PersonPhoto :id="responsible.person.id" :name="responsible.person.name" :version="responsible.person.photoVersion" :size="22" />
+                    {{ responsible.person.name }}
+                  </RouterLink>
+                  <span class="faint small">från {{ objectWord(page.object.type) }}</span>
+                </dd>
+              </template>
               <dt>Period</dt>
               <dd>{{ period ?? 'Ingen period angiven' }}</dd>
               <dt>Beställare</dt>
@@ -624,6 +644,23 @@ function removed() {
 }
 .team-chip:hover {
   border-color: var(--border-strong);
+}
+.resp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.person-chip:hover {
+  text-decoration: underline;
 }
 .changes {
   list-style: none;

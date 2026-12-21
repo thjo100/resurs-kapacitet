@@ -11,6 +11,7 @@ import Icon from '../components/Icon.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import TimeCode from '../components/TimeCode.vue'
 import { codesTable, copyText, defaultCode, inheritedCode } from '../utils/timecode.js'
+import { responsibleOf } from '../utils/responsible.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -63,6 +64,11 @@ function toggleAsg(id) {
   openAsg.value = s
 }
 
+// Ansvarigt team eller ansvarig resurs för objektet (v1.36).
+const resp = (o) => (o ? responsibleOf(o, index.value?.teams, index.value?.resources) : null)
+const respName = (o) => resp(o)?.name
+const respTitle = (r) => `${r.kind === 'team' ? 'Ansvarigt team' : 'Ansvarig resurs'}: ${r.name}`
+
 const rows = computed(() => {
   const p = store.planning
   if (!p) return []
@@ -76,6 +82,7 @@ const rows = computed(() => {
       a.requester,
       a.responsible,
       index.value?.objects.get(a.objectId)?.name,
+      respName(index.value?.objects.get(a.objectId)),
       ...(a.timeCodes ?? []).map((c) => `${c.text} ${c.label ?? ''}`),
       ...(a.applicationIds ?? []).map((id) => appNames.get(id)),
     ]
@@ -291,6 +298,7 @@ function toggleStatus(s) {
                 <span class="ellipsis">{{ g.o.name }}</span>
                 <span v-if="g.o.type === 'Projekt'" class="chip">Projekt</span>
                 <span class="chip">{{ g.items.length }}</span>
+                <span v-if="resp(g.o)" class="resp ellipsis" :title="respTitle(resp(g.o))"><Icon :name="resp(g.o).kind === 'team' ? 'users' : 'user'" :size="12" />{{ resp(g.o).name }}</span>
               </button>
             </div>
             <div class="num v strong">{{ fmt(g.estimate) }}</div>
@@ -312,6 +320,7 @@ function toggleStatus(s) {
                       <span v-if="flat" class="a-obj ellipsis" :title="r.o?.name ?? 'Utan objekt'">
                         <span class="dot" :style="{ background: r.o?.color ?? 'var(--text-faint)' }" />{{ r.o?.name ?? 'Utan objekt' }}
                       </span>
+                      <span v-if="flat && resp(r.o)" class="resp ellipsis" :title="respTitle(resp(r.o))"><Icon :name="resp(r.o).kind === 'team' ? 'users' : 'user'" :size="12" />{{ resp(r.o).name }}</span>
                     </span>
                     <span class="a-meta">
                       <span class="badge" :class="`st-${r.a.status}`">{{ STATUS[r.a.status] }}</span>
@@ -542,6 +551,20 @@ function toggleStatus(s) {
   min-width: 40px;
   font-size: var(--fs-sm);
   color: var(--text-muted);
+}
+/* Ansvarigt team eller ansvarig resurs (v1.36). */
+.resp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 10 auto;
+  min-width: 40px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.resp :deep(svg) {
+  flex: none;
 }
 .a-obj .dot {
   display: inline-block;

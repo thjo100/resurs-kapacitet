@@ -440,6 +440,7 @@ on('DELETE', '/api/teams/:id', (_, __, id) => {
   db.aliases = db.aliases.filter((a) => !(a.kind === 'team' && a.targetId === id))
   db.resources.forEach((r) => r.teamId === id && (r.teamId = null))
   db.applications.forEach((x) => x.teamId === id && (x.teamId = null))
+  db.objects.forEach((o) => o.responsibleTeamId === id && (o.responsibleTeamId = null))
   log('Team', id, 'Borttagen', `Team ${t.name} togs bort (resurserna ligger kvar utan team)`)
   return null
 })
@@ -517,6 +518,7 @@ on('DELETE', '/api/resources/:id', (_, __, id) => {
   db.months = db.months.filter((m) => !ids.includes(m.allocationId))
   db.allocations = db.allocations.filter((a) => a.resourceId !== id)
   db.overrides = db.overrides.filter((o) => o.resourceId !== id)
+  db.objects.forEach((o) => o.responsibleResourceId === id && (o.responsibleResourceId = null))
   db.resources = db.resources.filter((x) => x.id !== id)
   db.aliases = db.aliases.filter((a) => !(a.kind === 'person' && a.targetId === id))
   db.users.forEach((u) => u.resourceId === id && (u.resourceId = null))
@@ -544,15 +546,27 @@ on('PUT', '/api/resources/:id/absences', (_, b, id) => {
 })
 
 // Objekt
+// Som ResponsibleErrorAsync: ansvarigt team eller ansvarig resurs (v1.36), aldrig båda.
+function objectResponsible(b) {
+  const responsibleTeamId = b.responsibleTeamId ?? null
+  const responsibleResourceId = b.responsibleResourceId ?? null
+  if (responsibleTeamId && responsibleResourceId) fail('Välj antingen ett ansvarigt team eller en ansvarig resurs, inte båda.')
+  if (responsibleTeamId && !db.teams.some((t) => t.id === responsibleTeamId)) fail('Det ansvariga teamet finns inte.')
+  if (responsibleResourceId && !db.resources.some((r) => r.id === responsibleResourceId)) fail('Den ansvariga resursen finns inte.')
+  return { responsibleTeamId, responsibleResourceId }
+}
+const responsibleText = (x) =>
+  x.responsibleTeamId ? `team ${db.teams.find((t) => t.id === x.responsibleTeamId)?.name}` : x.responsibleResourceId ? db.resources.find((r) => r.id === x.responsibleResourceId)?.name : null
 on('GET', '/api/objects', () => [...db.objects].sort((a, b) => a.name.localeCompare(b.name, 'sv')))
 on('POST', '/api/objects', (_, b) => {
   admin()
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((o) => o.name === name)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
   const timeCode = baseCode(b.timeCode, null)
-  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true, timeCode }
+  const resp = objectResponsible(b)
+  const o = { id: nextId('objects'), name, type: b.type ?? 'Forvaltning', owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || '#0f9d8a', isActive: b.isActive ?? true, timeCode, ...resp }
   db.objects.push(o)
-  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades${timeCode ? ` (grund-tidkod ${timeCode.text})` : ''}`)
+  log('Objekt', o.id, 'Skapad', `${o.type === 'Projekt' ? 'Projekt' : 'Förvaltningsobjekt'} ${o.name} skapades${timeCode ? ` (grund-tidkod ${timeCode.text})` : ''}${responsibleText(o) ? `, ansvarig ${responsibleText(o)}` : ''}`)
   return o
 })
 on('PUT', '/api/objects/:id', (_, b, id) => {
@@ -561,9 +575,10 @@ on('PUT', '/api/objects/:id', (_, b, id) => {
   const name = clean(b.name) ?? fail('Objektet måste ha ett namn.')
   if (db.objects.some((x) => x.name === name && x.id !== id)) fail(`Det finns redan ett objekt som heter ${name}.`, 409)
   const timeCode = baseCode(b.timeCode, o.timeCode)
-  let d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Grund-tidkod', o.timeCode?.text ?? null, timeCode?.text ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
+  const resp = objectResponsible(b)
+  let d = diff(['Namn', o.name, name], ['Ägare', o.owner, clean(b.owner)], ['Ansvarig', responsibleText(o), responsibleText(resp)], ['Budget h/år', o.budgetHoursPerYear, b.budgetHoursPerYear ?? null], ['Grund-tidkod', o.timeCode?.text ?? null, timeCode?.text ?? null], ['Aktiv', o.isActive, b.isActive ?? o.isActive])
   if ((o.timeCode?.description ?? null) !== (timeCode?.description ?? null)) d = [d, 'anteckningen om grund-tidkoden ändrades'].filter(Boolean).join(', ')
-  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive, timeCode })
+  Object.assign(o, { name, type: b.type ?? o.type, owner: clean(b.owner), budgetHoursPerYear: b.budgetHoursPerYear ?? null, description: clean(b.description), color: b.color || o.color, isActive: b.isActive ?? o.isActive, timeCode, ...resp })
   log('Objekt', id, 'Ändrad', withDiff(`${o.name} ändrades`, d))
   return o
 })
@@ -3123,7 +3138,22 @@ on('GET', '/api/assignments/:id/page', (q, _, id) => {
   return {
     id: a.id, name: a.name, status: a.status, priority: a.priority,
     backlogRank: a.status === 'Backlogg' ? db.assignments.filter((x) => x.status === 'Backlogg' && (x.priority < a.priority || (x.priority === a.priority && x.id < a.id))).length + 1 : null,
-    object: o ? { id: o.id, name: o.name, type: o.type, owner: o.owner ?? null, color: o.color, timeCode: o.timeCode ?? null } : null,
+    object: o
+      ? {
+          id: o.id,
+          name: o.name,
+          type: o.type,
+          owner: o.owner ?? null,
+          color: o.color,
+          timeCode: o.timeCode ?? null,
+          // Ansvarigt team eller ansvarig resurs (v1.36).
+          responsibleTeam: teamRef(o.responsibleTeamId),
+          responsiblePerson: (() => {
+            const r = db.resources.find((x) => x.id === o.responsibleResourceId)
+            return r && (r.isActive || planner) ? { id: r.id, name: r.name, slug: r.slug, photoVersion: null } : null
+          })(),
+        }
+      : null,
     estimatedHours: a.estimatedHours, allocatedTotal, allocatedYear: total(monthTotals), remaining: a.estimatedHours - allocatedTotal,
     startDate: a.startDate ?? null, endDate: a.endDate ?? null, requester: a.requester ?? null, responsible: a.responsible ?? null,
     description: a.description ?? null, createdAt: a.createdAt, timeCodes: codeDtos(a.timeCodes), applications, people,
@@ -5087,7 +5117,7 @@ function seed(year) {
   const t2 = team('Team 2', 'Sara Nilsson', '#0f9d8a', 'Integration och e-tjänster', 'integration', 'Vi bygger och förvaltar integrationer och e-tjänster. Fråga oss om API:er, meddelandeflöden och e-legitimation.')
   const t3 = team('Team 3', 'Lisa Berg', '#c2410c', 'Webb och UX', 'webb', 'Vi gör kundportalen och hjälper andra team med UX och tillgänglighet.')
   const obj = (name, type, owner, color, budget = null) => {
-    const x = { id: id('objects'), name, type, owner, color, budgetHoursPerYear: budget, description: null, isActive: true, timeCode: null }
+    const x = { id: id('objects'), name, type, owner, color, budgetHoursPerYear: budget, description: null, isActive: true, timeCode: null, responsibleTeamId: null, responsibleResourceId: null }
     d.objects.push(x)
     return x
   }
@@ -5132,6 +5162,10 @@ function seed(year) {
   const mohammed = res('Mohammed Ali', t2, 'Systemutvecklare', 'Intern', 100, '.NET\nIntegrationer\nAzure Service Bus')
   const lisa = res('Lisa Berg', t3, 'UX-designer', 'Intern', 100, 'UX\nFigma\nTillgänglighet\nVue\nReact 18')
   const johan = res('Johan Ek', t3, 'Systemutvecklare', 'Intern', 80, 'VueJS\nReact\nNode.js')
+  // Ansvarigt team eller ansvarig resurs (v1.36). Område C får ingen.
+  areaA.responsibleTeamId = t1.id
+  areaB.responsibleTeamId = t2.id
+  nova.responsibleResourceId = anna.id
   // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
   d.seq.employmentPeriods = 2
   mohammed.employmentPeriods = [{ id: 1, startDate: `${year}-03-15`, endDate: `${year}-08-31`, percent: 75, note: 'Föräldraledig 25 %' }]
