@@ -2440,6 +2440,12 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ResponsibleResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ResponsibleTeamId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SpecKod")
                         .HasMaxLength(12)
                         .HasColumnType("TEXT");
@@ -2457,6 +2463,10 @@ namespace ResursKapacitet.Api.Data.Migrations
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("ResponsibleResourceId");
+
+                    b.HasIndex("ResponsibleTeamId");
 
                     b.ToTable("WorkObjects", (string)null);
                 });
@@ -3062,6 +3072,23 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Resource");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.WorkObject", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "ResponsibleResource")
+                        .WithMany()
+                        .HasForeignKey("ResponsibleResourceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ResursKapacitet.Api.Data.Team", "ResponsibleTeam")
+                        .WithMany()
+                        .HasForeignKey("ResponsibleTeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ResponsibleResource");
+
+                    b.Navigation("ResponsibleTeam");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.Absence", b =>

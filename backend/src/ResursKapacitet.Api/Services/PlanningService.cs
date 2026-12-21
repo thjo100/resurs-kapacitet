@@ -49,12 +49,16 @@ public record ResourceDto(
         planned ?? []);
 }
 
-/// <summary>TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod.</summary>
+/// <summary>
+/// TimeCode (v1.12): grund-tidkoden för objektets uppdrag som inte har en egen tidkod. ResponsibleTeamId eller
+/// ResponsibleResourceId (v1.36): ansvarigt team eller ansvarig resurs, aldrig båda.
+/// </summary>
 public record ObjectDto(int Id, string Name, ObjectType Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string Color, bool IsActive, BaseCodeDto? TimeCode = null)
+    string? Description, string Color, bool IsActive, BaseCodeDto? TimeCode = null, int? ResponsibleTeamId = null,
+    int? ResponsibleResourceId = null)
 {
     public static ObjectDto From(WorkObject o) => new(o.Id, o.Name, o.Type, o.Owner, o.BudgetHoursPerYear,
-        o.Description, o.Color, o.IsActive, BaseCodeDto.From(o));
+        o.Description, o.Color, o.IsActive, BaseCodeDto.From(o), o.ResponsibleTeamId, o.ResponsibleResourceId);
 }
 
 public record AssignmentDto(

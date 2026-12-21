@@ -456,6 +456,50 @@ public class ApplicationTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Objektet_har_ett_ansvarigt_team_eller_en_ansvarig_resurs()
+    {
+        var admin = await Admin();
+        var teamId = (await Get(admin, "/api/teams")).EnumerateArray().First().GetProperty("id").GetInt32();
+        var teamName = (await Get(admin, "/api/teams")).EnumerateArray().First().GetProperty("name").GetString();
+        var person = (await Get(admin, "/api/resources")).EnumerateArray().First(r => r.GetProperty("isActive").GetBoolean());
+        var personId = person.GetProperty("id").GetInt32();
+
+        // Antingen ett team eller en resurs, aldrig båda, och de ska finnas.
+        Assert.Contains("inte båda", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Ansvar fel", responsibleTeamId = teamId, responsibleResourceId = personId }, HttpStatusCode.BadRequest)));
+        Assert.Contains("teamet finns inte", Detail(await Send(admin, HttpMethod.Post, "/api/objects",
+            new { name = "Ansvar fel", responsibleTeamId = 99999 }, HttpStatusCode.BadRequest)));
+
+        var obj = await Send(admin, HttpMethod.Post, "/api/objects", new { name = "Ansvarsobjekt", responsibleTeamId = teamId });
+        var objId = obj.GetProperty("id").GetInt32();
+        Assert.Equal(teamId, obj.GetProperty("responsibleTeamId").GetInt32());
+        Assert.Contains($"ansvarig team {teamName}", (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString());
+
+        // Uppdragen i objektet visar det ansvariga teamet.
+        var c = await Planner();
+        var asg = await Send(c, HttpMethod.Post, "/api/assignments", new { name = "Ansvarsuppdrag", objectId = objId, estimatedHours = 5 });
+        var asgId = asg.GetProperty("id").GetInt32();
+        var page = await Get(Anon(), $"/api/assignments/{asgId}/page");
+        Assert.Equal(teamName, page.GetProperty("object").GetProperty("responsibleTeam").GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("object").GetProperty("responsiblePerson").ValueKind);
+
+        // Byt till en resurs: teamet försvinner och ändringen loggas.
+        var changed = await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new { name = "Ansvarsobjekt", responsibleResourceId = personId });
+        Assert.Equal(JsonValueKind.Null, changed.GetProperty("responsibleTeamId").ValueKind);
+        Assert.Equal(personId, changed.GetProperty("responsibleResourceId").GetInt32());
+        Assert.Contains($"Ansvarig: team {teamName} → {person.GetProperty("name").GetString()}",
+            (await Get(admin, "/api/changes?take=1"))[0].GetProperty("summary").GetString());
+        page = await Get(Anon(), $"/api/assignments/{asgId}/page");
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("object").GetProperty("responsibleTeam").ValueKind);
+        Assert.Equal(person.GetProperty("name").GetString(),
+            page.GetProperty("object").GetProperty("responsiblePerson").GetProperty("name").GetString());
+
+        // Utan ansvarig.
+        var cleared = await Send(admin, HttpMethod.Put, $"/api/objects/{objId}", new { name = "Ansvarsobjekt" });
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("responsibleResourceId").ValueKind);
+    }
+
+    [Fact]
     public async Task Objektets_grundtidkod_gäller_för_uppdrag_utan_egen_tidkod()
     {
         var admin = await Admin();

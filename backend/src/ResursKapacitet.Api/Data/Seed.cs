@@ -127,6 +127,10 @@ public static class Seed
         var lisa = R("Lisa Berg", team3, "UX-designer", order: 7);
         var johan = R("Johan Ek", team3, "Systemutvecklare", employment: 80, order: 8);
         db.Resources.AddRange(kalle, anna, erik, joe, sara, mohammed, lisa, johan);
+        // Ansvarigt team eller ansvarig resurs (v1.36). Område C får ingen, så att det syns hur det ser ut utan.
+        areaA.ResponsibleTeam = team1;
+        areaB.ResponsibleTeam = team2;
+        nova.ResponsibleResource = anna;
 
         // Sysselsättning i perioder (v1.15): föräldraledig på deltid, och tillbaka till heltid från nästa år.
         mohammed.EmploymentPeriods =

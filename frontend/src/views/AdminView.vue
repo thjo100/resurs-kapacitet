@@ -6,6 +6,7 @@ import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assign
 import { MONTHS, sum } from '../utils/calc.js'
 import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
 import { codeText } from '../utils/timecode.js'
+import { responsibleBody, responsibleKey, responsibleOf, responsibleOptions } from '../utils/responsible.js'
 import { currentPercent, nextChange, dateText, periodText } from '../utils/employment.js'
 import CrudSection from '../components/CrudSection.vue'
 import TimeCode from '../components/TimeCode.vue'
@@ -137,6 +138,7 @@ const objectColumns = [
   { key: 'name', label: 'Namn' },
   { key: 'type', label: 'Typ', format: (o) => OBJECT_TYPES[o.type] },
   { key: 'owner', label: 'Ägare / förvaltningsledare', format: (o) => o.owner ?? '–' },
+  { key: 'responsible', label: 'Ansvarig', format: (o) => responsibleOf(o, index.value?.teams, index.value?.resources)?.name ?? '–' },
   { key: 'timeCode', label: 'Grund-tidkod', format: (o) => (o.timeCode ? codeText(o.timeCode) : '–') },
   { key: 'budget', label: 'Budget h/år', class: 'num', format: (o) => (o.budgetHoursPerYear ? fmt(o.budgetHoursPerYear) : '–') },
   {
@@ -151,6 +153,18 @@ const objectFields = [
   { key: 'name', label: 'Namn', required: true },
   { key: 'type', label: 'Typ', type: 'select', options: enumOptions(OBJECT_TYPES), default: 'Forvaltning' },
   { key: 'owner', label: 'Objektägare / förvaltningsledare', type: 'contact' },
+  // Ansvarigt team eller ansvarig resurs (v1.36): ett val i listan, aldrig båda.
+  {
+    key: 'responsible',
+    label: 'Ansvarigt team eller resurs',
+    type: 'select',
+    nullable: true,
+    nullLabel: '– Ingen ansvarig –',
+    options: (item, data) => responsibleOptions(p.value?.teams, p.value?.resources, data.responsible),
+    toForm: responsibleKey,
+    toBody: responsibleBody,
+    hint: 'Antingen ett team eller en resurs. Visas på objektets uppdrag.',
+  },
   { key: 'budgetHoursPerYear', label: 'Budget timmar/år', type: 'number', min: 0 },
   // Grund-tidkod (v1.12). En helt tom kod skickas så att den kan tas bort.
   {

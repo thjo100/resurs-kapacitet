@@ -13,8 +13,12 @@ public record AssignmentRequest(
     DateOnly? EndDate, string? Requester, string? Responsible, string? Description, int? Priority,
     List<TimeCodeRequest>? TimeCodes = null, List<int>? ApplicationIds = null);
 
-/// <summary>Objektet med grund-tidkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod.</summary>
-public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, BaseCodeDto? TimeCode = null);
+/// <summary>
+/// Objektet med grund-tidkoden (v1.12), som visas på uppdragssidan som applikationernas projektkod. Ansvarigt team
+/// eller ansvarig resurs (v1.36), som gäller för alla objektets uppdrag.
+/// </summary>
+public record AsgObjectRefDto(int Id, string Name, ObjectType Type, string? Owner, string Color, BaseCodeDto? TimeCode = null,
+    TeamRefDto? ResponsibleTeam = null, PersonRefDto? ResponsiblePerson = null);
 
 /// <summary>En applikation som uppdraget gäller, med förvaltande team och applikationens projektkod (v1.12).</summary>
 public record AsgAppRefDto(int Id, string Name, string Slug, bool IsActive, TeamRefDto? Team, string? ProjKod = null,
@@ -71,6 +75,7 @@ public static class AssignmentEndpoints
         g.MapGet("/{id:int}/page", async (int id, int? year, AppDbContext db, ClaimsPrincipal user) =>
         {
             var a = await db.Assignments.AsNoTracking().Include(x => x.Object).Include(x => x.TimeCodes)
+                .Include(x => x.Object!.ResponsibleResource)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (a is null) return Results.NotFound();
             var planner = PageEndpoints.IsPlanner(user);
@@ -134,7 +139,10 @@ public static class AssignmentEndpoints
                     c.ResourceId, c.AssignmentId)).ToListAsync();
 
             return Results.Ok(new AssignmentPageDto(a.Id, a.Name, a.Status, a.Priority, rank,
-                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, BaseCodeDto.From(o)) : null,
+                a.Object is { } o ? new AsgObjectRefDto(o.Id, o.Name, o.Type, o.Owner, o.Color, BaseCodeDto.From(o),
+                    TeamRef(o.ResponsibleTeamId),
+                    o.ResponsibleResource is { } rr && (rr.IsActive || planner)
+                        ? new PersonRefDto(rr.Id, rr.Name, rr.Slug ?? "", PageEndpoints.PhotoOf(photos, rr.Id)) : null) : null,
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,

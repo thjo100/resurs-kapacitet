@@ -19,9 +19,12 @@ public record EmploymentRequest(List<EmploymentPeriodRequest>? Periods);
 /// <summary>
 /// TimeCode (v1.12): grund-tidkoden med ProjKod, VHTKod, SpecKod och beskrivning. Null lämnar den orörd, en helt tom
 /// kod tar bort den. Benämning och standard används inte.
+/// ResponsibleTeamId och ResponsibleResourceId (v1.36): ansvarigt team eller ansvarig resurs, aldrig båda. Båda null
+/// betyder ingen ansvarig.
 /// </summary>
 public record ObjectRequest(string Name, ObjectType? Type, string? Owner, int? BudgetHoursPerYear,
-    string? Description, string? Color, bool? IsActive, TimeCodeRequest? TimeCode = null);
+    string? Description, string? Color, bool? IsActive, TimeCodeRequest? TimeCode = null,
+    int? ResponsibleTeamId = null, int? ResponsibleResourceId = null);
 
 public record AbsenceRequest(int Year, int Month, int? Hours, string? Reason);
 
@@ -311,17 +314,21 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(o => o.Name == name))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            if (await ResponsibleErrorAsync(db, req) is { } respError) return respError;
             var o = new WorkObject
             {
                 Name = name, Type = req.Type ?? ObjectType.Forvaltning, Owner = req.Owner,
                 BudgetHoursPerYear = req.BudgetHoursPerYear, Description = req.Description,
                 Color = req.Color ?? "#0f9d8a", IsActive = req.IsActive ?? true,
+                ResponsibleTeamId = req.ResponsibleTeamId, ResponsibleResourceId = req.ResponsibleResourceId,
             };
             if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
             db.Objects.Add(o);
             await db.SaveChangesAsync();
+            var resp = await ResponsibleTextAsync(db, o.ResponsibleTeamId, o.ResponsibleResourceId);
             db.Log(user, "Objekt", o.Id, "Skapad", $"{TypeName(o.Type)} {o.Name} skapades" +
-                (TimeCodes.BaseText(o) is { } code ? $" (grund-tidkod {code})" : ""));
+                (TimeCodes.BaseText(o) is { } code ? $" (grund-tidkod {code})" : "") +
+                (resp is not null ? $", ansvarig {resp}" : ""));
             await db.SaveChangesAsync();
             return Results.Ok(ObjectDto.From(o));
         }).RequireAuthorization("Admin");
@@ -334,10 +341,14 @@ public static class MasterDataEndpoints
             var name = req.Name.Trim();
             if (await db.Objects.AnyAsync(x => x.Name == name && x.Id != id))
                 return Results.Problem($"Det finns redan ett objekt som heter {name}.", statusCode: 409);
+            if (await ResponsibleErrorAsync(db, req) is { } respError) return respError;
             var (oldCode, oldCodeDescription) = (TimeCodes.BaseText(o), o.CodeDescription);
             if (TimeCodes.ApplyBase(o, req.TimeCode) is { } codeError) return Results.Problem(codeError, statusCode: 400);
+            var oldResp = await ResponsibleTextAsync(db, o.ResponsibleTeamId, o.ResponsibleResourceId);
+            var newResp = await ResponsibleTextAsync(db, req.ResponsibleTeamId, req.ResponsibleResourceId);
             var diff = ChangeLog.Diff(("Namn", o.Name, name), ("Typ", o.Type, req.Type ?? o.Type),
-                ("Ägare", o.Owner, req.Owner), ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
+                ("Ägare", o.Owner, req.Owner), ("Ansvarig", oldResp, newResp),
+                ("Budget h/år", o.BudgetHoursPerYear, req.BudgetHoursPerYear),
                 ("Grund-tidkod", oldCode, TimeCodes.BaseText(o)), ("Aktiv", o.IsActive, req.IsActive ?? o.IsActive));
             if (oldCodeDescription != o.CodeDescription)
                 diff += (diff.Length > 0 ? ", " : "") + "anteckningen om grund-tidkoden ändrades";
@@ -348,6 +359,8 @@ public static class MasterDataEndpoints
             o.Description = req.Description;
             o.Color = req.Color ?? o.Color;
             o.IsActive = req.IsActive ?? o.IsActive;
+            o.ResponsibleTeamId = req.ResponsibleTeamId;
+            o.ResponsibleResourceId = req.ResponsibleResourceId;
             db.Log(user, "Objekt", o.Id, "Ändrad", $"{TypeName(o.Type)} {o.Name} ändrades" + (diff.Length > 0 ? $": {diff}" : ""));
             await db.SaveChangesAsync();
             return Results.Ok(ObjectDto.From(o));
@@ -362,6 +375,26 @@ public static class MasterDataEndpoints
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAuthorization("Admin");
+    }
+
+    // Ansvarig för objektet (v1.36): ett team eller en resurs, aldrig båda, och de ska finnas.
+    private static async Task<IResult?> ResponsibleErrorAsync(AppDbContext db, ObjectRequest req)
+    {
+        if (req.ResponsibleTeamId is not null && req.ResponsibleResourceId is not null)
+            return Results.Problem("Välj antingen ett ansvarigt team eller en ansvarig resurs, inte båda.", statusCode: 400);
+        if (req.ResponsibleTeamId is { } t && !await db.Teams.AnyAsync(x => x.Id == t))
+            return Results.Problem("Det ansvariga teamet finns inte.", statusCode: 400);
+        if (req.ResponsibleResourceId is { } r && !await db.Resources.AnyAsync(x => x.Id == r))
+            return Results.Problem("Den ansvariga resursen finns inte.", statusCode: 400);
+        return null;
+    }
+
+    // Ansvarig som läsbar text i ändringsloggen, t.ex. "team Alfa" eller "Anna Berg".
+    private static async Task<string?> ResponsibleTextAsync(AppDbContext db, int? teamId, int? resourceId)
+    {
+        if (teamId is { } t) return await db.Teams.Where(x => x.Id == t).Select(x => "team " + x.Name).FirstOrDefaultAsync();
+        if (resourceId is { } r) return await db.Resources.Where(x => x.Id == r).Select(x => x.Name).FirstOrDefaultAsync();
+        return null;
     }
 
     public static string TypeName(ObjectType t) => t == ObjectType.Projekt ? "Projekt" : "Förvaltningsobjekt";

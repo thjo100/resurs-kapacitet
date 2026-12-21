@@ -506,6 +506,15 @@ public class WorkObject
     public string? SpecKod { get; set; }
     /// <summary>Valfri anteckning om grund-tidkoden, fritext (v1.12). Kolumnen heter ProjKodDescription.</summary>
     public string? CodeDescription { get; set; }
+    /// <summary>
+    /// Ansvarigt team (v1.36). Objektet har antingen ett ansvarigt team eller en ansvarig resurs, aldrig båda.
+    /// Visas på objektets uppdrag.
+    /// </summary>
+    public int? ResponsibleTeamId { get; set; }
+    public Team? ResponsibleTeam { get; set; }
+    /// <summary>Ansvarig resurs (v1.36), i stället för ett ansvarigt team.</summary>
+    public int? ResponsibleResourceId { get; set; }
+    public Resource? ResponsibleResource { get; set; }
     public List<Assignment> Assignments { get; set; } = [];
 }
 
