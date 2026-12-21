@@ -6,6 +6,7 @@
 // Datum är text, ÅÅÅÅ-MM-DD, och kan därför jämföras direkt. Rena funktioner – testas med vitest.
 
 import { todayIso } from './lifecycle.js'
+import { dayFactors } from './holidays.js'
 
 export const NOTE_MAX = 100
 export const MAX_PERIODS = 20
@@ -71,8 +72,10 @@ export function monthPercents(ordinary, periods, year) {
  * Planeringsbar kapacitet per månad, som CapacityCalculator.ForYear. absences = [{ month (1–12), hours }] för året;
  * en avvikelse ersätter det beräknade värdet en månad då resursen är anställd. planned = resursens planerade frånvaro
  * (v1.32, [{ month, share }]): det lägsta av månadsfaktorn och andelen på plats används, som på servern.
+ * days = avvikande arbetsdagar per månad (v1.35, 12 faktorer). Kända dagar och frånvaro multipliceras, och det lägsta
+ * av det och månadsfaktorn används, så att inget dras av två gånger.
  */
-export function capacityForYear(r, periods, settings, year, absences = [], planned = []) {
+export function capacityForYear(r, periods, settings, year, absences = [], planned = [], days = dayFactors(year)) {
   const full = r.capacityPerMonth ?? settings.standardCapacity
   const ceiling = settings.planningCeilingPercent / 100
   return Array.from({ length: 12 }, (_, i) => {
@@ -82,7 +85,9 @@ export function capacityForYear(r, periods, settings, year, absences = [], plann
     if (a) return a.hours
     let factor = settings.monthFactors?.[i] ?? 1
     const share = (planned ?? []).find((x) => x.month === m)?.share ?? 0
-    if (share > 0) factor = Math.min(factor, Math.max(0, 1 - share))
+    let known = days?.[i] ?? 1
+    if (share > 0) known *= Math.max(0, 1 - share)
+    if (known < 1) factor = Math.min(factor, Math.max(0, known))
     return Math.round(full * monthFactor(r, periods, year, m) * ceiling * factor)
   })
 }

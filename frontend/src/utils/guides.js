@@ -176,6 +176,12 @@ export const GUIDES = [
         text: 'Under Admin › Inställningar ändrar du planeringstaket, månadsfaktorerna och gränserna för färgnivåerna. Ändringen gäller hela planeringen direkt.',
         link: { to: '/admin', label: 'Öppna Admin' },
       },
+      {
+        title: 'Lägg in årets avvikande arbetsdagar',
+        who: ['admin'],
+        text: 'Under Admin › Inställningar › Avvikande arbetsdagar lägger du in årets klämdagar (alla är lediga) och förkortade arbetsdagar (till exempel 4 av 8 timmar). Föreslå för året fyller i vanliga dagar som du behåller eller tar bort. Dagarna syns under Frånvaro och drar ner kapaciteten på Planering. Har du redan sänkt månadsfaktorn för samma månad räknar appen bara med det lägsta, och månaden markeras gul.',
+        link: { to: '/admin/installningar', label: 'Öppna Inställningar' },
+      },
     ],
   },
   {

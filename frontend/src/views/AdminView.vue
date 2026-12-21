@@ -11,6 +11,9 @@ import CrudSection from '../components/CrudSection.vue'
 import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import SsoSettings from '../components/SsoSettings.vue'
+import WorkdaysSettings from '../components/WorkdaysSettings.vue'
+import { exceptionsInYear, normalHours } from '../utils/holidays.js'
+import { monthSummary } from '../utils/workdays.js'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import ContactsAdmin from '../components/ContactsAdmin.vue'
@@ -204,6 +207,18 @@ async function saveSettings() {
     toastError(e)
   }
 }
+// Avvikande arbetsdagar (v1.35): året som visas i kortet, och hur mycket dagarna drar ner per månad bredvid
+// månadsfaktorerna. Gul när båda drar ner samma månad (appen räknar då bara med det lägsta).
+const wdYear = ref(store.year)
+const wdMonths = computed(() => {
+  void store.workdaysVersion
+  const list = monthSummary(exceptionsInYear(wdYear.value), wdYear.value, normalHours(), (settings.monthFactors ?? []).map(Number))
+  return new Map(list.map((m) => [m.month - 1, m]))
+})
+const wdHint = (m) => `−${String(Math.round((1 - m.factor) * 1000) / 10).replace('.', ',')} %`
+const wdTitle = (m) =>
+  `Avvikande arbetsdagar ${wdYear.value}: ${m.text} (${wdHint(m)}).` +
+  (m.overlap ? ' Månadsfaktorn drar också ner. Appen räknar bara med det lägsta, så inget dras av två gånger.' : '')
 const exampleCapacity = computed(() =>
   Math.round(((settings.standardCapacity ?? 160) * (settings.planningCeilingPercent ?? 90)) / 100),
 )
@@ -349,8 +364,12 @@ async function copyYear() {
               <span>{{ m }}</span>
               <input v-model.number="settings.monthFactors[i]" class="input num" type="number" step="0.05" min="0" max="2" />
               <small class="faint num">{{ Math.round(exampleCapacity * (settings.monthFactors[i] || 0)) }} h</small>
+              <small v-if="wdMonths.get(i)" class="wd-hint" :class="{ overlap: wdMonths.get(i).overlap }" :title="wdTitle(wdMonths.get(i))">
+                <Icon v-if="wdMonths.get(i).overlap" name="alert" :size="12" /> {{ wdHint(wdMonths.get(i)) }}
+              </small>
             </label>
           </div>
+          <p class="muted small">Klämdagar och förkortade arbetsdagar läggs in under Avvikande arbetsdagar nedan. Appen räknar med det lägsta av månadsfaktorn och de kända dagarna, så samma ledighet dras inte av två gånger.</p>
 
           <h4 class="sub-h">Färgtrösklar för beläggning</h4>
           <div class="form-grid">
@@ -363,6 +382,7 @@ async function copyYear() {
           <div><button class="btn primary" type="submit">Spara inställningar</button></div>
         </form>
       </section>
+      <WorkdaysSettings v-model:year="wdYear" :month-factors="(settings.monthFactors ?? []).map(Number)" @saved="refresh" />
       <SsoSettings />
       </div>
 
@@ -548,6 +568,18 @@ async function copyYear() {
   .io {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.wd-hint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.wd-hint.overlap {
+  color: var(--occ-near-fg);
+  font-weight: 600;
 }
 .tab-count {
   min-width: 18px;

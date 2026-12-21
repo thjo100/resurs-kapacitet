@@ -1,4 +1,4 @@
-// Svenska helgdagar och arbetsdagar (v1.32), samma regler som Services/Holidays.cs. Midsommarafton, julafton och
+// Svenska helgdagar och arbetsdagar (v1.32), samma regler som Services/Holidays.cs, och avvikande arbetsdagar (v1.35). Midsommarafton, julafton och
 // nyårsafton räknas som lediga dagar. Datum hanteras som text 'YYYY-MM-DD' för att slippa tidszoner.
 
 const cache = new Map()
@@ -71,7 +71,84 @@ export function holidays(year) {
 
 export const holidayName = (s) => holidays(Number(String(s).slice(0, 4))).get(s) ?? null
 export const isWeekend = (s) => [0, 6].includes(parseIso(s).getDay())
-export const isWorkday = (s) => !isWeekend(s) && !holidayName(s)
+/** Mån–fre som inte är helgdag, utan hänsyn till avvikande arbetsdagar. */
+export const isPlainWorkday = (s) => !isWeekend(s) && !holidayName(s)
+
+// ---------- Avvikande arbetsdagar (v1.35), samma som Services/WorkCalendar.cs ----------
+// Klämdagar (0 h) och förkortade arbetsdagar som admin lägger in under Admin › Inställningar. Listan hämtas en gång
+// när appen startar (store.loadWorkdays) och gäller hela organisationen.
+
+const calendar = { normalHours: 8, days: new Map() }
+
+/** Sätter listan: { normalHours, days: [{ date, hours, name }] }. */
+export function setWorkdayExceptions({ normalHours = 8, days: list = [] } = {}) {
+  calendar.normalHours = Math.min(24, Math.max(1, Number(normalHours) || 8))
+  calendar.days = new Map(list.map((d) => [d.date, d]))
+}
+export const normalHours = () => calendar.normalHours
+
+/** Den avvikande dagen ({ date, hours, name }) om dagen är en arbetsdag med avvikelse, annars null. */
+export const workdayException = (s) => (isPlainWorkday(s) ? (calendar.days.get(s) ?? null) : null)
+export const isBridgeDay = (s) => (workdayException(s)?.hours ?? 1) <= 0
+/** En förkortad dag: { date, hours, name } eller null. */
+export const shortenedDay = (s) => {
+  const e = workdayException(s)
+  return e && e.hours > 0 ? e : null
+}
+/** Mån–fre som inte är helgdag eller klämdag. */
+export const isWorkday = (s) => isPlainWorkday(s) && !isBridgeDay(s)
+/** Namnet på en ledig dag: helgdagen eller klämdagen. */
+export const offDayName = (s) => holidayName(s) ?? (isBridgeDay(s) ? workdayException(s).name : null)
+
+/** Hur mycket dagen väger: 0 ledig, timmar / normal arbetsdag för förkortad dag, annars 1. */
+export function dayWeight(s) {
+  if (!isWorkday(s)) return 0
+  const e = workdayException(s)
+  return e ? Math.min(1, e.hours / calendar.normalHours) : 1
+}
+
+const monthDays = (year, month) => {
+  const out = []
+  for (let d = `${year}-${String(month).padStart(2, '0')}-01`; Number(d.slice(5, 7)) === month; d = addDays(d, 1)) out.push(d)
+  return out
+}
+
+/** Andelen av månadens normala timmar som återstår efter de avvikande dagarna (month = 1–12). */
+export function dayFactor(year, month) {
+  const list = monthDays(year, month)
+  const plain = list.filter(isPlainWorkday).length
+  return plain === 0 ? 1 : list.reduce((n, d) => n + dayWeight(d), 0) / plain
+}
+export const dayFactors = (year) => Array.from({ length: 12 }, (_, i) => dayFactor(year, i + 1))
+
+/** Årets avvikande dagar som infaller på en arbetsdag, sorterade. */
+export const exceptionsInYear = (year) =>
+  [...calendar.days.values()].filter((d) => d.date.startsWith(`${year}-`) && isPlainWorkday(d.date)).sort((a, b) => a.date.localeCompare(b.date))
+
+/**
+ * Förslag på avvikande dagar för ett år, samma som WorkCalendar.Suggest: klämdag = vardag mellan helgdag och helg,
+ * förkortad (halv dag) = vardagen före en helgdag.
+ */
+export function suggestWorkdays(year, normal = calendar.normalHours) {
+  const out = new Map()
+  const hol = [...holidays(year).entries()].sort(([a], [b]) => a.localeCompare(b))
+  const lower = (n) => (n.startsWith('Sveriges') || n.startsWith('Kristi') ? n : n[0].toLowerCase() + n.slice(1))
+  for (const [date, name] of hol) {
+    const wd = parseIso(date).getDay()
+    const bridge = wd === 4 ? addDays(date, 1) : wd === 2 ? addDays(date, -1) : null
+    if (bridge && bridge.startsWith(`${year}-`) && isPlainWorkday(bridge))
+      out.set(bridge, { date: bridge, hours: 0, name: `Klämdag ${bridge > date ? 'efter' : 'före'} ${lower(name)}` })
+  }
+  const skip = ['Midsommarafton', 'Julafton', 'Nyårsafton', 'Midsommardagen', 'Juldagen', 'Annandag jul', 'Påskdagen', 'Annandag påsk']
+  const labels = { 'Trettondedag jul': 'Trettondagsafton', Långfredagen: 'Skärtorsdagen', 'Första maj': 'Valborgsmässoafton', 'Alla helgons dag': 'Allhelgonaafton' }
+  for (const [date, name] of hol) {
+    if (skip.includes(name)) continue
+    const before = addDays(date, -1)
+    if (!before.startsWith(`${year}-`) || !isPlainWorkday(before) || out.has(before)) continue
+    out.set(before, { date: before, hours: Math.max(1, Math.floor(normal / 2)), name: labels[name] ?? `Dagen före ${lower(name)}` })
+  }
+  return [...out.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
 
 /** Alla datum från och med from till och med to. */
 export function days(from, to) {

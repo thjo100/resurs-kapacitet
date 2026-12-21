@@ -122,11 +122,13 @@ public class LoadWindow
             .Where(o => years.Contains(o.Year) && ids.Contains(o.ResourceId)).ToListAsync(ct);
         var periods = await db.EmploymentPeriods.AsNoTracking().Where(p => ids.Contains(p.ResourceId)).ToListAsync(ct);
         var shares = await Absences.SharesAsync(db, years, ids, ct);
+        var cal = await WorkCalendar.LoadAsync(db, ct);
+        var dayFactors = years.ToDictionary(y => y, cal.DayFactors);
         var capacity = new Dictionary<int, int[]>();
         foreach (var r in resources)
         {
             var perYear = years.ToDictionary(y => y, y => CapacityCalculator.ForYear(r, settings, y, overrides, periods,
-                shares.GetValueOrDefault((r.Id, y))));
+                shares.GetValueOrDefault((r.Id, y)), dayFactors[y]));
             capacity[r.Id] = months.Select(m => perYear[m.Year][m.Month - 1]).ToArray();
         }
 

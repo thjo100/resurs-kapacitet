@@ -87,7 +87,8 @@ public static class AbsenceEndpoints
                     .Where(a => a.ResourceId == own && a.Status == AbsenceStatus.InteGodkand && a.StartDate <= end && a.EndDate >= start)
                     .ToListAsync(ct));
             var leads = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.LeadUserId, ct);
-            return Results.Ok(list.Select(a => Absences.Basic(a, a.Resource!, Absences.Workdays(a),
+            var cal = await WorkCalendar.LoadAsync(db, ct);
+            return Results.Ok(list.Select(a => Absences.Basic(a, a.Resource!, Absences.Workdays(a, cal),
                 Absences.SeesDetails(v, a.Resource!, a.Resource!.TeamId is { } t ? leads.GetValueOrDefault(t) : null))).ToList());
         });
 
@@ -112,7 +113,8 @@ public static class AbsenceEndpoints
             if (ValidatePeriod(start, end) is { } err) return Problem(err);
             var hs = halfDayStart ?? false;
             var he = halfDayEnd ?? false;
-            var byMonth = Absences.DaysByMonth(start, end, hs, he);
+            var cal = await WorkCalendar.LoadAsync(db, ct);
+            var byMonth = Absences.DaysByMonth(start, end, hs, he, cal);
             var workdays = byMonth.Values.Sum();
             var settings = await store.GetAsync(ct);
             var checks = excludeId is { } ex ? await db.AbsenceChecks.AsNoTracking().Where(c => c.AbsenceId == ex).ToListAsync(ct) : null;
@@ -120,7 +122,7 @@ public static class AbsenceEndpoints
             return Results.Ok(new AbsencePreviewDto(workdays, workdays > settings.AbsenceApprovalDays, settings.AbsenceApprovalDays,
                 (await Absences.ApproversAsync(db, r, ct)).ToDto(),
                 byMonth.OrderBy(x => x.Key).Select(x => new AbsencePreviewMonth(x.Key.Year, x.Key.Month, x.Value,
-                    Holidays.WorkdaysInMonth(x.Key.Year, x.Key.Month))).ToList(),
+                    cal.WorkdaysInMonth(x.Key.Year, x.Key.Month))).ToList(),
                 await Absences.AffectedAsync(db, resourceId, start, end, checks, ct), Absences.Period(start, end),
                 overlap is null ? null : $"Det finns redan frånvaro {Absences.Period(overlap.StartDate, overlap.EndDate)}."));
         });
@@ -135,7 +137,7 @@ public static class AbsenceEndpoints
 
             var a = new Absence { ResourceId = r.Id, CreatedBy = v.Name };
             Apply(a, req);
-            var workdays = Absences.Workdays(a);
+            var workdays = Absences.Workdays(a, await WorkCalendar.LoadAsync(db, ct));
             var settings = await store.GetAsync(ct);
             var needs = workdays > settings.AbsenceApprovalDays;
             a.Status = needs ? AbsenceStatus.Vantar : AbsenceStatus.Godkand;
@@ -173,9 +175,10 @@ public static class AbsenceEndpoints
             if (await Validate(db, req, id, ct) is { } err) return Problem(err);
 
             var r = a.Resource!;
-            var before = (a.StartDate, a.EndDate, a.Kind, Days: Absences.Workdays(a), a.Status);
+            var cal = await WorkCalendar.LoadAsync(db, ct);
+            var before = (a.StartDate, a.EndDate, a.Kind, Days: Absences.Workdays(a, cal), a.Status);
             Apply(a, req);
-            var workdays = Absences.Workdays(a);
+            var workdays = Absences.Workdays(a, cal);
             var settings = await store.GetAsync(ct);
             var needs = workdays > settings.AbsenceApprovalDays;
             var longer = a.StartDate < before.StartDate || a.EndDate > before.EndDate || workdays > before.Days || a.Kind != before.Kind;
@@ -549,7 +552,7 @@ public static class AbsenceEndpoints
         if (req.Kind is null || !Absences.Kinds.Contains(req.Kind)) return $"Välj typ: {string.Join(", ", Absences.Kinds)}.";
         if ((req.Label?.Trim().Length ?? 0) > 80) return "Benämningen får vara högst 80 tecken.";
         if (req.Checks?.Any(c => (c.Note?.Trim().Length ?? 0) > 200) == true) return "Kommentaren får vara högst 200 tecken.";
-        if (Absences.Workdays(req.StartDate, req.EndDate, req.HalfDayStart, req.HalfDayEnd) <= 0)
+        if (Absences.Workdays(req.StartDate, req.EndDate, req.HalfDayStart, req.HalfDayEnd, await WorkCalendar.LoadAsync(db, ct)) <= 0)
             return "Perioden har inga arbetsdagar.";
         if (await Overlap(db, req.ResourceId, req.StartDate, req.EndDate, id, ct) is { } o)
             return $"Det finns redan frånvaro {Absences.Period(o.StartDate, o.EndDate)}. Ändra den i stället.";

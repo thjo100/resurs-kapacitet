@@ -356,6 +356,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("NormalWorkdayHours")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OrganizationName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2456,6 +2459,31 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("WorkObjects", (string)null);
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.WorkdayException", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Hours")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("WorkdayExceptions");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.Absence", b =>

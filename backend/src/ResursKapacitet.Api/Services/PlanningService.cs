@@ -78,7 +78,8 @@ public record PlanningDto(
     List<AllocationDto> Allocations,
     long LastChangeId,
     List<ApplicationRefDto>? Applications = null,
-    List<ContactDto>? Contacts = null);
+    List<ContactDto>? Contacts = null,
+    List<WorkdayMonthDto>? WorkdayMonths = null);
 
 public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 {
@@ -96,6 +97,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         var periods = await db.EmploymentPeriods.AsNoTracking().ToListAsync(ct);
         var periodsBy = periods.ToLookup(p => p.ResourceId);
         var shares = await Absences.SharesAsync(db, [year], null, ct);
+        var cal = await WorkCalendar.LoadAsync(db, ct);
+        var dayFactors = cal.DayFactors(year);
         var planned = includeAbsences ? await Absences.PlannedForYearAsync(db, year, includeNotes, ct) : [];
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync(ct);
         var assignments = await db.Assignments.AsNoTracking().OrderBy(a => a.Priority).ThenBy(a => a.Name)
@@ -152,7 +155,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             SettingsDto.From(settings),
             teams.Select(TeamDto.From).ToList(),
             resources.Select(r => ResourceDto.From(r,
-                CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id], shares.GetValueOrDefault((r.Id, year))),
+                CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id], shares.GetValueOrDefault((r.Id, year)),
+                    dayFactors),
                 overrides.Where(o => o.ResourceId == r.Id)
                     .OrderBy(o => o.Month)
                     .Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
@@ -164,7 +168,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             allocationDtos,
             lastChangeId,
             apps,
-            await ContactEndpoints.ListAsync(db, ct));
+            await ContactEndpoints.ListAsync(db, ct),
+            cal.Months(year, settings.GetMonthFactors()));
     }
 
     /// <summary>En rad utan timmar visas för ett år om uppdraget är aktivt och dess period omfattar året.</summary>

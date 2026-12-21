@@ -5,6 +5,7 @@ import {
   store,
   canEdit,
   loadVersion,
+  loadWorkdays,
   loadPlanning,
   setTheme,
   toggleSidebarPinned,
@@ -128,6 +129,7 @@ const saveText = computed(() => {
 const envLabel = computed(() => store.version?.environment)
 
 onMounted(async () => {
+  loadWorkdays()
   await loadVersion()
   // Efter en uppgradering visas "Nytt i version X" en gång.
   if (store.lastSeenVersion && unseenReleases.value.length) whatsNew.value = true

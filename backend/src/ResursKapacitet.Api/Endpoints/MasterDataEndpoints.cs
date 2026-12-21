@@ -127,7 +127,8 @@ public static class MasterDataEndpoints
                 .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync();
             var notes = PageEndpoints.IsPlanner(user);
             var shares = await Absences.SharesAsync(db, [y]);
-            return list.Select(r => ToDto(r, settings, y, overrides, notes, shares.GetValueOrDefault((r.Id, y))));
+            var days = (await WorkCalendar.LoadAsync(db)).DayFactors(y);
+            return list.Select(r => ToDto(r, settings, y, overrides, notes, shares.GetValueOrDefault((r.Id, y)), days));
         });
 
         g.MapPost("/", async (ResourceRequest req, AppDbContext db, ClaimsPrincipal user, SettingsStore store) =>
@@ -145,7 +146,8 @@ public static class MasterDataEndpoints
                 (periods.Count > 0 ? $" (sysselsättning: {string.Join(", ", periods.Select(Employment.Text))})" : ""),
                 resourceId: r.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, [], true));
+            return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, [], true, null,
+                (await WorkCalendar.LoadAsync(db)).DayFactors(DateTime.Now.Year)));
         }).RequireAuthorization("Admin");
 
         g.MapPut("/{id:int}", async (int id, ResourceRequest req, AppDbContext db, ClaimsPrincipal user, SettingsStore store) =>
@@ -181,7 +183,8 @@ public static class MasterDataEndpoints
             await db.SaveChangesAsync();
             var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == DateTime.Now.Year).ToListAsync();
             return Results.Ok(ToDto(r, await store.GetAsync(), DateTime.Now.Year, overrides, true,
-                (await Absences.SharesAsync(db, [DateTime.Now.Year], [r.Id])).GetValueOrDefault((r.Id, DateTime.Now.Year))));
+                (await Absences.SharesAsync(db, [DateTime.Now.Year], [r.Id])).GetValueOrDefault((r.Id, DateTime.Now.Year)),
+                (await WorkCalendar.LoadAsync(db)).DayFactors(DateTime.Now.Year)));
         }).RequireAuthorization("Admin");
 
         // Sysselsättning i perioder (v1.15): planerare och admin, som frånvaron. Listan ersätter alla perioder.
@@ -198,7 +201,8 @@ public static class MasterDataEndpoints
             var y = year ?? DateTime.Now.Year;
             var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == y && o.ResourceId == id).ToListAsync();
             return Results.Ok(ToDto(r, await store.GetAsync(), y, overrides, true,
-                (await Absences.SharesAsync(db, [y], [r.Id])).GetValueOrDefault((r.Id, y))));
+                (await Absences.SharesAsync(db, [y], [r.Id])).GetValueOrDefault((r.Id, y)),
+                (await WorkCalendar.LoadAsync(db)).DayFactors(y)));
         }).RequireAuthorization("Planner");
 
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>
@@ -288,8 +292,8 @@ public static class MasterDataEndpoints
     }
 
     private static ResourceDto ToDto(Resource r, AppSettings settings, int year, List<CapacityOverride> overrides,
-        bool includeNotes, Dictionary<int, double>? shares = null) =>
-        ResourceDto.From(r, CapacityCalculator.ForYear(r, settings, year, overrides, null, shares),
+        bool includeNotes, Dictionary<int, double>? shares = null, double[]? dayFactors = null) =>
+        ResourceDto.From(r, CapacityCalculator.ForYear(r, settings, year, overrides, null, shares, dayFactors),
             overrides.Where(o => o.ResourceId == r.Id).Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
             r.EmploymentPeriods, includeNotes);
 
