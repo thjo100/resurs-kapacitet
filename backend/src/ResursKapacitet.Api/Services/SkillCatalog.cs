@@ -159,9 +159,10 @@ public static class SkillCatalog
     /// </summary>
     public static async Task<int> PruneAsync(AppDbContext db)
     {
-        // Kompetenser som är kopplade till kompetensmatrisen (v1.19) behålls.
+        // Kompetenser som är kopplade till kompetensmatrisen (v1.19) eller är behov på ett uppdrag (v1.37) behålls.
         var orphans = await db.Skills.Where(s => s.Category == null && !s.Aliases.Any() && !s.Resources.Any()
-            && !db.CompetencyNodeSkills.Any(l => l.SkillId == s.Id)).ToListAsync();
+            && !db.CompetencyNodeSkills.Any(l => l.SkillId == s.Id)
+            && !db.AssignmentSkills.Any(l => l.SkillId == s.Id)).ToListAsync();
         if (orphans.Count == 0) return 0;
         db.Skills.RemoveRange(orphans);
         await db.SaveChangesAsync();

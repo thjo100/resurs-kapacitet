@@ -39,7 +39,7 @@ public record AssignmentPageDto(
     string? Requester, string? Responsible, string? Description, DateTime CreatedAt, List<TimeCodeDto> TimeCodes,
     List<AsgAppRefDto> Applications, List<AsgPersonDto> People, List<TeamRefDto> Teams, int Year, int[] MonthTotals,
     int? UpgradeOptionId, string? UpgradeFrom, List<ChangeDto> RecentChanges, bool CanEdit, LastEditDto? LastEdit,
-    InheritedCodeDto? InheritedCode = null)
+    InheritedCodeDto? InheritedCode = null, List<AssignmentSkillDto>? Skills = null)
 {
     public int Remaining => EstimatedHours - AllocatedTotal;
 }
@@ -66,9 +66,10 @@ public static class AssignmentEndpoints
             var codes = await TimeCodes.ByAssignmentAsync(db);
             var apps = await ApplicationViews.AppIdsByAssignmentAsync(db);
             var upgrades = await Lifecycles.UpgradeNamesAsync(db);
+            var needs = await SkillNeeds.ByAssignmentAsync(db);
             return assignments.Select(a => PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0,
                 codes.GetValueOrDefault(a.Id), apps.GetValueOrDefault(a.Id),
-                a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null));
+                a.UpgradeOptionId is { } u ? upgrades.GetValueOrDefault(u) : null, needs.GetValueOrDefault(a.Id)));
         });
 
         // Uppdragssidan: allt om ett uppdrag på ett ställe. Läsbar för alla som får läsa.
@@ -146,7 +147,38 @@ public static class AssignmentEndpoints
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,
-                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id), TimeCodes.Inherited(a)));
+                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id), TimeCodes.Inherited(a),
+                await SkillNeeds.ForAssignmentAsync(db, a.Id)));
+        });
+
+        // Kompetensbehov (v1.37): Måste och Bra att ha ur katalogen. Planerare och admin ändrar, alla som får läsa ser.
+        g.MapPut("/{id:int}/skills", async (int id, List<AssignmentSkillRequest> req, AppDbContext db, ClaimsPrincipal user) =>
+        {
+            var a = await db.Assignments.Include(x => x.Skills).ThenInclude(x => x.Skill).FirstOrDefaultAsync(x => x.Id == id);
+            if (a is null) return Results.NotFound();
+            var before = await SkillNeeds.ForAssignmentAsync(db, id);
+            if (await SkillNeeds.ReplaceAsync(db, a, req ?? []) is { } error) return Results.Problem(error, statusCode: 400);
+            var after = a.Skills.OrderByDescending(x => x.IsRequired).ThenBy(x => x.SortOrder)
+                .Select(x => new AssignmentSkillDto(x.Skill?.Id ?? x.SkillId, x.Skill?.Name ?? "", x.IsRequired)).ToList();
+            var (was, now) = (SkillNeeds.Describe(before), SkillNeeds.Describe(after));
+            if (was != now)
+                db.Log(user, SkillNeeds.EntityType, a.Id, "Ändrad",
+                    $"Kompetensbehov på {a.Name}: " + (now.Length > 0 ? now : "inga") + (was.Length > 0 ? $" (förut {was})" : ""),
+                    assignmentId: a.Id);
+            await db.SaveChangesAsync();
+            return Results.Ok(await SkillNeeds.ForAssignmentAsync(db, id));
+        }).RequireAuthorization("Planner");
+
+        // Förslag på behov från kopplade applikationer, värdet uppdraget uppgraderar från och uppdragets namn.
+        g.MapGet("/{id:int}/skills/suggestions", async (int id, AppDbContext db) =>
+            await SkillNeeds.SuggestAsync(db, id) is { } list ? Results.Ok(list) : Results.NotFound());
+
+        // Underlaget för Förslag på personer och Tilldela. Önskemålen följer bara med för planerare och admin.
+        g.MapGet("/{id:int}/matches", async (int id, int? year, AppDbContext db, PlanningService planning, ClaimsPrincipal user) =>
+        {
+            var y = year is >= 2000 and <= 2100 ? year.Value : DateTime.Now.Year;
+            return await SkillNeeds.MatchesAsync(db, planning, id, y, PageEndpoints.IsPlanner(user)) is { } dto
+                ? Results.Ok(dto) : Results.NotFound();
         });
 
         g.MapPost("/", async (AssignmentRequest req, AppDbContext db, ClaimsPrincipal user) =>
@@ -204,7 +236,8 @@ public static class AssignmentEndpoints
             await db.SaveChangesAsync();
             var totals = await Totals(db, a.Id);
             return Results.Ok(PlanningService.ToDto(a, totals.GetValueOrDefault(a.Id), 0, TimeCodes.Dtos(a.TimeCodes),
-                a.Applications.Select(x => x.ApplicationId).ToList(), await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId)));
+                a.Applications.Select(x => x.ApplicationId).ToList(), await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId),
+                await SkillNeeds.ForAssignmentAsync(db, a.Id)));
         }).RequireAuthorization("Planner");
 
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>

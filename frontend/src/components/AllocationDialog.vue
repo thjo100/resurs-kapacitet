@@ -15,9 +15,12 @@ import {
 } from '../store.js'
 import { MONTHS, distribute, sum, parseHours } from '../utils/calc.js'
 import { fmt } from '../utils/format.js'
-import { groupMatches, wishScore } from '../utils/wishes.js'
+import { groupMatches } from '../utils/wishes.js'
+import { needsText, orderedNeeds, rankPeople, summary } from '../utils/match.js'
 import Modal from './Modal.vue'
+import NeedBoxes from './NeedBoxes.vue'
 import OccCell from './OccCell.vue'
+import ReasonChips from './ReasonChips.vue'
 
 const props = defineProps({
   assignmentId: { type: Number, default: null },
@@ -51,25 +54,66 @@ watch(
   { immediate: true },
 )
 const wishesFor = (rid) => wishes.value?.people.find((p) => p.resourceId === rid) ?? null
-const sortByWishes = ref(true)
-const hasMatches = computed(() => (wishes.value?.people ?? []).some((p) => p.matches.length))
-/** Kort text i listan, t.ex. "vill göra mer: Vue". */
-function wishHint(rid) {
-  const groups = groupMatches(wishesFor(rid)?.matches)
-  return groups.map((g) => `${g.label.toLowerCase()}: ${g.items.map((i) => i.text).join(', ')}`).join(' · ')
-}
+
+// Kompetensbehov (v1.37): behoven, vem som har dem, Jobbat med appen, fokus och önskemål per person.
+const matches = ref(null)
+watch(
+  [assignmentId, () => store.planningYear ?? store.year],
+  async ([id, y]) => {
+    matches.value = null
+    if (!id) return
+    try {
+      const dto = await api.get(`/api/assignments/${id}/matches?year=${y}`)
+      if (assignmentId.value === id) matches.value = dto
+    } catch {
+      matches.value = null
+    }
+  },
+  { immediate: true },
+)
+const needs = computed(() => matches.value?.needs ?? assignment.value?.skills ?? [])
+const hasMust = computed(() => needs.value.some((n) => n.required))
+const matchFor = (rid) => matches.value?.people.find((p) => p.resourceId === rid) ?? null
+
+const sortBy = ref(null) // null = förval: Bäst matchning med behov, annars Mest ledig tid
+const sortMode = computed(() => sortBy.value ?? (needs.value.length ? 'match' : 'free'))
+const onlyMust = ref(true)
+const showRest = ref(false)
+const q = ref('')
+const range = computed(() => {
+  const a = Math.min(from.value, to.value)
+  const b = Math.max(from.value, to.value)
+  return { a, b, label: a === b ? MONTHS[a] : `${MONTHS[a]}–${MONTHS[b]}` }
+})
 
 const resources = computed(() => {
+  const { a, b } = range.value
   const list = (store.planning?.resources ?? [])
     .filter((r) => r.isActive)
     .map((r) => {
-      const free = sum(r.capacity) - sum(resourceAllocated(r.id))
-      return { ...r, free, score: wishScore(wishesFor(r.id)?.matches), hint: wishHint(r.id) }
+      const used = resourceAllocated(r.id)
+      let free = 0
+      for (let m = a; m <= b; m++) free += r.capacity[m] - used[m]
+      const m = matchFor(r.id)
+      return { ...r, resourceId: r.id, free, skillIds: m?.skillIds ?? [], focus: m?.focus ?? [], experience: m?.experience ?? null, wishes: m?.wishes ?? wishesFor(r.id)?.matches ?? [], teamName: m?.teamName }
     })
-  // Sortera på önskemål: de som vill göra mer av det uppdraget har först, de som hellre slipper sist. Annars som förut.
-  if (sortByWishes.value && hasMatches.value) return list.map((r, i) => ({ r, i })).sort((a, b) => b.r.score - a.r.score || a.i - b.i).map((x) => x.r)
-  return list
+  return rankPeople(list, needs.value, { sort: sortMode.value })
 })
+const filtered = computed(() => {
+  const t = q.value.trim().toLowerCase()
+  return t ? resources.value.filter((r) => [r.name, r.role, r.teamName].some((x) => x?.toLowerCase().includes(t))) : resources.value
+})
+// Filtret gäller bara när någon har alla Måste. Annars visas alla, så att listan aldrig blir tom.
+const anyAllMust = computed(() => resources.value.some((r) => r.match.hasAllMust))
+const visible = computed(() =>
+  hasMust.value && anyAllMust.value && onlyMust.value && !showRest.value
+    ? filtered.value.filter((r) => r.match.hasAllMust || r.id === resourceId.value)
+    : filtered.value,
+)
+const hiddenCount = computed(() => filtered.value.length - visible.value.length)
+const selectedPerson = computed(() => resources.value.find((r) => r.id === resourceId.value) ?? null)
+const selectedSummary = computed(() => (selectedPerson.value && needs.value.length ? summary(selectedPerson.value, needs.value) : ''))
+const freeClass = (h) => (h <= 0 ? 'over' : h < 40 ? 'near' : 'ok')
 const selectedWishes = computed(() => {
   const p = wishesFor(resourceId.value)
   return p ? { person: p, groups: groupMatches(p.matches) } : null
@@ -178,7 +222,7 @@ async function submit() {
     @close="emit('close')"
   >
     <div class="stack">
-      <div v-if="!props.assignmentId || !props.resourceId" class="form-grid pickers">
+      <div v-if="!props.assignmentId" class="form-grid pickers">
         <label v-if="!props.assignmentId" class="field">
           <span>Uppdrag</span>
           <select v-model="assignmentId" class="input">
@@ -186,20 +230,65 @@ async function submit() {
             <option v-for="a in assignments" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </label>
-        <div v-if="!props.resourceId" class="field">
-          <label for="alloc-resource">Resurs</label>
-          <select id="alloc-resource" v-model="resourceId" class="input">
-            <option :value="null" disabled>Välj resurs…</option>
-            <option v-for="r in resources" :key="r.id" :value="r.id">
-              {{ r.name }} – {{ r.free >= 0 ? `${fmt(r.free)} h ledigt` : `${fmt(-r.free)} h överbelagd` }}{{ r.hint ? ` · ${r.hint}` : '' }}
-            </option>
-          </select>
-          <label v-if="hasMatches" class="check small">
-            <input v-model="sortByWishes" type="checkbox" />
-            Sortera på önskemål
-          </label>
+      </div>
+
+      <div v-if="!props.resourceId" class="picker">
+        <div v-if="needs.length" class="needs small">
+          <span class="muted">Behov:</span>
+          <span v-for="n in orderedNeeds(needs)" :key="n.skillId" class="need" :class="{ must: n.required }">{{ n.name }}</span>
+        </div>
+        <div class="pick-tools">
+          <input v-model="q" class="input" type="search" placeholder="Sök resurs, roll eller team" aria-label="Sök resurs" />
+          <div class="segmented" role="group" aria-label="Sortera resurserna">
+            <button type="button" :aria-pressed="sortMode === 'match'" :disabled="!needs.length" @click="sortBy = 'match'">Bäst matchning</button>
+            <button type="button" :aria-pressed="sortMode === 'free'" @click="sortBy = 'free'">Mest ledig tid</button>
+            <button type="button" :aria-pressed="sortMode === 'name'" @click="sortBy = 'name'">Namn</button>
+          </div>
+        </div>
+        <label v-if="hasMust && anyAllMust" class="check small">
+          <input v-model="onlyMust" type="checkbox" @change="showRest = false" />
+          Bara de som har alla Måste
+        </label>
+        <p v-else-if="hasMust" class="faint small">Ingen har alla Måste. Alla visas, med flest behov först.</p>
+        <div class="pick-wrap">
+          <table class="table pick" aria-label="Resurser">
+            <thead>
+              <tr>
+                <th class="sel-col" />
+                <th>Resurs</th>
+                <th v-if="needs.length">Matchning</th>
+                <th class="num">Ledigt {{ range.label }}</th>
+                <th>Varför</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in visible" :key="r.id" :class="{ chosen: r.id === resourceId }" @click="resourceId = r.id">
+                <td class="sel-col">
+                  <input type="radio" name="alloc-resource" :value="r.id" :checked="r.id === resourceId" :aria-label="r.name" @change="resourceId = r.id" />
+                </td>
+                <td>
+                  <strong>{{ r.name }}</strong>
+                  <span class="faint xs block">{{ [r.role, r.teamName].filter(Boolean).join(' · ') }}</span>
+                </td>
+                <td v-if="needs.length"><NeedBoxes :person="r" :needs="needs" /></td>
+                <td class="num"><span class="free" :class="freeClass(r.free)">{{ fmt(r.free) }} h</span></td>
+                <td><ReasonChips :person="r" :needs="needs" :with-skills="false" /></td>
+              </tr>
+              <tr v-if="hiddenCount" class="rest">
+                <td :colspan="needs.length ? 5 : 4" class="faint small">
+                  {{ hiddenCount }} till har inte alla Måste ·
+                  <button type="button" class="link-btn" @click="showRest = true">visa</button>
+                </td>
+              </tr>
+              <tr v-if="!visible.length && !hiddenCount">
+                <td :colspan="needs.length ? 5 : 4" class="muted small">Ingen resurs matchar sökningen.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
+      <p v-if="selectedSummary" class="note"><strong>{{ selectedPerson.name }}</strong> · {{ selectedSummary }}</p>
+
 
       <div v-if="selectedWishes?.groups.length" class="wishes" aria-live="polite">
         <span class="muted small">Önskemål som matchar uppdraget · {{ selectedWishes.person.periodName }}</span>
@@ -317,6 +406,97 @@ async function submit() {
 </template>
 
 <style scoped>
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.need {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  padding: 1px 8px;
+}
+.need.must {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.pick-tools {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pick-tools .input {
+  flex: 1;
+  min-width: 180px;
+}
+.pick-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.pick {
+  width: 100%;
+}
+.pick thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+.pick tbody tr {
+  cursor: pointer;
+}
+.pick tbody tr:hover {
+  background: var(--surface-2);
+}
+.pick tr.chosen {
+  background: var(--accent-soft);
+}
+.pick tr.rest {
+  cursor: default;
+}
+.sel-col {
+  width: 28px;
+}
+.block {
+  display: block;
+}
+.free {
+  display: inline-block;
+  min-width: 56px;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.free.ok {
+  background: var(--occ-ok-bg);
+  color: var(--occ-ok-fg);
+}
+.free.near {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+}
+.free.over {
+  background: var(--occ-over-bg);
+  color: var(--occ-over-fg);
+}
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
 .pickers {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 }

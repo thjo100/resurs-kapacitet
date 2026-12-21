@@ -9,7 +9,7 @@ import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '
 import { isPlainWorkday, setWorkdayExceptions, suggestWorkdays } from '../utils/holidays.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
-import { wishMatches, wishTarget } from '../utils/wishes.js'
+import { wishMatches, wishTarget, wishWords, containsWords } from '../utils/wishes.js'
 import { HINDRANCES, countMoves, isMove, parseOutline, parsePriority, planChange, planResult, priorityLabel } from '../utils/competency.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
@@ -139,7 +139,16 @@ function asgDto(a, year, t = totals()) {
     applicationIds: appIdsOf(a.id),
     upgradeOptionId: a.upgradeOptionId ?? null,
     upgradeFrom: upgradeLabel(a.upgradeOptionId),
+    skills: needDtos(a),
   }
+}
+// Kompetensbehov (v1.37), som Services/SkillNeeds.cs: [{ skillId, required }] på uppdraget, Måste först.
+function needDtos(a) {
+  return (a.needs ?? [])
+    .map((n, i) => ({ n, i, s: db.skillCatalog?.find((x) => x.id === n.skillId) }))
+    .filter((x) => x.s)
+    .sort((x, y) => Number(y.n.required) - Number(x.n.required) || x.i - y.i)
+    .map((x) => ({ skillId: x.s.id, name: x.s.name, required: !!x.n.required }))
 }
 function allocDto(a, year) {
   const hours = new Array(12).fill(0)
@@ -969,6 +978,8 @@ function migrate(d) {
   if (d.appFields && !d.eolSeeded) seedEol(d)
   // Demodata från före v1.31: Ramverk får flera värden, som i migreringen.
   if (d.appFields && !d.appFields.some((f) => 'multiple' in f)) for (const f of d.appFields) f.multiple = f.name === 'Ramverk' && f.type === 'Lista'
+  // Demodata från före v1.37 saknar kompetensbehov.
+  if (d.skillCatalog && !d.needsSeeded) seedNeeds(d)
   return d
 }
 function uniqueFrom(taken, base, fallback) {
@@ -1225,6 +1236,130 @@ on('GET', '/api/people', () => {
 
 // Önskemål i planeringen (v1.22): bara planerare och admin. Samma regler som Services/Wishes.cs. Registreras före
 // personsidan så att /api/people/wishes inte tolkas som en adress.
+// ---------- Kompetensbehov på uppdrag (v1.37), som Endpoints/AssignmentEndpoints.cs och Services/SkillNeeds.cs ----------
+const appsFor = (a) => {
+  const fields = orderedFields()
+  return db.applications
+    .filter((x) => x.assignmentIds.includes(a.id))
+    .map((x) => ({
+      id: x.id,
+      name: x.name,
+      values: fields.filter((f) => x.values[f.id] != null).flatMap((f) => valuesOf(x.values[f.id]).map((value) => ({ field: f.name, type: f.type, value }))),
+    }))
+}
+on('PUT', '/api/assignments/:id/skills', (_, b, id) => {
+  planner()
+  const a = db.assignments.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const list = Array.isArray(b) ? b : []
+  if (list.length > 30) fail('Ett uppdrag kan ha högst 30 kompetensbehov.')
+  const before = needDtos(a)
+  const next = []
+  for (const n of list) {
+    let s
+    if (n.skillId) s = db.skillCatalog.find((x) => x.id === n.skillId) ?? fail('En av kompetenserna finns inte i katalogen.')
+    else {
+      const name = cleanSkillName(n.name) ?? fail('Ange ett namn på kompetensen.')
+      s = findSkill(name)
+      if (!s) db.skillCatalog.push((s = { id: nextId('skills'), name: name.slice(0, 40), category: null, aliases: [] }))
+    }
+    const kept = next.find((x) => x.skillId === s.id)
+    if (kept) kept.required ||= !!n.required
+    else next.push({ skillId: s.id, required: !!n.required })
+  }
+  a.needs = next
+  const text = (xs) => xs.map((x) => (x.required ? `${x.name} (Måste)` : x.name)).join(', ')
+  const was = text(before)
+  const now = text(needDtos(a))
+  if (was !== now) log('Uppdrag', a.id, 'Ändrad', `Kompetensbehov på ${a.name}: ${now || 'inga'}${was ? ` (förut ${was})` : ''}`, { assignmentId: a.id })
+  pruneSkills()
+  save()
+  return needDtos(a)
+})
+on('GET', '/api/assignments/:id/skills/suggestions', (_, __, id) => {
+  const a = db.assignments.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const target = wishTarget(a, appsFor(a), a.upgradeOptionId ? (optionById(a.upgradeOptionId)?.o.value ?? null) : null)
+  const existing = new Set((a.needs ?? []).map((n) => n.skillId))
+  const out = []
+  for (const s of [...db.skillCatalog].sort((x, y) => svSort(x.name, y.name))) {
+    if (existing.has(s.id)) continue
+    for (const name of [s.name, ...s.aliases]) {
+      const hit = target.texts.find((t) => containsWords(t.words, wishWords(name)))
+      if (!hit) continue
+      out.push({ skillId: s.id, name: s.name, on: hit.label })
+      break
+    }
+  }
+  return out
+})
+on('GET', '/api/assignments/:id/matches', (q, __, id) => {
+  const a = db.assignments.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  const now = new Date()
+  const y = Number(q.get('year')) >= 2000 && Number(q.get('year')) <= 2100 ? Number(q.get('year')) : now.getFullYear()
+  let from = y === now.getFullYear() ? now.getMonth() + 1 : 1
+  if (a.startDate && new Date(a.startDate).getFullYear() === y) from = Math.max(from, new Date(a.startDate).getMonth() + 1)
+  let to = a.endDate && new Date(a.endDate).getFullYear() === y ? new Date(a.endDate).getMonth() + 1 : 12
+  if (to < from) to = from
+  const needs = needDtos(a)
+  const plan = planning(y)
+  const used = new Map()
+  for (const row of plan.allocations) {
+    const sum = used.get(row.resourceId) ?? new Array(12).fill(0)
+    row.hours.forEach((h, m) => (sum[m] += h))
+    used.set(row.resourceId, sum)
+  }
+  // Jobbat med appen: tid på andra uppdrag för samma applikationer, året och två år bakåt.
+  const apps = db.applications.filter((x) => x.assignmentIds.includes(a.id))
+  const others = new Map()
+  for (const app of apps) for (const aid of app.assignmentIds) if (aid !== a.id && !others.has(aid)) others.set(aid, app.name)
+  const exp = new Map()
+  for (const al of db.allocations.filter((x) => others.has(x.assignmentId))) {
+    const hours = db.months.filter((m) => m.allocationId === al.id && m.year >= y - 2 && m.year <= y).reduce((s, m) => s + m.hours, 0)
+    if (!hours) continue
+    const e = exp.get(al.resourceId) ?? { hours: 0, best: null }
+    e.hours += hours
+    if (!e.best || e.best.hours < hours) e.best = { hours, assignmentId: al.assignmentId }
+    exp.set(al.resourceId, e)
+  }
+  let wishesBy = new Map()
+  if (isPlanner()) {
+    const target = wishTarget(a, appsFor(a), a.upgradeOptionId ? (optionById(a.upgradeOptionId)?.o.value ?? null) : null)
+    const lookup = {
+      skills: db.skillCatalog,
+      nodeSkills: new Map((db.cmNodes ?? []).map((n) => [n.id, n.skillIds ?? []])),
+      nodeTitles: new Map((db.cmNodes ?? []).map((n) => [n.id, n.title])),
+    }
+    const today = cpToday()
+    for (const p of db.cpPlans ?? []) {
+      const period = db.cpPeriods.find((x) => x.id === p.periodId)
+      if (!period || period.opensOn > today) continue
+      const prev = wishesBy.get(p.resourceId)
+      if (prev && prev.opensOn >= period.opensOn) continue
+      wishesBy.set(p.resourceId, { opensOn: period.opensOn, matches: wishMatches(p.wishes.filter((w) => w.stillRelevant !== false), target, lookup) })
+    }
+  }
+  const teamName = (tid) => db.teams.find((t) => t.id === tid)?.name ?? null
+  const people = plan.resources
+    .filter((r) => r.isActive)
+    .map((r) => {
+      const names = new Set(splitSkills(r.skills).map(skillKey))
+      const u = used.get(r.id) ?? new Array(12).fill(0)
+      let free = 0
+      for (let m = from - 1; m < to; m++) free += r.capacity[m] - u[m]
+      const e = exp.get(r.id)
+      return {
+        resourceId: r.id, name: r.name, slug: r.slug ?? '', teamId: r.teamId ?? null, teamName: teamName(r.teamId), type: r.type, role: r.role ?? null,
+        skillIds: needs.filter((n) => names.has(skillKey(n.name))).map((n) => n.skillId),
+        focus: [],
+        experience: e ? { hours: e.hours, assignment: db.assignments.find((x) => x.id === e.best.assignmentId)?.name ?? '', application: others.get(e.best.assignmentId) } : null,
+        free,
+        wishes: wishesBy.get(r.id)?.matches ?? [],
+      }
+    })
+    .sort((x, z) => svSort(x.name, z.name))
+  const o = db.objects.find((x) => x.id === a.objectId)
+  return { assignmentId: a.id, year: y, fromMonth: from, toMonth: to, responsibleTeamId: o?.responsibleTeamId ?? null, needs, people }
+})
+
 on('GET', '/api/people/wishes', (q) => {
   if (!me()) fail('Du behöver logga in.', 401)
   if (!isPlanner()) fail('Du saknar behörighet för detta.', 403)
@@ -1440,7 +1575,8 @@ function renameInPeople(from, to) {
 }
 // Kompetenser som ingen har och som saknar kategori och andra stavningar tas bort.
 function pruneSkills() {
-  db.skillCatalog = db.skillCatalog.filter((s) => s.category || s.aliases.length || holders(s).length)
+  const needed = new Set(db.assignments.flatMap((a) => (a.needs ?? []).map((n) => n.skillId)))
+  db.skillCatalog = db.skillCatalog.filter((s) => s.category || s.aliases.length || holders(s).length || needed.has(s.id))
   dropPairs()
 }
 // Par med liknande namn som markerats som olika: [lägre id, högre id]. Paren försvinner med kompetenserna.
@@ -1551,6 +1687,15 @@ on('POST', '/api/skills/:id/merge', (_, b, id) => {
   }
   // Kopplingarna i kompetensmatrisen (v1.19) flyttas till into.
   for (const n of db.cmNodes ?? []) if (n.skillIds?.includes(from.id)) n.skillIds = [...new Set(n.skillIds.map((x) => (x === from.id ? into.id : x)))]
+  // Behoven på uppdragen (v1.37) flyttas till into. Måste vinner.
+  for (const a of db.assignments) {
+    const old = (a.needs ?? []).find((x) => x.skillId === from.id)
+    if (!old) continue
+    const kept = a.needs.find((x) => x.skillId === into.id)
+    if (kept) kept.required ||= old.required
+    a.needs = a.needs.filter((x) => x !== old)
+    if (!kept) a.needs.push({ skillId: into.id, required: old.required })
+  }
   db.skillCatalog = db.skillCatalog.filter((s) => s !== from)
   dropPairs()
   log(SKILL, into.id, 'Ändrad', `Kompetensen ${from.name} slogs ihop med ${into.name} (${peopleText(n)})`)
@@ -1566,6 +1711,7 @@ on('DELETE', '/api/skills/:id', (_, __, id) => {
   const n = holders(skill).length
   renameInPeople(skill.name, null)
   for (const n of db.cmNodes ?? []) if (n.skillIds?.includes(skill.id)) n.skillIds = n.skillIds.filter((x) => x !== skill.id)
+  for (const a of db.assignments) if (a.needs) a.needs = a.needs.filter((x) => x.skillId !== skill.id)
   db.skillCatalog = db.skillCatalog.filter((s) => s !== skill)
   dropPairs()
   log(SKILL, id, 'Borttagen', `Kompetensen ${skill.name} togs bort${n ? ` från ${peopleText(n)}` : ''}`)
@@ -3160,7 +3306,7 @@ on('GET', '/api/assignments/:id/page', (q, _, id) => {
     teams: [...byTeam.values()].sort((p, r) => r.n - p.n || svSort(p.t.name, r.t.name)).map((e) => e.t),
     year: y, monthTotals, upgradeOptionId: a.upgradeOptionId ?? null, upgradeFrom: upgradeLabel(a.upgradeOptionId),
     recentChanges: db.changes.filter((c) => c.assignmentId === id || (c.entityType === 'Uppdrag' && c.entityId === id)).reverse().slice(0, 8),
-    canEdit: planner, lastEdit: lastEdit('Uppdrag', id), inheritedCode: inheritedOf(a),
+    canEdit: planner, lastEdit: lastEdit('Uppdrag', id), inheritedCode: inheritedOf(a), skills: needDtos(a),
   }
 })
 
@@ -5232,7 +5378,26 @@ function seed(year) {
   seedFocus(d)
   seedCompetency(d)
   seedCompetencyPlans(d)
+  seedNeeds(d)
   return d
+}
+// Kompetensbehov på några uppdrag (v1.37), som Seed.cs. Används också för demodata från före v1.37.
+function seedNeeds(d) {
+  d.needsSeeded = true
+  const skill = (name) => {
+    let s = d.skillCatalog.find((x) => skillKey(x.name) === skillKey(name) || x.aliases.some((a) => skillKey(a) === skillKey(name)))
+    if (!s) d.skillCatalog.push((s = { id: (d.seq.skills = (d.seq.skills ?? 0) + 1), name, category: null, aliases: [] }))
+    return s.id
+  }
+  for (const [name, needs] of [
+    ['UppdragX', [['C#', true], ['Vue', false], ['SQL Server', false]]],
+    ['Ny inloggningstjänst (e-legitimation)', [['.NET', true], ['OpenID Connect', true], ['Tillgänglighet', false]]],
+    ['Tillgänglighetsanpassning webb', [['Tillgänglighet', true], ['Vue', false], ['React', false]]],
+    ['Migrering till .NET 10', [['.NET', true], ['Azure DevOps', false]]],
+  ]) {
+    const a = d.assignments.find((x) => x.name === name)
+    if (a && !a.needs) a.needs = needs.map(([n, required]) => ({ skillId: skill(n), required }))
+  }
 }
 
 // Tidkoder och applikationsregistret i demodatan (samma som Seed.cs). Används också för demodata från före v1.8.

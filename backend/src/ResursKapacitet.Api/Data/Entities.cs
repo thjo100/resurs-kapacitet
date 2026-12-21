@@ -542,6 +542,22 @@ public class Assignment
     /// <summary>Uppgraderingsuppdrag (v1.9): värdet som uppdraget uppgraderar bort från, t.ex. .NET 8.</summary>
     public int? UpgradeOptionId { get; set; }
     public ApplicationFieldOption? UpgradeOption { get; set; }
+    /// <summary>Kompetensbehov (v1.37): kompetenser ur katalogen som uppdraget behöver, Måste eller Bra att ha.</summary>
+    public List<AssignmentSkill> Skills { get; set; } = [];
+}
+
+/// <summary>
+/// Ett kompetensbehov på ett uppdrag (v1.37). IsRequired: Måste, annars Bra att ha. Inga nivåer: nivåerna finns bara i
+/// de privata kompetensplanerna.
+/// </summary>
+public class AssignmentSkill
+{
+    public int AssignmentId { get; set; }
+    public Assignment? Assignment { get; set; }
+    public int SkillId { get; set; }
+    public Skill? Skill { get; set; }
+    public bool IsRequired { get; set; }
+    public int SortOrder { get; set; }
 }
 
 /// <summary>

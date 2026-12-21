@@ -14,6 +14,8 @@ import TimeCode from '../components/TimeCode.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import ContactName from '../components/ContactName.vue'
+import SkillMatchCard from '../components/SkillMatchCard.vue'
+import SkillNeedsCard from '../components/SkillNeedsCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -92,6 +94,12 @@ function edit() {
     allocatedYear: p.allocatedYear,
   }
   Object.assign(dlg, { open: true, assignment: a })
+}
+// Kompetensbehov (v1.37): sparade behov läggs in på sidan och i planeringen, så att Tilldela ser dem direkt.
+function needsSaved(skills) {
+  page.value = { ...page.value, skills }
+  const a = store.planning?.assignments.find((x) => x.id === page.value.id)
+  if (a) a.skills = skills
 }
 function removed() {
   dlg.open = false
@@ -267,6 +275,8 @@ function removed() {
             </div>
           </section>
 
+          <SkillMatchCard :assignment-id="page.id" :year="page.year" :needs="page.skills ?? []" />
+
           <section class="card">
             <header class="card-head"><h2>Om uppdraget</h2></header>
             <dl class="card-body facts">
@@ -314,6 +324,7 @@ function removed() {
         </div>
 
         <aside class="col">
+          <SkillNeedsCard :assignment-id="page.id" :needs="page.skills ?? []" :can-edit="page.canEdit" @saved="needsSaved" />
           <section class="card">
             <header class="card-head"><h2>Kopplingar</h2></header>
             <div class="card-body stack">

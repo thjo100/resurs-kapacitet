@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.37.0",
+    "date": "2026-12-21",
+    "title": "Kompetensbehov på uppdrag",
+    "items": [
+      { "type": "new", "text": "Uppdragssidan: kortet Kompetensbehov med Måste och Bra att ha ur kompetenskatalogen. Planerare och admin ändrar, och får förslag från de kopplade applikationernas teknik och uppdragets namn." },
+      { "type": "new", "text": "Uppdragssidan: kortet Förslag på personer visar vem som har behoven, med ledig tid i uppdragets period och varför: Jobbat med appen, fokusområde och önskemål. Bara katalogen räknas, aldrig nivåerna i kompetensplanerna." },
+      { "type": "improved", "text": "Tilldela: resurserna visas i en tabell som sorteras på Bäst matchning, Mest ledig tid eller Namn, med filtret Bara de som har alla Måste. Ledig tid räknas för månaderna du fördelar på." },
+      { "type": "improved", "text": "Backlogg: korten visar antal Måste och Bra att ha. Behoven följer med i JSON-exporten och importen, och flyttas med när två kompetenser slås ihop." }
+    ]
+  },
+  {
     "version": "1.36.1",
     "date": "2026-12-21",
     "title": "Kom igång uppdaterad",

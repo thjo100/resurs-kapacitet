@@ -144,6 +144,17 @@ public static class SkillEndpoints
                 if (!nodeLinks.Any(x => x.NodeId == l.NodeId && x.SkillId == intoId))
                     db.CompetencyNodeSkills.Add(new CompetencyNodeSkill { NodeId = l.NodeId, SkillId = intoId });
             }
+            // Behoven på uppdragen (v1.37) flyttas till into. Har ett uppdrag båda blir det ett behov, och Måste vinner.
+            var needs = await db.AssignmentSkills.Where(l => l.SkillId == id || l.SkillId == intoId).ToListAsync();
+            foreach (var l in needs.Where(l => l.SkillId == id))
+            {
+                db.AssignmentSkills.Remove(l);
+                if (needs.FirstOrDefault(x => x.AssignmentId == l.AssignmentId && x.SkillId == intoId) is { } kept)
+                    kept.IsRequired |= l.IsRequired;
+                else
+                    db.AssignmentSkills.Add(new AssignmentSkill { AssignmentId = l.AssignmentId, SkillId = intoId,
+                        IsRequired = l.IsRequired, SortOrder = l.SortOrder });
+            }
             // Stavningarna har flyttats till into innan from tas bort, så att de inte tas bort med den.
             db.ChangeTracker.DetectChanges();
             db.Skills.Remove(from);
