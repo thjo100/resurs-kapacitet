@@ -216,7 +216,8 @@ async function saveSettings() {
       <div class="legend small muted">
         <span><i class="lg ok" /> Godkänd</span>
         <span><i class="lg wait" /> Väntar på godkännande</span>
-        <span v-if="mode !== 'year'"><i class="lg hol" /> Helgdag</span>
+        <span v-if="mode !== 'year'"><i class="lg hol" /> Helgdag eller klämdag</span>
+        <span v-if="mode !== 'year'"><i class="lg short" /> Förkortad arbetsdag</span>
         <span v-if="mode !== 'year'"><i class="lg red" /> Färre än 3 på plats</span>
         <span class="spacer" />
         <span>Kollegor ser bara Ledig, inte typen.</span>
@@ -313,6 +314,10 @@ async function saveSettings() {
 }
 .lg.hol {
   background: var(--holiday-bg);
+}
+.lg.short {
+  box-shadow: inset 0 -3px 0 var(--warning);
+  background: var(--surface-2);
 }
 .lg.red {
   background: var(--occ-over-bg);

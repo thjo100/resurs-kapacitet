@@ -69,11 +69,16 @@ const empNotes = computed(() =>
   ),
 )
 const empDiff = (m) => !!empNotes.value[m]
+// Avvikande arbetsdagar per månad (0–11) från Planering (v1.35).
+const wdBy = computed(() => new Map((store.planning?.workdayMonths ?? []).map((x) => [x.month - 1, x])))
 function capTitle(m, c) {
   const parts = []
   const a = absenceBy.value.get(m)
   if (a) parts.push(`${a.reason || 'Avvikande kapacitet'}: ${c} h`)
   if (empDiff(m)) parts.push(empNotes.value[m])
+  // Avvikande arbetsdagar (v1.35): klämdagar och förkortade dagar, med signalen om månadsfaktorn också drar ner.
+  const wd = wdBy.value.get(m)
+  if (wd && !a) parts.push(wd.text)
   if (!parts.length) return props.editable ? 'Klicka för att ange frånvaro/avvikande kapacitet' : ''
   return parts.join('\n')
 }
@@ -343,7 +348,7 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
             :aria-label="`Kapacitet ${MONTH_NAMES[m]}: ${c} timmar${absenceBy.get(m) ? `, ${absenceBy.get(m).reason || 'avvikelse'}` : ''}${empDiff(m) ? `, sysselsättning ${percents[m]} %` : ''}`"
             @click="emit('absence', m)"
           >
-            {{ c }}<span v-if="absenceBy.has(m)" class="abs-dot" aria-hidden="true" /><span v-if="empDiff(m)" class="emp-bar" aria-hidden="true" />
+            {{ c }}<span v-if="absenceBy.has(m)" class="abs-dot" aria-hidden="true" /><span v-if="empDiff(m)" class="emp-bar" aria-hidden="true" /><span v-if="!absenceBy.has(m) && wdBy.get(m)" class="wd-mark" :class="{ overlap: wdBy.get(m).overlap }" aria-hidden="true" />
           </button>
         </div>
         <div class="c-year num muted">{{ fmt(yearCapacity) }}</div>
@@ -598,6 +603,19 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
   height: 6px;
   border-radius: 50%;
   background: var(--occ-near-bar);
+}
+/* Avvikande arbetsdagar (v1.35): en liten hake uppe till höger, gul när månadsfaktorn också drar ner. */
+.wd-mark {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 0;
+  height: 0;
+  border-top: 6px solid var(--text-faint);
+  border-left: 6px solid transparent;
+}
+.wd-mark.overlap {
+  border-top-color: var(--occ-near-bar);
 }
 .cap-row .c-year {
   display: flex;

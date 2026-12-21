@@ -3,7 +3,8 @@
 // räknar personer på plats varje arbetsdag och färgas när teamet är under gränsen. Godkänd frånvaro är fylld och
 // väntande är randig. Används på Frånvaro (vecka och månad) och i frånvarovyerna på Översikt.
 import { computed } from 'vue'
-import { days, holidayName, iso, isWeekend, isWorkday, parseIso, weekNumber } from '../utils/holidays.js'
+import { store } from '../store.js'
+import { days, iso, isWeekend, isWorkday, offDayName, parseIso, shortenedDay, weekNumber } from '../utils/holidays.js'
 import { absenceOn, absenceTitle, presence, statusLabel } from '../utils/absence.js'
 
 const props = defineProps({
@@ -19,14 +20,17 @@ const props = defineProps({
 const emit = defineEmits(['open', 'create'])
 
 const WD = ['sö', 'må', 'ti', 'on', 'to', 'fr', 'lö']
-const dayList = computed(() => days(props.from, props.to))
 const today = iso(new Date())
+// workdaysVersion: dagarna räknas om när de avvikande arbetsdagarna har hämtats (v1.35).
+const dayList = computed(() => (store.workdaysVersion, days(props.from, props.to)))
 const cols = computed(() =>
   dayList.value.map((d) => ({
     d,
     wd: WD[parseIso(d).getDay()],
     n: Number(d.slice(8)),
-    holiday: holidayName(d),
+    // Helgdag eller klämdag (v1.35) med namn, och förkortad arbetsdag med timmar.
+    holiday: offDayName(d),
+    short: shortenedDay(d),
     off: !isWorkday(d),
     weekend: isWeekend(d),
     week: parseIso(d).getDay() === 1 || d === props.from ? weekNumber(d) : null,
@@ -50,7 +54,7 @@ const groups = computed(() => {
     }))
 })
 const showTeams = computed(() => groups.value.length > 1)
-const pres = computed(() => presence(props.resources, props.absences, props.from, props.to))
+const pres = computed(() => (store.workdaysVersion, presence(props.resources, props.absences, props.from, props.to)))
 
 function cell(r, c) {
   const a = absenceOn(props.absences, r.id, c.d)
@@ -86,10 +90,11 @@ function clickEmpty(r, c) {
           <th
             v-for="c in cols"
             :key="c.d"
-            :class="{ off: c.off, hol: c.holiday, today: c.d === today }"
-            :title="c.holiday ?? undefined"
+            :class="{ off: c.off, hol: c.holiday, short: c.short, today: c.d === today }"
+            :title="c.holiday ?? (c.short ? `${c.short.name}: ${c.short.hours} h` : undefined)"
           >
             <span class="wd">{{ c.wd }}</span><span class="dn">{{ c.n }}</span>
+            <span v-if="c.short" class="sh">{{ c.short.hours }} h</span>
           </th>
         </tr>
       </thead>
@@ -200,6 +205,16 @@ function clickEmpty(r, c) {
 }
 .today {
   box-shadow: inset 2px 0 0 var(--danger);
+}
+/* Förkortad arbetsdag (v1.35): en tunn markering under datumet och timmarna. */
+th.short {
+  box-shadow: inset 0 -2px 0 var(--warning);
+}
+.sh {
+  display: block;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--warning);
 }
 td.add {
   cursor: pointer;

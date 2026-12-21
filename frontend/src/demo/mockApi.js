@@ -6,6 +6,7 @@ import { describeLifecycle, effectiveLifecycle, optionLabel, sortValues, valuesO
 import { defaultRelease, isIssue, isValidProduct, linkOf, matchRelease, parseValue, refOf, reviewItems, squash, syncShort } from '../utils/endoflife.js'
 import { contactKey } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
+import { isPlainWorkday, setWorkdayExceptions, suggestWorkdays } from '../utils/holidays.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
 import { wishMatches, wishTarget } from '../utils/wishes.js'
@@ -379,6 +380,32 @@ on('PUT', '/api/settings', (_, b) => {
     ['Trösklar', `${before.thresholdLow}/${before.thresholdHigh}/${before.thresholdCritical}`, `${s.thresholdLow}/${s.thresholdHigh}/${s.thresholdCritical}`],
   )))
   return settingsDto()
+})
+
+// Avvikande arbetsdagar (v1.35), samma som WorkdayEndpoints.cs men utan loggens detaljer.
+const workdays = () => (db.workdays ??= { normalHours: 8, days: [] })
+on('GET', '/api/workdays', () => JSON.parse(JSON.stringify(workdays())))
+on('GET', '/api/workdays/:year/suggest', (_, __, year) => {
+  admin()
+  return suggestWorkdays(Number(year), workdays().normalHours)
+})
+on('PUT', '/api/workdays/:year', (_, b, year) => {
+  admin()
+  const y = String(year)
+  const normal = Number(b.normalHours ?? workdays().normalHours)
+  if (!(normal >= 1 && normal <= 12)) fail('En normal arbetsdag ska vara 1–12 timmar.')
+  const days = (b.days ?? []).map((d) => {
+    if (!d.date?.startsWith(`${y}-`)) fail(`${d.date} hör inte till ${y}.`)
+    if (!isPlainWorkday(d.date)) fail(`${d.date} är redan ledig eller en helgdag.`)
+    if (!(d.hours >= 0 && d.hours < normal)) fail(`${d.date}: timmarna ska vara 0 (klämdag) eller 1–${normal - 1}.`)
+    return { date: d.date, hours: Number(d.hours), name: d.name?.trim() || (d.hours ? 'Förkortad arbetsdag' : 'Klämdag') }
+  })
+  const w = workdays()
+  w.normalHours = normal
+  w.days = [...w.days.filter((d) => !d.date.startsWith(`${y}-`)), ...days].sort((a, c) => a.date.localeCompare(c.date))
+  setWorkdayExceptions(w)
+  log('Avvikande arbetsdagar', Number(y), 'Ändrad', `Avvikande arbetsdagar ${y}: ${days.length} dagar`)
+  return JSON.parse(JSON.stringify(w))
 })
 
 // Team

@@ -7,6 +7,7 @@ import { buildContactIndex, findContact, substituteFor } from './utils/contacts.
 import { createPrefs } from './utils/prefs.js'
 import { cleanPeriods } from './utils/employment.js'
 import { userHasRole, userIsCoordinator } from './utils/roles.js'
+import { setWorkdayExceptions } from './utils/holidays.js'
 
 const readLS = (k, d = null) => {
   try {
@@ -50,6 +51,7 @@ export const store = reactive({
   security: { alerts: [], new: 0, chainOk: true, loaded: false },
   conversationsMine: 0, // samtal där den inloggade är medarbetare eller chef (visar Medarbetarsamtal i menyn)
   absenceInbox: null, // planerad frånvaro (v1.32): att godkänna, notiser och egen frånvaro framåt
+  workdaysVersion: 0, // avvikande arbetsdagar (v1.35): räknas upp när listan har hämtats, så att kalendrarna ritas om
 })
 
 // ---------- Visningsval ----------
@@ -168,6 +170,16 @@ export async function loadAbsenceInbox() {
     store.absenceInbox = await api.get('/api/absences/inbox')
   } catch {
     /* ignoreras: hämtas igen vid nästa ändring */
+  }
+}
+
+/** Avvikande arbetsdagar (v1.35): klämdagar och förkortade dagar, för kalendrarna och kapaciteten. */
+export async function loadWorkdays() {
+  try {
+    setWorkdayExceptions(await api.get('/api/workdays'))
+    store.workdaysVersion++
+  } catch {
+    /* ignoreras: kalendrarna visar då bara helgdagarna */
   }
 }
 
