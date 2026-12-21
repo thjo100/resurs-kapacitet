@@ -100,8 +100,14 @@ export const GUIDES = [
       {
         title: 'Uppdrag, team och utvecklare',
         who: ['alla'],
-        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
+        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Bredvid objektet står dess ansvariga team eller resurs, som du också kan söka på. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
         link: { to: '/utvecklare', label: 'Öppna Utvecklare' },
+      },
+      {
+        title: 'Sätt ansvarig på objekten',
+        who: ['admin'],
+        text: 'Under Admin › Objekt & projekt väljer du ett ansvarigt team eller en ansvarig resurs för varje förvaltningsobjekt eller projekt, aldrig båda. Den ansvariga syns på varje uppdrag i objektet: överst och under Om uppdraget på uppdragssidan, och i listan Uppdrag.',
+        link: { to: '/admin/objekt', label: 'Öppna Objekt & projekt' },
       },
       {
         title: 'Håll din egen sida aktuell',
@@ -127,12 +133,12 @@ export const GUIDES = [
       {
         title: 'Så räknas kapaciteten',
         who: ['alla'],
-        text: 'Kapacitet = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs får 144 h en vanlig månad. Juli har månadsfaktorn 0,25 (36 h), juni och augusti 0,9 och december 0,85. Allt räknas i hela timmar.',
+        text: 'Kapacitet = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs får 144 h en vanlig månad. Juli har månadsfaktorn 0,25 (36 h), juni och augusti 0,9 och december 0,85. Godkänd frånvaro, klämdagar och förkortade arbetsdagar drar av mer. Allt räknas i hela timmar.',
       },
       {
         title: 'Ange frånvaro',
         who: ['planerare'],
-        text: 'Fäll ut resursen i planeringen och klicka på månadens kapacitet. Där anger du tillgänglig tid för månaden och orsaken: Semester, Sjukdom, Föräldraledighet, Tjänstledighet eller Utbildning.',
+        text: 'Fäll ut resursen i planeringen och klicka på månadens kapacitet. Där anger du tillgänglig tid för månaden och orsaken: Semester, Sjukdom, Föräldraledighet, Tjänstledighet, Utbildning eller Annat uppdrag.',
         link: { to: '/planering', label: 'Öppna Planering' },
       },
       {
