@@ -23,7 +23,7 @@ public static class Roles
         (Utbildningssamordnare,
             "Ser och kommenterar allas kompetensplaner, håller planperioderna och ändrar kompetensmatrisen och kurserna."),
         (Funktionschef,
-            "Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare och säkerhetslarm om dem. Skapar samtalsperioder."),
+            "Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare, info till dem överst på Översikt och säkerhetslarm om dem. Skapar samtalsperioder."),
     ];
 
     private static readonly string[] ExtraNames = Extra.Select(e => e.Name).ToArray();

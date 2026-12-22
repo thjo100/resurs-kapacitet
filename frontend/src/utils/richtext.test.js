@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkify, plainText, safeHref, sanitizeHtml, slugify, isValidSlug } from './richtext.js'
+import { linkify, noteImageId, plainText, safeHref, sanitizeHtml, slugify, isValidSlug } from './richtext.js'
 
 describe('sanitizeHtml', () => {
   it.each([
@@ -74,5 +74,17 @@ describe('slugify', () => {
     expect(isValidSlug('team-1')).toBe(true)
     expect(isValidSlug('Team 1')).toBe(false)
     expect(isValidSlug('-team')).toBe(false)
+  })
+})
+
+describe('bilder i info från chefen (v1.38)', () => {
+  it('behåller bara uppladdade bilder när det är tillåtet', () => {
+    const html = '<p>Hej</p><img src="/api/info/images/7" alt="Fika"><img src="https://evil.example/x.png" onerror="x()">'
+    expect(sanitizeHtml(html, { allowImages: true })).toBe('<p>Hej</p><img src="/api/info/images/7" alt="Fika">')
+    expect(sanitizeHtml(html)).toBe('<p>Hej</p>')
+  })
+  it('en fullständig adress räknas efter sökvägen', () => {
+    expect(noteImageId('https://puls.local/api/info/images/3')).toBe(3)
+    expect(noteImageId('/api/info/images/3x')).toBe(null)
   })
 })

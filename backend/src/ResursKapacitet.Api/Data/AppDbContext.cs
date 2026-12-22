@@ -68,6 +68,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AbsenceCheck> AbsenceChecks => Set<AbsenceCheck>();
     public DbSet<AbsenceNotice> AbsenceNotices => Set<AbsenceNotice>();
     public DbSet<AbsenceView> AbsenceViews => Set<AbsenceView>();
+    public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
+    public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
+    public DbSet<ManagerNoteImage> ManagerNoteImages => Set<ManagerNoteImage>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -196,6 +199,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(80).IsRequired();
             e.Property(x => x.TeamIds).HasMaxLength(400);
         });
+
+        // Info från funktionschefen (v1.38).
+        b.Entity<ManagerNote>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            e.Property(x => x.BodyHtml).HasMaxLength(RichText.MaxLength).IsRequired();
+            e.Property(x => x.TeamIds).HasMaxLength(400);
+            e.HasIndex(x => new { x.AuthorUserId, x.EndDate });
+        });
+        b.Entity<ManagerNoteAck>(e => e.HasIndex(x => new { x.NoteId, x.UserId }).IsUnique());
+        b.Entity<ManagerNoteImage>(e => e.Property(x => x.ContentType).HasMaxLength(40).IsRequired());
 
         b.Entity<CapacityOverride>(e =>
         {

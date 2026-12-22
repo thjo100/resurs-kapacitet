@@ -386,3 +386,7 @@ mark {
     margin-bottom: 8px;
   }
 }
+.rich img {
+  max-width: 100%;
+  height: auto;
+}

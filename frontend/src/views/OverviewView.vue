@@ -11,11 +11,15 @@ import {
   resourceAllocated,
   assignmentAllocatedTotal,
   assignmentRemaining,
+  usePref,
+  hasRole,
 } from '../store.js'
 import { MONTHS, MONTH_NAMES, sum, sumMonths, occLevel, pct } from '../utils/calc.js'
 import { fmt, fmtPct, fmtRelative, STATUS } from '../utils/format.js'
 import OccCell from '../components/OccCell.vue'
 import Expander from '../components/Expander.vue'
+import ManagerNotes from '../components/ManagerNotes.vue'
+import ManagerNotesAuthor from '../components/ManagerNotesAuthor.vue'
 import CapacityChart from '../components/CapacityChart.vue'
 import Icon from '../components/Icon.vue'
 import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
@@ -177,8 +181,12 @@ watch(isCoordinator, loadCompetency)
 
 // ---------- Teknik som behöver uppgraderas (v1.9) ----------
 const lifecycle = ref(null)
+// Funktionschefen skriver info till sina medarbetare (v1.38).
+const isManager = computed(() => hasRole('Funktionschef'))
 const techTeam = ref(0) // 0 = alla team
 const upgrade = ref(null)
+// Hopfälld från början; valet sparas per användare.
+const techOpen = usePref('oversikt.teknik', false, (v) => typeof v === 'boolean')
 async function loadLifecycle() {
   try {
     lifecycle.value = await api.get('/api/applications/lifecycle')
@@ -235,6 +243,9 @@ watch(() => store.planning?.lastChangeId, loadChanges)
       <RouterLink to="/planering" class="btn primary"><Icon name="table" :size="16" /> Öppna planeringen</RouterLink>
     </div>
 
+    <!-- Info från funktionschefen (v1.38): överst, före säkerhetslarm och frånvaro. -->
+    <ManagerNotes v-if="absencesEnabled" />
+    <ManagerNotesAuthor v-if="absencesEnabled && isManager" />
     <SecurityAlertsPanel />
     <!-- Planerad frånvaro (v1.32): att godkänna och notiser. -->
     <AbsenceInbox v-if="absencesEnabled" />
@@ -276,16 +287,29 @@ watch(() => store.planning?.lastChangeId, loadChanges)
       <AbsenceViews v-if="absencesEnabled" />
 
       <section v-if="lifecycle?.rows.length" class="card tech" aria-labelledby="tech-title">
-        <header class="card-head">
+        <header class="card-head" :class="{ closed: !techOpen }">
           <Icon name="layers" :size="16" />
-          <h3 id="tech-title">Teknik som behöver uppgraderas</h3>
+          <h3 id="tech-title" class="tech-title" @click="techOpen = !techOpen">Teknik som behöver uppgraderas</h3>
           <span class="chip">{{ techAffected }}</span>
           <span class="spacer" />
-          <div v-if="techTeams.length > 1" class="segmented" role="group" aria-label="Visa team">
+          <div v-if="techOpen && techTeams.length > 1" class="segmented" role="group" aria-label="Visa team">
             <button type="button" :aria-pressed="techTeam === 0" @click="techTeam = 0">Alla team</button>
             <button v-for="t in techTeams" :key="t.id" type="button" :aria-pressed="techTeam === t.id" @click="techTeam = t.id">{{ t.name }}</button>
           </div>
+          <button
+            type="button"
+            class="btn ghost icon sm"
+            :aria-expanded="techOpen"
+            aria-controls="tech-body"
+            :aria-label="techOpen ? 'Fäll ihop' : 'Fäll ut'"
+            :title="techOpen ? 'Fäll ihop' : 'Fäll ut'"
+            @click="techOpen = !techOpen"
+          >
+            <Icon :name="techOpen ? 'chevron-up' : 'chevron-down'" :size="16" />
+          </button>
         </header>
+        <Expander :open="techOpen">
+        <div id="tech-body">
         <div class="table-wrap flat">
           <table class="table tech-tbl">
             <thead>
@@ -331,6 +355,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
         <p class="card-body faint xs tech-hint">
           Livscykeln sätts under Admin › Applikationsfält. Utgående visas ett år innan supporten upphör.
         </p>
+        </div>
+        </Expander>
       </section>
 
       <div class="cols">
@@ -617,6 +643,12 @@ watch(() => store.planning?.lastChangeId, loadChanges)
 }
 .tech .card-head {
   flex-wrap: wrap;
+}
+.tech .card-head.closed {
+  border-bottom-color: transparent;
+}
+.tech-title {
+  cursor: pointer;
 }
 .table-wrap.flat {
   border: 0;

@@ -70,6 +70,8 @@ function* tokenize(s) {
     const name = s.slice(nameStart, p).toLowerCase()
 
     let href = null
+    let src = null
+    let alt = null
     let closed = false
     while (p < s.length) {
       const c = s[p]
@@ -105,6 +107,8 @@ function* tokenize(s) {
         }
       }
       if (attr === 'href') href = value
+      else if (attr === 'src') src = value
+      else if (attr === 'alt') alt = value
       if (an === p) p++
     }
     if (!closed) return
@@ -117,12 +121,29 @@ function* tokenize(s) {
       i = gt < 0 ? s.length : gt + 1
       continue
     }
-    yield { kind: isEnd ? 'end' : 'start', value: name, href }
+    yield { kind: isEnd ? 'end' : 'start', value: name, href, src, alt }
   }
 }
 
-/** Sanerad HTML, eller tom sträng om det inte finns någon text kvar. */
-export function sanitizeHtml(html) {
+/** Adressen till en bild som laddats upp i en info från funktionschefen (v1.38), som RichText.NoteImagePrefix. */
+export const NOTE_IMAGE_PREFIX = '/api/info/images/'
+
+/** Id:t i adressen till en uppladdad bild, eller null. En fullständig adress räknas efter sökvägen. */
+export function noteImageId(src) {
+  if (!src) return null
+  let v = decodeEntities(src).trim()
+  const abs = v.match(/^https?:\/\/[^/]+(\/.*)$/i)
+  if (abs) v = abs[1]
+  if (!v.startsWith(NOTE_IMAGE_PREFIX)) return null
+  const rest = v.slice(NOTE_IMAGE_PREFIX.length)
+  return /^\d{1,9}$/.test(rest) ? Number(rest) : null
+}
+
+/**
+ * Sanerad HTML, eller tom sträng om det inte finns någon text kvar.
+ * allowImages (v1.38): behåll bilder som laddats upp i appen, ta bort andra. En text med bara bilder räknas som innehåll.
+ */
+export function sanitizeHtml(html, { allowImages = false } = {}) {
   if (!html || !String(html).trim()) return ''
   const out = []
   const stack = []
@@ -136,6 +157,14 @@ export function sanitizeHtml(html) {
       const name = MAP[tok.value] ?? tok.value
       if (name === 'br') {
         out.push('<br>')
+        continue
+      }
+      if (name === 'img') {
+        const id = allowImages ? noteImageId(tok.src) : null
+        if (id !== null) {
+          out.push(`<img src="${NOTE_IMAGE_PREFIX}${id}" alt="${escapeHtml(decodeEntities(tok.alt ?? '').slice(0, 200))}">`)
+          hasText = true
+        }
         continue
       }
       if (!ALLOWED.has(name) || stack.length >= MAX_DEPTH) continue

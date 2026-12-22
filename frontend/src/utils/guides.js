@@ -49,7 +49,7 @@ export const EXTRA_ROLE_GUIDE = [
   {
     key: 'Funktionschef',
     label: 'Funktionschef',
-    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal och ser säkerhetslarm om sina medarbetare.',
+    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal, skriver info till sina medarbetare överst på Översikt och ser säkerhetslarm om dem.',
   },
 ]
 
@@ -302,6 +302,48 @@ export const GUIDES = [
         who: ['alla'],
         text: 'Innehållet är krypterat och syns aldrig i ändringsloggen. Försök att öppna någon annans samtal ger ett säkerhetslarm på Översikt, och larmen går inte att ta bort.',
         link: { to: '/medarbetarsamtal/sa-skyddas', label: 'Så skyddas samtalen' },
+      },
+    ],
+  },
+  {
+    slug: 'info',
+    tab: 'Info från chefen',
+    title: 'Info från chefen',
+    icon: 'info',
+    intro:
+      'Funktionschefen kan skriva info som visas överst på Översikt för sina medarbetare, med formatering, länkar och bilder. Info som är kritisk eller viktig står först, och chefen kan be om en bekräftelse.',
+    steps: [
+      {
+        title: 'Förbered appen',
+        who: ['admin', 'planerare'],
+        text: 'Ge chefen tilläggsrollen Funktionschef under Admin › Användare, och sätt chef på varje personsida under Fakta › Chef. Det är den kopplingen som avgör vem som får infon. Medarbetaren behöver ett konto som är kopplat till sin person.',
+        link: { to: '/admin/anvandare', label: 'Öppna Användare' },
+      },
+      {
+        title: 'Skriv ny info',
+        who: ['chef'],
+        text: 'Under Din info till medarbetarna på Översikt klickar du Ny info. Skriv rubrik och text, med fet, kursiv, rubrik, listor, länkar och bilder. Bilder går att ladda upp med Bild eller klistra in.',
+        link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
+        title: 'Välj nivå, period och mottagare',
+        who: ['chef'],
+        text: 'Nivån är Info, Viktigt eller Kritiskt. Kritiskt står överst med röd kant, sedan Viktigt och sist Info. Visas från och till styr när infon syns, och info med ett framtida datum är Schemalagd och syns bara för dig tills dagen kommer. Välj team om infon inte gäller alla dina medarbetare.',
+      },
+      {
+        title: 'Be om bekräftelse när det behövs',
+        who: ['chef'],
+        text: 'Kryssa i Be om bekräftelse, så får medarbetarna knappen Jag har läst. Du ser hur många som bekräftat och vilka som inte gjort det än, med Ledig bredvid den som är ledig. Bara du ser bekräftelserna.',
+      },
+      {
+        title: 'Läs infon från din chef',
+        who: ['sjalv'],
+        text: 'Från din chef står överst på Översikt. Fäll ihop det du läst med pilen. Ber chefen om en bekräftelse klickar du Jag har läst.',
+      },
+      {
+        title: 'Tidigare info finns kvar',
+        who: ['sjalv', 'chef'],
+        text: 'När slutdatumet passerat flyttar infon till Tidigare info, som är hopfälld och går att söka i. Inget försvinner om inte chefen tar bort det.',
       },
     ],
   },

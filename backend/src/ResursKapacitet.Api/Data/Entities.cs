@@ -1201,3 +1201,48 @@ public class WorkdayException
     /// <summary>Benämning i fritext, t.ex. Klämdag efter Kristi himmelsfärd eller Trettondagsafton.</summary>
     public string Name { get; set; } = "";
 }
+
+/// <summary>Hur viktig en info från funktionschefen är (v1.38). Styr färg, ordning och om rutan är utfälld.</summary>
+public enum ManagerNoteLevel { Info, Viktigt, Kritiskt }
+
+/// <summary>
+/// Info från funktionschefen (v1.38): visas överst på Översikt för personerna där kontot är satt som chef,
+/// från StartDate till EndDate. Efter slutdatumet ligger den kvar under Tidigare info. Se docs/plan-info-fran-chefen.md.
+/// </summary>
+public class ManagerNote
+{
+    public int Id { get; set; }
+    /// <summary>Kontot som skrev infon (har tilläggsrollen Funktionschef). Mottagarna är personerna med det kontot som chef.</summary>
+    public int AuthorUserId { get; set; }
+    public string Title { get; set; } = "";
+    /// <summary>Sanerad HTML (Services/RichText.cs, med bilder från ManagerNoteImage).</summary>
+    public string BodyHtml { get; set; } = "";
+    public ManagerNoteLevel Level { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    /// <summary>Teamens id, kommaseparerade. Null = alla chefens medarbetare.</summary>
+    public string? TeamIds { get; set; }
+    /// <summary>Chefen har bett om bekräftelse: mottagarna får knappen Jag har läst.</summary>
+    public bool RequireAck { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Att ett konto har bekräftat att det läst en info (v1.38). Bara när infon ber om bekräftelse.</summary>
+public class ManagerNoteAck
+{
+    public int Id { get; set; }
+    public int NoteId { get; set; }
+    public int UserId { get; set; }
+    public DateTime AckAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>En bild i en info från funktionschefen (v1.38). Sparas i appen, så att texten inte länkar till andra sajter.</summary>
+public class ManagerNoteImage
+{
+    public int Id { get; set; }
+    public int AuthorUserId { get; set; }
+    public string ContentType { get; set; } = "";
+    public byte[] Data { get; set; } = [];
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

@@ -1,7 +1,8 @@
 <script setup>
 // Enkel textredigerare för "Om mig": fet, kursiv, rubrik, stycke, listor, citat och länkar.
 // Inklistrad text (Word, Teams, webben) rensas till samma tillåtna formatering som servern sparar.
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// Med uploadImage (v1.38, info från funktionschefen) finns också Bild: filen laddas upp och visas i texten.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import { escapeHtml, safeHref, sanitizeHtml } from '../utils/richtext.js'
 
@@ -9,6 +10,8 @@ const props = defineProps({
   modelValue: { type: String, default: '' },
   label: { type: String, default: 'Text' },
   placeholder: { type: String, default: '' },
+  /** Laddar upp en bild (File) och ger adressen. Utan den finns ingen bildknapp, och bilder tas bort. */
+  uploadImage: { type: Function, default: null },
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -18,9 +21,12 @@ const linkOpen = ref(false)
 const linkUrl = ref('')
 const linkInput = ref(null)
 let savedRange = null
+const fileInput = ref(null)
+const uploading = ref(false)
+const clean = (html) => sanitizeHtml(html, { allowImages: !!props.uploadImage })
 
 onMounted(() => {
-  el.value.innerHTML = sanitizeHtml(props.modelValue)
+  el.value.innerHTML = clean(props.modelValue)
   document.addEventListener('selectionchange', updateState)
 })
 onBeforeUnmount(() => document.removeEventListener('selectionchange', updateState))
@@ -28,13 +34,13 @@ onBeforeUnmount(() => document.removeEventListener('selectionchange', updateStat
 watch(
   () => props.modelValue,
   (v) => {
-    if (el.value && v !== el.value.innerHTML) el.value.innerHTML = sanitizeHtml(v)
+    if (el.value && v !== el.value.innerHTML) el.value.innerHTML = clean(v)
   },
 )
 
 function emitValue() {
   const html = el.value.innerHTML
-  emit('update:modelValue', el.value.textContent.trim() ? html : '')
+  emit('update:modelValue', el.value.textContent.trim() || el.value.querySelector('img') ? html : '')
 }
 
 function inEditor() {
@@ -90,27 +96,65 @@ function applyLink() {
   linkOpen.value = false
 }
 
+function openImage() {
+  const sel = window.getSelection()
+  savedRange = inEditor() ? sel.getRangeAt(0).cloneRange() : null
+  fileInput.value?.click()
+}
+
+async function insertImage(file) {
+  if (!file || !props.uploadImage) return
+  uploading.value = true
+  try {
+    const url = await props.uploadImage(file)
+    if (!url) return
+    el.value.focus()
+    const sel = window.getSelection()
+    if (savedRange) {
+      sel.removeAllRanges()
+      sel.addRange(savedRange)
+    }
+    exec('insertHTML', `<img src="${escapeHtml(url)}" alt=""><p><br></p>`)
+  } finally {
+    uploading.value = false
+    savedRange = null
+  }
+}
+
+function onFile(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  insertImage(file)
+}
+
 function onPaste(e) {
   const data = e.clipboardData
   if (!data) return
   e.preventDefault()
+  // En inklistrad bild (t.ex. en skärmdump) laddas upp som om den valts med Bild.
+  const image = props.uploadImage && [...(data.files ?? [])].find((f) => f.type.startsWith('image/'))
+  if (image) {
+    savedRange = inEditor() ? window.getSelection().getRangeAt(0).cloneRange() : null
+    insertImage(image)
+    return
+  }
   const html = data.getData('text/html')
-  let clean = html ? sanitizeHtml(html) : ''
-  if (!clean) {
+  let cleaned = html ? sanitizeHtml(html) : ''
+  if (!cleaned) {
     const text = data.getData('text/plain')
     if (!text) return
     // Vanlig text: stycken vid tomma rader, annars radbrytningar.
-    clean = text
+    cleaned = text
       .replace(/\r\n?/g, '\n')
       .split(/\n{2,}/)
       .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
       .join('')
   }
-  document.execCommand('insertHTML', false, clean)
+  document.execCommand('insertHTML', false, cleaned)
   emitValue()
 }
 
-const tools = [
+const allTools = [
   { key: 'b', label: 'Fet (Ctrl+B)', text: 'B', run: () => exec('bold'), state: 'bold' },
   { key: 'i', label: 'Kursiv (Ctrl+I)', text: 'I', italic: true, run: () => exec('italic'), state: 'italic' },
   { sep: true },
@@ -121,9 +165,11 @@ const tools = [
   { key: 'ol', label: 'Numrerad lista', text: '1.', run: () => exec('insertOrderedList') },
   { key: 'q', label: 'Citat', text: '”', run: () => block('blockquote') },
   { key: 'a', label: 'Länk', icon: 'link', run: openLink },
+  { key: 'img', label: 'Bild', icon: 'image', run: openImage, images: true },
   { sep: true },
   { key: 'u', label: 'Ångra (Ctrl+Z)', icon: 'undo', run: () => exec('undo') },
 ]
+const tools = computed(() => allTools.filter((t) => !t.images || props.uploadImage))
 </script>
 
 <template>
@@ -151,6 +197,8 @@ const tools = [
       <button class="btn sm primary" type="submit">Lägg till länk</button>
       <button class="btn sm ghost" type="button" @click="linkOpen = false">Avbryt</button>
     </form>
+    <input v-if="uploadImage" ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden @change="onFile" />
+    <p v-if="uploading" class="rte-uploading small muted">Laddar upp bilden …</p>
     <div
       ref="el"
       class="rte-body rich"
@@ -226,6 +274,17 @@ const tools = [
   padding: 12px 14px;
   outline: none;
   overflow-wrap: anywhere;
+}
+.rte-body :deep(img) {
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: var(--r-sm);
+  display: block;
+  margin: var(--sp-2) 0;
+}
+.rte-uploading {
+  margin: 0;
+  padding: var(--sp-2) 14px 0;
 }
 .rte-body:empty::before {
   content: attr(data-placeholder);

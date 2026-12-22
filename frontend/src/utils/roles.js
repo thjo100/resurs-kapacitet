@@ -16,7 +16,7 @@ export const EXTRA_ROLES = [
     label: 'Funktionschef',
     short: 'Chef',
     description:
-      'Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare och säkerhetslarm om dem. Skapar samtalsperioder.',
+      'Chef för personerna där kontot är satt som chef: medarbetarsamtal, Mina medarbetare, info till dem överst på Översikt och säkerhetslarm om dem. Skapar samtalsperioder.',
   },
 ]
 
