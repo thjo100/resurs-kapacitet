@@ -150,13 +150,13 @@ export const GUIDES = [
       {
         title: 'Planera din frånvaro',
         who: ['sjalv', 'planerare'],
-        text: 'Under Frånvaro i menyn, eller Planera frånvaro i menyn under ditt namn, väljer du typ och period. Dialogen visar dina uppdrag under perioden: stäm av med de ansvariga och bocka för Avstämt. Upp till 3 arbetsdagar godkänns direkt, längre frånvaro godkänns av teamledaren och din chef. Godkänd frånvaro drar ner kapaciteten på Planering. Planerare och admin kan lägga in frånvaro för alla.',
+        text: 'Under Frånvaro i menyn, eller Planera frånvaro i menyn under ditt namn, väljer du typ och period. Dialogen visar dina uppdrag under perioden: stäm av med de ansvariga och bocka för Avstämt. Upp till 3 arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av din chef. Godkänd frånvaro drar ner kapaciteten på Planering. Planerare och admin kan lägga in frånvaro för alla.',
         link: { to: '/franvaro', label: 'Öppna Frånvaro' },
       },
       {
         title: 'Godkänn frånvaro',
         who: ['chef', 'planerare'],
-        text: 'Teamledaren (kontot sätts under Redigera teamsidan) och chefen godkänner frånvaro under Att hantera på Översikt. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',
+        text: 'Teamledaren godkänner först och chefen sedan, under Att hantera på Översikt. Teamledarens konto hittas via namnet, eller väljs under Redigera teamsidan, och en varning visas om det saknas. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {

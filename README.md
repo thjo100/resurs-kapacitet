@@ -52,8 +52,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   månad och 36 h i juli. Frånvaro anges per månad, och sysselsättningsgraden kan variera i perioder (t.ex. 75 % under en
   föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
 - **Planerad frånvaro** under *Frånvaro* i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla. Upp till 3
-  arbetsdagar godkänns direkt, längre frånvaro godkänns av teamledaren och chefen under *Att hantera* på Översikt, där de
-  också kan planera om uppdragen. Godkänd frånvaro drar ner kapaciteten. *Frånvarovyer* på Översikt (t.ex. Julledigt)
+  arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
+  också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*. Godkänd frånvaro drar ner kapaciteten. *Frånvarovyer* på Översikt (t.ex. Julledigt)
   visar vilka som är lediga dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
   (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
