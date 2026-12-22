@@ -347,6 +347,59 @@ export const GUIDES = [
       },
     ],
   },
+  {
+    slug: 'checklistor',
+    tab: 'Börjar och slutar',
+    title: 'När någon börjar eller slutar',
+    icon: 'check',
+    intro:
+      'En checklista ser till att inget glöms bort när någon börjar eller slutar. Varje uppgift har en ansvarig och ett datum, och det PULS själv kan se är klart bockas av automatiskt.',
+    steps: [
+      {
+        title: 'Se över mallarna',
+        who: ['admin'],
+        text: 'Under Admin › Checklistor finns färdiga mallar för intern, konsult och praktikant, och en för den som slutar. Lägg till det ni gör i andra system som egna uppgifter. Dag räknas från första eller sista dagen, så −14 är två veckor före. En ändrad mall påverkar bara nya checklistor.',
+        link: { to: '/admin/checklistor', label: 'Öppna Checklistor' },
+      },
+      {
+        title: 'Starta när någon börjar',
+        who: ['planerare'],
+        text: 'Klicka Någon börjar på Utvecklare eller teamsidan, eller Starta checklista på personsidan. Välj en person som finns. Fält med lås är redan angivna och skrivs inte över. Admin kan också lägga upp en ny person direkt.',
+        link: { to: '/utvecklare', label: 'Öppna Utvecklare' },
+      },
+      {
+        title: 'Skapa kontot före första dagen',
+        who: ['admin'],
+        text: 'Lägg upp kontot under Admin › Användare och koppla det till personen. Använd samma e-post som i SSO, så hittar första inloggningen rätt konto. Utan kopplingen ser den nya inte sina uppgifter.',
+        link: { to: '/admin/anvandare', label: 'Öppna Användare' },
+      },
+      {
+        title: 'Bocka av dina uppgifter',
+        who: ['sjalv'],
+        text: 'När du börjar eller slutar visas Dina uppgifter på Översikt. Bocka av det du gjort. Uppgifter med streckad ruta bockas av automatiskt, och knappen tar dig till rätt sida. Under Visa klara går det att ångra.',
+        link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
+        title: 'Hjälp den som börjar',
+        text: 'Är du chef, teamledare, planerare eller admin ligger dina uppgifter i checklistorna under Att hantera på Översikt, från två veckor före datumet. Hela checklistan finns på personsidan. Där väljer du fadder, lägger till egna uppgifter och markerar det som inte behövs.',
+      },
+      {
+        title: 'Starta när någon slutar',
+        who: ['chef', 'admin'],
+        text: 'Välj Starta checklista och Slutar på personsidan, och sätt sista dagen. Datumet syns först bara för personen, chefen, planerare och admin. När du väljer Berätta för teamet ser alla det och kapaciteten räknas ner. Skriv inget skäl till att någon slutar.',
+      },
+      {
+        title: 'Lämna över',
+        who: ['planerare'],
+        text: 'Att lämna över på personsidan visar det personen ansvarar för. Välj vem som tar över och klicka Lämna över. Timmar går också att lägga tillbaka i Att fördela. Raderna försvinner när de är lösta.',
+      },
+      {
+        title: 'Efter sista dagen',
+        who: ['chef', 'admin'],
+        text: 'Kontot i PULS stängs av dagen efter sista dagen. Personen märks Har slutat och är kvar i årets siffror. Gör personen inaktiv efter årsskiftet.',
+      },
+    ],
+  },
 ]
 
 /** Guiden med adressen, eller den första. */

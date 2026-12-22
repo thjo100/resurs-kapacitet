@@ -7,7 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, canEdit, toastError, usePref } from '../store.js'
+import { store, absencesEnabled, canEdit, toastError, usePref } from '../store.js'
 import { monthLabel } from '../utils/pages.js'
 import { highlight } from '../utils/search.js'
 import { filterPeople, focusNames, freeHours, sortPeople, PEOPLE_SORTS } from '../utils/people.js'
@@ -17,11 +17,14 @@ import { moreTags, wantsMore } from '../utils/wishes.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
+import PhaseBadge from '../components/PhaseBadge.vue'
+import ChecklistStartDialog from '../components/ChecklistStartDialog.vue'
 import SkillPicker from '../components/SkillPicker.vue'
 
 const route = useRoute()
 const router = useRouter()
 const data = ref(null)
+const starting = ref(false)
 const MAX_SKILLS = 6
 
 // Filtren ligger i adressen så att en filtrerad lista kan delas (/utvecklare?q=vue&team=3).
@@ -172,6 +175,10 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
         <h1>Utvecklare</h1>
         <p class="sub">Alla personer – vad de kan, vilket team de tillhör och hur mycket de har att göra de kommande månaderna.</p>
       </div>
+      <span class="spacer" />
+      <!-- Någon börjar (v1.39): planerare och admin. -->
+      <button v-if="canEdit && absencesEnabled" class="btn" type="button" @click="starting = true"><Icon name="plus" :size="16" /> Någon börjar</button>
+      <ChecklistStartDialog v-if="starting" @close="starting = false" @started="(l) => router.push(`/person/${l.slug}#checklista`)" />
     </div>
 
     <div class="filters">
@@ -276,6 +283,7 @@ const freeText = (p) => (freeHours(p) > 0 ? `${fmt(freeHours(p))} h ledigt` : 'F
                 <span v-if="p.isTeamLead" class="chip">Teamledare</span>
                 <span v-for="a in responsibleFor(p)" :key="a" class="chip resp" :title="`Områdesansvarig för ${a}`"><Icon name="target" :size="11" />{{ a }}</span>
                 <span v-if="!p.isActive" class="chip">Inaktiv</span>
+                <PhaseBadge :person="p" />
               </span>
             </div>
           </div>

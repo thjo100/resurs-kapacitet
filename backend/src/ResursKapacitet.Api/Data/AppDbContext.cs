@@ -71,6 +71,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
     public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
     public DbSet<ManagerNoteImage> ManagerNoteImages => Set<ManagerNoteImage>();
+    public DbSet<ChecklistTemplate> ChecklistTemplates => Set<ChecklistTemplate>();
+    public DbSet<Checklist> Checklists => Set<Checklist>();
+    public DbSet<ChecklistTask> ChecklistTasks => Set<ChecklistTask>();
 
     // Team, resurser och applikationer som saknar adress (slug) får en innan de sparas – oavsett var de skapas
     // (admin, import, demodata). Se Services/Slugs.cs.
@@ -210,6 +213,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
         b.Entity<ManagerNoteAck>(e => e.HasIndex(x => new { x.NoteId, x.UserId }).IsUnique());
         b.Entity<ManagerNoteImage>(e => e.Property(x => x.ContentType).HasMaxLength(40).IsRequired());
+
+        // Checklistor när någon börjar eller slutar (v1.39).
+        b.Entity<ChecklistTemplate>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+        });
+        b.Entity<ChecklistTemplateTask>(e =>
+        {
+            e.HasOne(x => x.Template).WithMany(t => t.Tasks).HasForeignKey(x => x.TemplateId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Link).HasMaxLength(500);
+            e.Property(x => x.CheckKey).HasMaxLength(30);
+        });
+        b.Entity<Checklist>(e =>
+        {
+            e.HasIndex(x => x.ResourceId);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.StartedBy).HasMaxLength(120).IsRequired();
+        });
+        b.Entity<ChecklistTask>(e =>
+        {
+            e.HasOne(x => x.Checklist).WithMany(c => c.Tasks).HasForeignKey(x => x.ChecklistId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Link).HasMaxLength(500);
+            e.Property(x => x.CheckKey).HasMaxLength(30);
+            e.Property(x => x.DoneBy).HasMaxLength(120);
+        });
 
         b.Entity<CapacityOverride>(e =>
         {

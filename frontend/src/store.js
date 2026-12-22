@@ -51,6 +51,7 @@ export const store = reactive({
   security: { alerts: [], new: 0, chainOk: true, loaded: false },
   conversationsMine: 0, // samtal där den inloggade är medarbetare eller chef (visar Medarbetarsamtal i menyn)
   absenceInbox: null, // planerad frånvaro (v1.32): att godkänna, notiser och egen frånvaro framåt
+  checklistInbox: null, // checklistor (v1.39): egna uppgifter, andras uppgifter att hantera och påminnelser
   workdaysVersion: 0, // avvikande arbetsdagar (v1.35): räknas upp när listan har hämtats, så att kalendrarna ritas om
 })
 
@@ -170,6 +171,19 @@ export async function loadAbsenceInbox() {
     store.absenceInbox = await api.get('/api/absences/inbox')
   } catch {
     /* ignoreras: hämtas igen vid nästa ändring */
+  }
+}
+
+/** Checklistor när någon börjar eller slutar (v1.39): Dina uppgifter och uppgifterna under Att hantera på Översikt. */
+export async function loadChecklistInbox() {
+  if (isDemo || !store.me) {
+    store.checklistInbox = null
+    return
+  }
+  try {
+    store.checklistInbox = await api.get('/api/checklists/inbox')
+  } catch {
+    /* ignoreras: hämtas igen när Översikt öppnas */
   }
 }
 

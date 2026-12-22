@@ -68,6 +68,12 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   och bilder, väljer nivå (Info, Viktigt, Kritiskt), period och team, och kan be om *Jag har läst*. Chefen ser vilka som
   bekräftat. Info vars slutdatum passerat ligger kvar under *Tidigare info*.
 
+- **Checklistor när någon börjar eller slutar.** Planerare och admin startar *Börjar*, chefen och admin *Slutar*. Varje
+  uppgift har en ansvarig och ett datum. Personen ser sina under *Dina uppgifter* på Översikt, andra ansvariga under
+  *Att hantera*. Det PULS själv kan se är klart bockas av automatiskt. När någon slutar listas det som ska lämnas över,
+  sista dagen syns för teamet först när chefen eller admin väljer *Berätta för teamet*, och kontot stängs av dagen
+  efter sista dagen. Mallarna ändras under *Admin › Checklistor*.
+
 ### Uppdrag, team och personer
 
 - **Uppdrag** per förvaltningsobjekt/projekt eller som lista, med estimat, fördelat och kvar.
@@ -131,7 +137,7 @@ Varje konto har en **grundroll**:
 |---|---|
 | Läsare | se planeringen, uppdragen, teamen, utvecklarna, applikationerna och kompetensmatrisen, söka och exportera |
 | Teammedlem | som Läsare, och redigera sin egen personsida |
-| Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro och sysselsättning, redigera teamsidor, se önskemålen |
+| Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro och sysselsättning, redigera teamsidor, starta checklistan när någon börjar, lämna över när någon slutar, se önskemålen |
 | Admin | allt ovan, plus resurser, team, objekt, användare, roller, inställningar, import och säkerhetskopia |
 
 Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
@@ -139,7 +145,7 @@ Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
 | Tilläggsroll | Kan |
 |---|---|
 | Utbildningssamordnare | ändra kompetensmatrisen och kurserna, skapa planperioder, se och stämma av allas kompetensplaner (inte Mina anteckningar). Admin har samma åtkomst. |
-| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, och skriva info till dem överst på Översikt |
+| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, skriva info till dem överst på Översikt, och starta checklistan när någon av dem slutar |
 
 Roller ges under *Admin → Användare* och gäller från nästa anrop. Chef sätts på personsidan under *Fakta → Chef* (planerare
 och admin). Admin ser aldrig innehållet i ett medarbetarsamtal.
@@ -606,4 +612,5 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
+| [docs/plan-onboarding.md](docs/plan-onboarding.md) | Checklistor när någon börjar eller slutar, med överlämning |
 | [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |

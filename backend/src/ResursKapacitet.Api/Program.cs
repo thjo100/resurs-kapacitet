@@ -60,6 +60,8 @@ builder.Services.AddScoped<PlanningService>();
 // Säkerhetslarm (v1.28): skrivs i en egen anslutning och kontrolleras vid start och varje timme.
 builder.Services.AddSingleton<SecurityAlerts>();
 builder.Services.AddHostedService<SecurityAlertMonitor>();
+// Checklistor (v1.39): kontrollerna och avstängningen av konton körs varje timme.
+builder.Services.AddHostedService<ChecklistMonitor>();
 // endoflife.date (v1.24): bara när admin trycker Hämta eller kopplar ett värde.
 builder.Services.AddHttpClient<EndOfLifeClient>(c =>
 {
@@ -145,6 +147,8 @@ await using (var scope = app.Services.CreateAsyncScope())
     await SkillCatalog.SyncAsync(db, logger);
     // Startmallen för medarbetarsamtal (v1.28).
     await Conversations.EnsureTemplateAsync(db);
+    // Standardmallarna för checklistor (v1.39).
+    await Onboarding.EnsureTemplatesAsync(db);
 }
 if (!ConversationCrypto.Available)
     app.Logger.LogInformation("Medarbetarsamtal är avstängda: krypteringsnyckeln saknas (/run/secrets/samtal-nyckel, se README).");
@@ -241,6 +245,7 @@ app.MapSecurityAlertEndpoints();
 app.MapAbsenceEndpoints();
 app.MapWorkdayEndpoints();
 app.MapManagerNoteEndpoints();
+app.MapChecklistEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

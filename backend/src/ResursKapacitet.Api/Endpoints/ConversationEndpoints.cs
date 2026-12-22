@@ -278,7 +278,8 @@ public static class ConversationEndpoints
             var periods = await PeriodDtosAsync(db);
             var current = period is { } pid ? periods.FirstOrDefault(p => p.Id == pid) : periods.FirstOrDefault();
             var members = await db.Resources.AsNoTracking().Include(r => r.Team).Include(r => r.CapacityOverrides)
-                .Include(r => r.EmploymentPeriods).Where(r => r.ManagerUserId == uid && r.IsActive).ToListAsync();
+                .Include(r => r.EmploymentPeriods).Where(r => r.ManagerUserId == uid && r.IsActive && (r.EndDate == null || r.EndDate >= CompetencyPlans.Today()))
+                .ToListAsync();
             var ids = members.Select(m => m.Id).ToList();
             var accounts = await db.Users.AsNoTracking().Where(u => u.ResourceId != null && ids.Contains(u.ResourceId.Value) && u.IsActive)
                 .Select(u => u.ResourceId!.Value).ToListAsync();
@@ -346,7 +347,7 @@ public static class ConversationEndpoints
             var period = await db.ConversationPeriods.FindAsync(req.PeriodId);
             if (period is null) return Results.NotFound();
             var ids = req.ResourceIds ?? [];
-            var resources = await db.Resources.Where(r => r.ManagerUserId == uid && r.IsActive && (ids.Count == 0 || ids.Contains(r.Id)))
+            var resources = await db.Resources.Where(r => r.ManagerUserId == uid && r.IsActive && (r.EndDate == null || r.EndDate >= CompetencyPlans.Today()) && (ids.Count == 0 || ids.Contains(r.Id)))
                 .ToListAsync();
             if (ids.Count > 0 && resources.Count != ids.Distinct().Count())
                 return Problem("Du kan bara starta samtal för dina egna medarbetare.");
@@ -895,46 +896,60 @@ public static class ConversationEndpoints
             var r = rid is null ? null : await db.Resources.FirstOrDefaultAsync(x => x.Id == rid);
             if (r is null) return Results.NotFound();
             int? next = req.ManagerUserId is > 0 ? req.ManagerUserId : null;
-            if (next is { } n)
-            {
-                var u = await db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == n && x.IsActive);
-                if (u is null || !Roles.ParseExtra(u.ExtraRoles).Contains(Roles.Funktionschef))
-                    return Problem("Chefen måste vara ett aktivt konto med tilläggsrollen Funktionschef.");
-                if (u.ResourceId == r.Id) return Problem("En person kan inte vara sin egen chef.");
-            }
-            if (next == r.ManagerUserId) return Results.Ok(new { managerUserId = next });
-            var before = r.ManagerUserId is { } b ? await NameAsync(db, b) : null;
-            var after = next is { } a ? await NameAsync(db, a) : null;
-            r.ManagerUserId = next;
-            db.Log(user, "Resurs", r.Id, "Ändrad", $"Chef för {r.Name}: {before ?? "–"} → {after ?? "–"}", resourceId: r.Id);
-
-            // Pågående samtal: den nya chefen väntar på medarbetarens godkännande.
-            var ongoing = await db.Conversations.Where(c => c.ResourceId == r.Id && c.Status < ConversationStatus.Uppfoljt).ToListAsync();
-            if (ConversationCrypto.Available)
-                foreach (var c in ongoing.Where(c => c.ManagerUserId != next))
-                {
-                    c.PendingManagerUserId = next;
-                    await ConversationLog.AccessAsync(db, c.Id, user.UserId(), user.DisplayName(),
-                        next is null ? "Chefen togs bort på personsidan" : "Ny chef väntar på godkännande",
-                        ConversationAccess.AuthMethod(user), after);
-                }
-            await db.SaveChangesAsync();
-
-            // Satte sig själv som chef för en person med pågående samtal.
-            if (next is not null && next == user.UserId() && ongoing.Any(c => c.ManagerUserId != next))
-            {
-                var detail = $"{user.DisplayName()} satte sig själv som chef för {r.Name}, som har ett pågående medarbetarsamtal. " +
-                             "Den nya chefen får inte åtkomst förrän medarbetaren godkänner det.";
-                await alerts.RaiseAsync(new SecurityAlert
-                {
-                    Kind = SecurityAlerts.SelfManager, Severity = SecurityAlertSeverity.Hog, ActorUserId = user.UserId(),
-                    ActorName = user.DisplayName(), SubjectResourceId = r.Id, Detail = detail,
-                    AdminDetail = $"{user.DisplayName()} satte sig själv som chef för {r.Name}, som har ett pågående medarbetarsamtal.",
-                    AuthMethod = ConversationAccess.AuthMethod(user), RemoteAddress = http.Connection.RemoteIpAddress?.ToString(),
-                });
-            }
+            if (await SetManagerAsync(r, next, db, user, http, alerts) is { } error) return Problem(error);
             return Results.Ok(new { managerUserId = next });
         }).RequireAuthorization("Planner");
+    }
+
+    /// <summary>Chefen måste vara ett aktivt konto med tilläggsrollen Funktionschef, och inte personen själv. Returnerar ett fel eller null.</summary>
+    internal static async Task<string?> ManagerErrorAsync(AppDbContext db, int managerUserId, int resourceId)
+    {
+        var u = await db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == managerUserId && x.IsActive);
+        if (u is null || !Roles.ParseExtra(u.ExtraRoles).Contains(Roles.Funktionschef))
+            return "Chefen måste vara ett aktivt konto med tilläggsrollen Funktionschef.";
+        return u.ResourceId == resourceId ? "En person kan inte vara sin egen chef." : null;
+    }
+
+    /// <summary>
+    /// Sätter chefen för en person, med logg, väntande godkännande i pågående samtal och larm. Används på personsidan och när
+    /// en checklista startas (v1.39). Returnerar ett fel eller null.
+    /// </summary>
+    internal static async Task<string?> SetManagerAsync(Resource r, int? next, AppDbContext db, ClaimsPrincipal user, HttpContext http,
+        SecurityAlerts alerts)
+    {
+        if (next is { } n && await ManagerErrorAsync(db, n, r.Id) is { } error) return error;
+        if (next == r.ManagerUserId) return null;
+        var before = r.ManagerUserId is { } b ? await NameAsync(db, b) : null;
+        var after = next is { } a ? await NameAsync(db, a) : null;
+        r.ManagerUserId = next;
+        db.Log(user, "Resurs", r.Id, "Ändrad", $"Chef för {r.Name}: {before ?? "–"} → {after ?? "–"}", resourceId: r.Id);
+
+        // Pågående samtal: den nya chefen väntar på medarbetarens godkännande.
+        var ongoing = await db.Conversations.Where(c => c.ResourceId == r.Id && c.Status < ConversationStatus.Uppfoljt).ToListAsync();
+        if (ConversationCrypto.Available)
+            foreach (var c in ongoing.Where(c => c.ManagerUserId != next))
+            {
+                c.PendingManagerUserId = next;
+                await ConversationLog.AccessAsync(db, c.Id, user.UserId(), user.DisplayName(),
+                    next is null ? "Chefen togs bort på personsidan" : "Ny chef väntar på godkännande",
+                    ConversationAccess.AuthMethod(user), after);
+            }
+        await db.SaveChangesAsync();
+
+        // Satte sig själv som chef för en person med pågående samtal.
+        if (next is not null && next == user.UserId() && ongoing.Any(c => c.ManagerUserId != next))
+        {
+            var detail = $"{user.DisplayName()} satte sig själv som chef för {r.Name}, som har ett pågående medarbetarsamtal. " +
+                         "Den nya chefen får inte åtkomst förrän medarbetaren godkänner det.";
+            await alerts.RaiseAsync(new SecurityAlert
+            {
+                Kind = SecurityAlerts.SelfManager, Severity = SecurityAlertSeverity.Hog, ActorUserId = user.UserId(),
+                ActorName = user.DisplayName(), SubjectResourceId = r.Id, Detail = detail,
+                AdminDetail = $"{user.DisplayName()} satte sig själv som chef för {r.Name}, som har ett pågående medarbetarsamtal.",
+                AuthMethod = ConversationAccess.AuthMethod(user), RemoteAddress = http.Connection.RemoteIpAddress?.ToString(),
+            });
+        }
+        return null;
     }
 
     // ================= Kontoändringar (lager 3) =================

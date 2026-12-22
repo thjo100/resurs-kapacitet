@@ -31,9 +31,14 @@ public static class ManagerNotes
         r.ManagerUserId == n.AuthorUserId && (n.TeamIds is null || (r.TeamId is { } t && ParseTeams(n.TeamIds).Contains(t)));
 
     /// <summary>Chefens aktiva medarbetare (personerna där kontot är satt som chef).</summary>
-    public static Task<List<Resource>> EmployeesAsync(AppDbContext db, int managerUserId, CancellationToken ct = default) =>
-        db.Resources.AsNoTracking().Include(r => r.Team)
-            .Where(r => r.ManagerUserId == managerUserId && r.IsActive).OrderBy(r => r.Name).ToListAsync(ct);
+    public static Task<List<Resource>> EmployeesAsync(AppDbContext db, int managerUserId, CancellationToken ct = default)
+    {
+        // Den som har slutat räknas bort från dagen efter sista dagen (v1.39), men är kvar som aktiv till årsskiftet.
+        var today = Today;
+        return db.Resources.AsNoTracking().Include(r => r.Team)
+            .Where(r => r.ManagerUserId == managerUserId && r.IsActive && (r.EndDate == null || r.EndDate >= today))
+            .OrderBy(r => r.Name).ToListAsync(ct);
+    }
 
     /// <summary>Kontot som läser och personen kontot hör till, om kontot är kopplat.</summary>
     public static async Task<(User User, Resource? Resource)?> ViewerAsync(AppDbContext db, int? userId, CancellationToken ct = default)

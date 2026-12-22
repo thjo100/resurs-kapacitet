@@ -20,6 +20,7 @@ import FeedbackAdmin from '../components/FeedbackAdmin.vue'
 import ContactsAdmin from '../components/ContactsAdmin.vue'
 import SkillsAdmin from '../components/SkillsAdmin.vue'
 import FocusAreasAdmin from '../components/FocusAreasAdmin.vue'
+import ChecklistsAdmin from '../components/ChecklistsAdmin.vue'
 import CompetencyImport from '../components/CompetencyImport.vue'
 import ContactName from '../components/ContactName.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
@@ -37,6 +38,7 @@ const tabs = computed(() =>
     canEdit.value && { id: 'kontaktpersoner', label: 'Kontaktpersoner', icon: 'contact' },
     canEdit.value && { id: 'kompetenser', label: 'Kompetenser', icon: 'tag' },
     canEdit.value && { id: 'fokusomraden', label: 'Fokusområden', icon: 'target' },
+    isAdmin.value && { id: 'checklistor', label: 'Checklistor', icon: 'check' },
     isAdmin.value && { id: 'applikationsfalt', label: 'Applikationsfält', icon: 'list' },
     isAdmin.value && { id: 'forslag', label: 'Förslag', icon: 'lightbulb', count: store.feedbackNew },
     isAdmin.value && { id: 'anvandare', label: 'Användare', icon: 'key' },
@@ -356,6 +358,7 @@ async function copyYear() {
       <ContactsAdmin v-else-if="tab === 'kontaktpersoner'" />
       <SkillsAdmin v-else-if="tab === 'kompetenser'" />
       <FocusAreasAdmin v-else-if="tab === 'fokusomraden'" />
+      <ChecklistsAdmin v-else-if="tab === 'checklistor'" />
       <UsersAdmin v-else-if="tab === 'anvandare'" :users="users" @changed="loadUsers" />
       <ApplicationFieldsAdmin v-else-if="tab === 'applikationsfalt'" />
       <FeedbackAdmin v-else-if="tab === 'forslag'" />

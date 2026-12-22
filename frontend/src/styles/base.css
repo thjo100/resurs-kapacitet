@@ -394,6 +394,15 @@ button.chip[aria-pressed='true'] {
   background: var(--occ-over-bg);
   color: var(--occ-over-fg);
 }
+/* Checklistor (v1.39): Börjar och Slutar. Att sluta är inget fel, så det är neutralt grått. */
+.badge.ck-Borjar {
+  background: var(--occ-ok-bg);
+  color: var(--occ-ok-fg);
+}
+.badge.ck-Slutar {
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
 /* Status på förslag (v1.11). */
 .fb-st {
   display: inline-flex;
