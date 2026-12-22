@@ -138,7 +138,7 @@ Varje konto har en **grundroll**:
 | Läsare | se planeringen, uppdragen, teamen, utvecklarna, applikationerna och kompetensmatrisen, söka och exportera |
 | Teammedlem | som Läsare, och redigera sin egen personsida |
 | Planerare | fördela tid, hantera backlogg och uppdrag, ange frånvaro och sysselsättning, redigera teamsidor, starta checklistan när någon börjar, lämna över när någon slutar, se önskemålen |
-| Admin | allt ovan, plus resurser, team, objekt, användare, roller, inställningar, import och säkerhetskopia |
+| Admin | allt ovan, plus resurser, team, objekt, användare, roller, mallar för checklistor, inställningar, import och säkerhetskopia |
 
 Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
 
@@ -353,7 +353,8 @@ på*. Under *Admin → Inställningar → Inloggning med SSO* syns inställninga
   inte in. Sedan styrs rollen i appen under *Admin → Användare*, som för andra konton. Grupperna läses inte om.
 - Fick någon ett nytt konto fast det fanns ett gammalt: öppna det gamla under *Admin → Användare* och välj
   *Koppla ihop med ett SSO-konto*. Det gamla kontot behåller roll, historik och personsida, och det nya blir inaktivt.
-- Den som slutar ska inaktiveras i appen. Det gäller direkt.
+- Den som slutar: starta checklistan *Slutar* på personsidan, så stängs kontot av automatiskt dagen efter sista dagen (från
+  v1.39). Ska det ske tidigare inaktiverar admin kontot under *Admin → Användare*. Det gäller direkt.
 
 **Intern rot-CA.** Har leverantören ett certifikat från en intern CA (loggen visar *UntrustedRoot* när appen hämtar
 `.well-known/openid-configuration`) behöver containern lita på den. Certifikatkontrollen ska inte stängas av. Gör så här

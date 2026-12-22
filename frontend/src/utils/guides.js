@@ -30,12 +30,12 @@ export const BASE_ROLES = [
   {
     key: 'Planerare',
     label: 'Planerare',
-    text: 'Fördelar tid i planeringen, prioriterar backloggen, lägger upp uppdrag, anger frånvaro och sysselsättning och redigerar teamsidor. Ser personernas önskemål.',
+    text: 'Fördelar tid i planeringen, prioriterar backloggen, lägger upp uppdrag, anger frånvaro och sysselsättning och redigerar teamsidor. Startar checklistan när någon börjar och lämnar över när någon slutar. Ser personernas önskemål.',
   },
   {
     key: 'Admin',
     label: 'Admin',
-    text: 'Allt ovan, plus resurser, team, objekt, användare och roller, inställningar, import, export och säkerhetskopia. Ser aldrig innehållet i medarbetarsamtal.',
+    text: 'Allt ovan, plus resurser, team, objekt, användare och roller, mallar för checklistor, inställningar, import, export och säkerhetskopia. Ser aldrig innehållet i medarbetarsamtal.',
   },
 ]
 
@@ -49,7 +49,7 @@ export const EXTRA_ROLE_GUIDE = [
   {
     key: 'Funktionschef',
     label: 'Funktionschef',
-    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal, skriver info till sina medarbetare överst på Översikt och ser säkerhetslarm om dem.',
+    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal, skriver info till sina medarbetare överst på Översikt, startar checklistan när någon av dem slutar och ser säkerhetslarm om dem.',
   },
 ]
 
@@ -173,7 +173,7 @@ export const GUIDES = [
       {
         title: 'Följ läget på Översikt',
         who: ['alla'],
-        text: 'Översikt visar nyckeltal, Kapacitet och planerat per månad, Beläggning per team som heatmap, Överbelagda resursmånader och Att hålla koll på.',
+        text: 'Översikt visar nyckeltal, Kapacitet och planerat per månad, Beläggning per team som heatmap, Överbelagda resursmånader och Att hålla koll på. Chef, teamledare, planerare och admin ser också Börjar och slutar, de närmaste 60 dagarna.',
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
@@ -370,7 +370,7 @@ export const GUIDES = [
       {
         title: 'Skapa kontot före första dagen',
         who: ['admin'],
-        text: 'Lägg upp kontot under Admin › Användare och koppla det till personen. Använd samma e-post som i SSO, så hittar första inloggningen rätt konto. Utan kopplingen ser den nya inte sina uppgifter.',
+        text: 'Lägg upp kontot under Admin › Användare och koppla det till personen. Loggar ni in med SSO ska användarnamnet vara personens e-post, så hittar första inloggningen rätt konto. Utan kopplingen ser den nya inte sina uppgifter.',
         link: { to: '/admin/anvandare', label: 'Öppna Användare' },
       },
       {
