@@ -77,7 +77,7 @@ Källor:
 - Slås två kompetenser ihop i katalogen flyttas behoven med, som personernas kopplingar.
 - `GET /api/assignments/{id}` får `skills` sist. `PUT /api/assignments/{id}/skills` (Planner). `GET /api/assignments/{id}/matches?year=` ger personerna med matchning, ledigt och varför – samma regler i `Services/SkillMatch.cs` och `frontend/src/utils/match.js`, med samma testfall.
 
-## Fas 2 · v1.38 · Efterfrågat i uppdrag (storlek: liten–medel)
+## Fas 2 · senare version (v1.38 blev info från chefen) · Efterfrågat i uppdrag (storlek: liten–medel)
 
 - Fliken **Efterfrågat i uppdrag** under Kompetensplaner (skiss 3), för utbildningssamordnare, planerare och admin: per kompetens antal uppdrag, timmar, hur många som har den och hur många som vill mer / bygga upp.
 - Antal, inga namn på önskemålen för andra än samordnaren (som i dag).

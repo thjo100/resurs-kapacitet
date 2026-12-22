@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.38.0",
+    "date": "2026-12-22",
+    "title": "Info från chefen på Översikt",
+    "items": [
+      { "type": "new", "text": "Funktionschefen kan skriva info som visas överst på Översikt för sina medarbetare, med formatering, länkar och bilder. Bilder laddas upp med Bild eller klistras in." },
+      { "type": "new", "text": "Infon har en nivå: Kritiskt står överst med röd kant, sedan Viktigt och sist Info. Visas från och till styr när den syns, och chefen kan välja team." },
+      { "type": "new", "text": "Chefen kan be om bekräftelse. Medarbetarna får då knappen Jag har läst, och chefen ser hur många som bekräftat och vilka som inte gjort det än." },
+      { "type": "new", "text": "Info vars slutdatum passerat ligger kvar under Tidigare info, som är hopfälld och går att söka i." },
+      { "type": "improved", "text": "Teknik som behöver uppgraderas på Översikt är hopfälld från början. Klicka på rubriken eller pilen för att fälla ut den. Appen minns ditt val." }
+    ]
+  },
+  {
     "version": "1.37.3",
     "date": "2026-12-22",
     "title": "Fyra förslag från användarna",

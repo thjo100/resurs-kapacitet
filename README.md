@@ -63,7 +63,10 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   ledig tid* eller *Namn*, med ledig tid i perioden och varför (Jobbat med appen, fokusområde, önskemål från
   kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
-  kommande kurser, teknik som behöver uppgraderas och de senaste ändringarna.
+  kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna.
+- **Info från chefen** överst på Översikt. Funktionschefen skriver info till sina medarbetare med formatering, länkar
+  och bilder, väljer nivå (Info, Viktigt, Kritiskt), period och team, och kan be om *Jag har läst*. Chefen ser vilka som
+  bekräftat. Info vars slutdatum passerat ligger kvar under *Tidigare info*.
 
 ### Uppdrag, team och personer
 
@@ -136,7 +139,7 @@ Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
 | Tilläggsroll | Kan |
 |---|---|
 | Utbildningssamordnare | ändra kompetensmatrisen och kurserna, skapa planperioder, se och stämma av allas kompetensplaner (inte Mina anteckningar). Admin har samma åtkomst. |
-| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem |
+| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, och skriva info till dem överst på Översikt |
 
 Roller ges under *Admin → Användare* och gäller från nästa anrop. Chef sätts på personsidan under *Fakta → Chef* (planerare
 och admin). Admin ser aldrig innehållet i ett medarbetarsamtal.
@@ -602,4 +605,5 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
+| [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
 | [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |

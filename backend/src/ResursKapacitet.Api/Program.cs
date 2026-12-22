@@ -240,6 +240,7 @@ app.MapConversationEndpoints();
 app.MapSecurityAlertEndpoints();
 app.MapAbsenceEndpoints();
 app.MapWorkdayEndpoints();
+app.MapManagerNoteEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

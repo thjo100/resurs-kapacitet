@@ -33,8 +33,15 @@ public static class RichText
 
     public class TooLongException(string message) : Exception(message);
 
+    /// <summary>Adressen till en bild som laddats upp i en info från funktionschefen (v1.38).</summary>
+    public const string NoteImagePrefix = "/api/info/images/";
+
     /// <summary>Sanerad HTML, eller null om det inte finns någon text kvar.</summary>
-    public static string? Sanitize(string? html)
+    /// <param name="allowImages">
+    /// Behåll bilder (v1.38), men bara de som laddats upp i appen (NoteImagePrefix + id). Andra bilder tas bort.
+    /// En text med bara bilder räknas som innehåll.
+    /// </param>
+    public static string? Sanitize(string? html, bool allowImages = false)
     {
         if (string.IsNullOrWhiteSpace(html)) return null;
         if (html.Length > MaxInput) throw new TooLongException("Texten är för lång.");
@@ -59,6 +66,16 @@ public static class RichText
                     if (name == "br")
                     {
                         sb.Append("<br>");
+                        break;
+                    }
+                    if (name == "img")
+                    {
+                        if (allowImages && NoteImageId(tok.Src) is { } imageId)
+                        {
+                            sb.Append("<img src=\"").Append(NoteImagePrefix).Append(imageId).Append("\" alt=\"")
+                                .Append(WebUtility.HtmlEncode(Shorten(WebUtility.HtmlDecode(tok.Alt ?? ""), 200))).Append("\">");
+                            hasText = true;
+                        }
                         break;
                     }
                     if (!Allowed.Contains(name) || stack.Count >= MaxDepth) break;
@@ -114,6 +131,29 @@ public static class RichText
         return string.Join(' ', sb.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>Id:t på de uppladdade bilderna i en text (v1.38).</summary>
+    public static List<int> NoteImageIds(string? html)
+    {
+        var ids = new List<int>();
+        if (string.IsNullOrEmpty(html)) return ids;
+        foreach (var tok in Tokenize(html))
+            if (tok.Kind == TokKind.Start && tok.Value == "img" && NoteImageId(tok.Src) is { } id) ids.Add(id);
+        return ids;
+    }
+
+    private static int? NoteImageId(string? src)
+    {
+        if (src is null) return null;
+        var v = WebUtility.HtmlDecode(src).Trim();
+        // Redigeraren kan ge en fullständig adress (https://server/api/info/images/3): bara sökvägen räknas.
+        if (Uri.TryCreate(v, UriKind.Absolute, out var abs) && abs.Scheme is "http" or "https") v = abs.AbsolutePath;
+        if (!v.StartsWith(NoteImagePrefix, StringComparison.Ordinal)) return null;
+        var rest = v[NoteImagePrefix.Length..];
+        return rest.Length is > 0 and <= 9 && rest.All(char.IsAsciiDigit) ? int.Parse(rest) : null;
+    }
+
+    private static string Shorten(string s, int max) => s.Length > max ? s[..max] : s;
+
     private static string? SafeHref(string? raw)
     {
         if (raw is null) return null;
@@ -125,7 +165,7 @@ public static class RichText
 
     private enum TokKind { Text, Start, End }
 
-    private readonly record struct Token(TokKind Kind, string Value, string? Href = null);
+    private readonly record struct Token(TokKind Kind, string Value, string? Href = null, string? Src = null, string? Alt = null);
 
     /// <summary>Enkel, tolerant uppdelning i text, starttaggar och sluttaggar. Kommentarer och &lt;!…&gt; hoppas över.</summary>
     private static IEnumerable<Token> Tokenize(string s)
@@ -172,7 +212,7 @@ public static class RichText
             var name = s[nameStart..p].ToLowerInvariant();
 
             // Läs attribut fram till ">" (citattecken respekteras).
-            string? href = null;
+            string? href = null, src = null, alt = null;
             var closed = false;
             while (p < s.Length)
             {
@@ -204,6 +244,8 @@ public static class RichText
                     }
                 }
                 if (attr == "href") href = value;
+                else if (attr == "src") src = value;
+                else if (attr == "alt") alt = value;
                 if (an == p) p++; // skydd mot oändlig loop
             }
             if (!closed)
@@ -222,7 +264,7 @@ public static class RichText
                 continue;
             }
 
-            yield return new Token(isEnd ? TokKind.End : TokKind.Start, name, href);
+            yield return new Token(isEnd ? TokKind.End : TokKind.Start, name, href, src, alt);
         }
     }
 }
