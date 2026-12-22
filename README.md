@@ -77,7 +77,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Utvecklare och personsidor.** Om mig, kompetenser ur en gemensam katalog, upp till tre fokusområden, länkar, planerade
   uppdrag, sysselsättning och chef. Personen redigerar sin egen sida och kan dölja delar. Filter på kompetens,
   fokusområde och *Vill göra mer av*.
-- **Applikationsregister** med teknikfält, tidkoder, kontaktpersoner med ersättare och livscykel från
+- **Applikationsregister** med teknikfält, tidkoder, kontaktpersoner med ersättare och flera roller, och livscykel från
   [endoflife.date](https://endoflife.date) (*Se över värden*).
 - **Sök** över allt: personer, team, uppdrag, applikationer, kompetenser, områden och kurser.
 - **Ändringslogg** som visar vem som ändrade vad och när.
@@ -111,6 +111,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - Import och export (Excel och JSON), kopiera ett års plan till ett annat och nedladdning av databasen.
 - *Ge förslag* för alla, som admin hanterar under Admin › Förslag.
 - **Nyheter** med release notes. Efter en uppgradering visas "Nytt i version X".
+- Menyn är grupperad under Planering, Organisation, Kompetens och Övrigt. *Föregående* och *Nästa* på uppdrags- och
+  applikationssidan bläddrar i samma ordning som listan visades.
 - Responsiv med mobilmeny, ljust och mörkt tema, och visningsval som sparas i profilen.
 
 Mer i [docs/funktionsspec.md](docs/funktionsspec.md) och [docs/designspec.md](docs/designspec.md).
