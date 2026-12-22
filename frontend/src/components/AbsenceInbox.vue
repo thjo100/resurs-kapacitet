@@ -4,24 +4,44 @@
 // Frånvaro. Se docs/plan-franvaro.md.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
-import { loadAbsenceInbox, loadPlanning, store, toast, toastError } from '../store.js'
+import { loadAbsenceInbox, loadChecklistInbox, loadPlanning, store, toast, toastError } from '../store.js'
 import { absenceTitle, fmtDays, lowest, presence, shortDate } from '../utils/absence.js'
 import { weekNumber } from '../utils/holidays.js'
+import { day } from '../utils/checklists.js'
+import { todayIso } from '../utils/lifecycle.js'
+import ChecklistRow from './ChecklistRow.vue'
 import AbsenceDialog from './AbsenceDialog.vue'
 import ReplanDialog from './ReplanDialog.vue'
 import PersonPhoto from './PersonPhoto.vue'
+import Icon from './Icon.vue'
+
+// Andras uppgifter i checklistor (v1.39) visas bara på Översikt, inte på Frånvaro.
+const props = defineProps({ checklists: { type: Boolean, default: false } })
 
 const inbox = computed(() => store.absenceInbox)
 // Hämtas på nytt när vyn öppnas och när fliken får fokus igen (v1.37.2), annars syns inte det som kommit in
 // sedan inloggningen, t.ex. när teamledarens konto just har kopplats.
-const refresh = () => document.visibilityState === 'visible' && loadAbsenceInbox()
-onMounted(() => {
+function load() {
   loadAbsenceInbox()
+  if (props.checklists) loadChecklistInbox()
+}
+const refresh = () => document.visibilityState === 'visible' && load()
+onMounted(() => {
+  load()
   document.addEventListener('visibilitychange', refresh)
 })
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 const toApprove = computed(() => inbox.value?.toApprove ?? [])
 const notices = computed(() => inbox.value?.notices ?? [])
+const tasks = computed(() => (props.checklists ? (store.checklistInbox?.tasks ?? []) : []))
+const reminders = computed(() => (props.checklists ? (store.checklistInbox?.reminders ?? []) : []))
+const taskCount = computed(() => tasks.value.length + reminders.value.length)
+const absenceCount = computed(() => toApprove.value.length + notices.value.length)
+const showAllTasks = ref(false)
+const TASKS_SHOWN = 6
+const shownTasks = computed(() => (showAllTasks.value ? tasks.value : tasks.value.slice(0, TASKS_SHOWN)))
+const today = todayIso()
+const dated = (t) => `${t.kind === 'Borjar' ? (t.date <= today ? 'började' : 'börjar') : t.date < today ? 'slutade' : 'slutar'} ${day(t.date, today)}`
 const comments = reactive({})
 const busy = ref(false)
 const coverage = reactive({}) // absenceId → { lowest, others, weeks }
@@ -78,6 +98,22 @@ async function decide(a, approve) {
   }
 }
 
+async function tick(t, done) {
+  busy.value = true
+  try {
+    await api.put(`/api/checklists/tasks/${t.task.id}`, { done })
+    toast(`${t.task.title} är klar.`, {
+      type: 'success',
+      action: { label: 'Ångra', fn: () => api.put(`/api/checklists/tasks/${t.task.id}`, { done: false }).then(loadChecklistInbox).catch(toastError) },
+    })
+  } catch (e) {
+    toastError(e)
+  } finally {
+    await loadChecklistInbox()
+    busy.value = false
+  }
+}
+
 async function seen(n) {
   try {
     await api.post(`/api/absences/notices/${n.id}/seen`)
@@ -104,14 +140,32 @@ function stepState(a, role) {
 </script>
 
 <template>
-  <section v-if="toApprove.length || notices.length" class="card inbox" aria-labelledby="inbox-title">
+  <section v-if="absenceCount || taskCount" class="card inbox" aria-labelledby="inbox-title">
     <header class="card-head">
       <h2 id="inbox-title">Att hantera</h2>
-      <span class="badge abs-ok">{{ toApprove.length + notices.length }} frånvaro</span>
+      <span v-if="absenceCount" class="badge abs-ok">{{ absenceCount }} frånvaro</span>
+      <span v-if="taskCount" class="badge st-Backlogg">{{ taskCount }} {{ taskCount === 1 ? 'uppgift' : 'uppgifter' }}</span>
       <span class="spacer" />
-      <RouterLink to="/franvaro" class="small">Visa alla på Frånvaro</RouterLink>
+      <RouterLink v-if="absenceCount" to="/franvaro" class="small">Visa alla på Frånvaro</RouterLink>
     </header>
-    <div class="card-body stack">
+    <div v-if="taskCount" class="cl-tasks">
+      <div v-for="r in reminders" :key="`${r.kind}-${r.checklistId}`" class="reminder">
+        <Icon name="alert" :size="16" />
+        <span>{{ r.text }} · <RouterLink :to="`/person/${r.personSlug}#checklista`">{{ r.personName }}</RouterLink></span>
+        <span class="spacer" />
+        <RouterLink v-if="r.kind === 'berätta'" class="btn sm" :to="`/person/${r.personSlug}#checklista`">Öppna checklistan</RouterLink>
+      </div>
+      <ChecklistRow v-for="t in shownTasks" :key="t.task.id" :task="t.task" :busy="busy" @toggle="(v) => tick(t, v)">
+        <template #below>
+          <span class="muted small">
+            <RouterLink v-if="t.canOpen" :to="`/person/${t.personSlug}#checklista`">{{ t.personName }}</RouterLink><template v-else>{{ t.personName }}</template>
+            {{ dated(t) }}
+          </span>
+        </template>
+      </ChecklistRow>
+      <button v-if="tasks.length > TASKS_SHOWN" type="button" class="btn ghost sm more" @click="showAllTasks = !showAllTasks">{{ showAllTasks ? 'Visa färre' : `Visa ${tasks.length - TASKS_SHOWN} till` }}</button>
+    </div>
+    <div v-if="absenceCount" class="card-body stack">
       <article v-for="a in toApprove" :key="a.id" class="req">
         <div class="req-head">
           <PersonPhoto :name="a.resourceName" :id="a.resourceId" :size="36" />
@@ -203,7 +257,30 @@ function stepState(a, role) {
 
 <style scoped>
 .inbox {
+  margin-bottom: var(--sp-4);
   border-color: var(--abs);
+}
+.cl-tasks {
+  border-bottom: 1px solid var(--border);
+}
+.cl-tasks:last-child {
+  border-bottom: 0;
+}
+.cl-tasks > :first-child {
+  border-top: 0;
+}
+.cl-tasks .more {
+  margin: var(--sp-2) var(--sp-4);
+}
+.reminder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  min-height: 46px;
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
 }
 .req {
   border: 1px solid var(--border);

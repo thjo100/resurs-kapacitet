@@ -1246,3 +1246,87 @@ public class ManagerNoteImage
     public byte[] Data { get; set; } = [];
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+// ---------------- Checklistor när någon börjar eller slutar (v1.39) ----------------
+
+public enum ChecklistKind { Borjar, Slutar }
+
+/// <summary>Rollen som ansvarar för en uppgift. Vem det är räknas fram när uppgiften visas, så att en ny chef eller teamledare tar över.</summary>
+public enum ChecklistRole { Personen, Chef, Teamledare, Planerare, Admin, Utbildningssamordnare }
+
+/// <summary>En mall per typ och anställningstyp. ResourceType null = alla anställningstyper. En ändrad mall påverkar bara nya checklistor.</summary>
+public class ChecklistTemplate
+{
+    public int Id { get; set; }
+    public ChecklistKind Kind { get; set; }
+    public ResourceType? ResourceType { get; set; }
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public int SortOrder { get; set; }
+    public List<ChecklistTemplateTask> Tasks { get; set; } = [];
+}
+
+public class ChecklistTemplateTask
+{
+    public int Id { get; set; }
+    public int TemplateId { get; set; }
+    public ChecklistTemplate? Template { get; set; }
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public ChecklistRole Role { get; set; }
+    /// <summary>Dagar från datumet, t.ex. -14 eller 28.</summary>
+    public int OffsetDays { get; set; }
+    /// <summary>Adress i appen (/team) eller en länk till ett annat system.</summary>
+    public string? Link { get; set; }
+    /// <summary>Kontroll som appen gör själv (se Onboarding.Checks). Null = en vanlig kryssruta.</summary>
+    public string? CheckKey { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// En persons checklista. Slutar är inte berättad för teamet förrän AnnouncedAt är satt: till dess finns datumet bara här och
+/// inte på personen (Resource.EndDate). Se docs/plan-onboarding.md.
+/// </summary>
+public class Checklist
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    public ChecklistKind Kind { get; set; }
+    /// <summary>Första dagen (Börjar) eller sista dagen (Slutar).</summary>
+    public DateOnly Date { get; set; }
+    /// <summary>Mallen som checklistan startades från. Bara information, inget främmande nyckelvillkor.</summary>
+    public int? TemplateId { get; set; }
+    /// <summary>Faddern (Börjar). Bockar av uppgiften Fadder utsedd.</summary>
+    public int? BuddyResourceId { get; set; }
+    public DateTime? AnnouncedAt { get; set; }
+    public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public string StartedBy { get; set; } = "";
+    /// <summary>När allt var klart.</summary>
+    public DateTime? ClosedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    /// <summary>När appen stängde av kontot dagen efter sista dagen. Görs bara en gång, så att admin kan aktivera kontot igen.</summary>
+    public DateTime? AccountClosedAt { get; set; }
+    public List<ChecklistTask> Tasks { get; set; } = [];
+}
+
+/// <summary>En uppgift i en checklista. Kopierad från mallen, eller tillagd för hand (IsCustom).</summary>
+public class ChecklistTask
+{
+    public int Id { get; set; }
+    public int ChecklistId { get; set; }
+    public Checklist? Checklist { get; set; }
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public ChecklistRole Role { get; set; }
+    public int OffsetDays { get; set; }
+    public DateOnly DueOn { get; set; }
+    public string? Link { get; set; }
+    public string? CheckKey { get; set; }
+    public DateTime? DoneAt { get; set; }
+    /// <summary>Vem som bockade av. Null när appen gjorde det.</summary>
+    public string? DoneBy { get; set; }
+    public bool NotNeeded { get; set; }
+    public bool IsCustom { get; set; }
+    public int SortOrder { get; set; }
+}

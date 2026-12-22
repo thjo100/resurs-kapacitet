@@ -20,7 +20,8 @@ public record TeamCardDto(
 /// <summary>EmploymentPercent är den ordinarie graden och EmploymentNow graden som gäller i dag (v1.15).</summary>
 public record TeamMemberDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, int EmploymentPercent, bool IsLead,
-    long? PhotoVersion, int[]? Allocated, int[]? Capacity, int? EmploymentNow = null, List<PersonFocusDto>? FocusAreas = null);
+    long? PhotoVersion, int[]? Allocated, int[]? Capacity, int? EmploymentNow = null, List<PersonFocusDto>? FocusAreas = null,
+    DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 /// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record TeamAssignmentDto(
@@ -80,7 +81,7 @@ public record ProfileRequest(
 public record PersonCardDto(
     int Id, string Name, string Slug, string? Role, ResourceType Type, bool IsActive, TeamRefDto? Team, bool IsTeamLead,
     string? Status, List<string> Skills, long? PhotoVersion, int[]? Allocated, int[]? Capacity,
-    List<PersonFocusDto>? FocusAreas = null);
+    List<PersonFocusDto>? FocusAreas = null, DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public record PeopleListDto(List<MonthRef> Months, List<PersonCardDto> People);
 
@@ -249,7 +250,7 @@ public static class PageEndpoints
                     lead?.Id == r.Id, PhotoOf(photos, r.Id),
                     showOccupancy ? window.AllocatedOf(r.Id) : null, showOccupancy ? window.CapacityOf(r.Id) : null,
                     Employment.PercentOn(r.EmploymentPercent, periods[r.Id], DateOnly.FromDateTime(DateTime.Now)),
-                    focus.GetValueOrDefault(r.Id) ?? [])).ToList(),
+                    focus.GetValueOrDefault(r.Id) ?? [], r.StartDate, r.EndDate)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
                 assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech, skills));
@@ -382,7 +383,7 @@ public static class PageEndpoints
                     leads.Contains(r.Id), PersonPages.CurrentStatus(r, now),
                     hidden.Contains(PersonPages.Skills) ? [] : PersonPages.SplitSkills(r.Skills), PhotoOf(photos, r.Id),
                     occupancy ? window.AllocatedOf(r.Id) : null, occupancy ? window.CapacityOf(r.Id) : null,
-                    focus.GetValueOrDefault(r.Id) ?? []);
+                    focus.GetValueOrDefault(r.Id) ?? [], r.StartDate, r.EndDate);
             }).ToList());
         });
 

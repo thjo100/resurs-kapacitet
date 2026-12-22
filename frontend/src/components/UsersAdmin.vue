@@ -214,17 +214,19 @@ const createdText = computed(() =>
   (bulk.created ?? []).map((c) => `${c.displayName}\t${c.userName}\t${c.password}`).join('\n'),
 )
 
-// Behörigheter per roll (samma som servern). Sista kolumnen är vad tilläggsrollen lägger till ovanpå grundrollen.
+// Behörigheter per roll (samma som servern). De två sista kolumnerna är vad tilläggsrollerna lägger till ovanpå grundrollen.
 const matrix = [
-  { label: 'Se allt', v: ['✓', '✓', '✓', '✓', '–'] },
-  { label: 'Söka', v: ['✓', '✓', '✓', '✓', '–'] },
-  { label: 'Exportera Excel', v: ['✓', '✓', '✓', '✓', '–'] },
-  { label: 'Redigera egen personsida', v: ['–', '✓', 'Om kopplad', '✓', '–'] },
-  { label: 'Ändra planering, uppdrag och teamsidor', v: ['–', '–', '✓', '✓', '–'] },
-  { label: 'Kompetensmatris och kurser: ändra', v: ['–', '–', '–', '✓', '✓'] },
-  { label: 'Andras kompetensplaner och planperioder', v: ['–', '–', '–', '✓', '✓'] },
-  { label: 'JSON, planeringsimport och backup', v: ['–', '–', '–', '✓', '–'] },
-  { label: 'Användare, roller, inställningar', v: ['–', '–', '–', '✓', '–'] },
+  { label: 'Se allt', v: ['✓', '✓', '✓', '✓', '–', '–'] },
+  { label: 'Söka', v: ['✓', '✓', '✓', '✓', '–', '–'] },
+  { label: 'Exportera Excel', v: ['✓', '✓', '✓', '✓', '–', '–'] },
+  { label: 'Redigera egen personsida', v: ['–', '✓', 'Om kopplad', '✓', '–', '–'] },
+  { label: 'Ändra planering, uppdrag och teamsidor', v: ['–', '–', '✓', '✓', '–', '–'] },
+  { label: 'Checklistor: starta Börjar och lämna över', v: ['–', '–', '✓', '✓', '–', '–'] },
+  { label: 'Checklistor: starta Slutar', v: ['–', '–', '–', '✓', '–', 'Sina'] },
+  { label: 'Kompetensmatris och kurser: ändra', v: ['–', '–', '–', '✓', '✓', '–'] },
+  { label: 'Andras kompetensplaner och planperioder', v: ['–', '–', '–', '✓', '✓', '–'] },
+  { label: 'JSON, planeringsimport och backup', v: ['–', '–', '–', '✓', '–', '–'] },
+  { label: 'Användare, roller, mallar, inställningar', v: ['–', '–', '–', '✓', '–', '–'] },
 ]
 </script>
 

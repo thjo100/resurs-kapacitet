@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.39.0",
+    "date": "2026-12-22",
+    "title": "Checklistor när någon börjar eller slutar",
+    "items": [
+      { "type": "new", "text": "Starta en checklista när någon börjar: Någon börjar på Utvecklare och teamsidan, eller Starta checklista på personsidan. Välj en person som finns, så är det som redan är angivet låst, eller lägg upp en ny (admin). Varje uppgift får ansvarig och datum." },
+      { "type": "new", "text": "Den som börjar får rutan Dina uppgifter på Översikt och bockar av själv. Uppgifter som PULS kan se är klara, t.ex. ifyllda kompetenser, bockas av automatiskt." },
+      { "type": "new", "text": "När någon slutar listar PULS det som ska lämnas över: timmar efter sista dagen, objekt, fokusområden, uppdrag, applikationer, team, medarbetare och kurser. Planerare och admin lämnar över direkt i listan." },
+      { "type": "new", "text": "Sista dagen sätts av chefen eller admin och syns inte för teamet förrän någon av dem väljer Berätta för teamet. Kontot i PULS stängs av dagen efter sista dagen." },
+      { "type": "new", "text": "Lägg till egna kryssrutor i en checklista för det som görs i andra system. Admin ändrar mallarna under Admin › Checklistor, en per anställningstyp." },
+      { "type": "improved", "text": "Att hantera på Översikt visar också dina uppgifter i andras checklistor, och rutan Börjar och slutar visar de närmaste 60 dagarna för chef, teamledare, planerare och admin." },
+      { "type": "improved", "text": "Personsidan, teamsidan och Utvecklare visar Börjar, Ny i teamet, Slutar och Har slutat efter namnet. Den som har slutat räknas inte längre som medarbetare hos chefen." }
+    ]
+  },
+  {
     "version": "1.38.0",
     "date": "2026-12-22",
     "title": "Info från chefen på Översikt",

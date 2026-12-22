@@ -1,10 +1,10 @@
 <script setup>
 // Personsida (/person/:slug): bild och omslag, status, om mig, uppdrag, beläggning, kompetenser och fakta.
 // Fokusområden (v1.17) står i Fakta, och den som är områdesansvarig får en märkning under namnet.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, canEdit as canPlan, toast, toastError } from '../store.js'
+import { store, absencesEnabled, canEdit as canPlan, toast, toastError } from '../store.js'
 import { ACTION_STATUS } from '../utils/conversation.js'
 import { MONTHS, MONTH_NAMES, pct } from '../utils/calc.js'
 import { ROLES, STATUS, fmt, fmtDate, fmtDateTime, fmtRelative } from '../utils/format.js'
@@ -13,6 +13,9 @@ import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
+import ChecklistCard from '../components/ChecklistCard.vue'
+import ChecklistStartDialog from '../components/ChecklistStartDialog.vue'
+import PhaseBadge from '../components/PhaseBadge.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LinkList from '../components/LinkList.vue'
 import SubstituteBadge from '../components/SubstituteBadge.vue'
@@ -143,11 +146,46 @@ watch(
   },
   { immediate: true },
 )
+// Checklistor när någon börjar eller slutar (v1.39). Servern skickar bara de som den inloggade får se.
+const checklists = ref(null)
+const starting = ref(false)
+const startKinds = computed(() => [checklists.value?.canStartBorjar && 'Borjar', checklists.value?.canStartSlutar && 'Slutar'].filter(Boolean))
+async function loadChecklists() {
+  if (!person.value || !absencesEnabled.value) return (checklists.value = null)
+  const id = person.value.id
+  try {
+    const res = await api.get(`/api/checklists/person/${id}`)
+    if (person.value?.id === id) checklists.value = res
+  } catch {
+    checklists.value = null
+  }
+}
+watch(
+  () => [person.value?.id, store.me?.id],
+  async () => {
+    checklists.value = null
+    await loadChecklists()
+    if (route.hash !== '#checklista' || !checklists.value?.checklists.length) return
+    await nextTick()
+    document.getElementById('checklista')?.scrollIntoView({ block: 'start' })
+  },
+  { immediate: true },
+)
+function updateChecklist(list) {
+  checklists.value.checklists = checklists.value.checklists.map((c) => (c.id === list.id ? list : c))
+}
+// Datumet och fakta på sidan kan ha ändrats, t.ex. när det berättas för teamet.
+async function reloadAll() {
+  await load(person.value.slug)
+  await loadChecklists()
+}
+
 async function setManager(id) {
   try {
     await api.put(`/api/people/${encodeURIComponent(person.value.slug)}/manager`, { managerUserId: id ? Number(id) : null })
     manager.value = await api.get(`/api/people/${encodeURIComponent(person.value.slug)}/manager`)
     toast(id ? `${manager.value.managerName} är chef för ${person.value.name}.` : 'Chefen är borttagen.')
+    loadChecklists()
   } catch (e) {
     toastError(e)
   }
@@ -189,7 +227,7 @@ const planWishes = computed(() => {
         <div class="profile-head">
           <PersonPhoto class="photo" :id="person.id" :name="person.name" :version="person.photoVersion" :size="116" />
           <div class="ph-text">
-            <h1>{{ person.name }}<SubstituteBadge :name="person.name" /> <span v-if="!person.isActive" class="chip">Inaktiv</span></h1>
+            <h1>{{ person.name }}<SubstituteBadge :name="person.name" /> <span v-if="!person.isActive" class="chip">Inaktiv</span> <PhaseBadge :person="person" /></h1>
             <p class="muted">
               {{ subtitle }}<template v-if="subtitle && person.team"> · </template>
               <RouterLink v-if="person.team" :to="`/team/${person.team.slug}`">{{ person.team.name }}</RouterLink>
@@ -204,10 +242,14 @@ const planWishes = computed(() => {
           <div class="row wrap ph-actions">
             <RouterLink v-if="person.canEdit" class="btn primary" :to="`/person/${person.slug}/redigera`"><Icon name="edit" :size="16" /> {{ editLabel }}</RouterLink>
             <RouterLink class="btn" :to="{ path: '/planering', query: { q: person.name } }"><Icon name="table" :size="16" /> Visa i planeringen</RouterLink>
+            <button v-if="startKinds.length" class="btn" type="button" @click="starting = true"><Icon name="check" :size="16" /> Starta checklista</button>
             <button class="btn" type="button" @click="copyLink(`/person/${person.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>
       </section>
+
+      <ChecklistCard v-for="c in checklists?.checklists ?? []" :key="`${c.id}-${c.closed}`" :list="c" @updated="updateChecklist" @reload="reloadAll" />
+      <ChecklistStartDialog v-if="starting" :kinds="startKinds" :resource-id="person.id" @close="starting = false" @started="reloadAll" />
 
       <div class="cols-21">
         <div class="col">

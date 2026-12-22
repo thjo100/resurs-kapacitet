@@ -24,6 +24,8 @@ import CapacityChart from '../components/CapacityChart.vue'
 import Icon from '../components/Icon.vue'
 import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
 import AbsenceInbox from '../components/AbsenceInbox.vue'
+import MyTasks from '../components/MyTasks.vue'
+import ChecklistUpcoming from '../components/ChecklistUpcoming.vue'
 import AbsenceViews from '../components/AbsenceViews.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
@@ -247,8 +249,10 @@ watch(() => store.planning?.lastChangeId, loadChanges)
     <ManagerNotes v-if="absencesEnabled" />
     <ManagerNotesAuthor v-if="absencesEnabled && isManager" />
     <SecurityAlertsPanel />
-    <!-- Planerad frånvaro (v1.32): att godkänna och notiser. -->
-    <AbsenceInbox v-if="absencesEnabled" />
+    <!-- Checklistor (v1.39): de egna uppgifterna för den som börjar eller slutar. -->
+    <MyTasks v-if="absencesEnabled" />
+    <!-- Planerad frånvaro (v1.32) och andras uppgifter i checklistor (v1.39). -->
+    <AbsenceInbox v-if="absencesEnabled" checklists />
 
     <div v-if="!p" class="kpis">
       <div v-for="i in 5" :key="i" class="skeleton" style="height: 92px; border-radius: 10px" />
@@ -282,6 +286,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           <span class="k-sub">över {{ thresholds?.thresholdHigh ?? 100 }} % av kapaciteten</span>
         </div>
       </section>
+
+      <ChecklistUpcoming v-if="absencesEnabled" />
 
       <!-- Frånvarovyer (v1.32), t.ex. Julledigt och Sommarsemester. -->
       <AbsenceViews v-if="absencesEnabled" />

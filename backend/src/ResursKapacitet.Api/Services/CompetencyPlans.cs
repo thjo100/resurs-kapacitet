@@ -322,11 +322,13 @@ public static class CompetencyPlans
     }
 
     /// <summary>
-    /// Ändringsloggen: rader om kompetensplaner visas bara för samordnare, admin och personen själv.
+    /// Ändringsloggen: rader om kompetensplaner visas bara för samordnare, admin och personen själv. Rader om checklistor
+    /// (v1.39) visas bara för den som får se checklistan.
     /// </summary>
     public static async Task<IQueryable<ChangeLogEntry>> VisibleAsync(IQueryable<ChangeLogEntry> query, AppDbContext db,
         ClaimsPrincipal user)
     {
+        query = await Onboarding.VisibleAsync(query, db, user);
         if (IsCoordinator(user)) return query;
         var own = await OwnResourceIdAsync(db, user);
         return query.Where(c => c.EntityType != EntityType || (own != null && c.ResourceId == own));

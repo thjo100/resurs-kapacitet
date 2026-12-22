@@ -3,10 +3,12 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { store, canEdit } from '../store.js'
+import { store, absencesEnabled, canEdit } from '../store.js'
 import { STATUS, fmt, fmtDate } from '../utils/format.js'
 import { pct } from '../utils/calc.js'
 import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
+import ChecklistStartDialog from '../components/ChecklistStartDialog.vue'
+import PhaseBadge from '../components/PhaseBadge.vue'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import LinkText from '../components/LinkText.vue'
@@ -22,6 +24,7 @@ import { teamWishes } from '../utils/wishes.js'
 const route = useRoute()
 const router = useRouter()
 const team = ref(null)
+const starting = ref(false)
 const error = ref(null)
 
 async function load(slug) {
@@ -131,6 +134,9 @@ const memberPct = (m) => {
           <div class="row wrap hero-actions">
             <RouterLink class="btn" :to="{ path: '/planering', query: { team: team.id } }"><Icon name="table" :size="16" /> Visa i planeringen</RouterLink>
             <RouterLink v-if="team.canEdit" class="btn" :to="`/team/${team.slug}/redigera`"><Icon name="edit" :size="16" /> Redigera sidan</RouterLink>
+            <!-- Någon börjar (v1.39): planerare och admin. -->
+            <button v-if="canEdit && absencesEnabled" class="btn" type="button" @click="starting = true"><Icon name="plus" :size="16" /> Någon börjar</button>
+            <ChecklistStartDialog v-if="starting" @close="starting = false" @started="(l) => router.push(`/person/${l.slug}#checklista`)" />
             <button class="btn" type="button" @click="copyLink(`/team/${team.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>
@@ -173,6 +179,7 @@ const memberPct = (m) => {
                         <Icon name="target" :size="12" /><span class="sr-only">Områdesansvarig för {{ responsibleFor(m).join(', ') }}</span>
                       </span>
                     </span>
+                    <PhaseBadge :person="m" />
                     <span class="muted small ellipsis" :title="memberLine(m)">{{ memberLine(m) }}</span>
                   </span>
                 </RouterLink>

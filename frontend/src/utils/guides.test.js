@@ -8,8 +8,8 @@ const chef = { role: 'Teammedlem', extraRoles: ['Funktionschef'], resourceSlug: 
 const admin = { role: 'Admin', extraRoles: [] }
 
 describe('Kom igång', () => {
-  it('har de fyra guiderna med unika adresser och kända målgrupper', () => {
-    expect(GUIDES.map((g) => g.slug)).toEqual(['planering', 'kapacitet', 'kompetens', 'medarbetarsamtal', 'info'])
+  it('har guiderna med unika adresser och kända målgrupper', () => {
+    expect(GUIDES.map((g) => g.slug)).toEqual(['planering', 'kapacitet', 'kompetens', 'medarbetarsamtal', 'info', 'checklistor'])
     for (const g of GUIDES) {
       expect(g.steps.length).toBeGreaterThan(3)
       for (const s of g.steps) for (const k of s.who ?? []) expect(AUDIENCES[k], `${g.slug}: ${s.title}`).toBeDefined()
