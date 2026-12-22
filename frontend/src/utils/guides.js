@@ -73,7 +73,7 @@ export const GUIDES = [
       {
         title: 'Hitta rätt i planeringen',
         who: ['alla'],
-        text: 'Välj år med pilarna högst upp. Filtrera på team, sök på namn eller visa inaktiva. Fäll ut en resurs för att se dess uppdrag, eller Expandera alla.',
+        text: 'Menyn till vänster är grupperad under Planering, Organisation, Kompetens och Övrigt. Välj år med pilarna högst upp. Filtrera på team, sök på namn eller visa inaktiva. Fäll ut en resurs för att se dess uppdrag, eller Expandera alla.',
         link: { to: '/planering', label: 'Öppna Planering' },
       },
       {
@@ -106,7 +106,7 @@ export const GUIDES = [
       {
         title: 'Uppdrag, team och utvecklare',
         who: ['alla'],
-        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Bredvid objektet står dess ansvariga team eller resurs, som du också kan söka på. På uppdragssidan ser alla kompetensbehoven och Förslag på personer. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
+        text: 'Uppdrag visar estimat, fördelat och kvar per förvaltningsobjekt eller som lista. Bredvid objektet står dess ansvariga team eller resurs, som du också kan söka på. På uppdragssidan ser alla kompetensbehoven och Förslag på personer. Föregående och Nästa högst upp på uppdrags- och applikationssidan bläddrar i samma ordning som listan visades, med din sökning, dina filter och din sortering. Team har en sida per team. Utvecklare filtreras på kompetens, fokusområde och Vill göra mer av, och sorteras på mest ledig tid.',
         link: { to: '/utvecklare', label: 'Öppna Utvecklare' },
       },
       {

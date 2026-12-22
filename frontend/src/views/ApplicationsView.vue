@@ -1,6 +1,7 @@
 <script setup>
 // Applikationsregistret (/applikationer): uppdragsmatrisen för alla team. Sök, filtrera på team, gruppera och välj kolumner.
 import { computed, ref, watch } from 'vue'
+import { saveBrowseList } from '../utils/browse.js'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, canEdit, usePref } from '../store.js'
@@ -161,6 +162,8 @@ const groups = computed(() => {
   const coll = new Intl.Collator('sv')
   return [...map.values()].sort((x, y) => (x.key === 0 || x.key === '' || x.key === 'none') - (y.key === 0 || y.key === '' || y.key === 'none') || coll.compare(x.title, y.title))
 })
+// Ordningen som visas sparas, så att applikationssidan kan bläddra till föregående och nästa (v1.37.3).
+watch(groups, (gs) => saveBrowseList('applikationer', gs.flatMap((g) => g.items.map((r) => ({ key: r.a.slug, name: r.a.name })))), { immediate: true })
 const closed = ref(new Set())
 function toggleGroup(key) {
   const s = new Set(closed.value)

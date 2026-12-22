@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildContactIndex, contactDetails, contactKey, contactSuggestions, findContact, missingContacts, substituteFor } from './contacts.js'
+import { allRoles, buildContactIndex, contactDetails, joinRoles, splitRoles, contactKey, contactSuggestions, findContact, missingContacts, substituteFor } from './contacts.js'
 
 const contacts = [
   { id: 1, name: 'Karin Holm', role: 'Objektägare', organization: 'Verksamhetsstöd', substituteId: 2 },
@@ -66,5 +66,19 @@ describe('missingContacts', () => {
       { name: 'Anna Svensson', contactId: null, uses: [{}, {}] },
     ]
     expect(missingContacts(usage).map((u) => u.name)).toEqual(['Anna Svensson', 'Sara Nilsson'])
+  })
+})
+
+describe('flera roller (v1.37.3)', () => {
+  it('delar texten på kommatecken och tar bort tomma och dubbletter', () => {
+    expect(splitRoles(' Systemutvecklare ,Mjukvaruarkitekt, systemutvecklare,, ')).toEqual(['Systemutvecklare', 'Mjukvaruarkitekt'])
+    expect(splitRoles(null)).toEqual([])
+  })
+  it('sätter ihop rollerna till en text', () => {
+    expect(joinRoles(['Systemutvecklare', ' Mjukvaruarkitekt '])).toBe('Systemutvecklare, Mjukvaruarkitekt')
+    expect(joinRoles([])).toBeNull()
+  })
+  it('listar alla roller i registret i bokstavsordning', () => {
+    expect(allRoles([{ role: 'Objektägare, Beställare' }, { role: 'beställare' }, { role: null }])).toEqual(['Beställare', 'Objektägare'])
   })
 })

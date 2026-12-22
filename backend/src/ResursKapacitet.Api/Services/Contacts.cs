@@ -4,12 +4,15 @@ using ResursKapacitet.Api.Data;
 
 namespace ResursKapacitet.Api.Services;
 
-/// <summary>En kontaktperson i registret. HasSubstitute är sann när personen har en ersättare.</summary>
+/// <summary>
+/// En kontaktperson i registret. HasSubstitute är sann när personen har en ersättare.
+/// Role är alla roller som text ("Systemutvecklare, Mjukvaruarkitekt") och Roles samma roller var för sig (v1.37.3).
+/// </summary>
 public record ContactDto(int Id, string Name, string? Role, string? Organization, string? Email, string? Phone,
-    int? SubstituteId, bool HasSubstitute)
+    int? SubstituteId, bool HasSubstitute, List<string> Roles)
 {
     public static ContactDto From(Contact c) =>
-        new(c.Id, c.Name, c.Role, c.Organization, c.Email, c.Phone, c.SubstituteId, c.SubstituteId is not null);
+        new(c.Id, c.Name, c.Role, c.Organization, c.Email, c.Phone, c.SubstituteId, c.SubstituteId is not null, Contacts.SplitRoles(c.Role));
 }
 
 /// <summary>Ett ställe där ett namn används, t.ex. Kind "Teamledare", Label "Team 1", Href "/team/team-1".</summary>
@@ -35,6 +38,23 @@ public static partial class Contacts
     [GeneratedRegex(@"^\+?[0-9][0-9 ()\-]{1,38}$")]
     private static partial Regex PhonePattern();
 
+    /// <summary>
+    /// En kontaktperson kan ha flera roller (v1.37.3, förslag #17). De sparas i samma fält, åtskilda med kommatecken,
+    /// så att ingen migrering behövs och förra versionen visar dem som en vanlig text.
+    /// </summary>
+    public const string RoleSeparator = ", ";
+
+    /// <summary>Rollerna var för sig, utan tomma och dubbletter (stora och små bokstäver räknas lika).</summary>
+    public static List<string> SplitRoles(string? role) =>
+        (role ?? "").Split(',').Select(ApplicationViews.Clean).OfType<string>().DistinctBy(r => r.ToLowerInvariant()).ToList();
+
+    /// <summary>Rollerna som en text, eller null när det inte finns någon.</summary>
+    public static string? JoinRoles(IEnumerable<string?>? roles)
+    {
+        var list = (roles ?? []).SelectMany(r => SplitRoles(r)).DistinctBy(r => r.ToLowerInvariant()).ToList();
+        return list.Count == 0 ? null : string.Join(RoleSeparator, list);
+    }
+
     /// <summary>Nyckeln som namn jämförs med.</summary>
     public static string Key(string? name) => (ApplicationViews.Clean(name) ?? "").ToLowerInvariant();
 
@@ -48,10 +68,12 @@ public static partial class Contacts
         var n = ApplicationViews.Clean(name);
         if (n is null) return ("Kontaktpersonen måste ha ett namn.", null);
         if (n.Length > NameMaxLength) return ($"Namnet får vara högst {NameMaxLength} tecken.", null);
-        var r = ApplicationViews.Clean(role);
+        var r = JoinRoles([role]);
         var o = ApplicationViews.Clean(organization);
-        if (r is { Length: > TextMaxLength } || o is { Length: > TextMaxLength })
-            return ($"{n}: roll och organisation får vara högst {TextMaxLength} tecken.", null);
+        if (r is { Length: > TextMaxLength })
+            return ($"{n}: rollerna får vara högst {TextMaxLength} tecken tillsammans.", null);
+        if (o is { Length: > TextMaxLength })
+            return ($"{n}: organisationen får vara högst {TextMaxLength} tecken.", null);
         var e = ApplicationViews.Clean(email);
         if (e is not null && !ApplicationViews.IsEmail(e)) return ($"E-postadressen för {n} ser inte rätt ut.", null);
         var p = ApplicationViews.Clean(phone);

@@ -10,6 +10,7 @@ import { STATUS, OBJECT_TYPES, fmt, fmtDate } from '../utils/format.js'
 import { copyLink } from '../utils/pages.js'
 import { codeText, codesTable, copyText, objectWord } from '../utils/timecode.js'
 import Icon from '../components/Icon.vue'
+import BrowseNav from '../components/BrowseNav.vue'
 import TimeCode from '../components/TimeCode.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
@@ -45,6 +46,11 @@ watch(year, () => page.value && load(page.value.id))
 watch(
   () => store.planning?.lastChangeId,
   (v, old) => old !== undefined && v !== old && page.value && load(page.value.id),
+)
+
+// Föregående/nästa (v1.37.3): standardordningen är uppdragen som inte är klara, i prioritetsordning som på listsidan.
+const asgFallback = computed(() =>
+  (store.planning?.assignments ?? []).filter((x) => x.status !== 'Klar').map((x) => ({ key: x.id, name: x.name })),
 )
 
 const progress = computed(() => {
@@ -113,6 +119,7 @@ function removed() {
       <RouterLink to="/uppdrag">Uppdrag</RouterLink>
       <Icon name="chevron-right" :size="14" />
       <span>{{ page?.name ?? '…' }}</span>
+      <BrowseNav kind="uppdrag" :current="page?.id" :fallback="asgFallback" :to="(k) => `/uppdrag/${k}`" />
     </nav>
 
     <div v-if="error" class="card empty">
