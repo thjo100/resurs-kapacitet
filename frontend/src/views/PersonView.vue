@@ -451,8 +451,14 @@ const planWishes = computed(() => {
                 <dd>
                   <select class="input sm" :value="manager.managerUserId ?? ''" aria-label="Chef" @change="setManager($event.target.value)">
                     <option value="">Ingen chef</option>
+                    <option v-if="manager.managerUserId && !manager.managerActive" :value="manager.managerUserId" disabled>
+                      {{ manager.managerName }}, inaktivt konto
+                    </option>
                     <option v-for="c in manager.candidates" :key="c.id" :value="c.id">{{ c.name }}</option>
                   </select>
+                  <small v-if="manager.managerUserId && !manager.managerActive" class="danger-text block">
+                    Chefens konto är inaktivt eller saknar Funktionschef. Välj chefen igen.
+                  </small>
                   <small v-if="!manager.candidates.length" class="faint block">Ge någon tilläggsrollen Funktionschef under Admin först.</small>
                 </dd>
               </template>

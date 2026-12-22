@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.39.1",
+    "date": "2026-12-22",
+    "title": "Lättare att välja rätt chef",
+    "items": [
+      { "type": "improved", "text": "Chef-listan på personsidan visar användarnamnet när två konton heter likadant, till exempel ett adminkonto och ett chefskonto. Ändringsloggen skriver också användarnamnet när chefen byts." },
+      { "type": "improved", "text": "Ny info visar vilka medarbetare infon går till, och vilka som saknar konto och därför inte ser den." },
+      { "type": "fix", "text": "När admin kopplar ihop ett konto med ett SSO-konto flyttar chefsvalet på personsidorna, teamledarkontot och infon från chefen med till det kopplade kontot." },
+      { "type": "fix", "text": "Pekar chefen på ett inaktivt konto står det på personsidan, så att chefen kan väljas igen." }
+    ]
+  },
+  {
     "version": "1.39.0",
     "date": "2026-12-22",
     "title": "Checklistor när någon börjar eller slutar",

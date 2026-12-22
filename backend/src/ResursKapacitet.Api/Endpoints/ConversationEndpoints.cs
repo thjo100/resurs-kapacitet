@@ -80,7 +80,8 @@ public record MyEmployeesDto(ConversationPeriodDto? Period, List<ConversationPer
 
 public record TeamStartRequest(int PeriodId, List<int>? ResourceIds);
 
-public record ManagerDto(int? ManagerUserId, string? ManagerName, List<ManagerCandidateDto> Candidates);
+/// <summary>ManagerActive = chefens konto är aktivt och har tilläggsrollen Funktionschef (v1.39.1).</summary>
+public record ManagerDto(int? ManagerUserId, string? ManagerName, List<ManagerCandidateDto> Candidates, bool ManagerActive = true);
 
 public record ManagerCandidateDto(int Id, string Name);
 
@@ -424,6 +425,11 @@ public static class ConversationEndpoints
     private static async Task<string> NameAsync(AppDbContext db, int? userId) =>
         userId is { } id ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.DisplayName).FirstOrDefaultAsync() ?? "Okänt konto"
             : "–";
+
+    /// <summary>Namn och användarnamn, t.ex. "Thomas (thomas.chef)", så att två konton med samma namn går att skilja åt (v1.39.1).</summary>
+    private static async Task<string> AccountNameAsync(AppDbContext db, int userId) =>
+        await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.DisplayName + " (" + u.UserName + ")").FirstOrDefaultAsync()
+        ?? "Okänt konto";
 
     private static ConversationActionDto ToDto(ConversationAction a) => new(a.Id, a.Text, a.Owner, a.DueOn, a.Status,
         Conversations.ActionStatusLabel(a.Status), a.AssignmentId, a.PlanRowId, a.Topic, a.ChangedAfterAgreement);
@@ -883,9 +889,15 @@ public static class ConversationEndpoints
             var r = rid is null ? null : await db.Resources.AsNoTracking().FirstOrDefaultAsync(x => x.Id == rid);
             if (r is null) return Results.NotFound();
             var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.ExtraRoles != null).ToListAsync();
-            var candidates = users.Where(u => Roles.ParseExtra(u.ExtraRoles).Contains(Roles.Funktionschef))
-                .OrderBy(u => u.DisplayName, ApplicationViews.Swedish).Select(u => new ManagerCandidateDto(u.Id, u.DisplayName)).ToList();
-            return Results.Ok(new ManagerDto(r.ManagerUserId, r.ManagerUserId is { } m ? await NameAsync(db, m) : null, candidates));
+            var chefs = users.Where(u => Roles.ParseExtra(u.ExtraRoles).Contains(Roles.Funktionschef))
+                .OrderBy(u => u.DisplayName, ApplicationViews.Swedish).ToList();
+            // Två konton med samma namn (t.ex. ett adminkonto och ett chefskonto) skiljs åt med användarnamnet (v1.39.1).
+            var twins = chefs.GroupBy(u => u.DisplayName.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+                .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var candidates = chefs.Select(u => new ManagerCandidateDto(u.Id,
+                twins.Contains(u.DisplayName.Trim()) ? $"{u.DisplayName} ({u.UserName})" : u.DisplayName)).ToList();
+            var active = r.ManagerUserId is not { } current || candidates.Any(c => c.Id == current);
+            return Results.Ok(new ManagerDto(r.ManagerUserId, r.ManagerUserId is { } m ? await AccountNameAsync(db, m) : null, candidates, active));
         }).RequireAuthorization("Planner");
 
         // Planerare och admin sätter chefen. Pågående samtal får inte den nya chefen förrän medarbetaren godkänner (lager 2).
@@ -919,8 +931,8 @@ public static class ConversationEndpoints
     {
         if (next is { } n && await ManagerErrorAsync(db, n, r.Id) is { } error) return error;
         if (next == r.ManagerUserId) return null;
-        var before = r.ManagerUserId is { } b ? await NameAsync(db, b) : null;
-        var after = next is { } a ? await NameAsync(db, a) : null;
+        var before = r.ManagerUserId is { } b ? await AccountNameAsync(db, b) : null;
+        var after = next is { } a ? await AccountNameAsync(db, a) : null;
         r.ManagerUserId = next;
         db.Log(user, "Resurs", r.Id, "Ändrad", $"Chef för {r.Name}: {before ?? "–"} → {after ?? "–"}", resourceId: r.Id);
 
