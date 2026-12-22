@@ -11,7 +11,8 @@ public record AbsenceApprovalDto(string Role, string UserName, DateTime At);
 public record AbsenceCheckDto(int AssignmentId, string Name, string? Responsible, int Hours, string Months, bool Done, string? Note);
 
 /// <summary>Vilka som godkänner. Required = deras godkännande behövs (de är inte själva lediga i dag).</summary>
-public record AbsenceApproversDto(string? Lead, bool LeadRequired, string? Manager, bool ManagerRequired, bool PlannerFallback);
+public record AbsenceApproversDto(string? Lead, bool LeadRequired, string? Manager, bool ManagerRequired, bool PlannerFallback,
+    string? LeadMissing = null);
 
 /// <summary>
 /// Planerad frånvaro (v1.32). Details = den inloggade ser typen, benämningen och avstämningarna (personen själv,
@@ -152,15 +153,55 @@ public static class Absences
         return new Viewer(uid, rid, PageEndpoints.IsPlanner(user), user.DisplayName());
     }
 
-    /// <summary>Godkännarna för en person: teamledarens konto och chefen.</summary>
+    /// <summary>
+    /// Teamledarens konto per team (v1.37.2): kontot som valts på teamsidan, annars kontot som hör till personen
+    /// med teamledarens namn (eller ett konto med samma visningsnamn). Bara en träff räknas, annars inget konto.
+    /// </summary>
+    public static async Task<Dictionary<int, int?>> LeadUsersAsync(AppDbContext db, int? teamId = null, CancellationToken ct = default)
+    {
+        var tq = db.Teams.AsNoTracking();
+        if (teamId is { } only) tq = tq.Where(t => t.Id == only);
+        var teams = await tq.Select(t => new { t.Id, t.Lead, t.LeadUserId }).ToListAsync(ct);
+        if (teams.All(t => t.LeadUserId is not null || string.IsNullOrWhiteSpace(t.Lead)))
+            return teams.ToDictionary(t => t.Id, t => t.LeadUserId);
+        var users = await db.Users.AsNoTracking().Where(u => u.IsActive && u.MergedIntoUserId == null)
+            .Select(u => new LeadCandidate(u.Id, u.DisplayName, u.Resource != null ? u.Resource.Name : null)).ToListAsync(ct);
+        return teams.ToDictionary(t => t.Id, t => t.LeadUserId ?? MatchLead(t.Lead, users));
+    }
+
+    public static async Task<int?> LeadUserAsync(AppDbContext db, int? teamId, CancellationToken ct = default) =>
+        teamId is { } tid ? (await LeadUsersAsync(db, tid, ct)).GetValueOrDefault(tid) : null;
+
+    public record LeadCandidate(int Id, string DisplayName, string? ResourceName);
+
+    /// <summary>Kontot vars person (eller visningsnamn) heter som teamledaren. Null om ingen eller flera träffar.</summary>
+    public static int? MatchLead(string? lead, IReadOnlyList<LeadCandidate> users)
+    {
+        if (string.IsNullOrWhiteSpace(lead)) return null;
+        var name = lead.Trim();
+        bool Same(string? x) => x is not null && string.Equals(x.Trim(), name, StringComparison.OrdinalIgnoreCase);
+        var byResource = users.Where(u => Same(u.ResourceName)).Select(u => u.Id).Distinct().ToList();
+        if (byResource.Count > 0) return byResource.Count == 1 ? byResource[0] : null;
+        var byName = users.Where(u => Same(u.DisplayName)).Select(u => u.Id).Distinct().ToList();
+        return byName.Count == 1 ? byName[0] : null;
+    }
+
+    /// <summary>
+    /// Godkännarna för en person: teamledarens konto och chefen. LeadMissing = teamet har en teamledare
+    /// men inget konto hittades, så bara chefen godkänner.
+    /// </summary>
     public record ApproverSet(int? LeadUserId, string? LeadName, bool LeadRequired, int? ManagerUserId, string? ManagerName,
-        bool ManagerRequired)
+        bool ManagerRequired, string? LeadMissing = null)
     {
         /// <summary>Ingen godkännare behövs: då godkänner planerare eller admin.</summary>
         public bool PlannerFallback => !LeadRequired && !ManagerRequired;
 
-        public AbsenceApproversDto ToDto() => new(LeadName, LeadRequired, ManagerName, ManagerRequired, PlannerFallback);
+        public AbsenceApproversDto ToDto() => new(LeadName, LeadRequired, ManagerName, ManagerRequired, PlannerFallback, LeadMissing);
     }
+
+    /// <summary>Teamledaren godkänner först (v1.37.2). Chefen väntar tills teamledaren har godkänt.</summary>
+    public static bool WaitsForLead(Absence a, ApproverSet ap) =>
+        ap.LeadRequired && ap.ManagerRequired && !a.Approvals.Any(x => x.Role == "Teamledare");
 
     /// <summary>
     /// Teamledaren och chefen godkänner, men aldrig sin egen frånvaro. Är en av dem själv ledig i dag räcker den
@@ -168,7 +209,8 @@ public static class Absences
     /// </summary>
     public static async Task<ApproverSet> ApproversAsync(AppDbContext db, Resource r, CancellationToken ct = default)
     {
-        var lead = r.TeamId is { } tid ? await db.Teams.AsNoTracking().Where(t => t.Id == tid).Select(t => t.LeadUserId).FirstOrDefaultAsync(ct) : null;
+        var lead = await LeadUserAsync(db, r.TeamId, ct);
+        var leadName = r.TeamId is { } tid ? await db.Teams.AsNoTracking().Where(t => t.Id == tid).Select(t => t.Lead).FirstOrDefaultAsync(ct) : null;
         var ids = new[] { lead, r.ManagerUserId }.Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.IsActive).ToDictionaryAsync(u => u.Id, ct);
         User? Valid(int? id) => id is { } i && users.TryGetValue(i, out var u) && u.ResourceId != r.Id ? u : null;
@@ -193,7 +235,11 @@ public static class Absences
         else if (leadRequired && leadAway) leadRequired = false;
         else if (managerRequired && managerAway) managerRequired = false;
 
-        return new ApproverSet(leadUser?.Id, leadUser?.DisplayName, leadRequired, managerUser?.Id, managerUser?.DisplayName, managerRequired);
+        // Varning när teamledaren finns som namn men saknar konto (och inte är personen själv).
+        var missing = lead is null && !string.IsNullOrWhiteSpace(leadName)
+                      && !string.Equals(leadName.Trim(), r.Name.Trim(), StringComparison.OrdinalIgnoreCase) ? leadName.Trim() : null;
+        return new ApproverSet(leadUser?.Id, leadUser?.DisplayName, leadRequired, managerUser?.Id, managerUser?.DisplayName, managerRequired,
+            missing);
     }
 
     /// <summary>Rollen som den inloggade godkänner i, eller null.</summary>
@@ -256,7 +302,7 @@ public static class Absences
         CancellationToken ct = default)
     {
         var r = a.Resource ?? await db.Resources.AsNoTracking().FirstAsync(x => x.Id == a.ResourceId, ct);
-        var lead = r.TeamId is { } tid ? await db.Teams.AsNoTracking().Where(t => t.Id == tid).Select(t => t.LeadUserId).FirstOrDefaultAsync(ct) : null;
+        var lead = await LeadUserAsync(db, r.TeamId, ct);
         var details = SeesDetails(v, r, lead);
         var workdays = Workdays(a, await WorkCalendar.LoadAsync(db, ct));
         if (!details || !full)
@@ -265,6 +311,7 @@ public static class Absences
         var ap = await ApproversAsync(db, r, ct);
         var checks = await AffectedAsync(db, r.Id, a.StartDate, a.EndDate, a.Checks, ct);
         var role = a.Status == AbsenceStatus.Vantar ? ApproveRole(v, ap, a) : null;
+        if (role == "Chef" && WaitsForLead(a, ap)) role = null;
         return Basic(a, r, workdays, true) with
         {
             Approvals = a.Approvals.OrderBy(x => x.At).Select(x => new AbsenceApprovalDto(x.Role, x.UserName, x.At)).ToList(),

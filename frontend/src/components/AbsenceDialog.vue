@@ -106,8 +106,9 @@ const approverText = computed(() => {
   if (!a) return ''
   const names = [a.lead && `teamledaren ${a.lead}`, a.manager && `chefen ${a.manager}`].filter(Boolean)
   if (a.plannerFallback) return names.length ? `${names.join(' och ')} är lediga, så en planerare godkänner` : 'en planerare godkänner (teamet saknar teamledare och personen chef)'
+  // Teamledaren godkänner först, chefen sedan (v1.37.2).
   const req = [a.leadRequired && `teamledaren ${a.lead}`, a.managerRequired && `chefen ${a.manager}`].filter(Boolean)
-  return req.join(' och ')
+  return req.join(' och sedan ')
 })
 const monthsText = computed(() =>
   (preview.value?.months ?? []).map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} ${fmtNum(m.days)} av ${m.workdays} dagar`).join(', '),
@@ -300,6 +301,9 @@ const saveText = computed(() => {
 
       <p v-if="editable && preview && !preview.error" class="notice small">
         <template v-if="preview.needsApproval">Längre än {{ preview.approvalDays }} arbetsdagar: {{ approverText }} godkänner.</template>
+        <template v-if="preview.needsApproval && preview.approvers?.leadMissing">
+          Teamledaren {{ preview.approvers.leadMissing }} har inget konto kopplat, så bara chefen godkänner.
+        </template>
         <template v-else>Upp till {{ preview.approvalDays }} arbetsdagar godkänns direkt. Teamledaren och din chef får en notis.</template>
       </p>
 
