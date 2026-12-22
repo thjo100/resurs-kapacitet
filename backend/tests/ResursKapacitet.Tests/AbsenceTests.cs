@@ -118,6 +118,10 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
 
         var anna = await Anna();
         Assert.Contains((await Inbox(anna)).GetProperty("toApprove").EnumerateArray(), x => Id(x) == id);
+        // Teamledaren godkänner först (v1.37.2): chefen ser den inte än och kan inte godkänna.
+        var maria = await Maria();
+        Assert.DoesNotContain((await Inbox(maria)).GetProperty("toApprove").EnumerateArray(), x => Id(x) == id);
+        Assert.Equal(HttpStatusCode.Conflict, (await maria.PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true })).StatusCode);
         var afterAnna = await Read(await anna.PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true }));
         Assert.Equal("Vantar", afterAnna.GetProperty("status").GetString());
         Assert.DoesNotContain((await Inbox(anna)).GetProperty("toApprove").EnumerateArray(), x => Id(x) == id);
@@ -125,7 +129,11 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
         // Erik är varken teamledare eller chef.
         Assert.Equal(HttpStatusCode.Forbidden, (await (await Erik()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true })).StatusCode);
 
-        var done = await Read(await (await Maria()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true }));
+        var forMaria = await Inbox(maria);
+        Assert.Contains(forMaria.GetProperty("toApprove").EnumerateArray(), x => Id(x) == id);
+        Assert.Contains(forMaria.GetProperty("notices").EnumerateArray(),
+            n => n.GetProperty("text").GetString()!.Contains("godkänd av teamledaren och väntar på ditt godkännande"));
+        var done = await Read(await maria.PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true }));
         Assert.Equal("Godkand", done.GetProperty("status").GetString());
         Assert.Contains((await Inbox(kalle)).GetProperty("notices").EnumerateArray(),
             n => n.GetProperty("text").GetString()!.Contains("5–30 juli 2027 är godkänd"));
@@ -133,6 +141,39 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
         var after = Capacity(await Read(await kalle.GetAsync("/api/planning?year=2027")), "Kalle Anka");
         Assert.True(after[6] < before[6], $"{after[6]} < {before[6]}");
         Assert.Equal(before[5], after[5]);
+    }
+
+    [Fact]
+    public async Task Teamledaren_hittas_via_namnet_aven_for_vantande_franvaro()
+    {
+        await Setup();
+        // Team 2 har Sara Nilsson som teamledare i text, men inget konto är valt och Sara har inget konto än.
+        var joe = await User("joe", "Teammedlem", "joe-doe");
+        var a = await Create(joe, "Semester", "2027-08-02", "2027-08-13", "joe-doe");
+        var id = Id(a);
+        Assert.Equal("Sara Nilsson", a.GetProperty("approvers").GetProperty("leadMissing").GetString());
+        Assert.True(a.GetProperty("approvers").GetProperty("plannerFallback").GetBoolean());
+
+        // Saras konto kopplas till hennes person: då är hon teamledare utan något mer steg, även för det som redan väntar.
+        var sara = await User("sara", "Teammedlem", "sara-nilsson");
+        var item = (await Inbox(sara)).GetProperty("toApprove").EnumerateArray().First(x => Id(x) == id);
+        Assert.Equal("Teamledare", item.GetProperty("canApproveAs").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("approvers").GetProperty("leadMissing").ValueKind);
+        var done = await Read(await sara.PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = true }));
+        Assert.Equal("Godkand", done.GetProperty("status").GetString());
+        var lu = await Read(await (await Admin()).GetAsync($"/api/teams/{await TeamId("Team 2")}/lead-user"));
+        Assert.Equal(JsonValueKind.Null, lu.GetProperty("userId").ValueKind);
+        Assert.Equal(await UserId("sara"), lu.GetProperty("autoUserId").GetInt32());
+    }
+
+    [Fact]
+    public void Teamledarens_namn_matchas_mot_ett_enda_konto()
+    {
+        var users = new List<Absences.LeadCandidate> { new(1, "jimmy", "Jimmy Larsson"), new(2, "Anna S", null), new(3, "E1", "Erik"), new(4, "E2", "Erik") };
+        Assert.Equal(1, Absences.MatchLead(" jimmy larsson", users));
+        Assert.Equal(2, Absences.MatchLead("anna s", users));
+        Assert.Null(Absences.MatchLead("Erik", users));
+        Assert.Null(Absences.MatchLead(null, users));
     }
 
     [Fact]
@@ -171,7 +212,7 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
         var kalle = await Kalle();
         var a = await Create(kalle, "Tjänstledig", "2027-09-06", "2027-09-17");
         var id = Id(a);
-        var no = await Read(await (await Maria()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = false, comment = "Releasen är då." }));
+        var no = await Read(await (await Anna()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = false, comment = "Releasen är då." }));
         Assert.Equal("InteGodkand", no.GetProperty("status").GetString());
         Assert.Equal("Releasen är då.", no.GetProperty("decisionComment").GetString());
         var again = await Read(await kalle.PutAsJsonAsync($"/api/absences/{id}", new

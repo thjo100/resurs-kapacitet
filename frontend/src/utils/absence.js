@@ -59,3 +59,17 @@ export function shortDate(s, withYear = false) {
   const [y, mo, d] = s.split('-').map(Number)
   return `${d} ${m[mo - 1]}${withYear ? ` ${y}` : ''}`
 }
+
+/**
+ * Kontot som teamledaren hittas via när inget konto är valt (v1.37.2), samma som Absences.MatchLead i backend:
+ * kontot vars person heter som teamledaren, annars kontot med samma visningsnamn. Null vid ingen eller flera träffar.
+ */
+export function matchLead(lead, candidates) {
+  const name = (lead ?? '').trim().toLocaleLowerCase('sv')
+  if (!name) return null
+  const same = (x) => x != null && x.trim().toLocaleLowerCase('sv') === name
+  const byResource = [...new Set((candidates ?? []).filter((u) => same(u.resourceName)).map((u) => u.id))]
+  if (byResource.length) return byResource.length === 1 ? byResource[0] : null
+  const byName = [...new Set((candidates ?? []).filter((u) => same(u.name)).map((u) => u.id))]
+  return byName.length === 1 ? byName[0] : null
+}

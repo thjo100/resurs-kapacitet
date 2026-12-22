@@ -7,6 +7,7 @@ import { loadPlanning, store, toast, toastError } from '../store.js'
 import { isValidSlug, slugify } from '../utils/richtext.js'
 import { PAGE_COLORS } from '../utils/pages.js'
 import { cleanLinks, editableLinks, linkError } from '../utils/links.js'
+import { matchLead } from '../utils/absence.js'
 import Icon from '../components/Icon.vue'
 import LinksEditor from '../components/LinksEditor.vue'
 import ContactInput from '../components/ContactInput.vue'
@@ -16,6 +17,11 @@ const router = useRouter()
 const team = ref(null)
 const error = ref(null)
 const leadUser = ref(null) // { userId, candidates, initial }
+// Kontot som hittas via teamledarens namn när inget konto är valt (v1.37.2).
+const autoLead = computed(() => {
+  const id = leadUser.value ? matchLead(form.lead, leadUser.value.candidates) : null
+  return id ? leadUser.value.candidates.find((u) => u.id === id) : null
+})
 const busy = ref(false)
 const form = reactive({ name: '', lead: '', description: '', color: '', slug: '', about: '', orderInfo: '', links: [], hidden: [] })
 
@@ -134,10 +140,13 @@ async function save() {
           <label v-if="leadUser" class="field">
             <span>Teamledarens konto</span>
             <select v-model.number="leadUser.userId" class="input">
-              <option :value="null">Inget konto</option>
+              <option :value="null">{{ autoLead ? `Automatiskt: ${autoLead.name}` : 'Inget konto' }}</option>
               <option v-for="u in leadUser.candidates" :key="u.id" :value="u.id">{{ u.name }}</option>
             </select>
-            <small class="muted">Godkänner teamets frånvaro och får notiser om den.</small>
+            <small v-if="form.lead && !leadUser.userId && !autoLead" class="danger-text">
+              Hittar inget konto för {{ form.lead }}. Välj kontot, annars godkänner bara chefen teamets frånvaro.
+            </small>
+            <small v-else class="muted">Godkänner teamets frånvaro före chefen och får notiser om den.</small>
           </label>
           <label class="field full">
             <span>Adress</span>

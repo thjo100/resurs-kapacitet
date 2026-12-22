@@ -2,7 +2,7 @@
 // Att hantera (v1.32): frånvaro som väntar på den inloggades godkännande, med uppdragen och hur många i teamet som är
 // på plats, och notiser om frånvaro som godkänts direkt, ändrats eller tagits bort. Visas överst på Översikt och på
 // Frånvaro. Se docs/plan-franvaro.md.
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { loadAbsenceInbox, loadPlanning, store, toast, toastError } from '../store.js'
 import { absenceTitle, fmtDays, lowest, presence, shortDate } from '../utils/absence.js'
@@ -12,6 +12,14 @@ import ReplanDialog from './ReplanDialog.vue'
 import PersonPhoto from './PersonPhoto.vue'
 
 const inbox = computed(() => store.absenceInbox)
+// Hämtas på nytt när vyn öppnas och när fliken får fokus igen (v1.37.2), annars syns inte det som kommit in
+// sedan inloggningen, t.ex. när teamledarens konto just har kopplats.
+const refresh = () => document.visibilityState === 'visible' && loadAbsenceInbox()
+onMounted(() => {
+  loadAbsenceInbox()
+  document.addEventListener('visibilitychange', refresh)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 const toApprove = computed(() => inbox.value?.toApprove ?? [])
 const notices = computed(() => inbox.value?.notices ?? [])
 const comments = reactive({})
@@ -88,7 +96,10 @@ async function seenAll() {
 }
 function stepState(a, role) {
   const done = a.approvals?.find((x) => x.role === role)
-  return done ? `godkänd ${shortDate(done.at.slice(0, 10))}` : 'väntar'
+  if (done) return `godkänd ${shortDate(done.at.slice(0, 10))}`
+  // Chefen godkänner efter teamledaren (v1.37.2).
+  if (role === 'Chef' && a.approvers?.leadRequired && !a.approvals?.some((x) => x.role === 'Teamledare')) return 'efter teamledaren'
+  return 'väntar'
 }
 </script>
 
@@ -117,6 +128,9 @@ function stepState(a, role) {
               Chef: {{ stepState(a, 'Chef') }}
             </span>
             <span v-if="a.approvers?.plannerFallback" class="step wait">Planerare godkänner</span>
+            <span v-if="a.approvers?.leadMissing" class="step warn" :title="`Koppla kontot på teamsidan under Redigera sidan`">
+              Teamledaren {{ a.approvers.leadMissing }} saknar konto
+            </span>
           </div>
         </div>
         <div class="req-body">
@@ -221,6 +235,9 @@ function stepState(a, role) {
 }
 .step.ok::before {
   background: var(--occ-ok-bar);
+}
+.step.warn::before {
+  background: var(--warning);
 }
 .req-body {
   display: grid;

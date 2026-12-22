@@ -36,7 +36,11 @@ public record AbsencePreviewDto(double Workdays, bool NeedsApproval, int Approva
 
 public record TeamLeadUserRequest(int? UserId);
 
-public record TeamLeadUserDto(int? UserId, string? UserName, List<ManagerCandidateDto> Candidates);
+/// <summary>UserId = valt konto. AutoUserId = kontot som hittas via teamledarens namn när inget är valt (v1.37.2).</summary>
+public record TeamLeadUserDto(int? UserId, string? UserName, List<TeamLeadCandidateDto> Candidates, int? AutoUserId = null);
+
+/// <summary>Ett konto att välja som teamledare. ResourceName = personen kontot hör till.</summary>
+public record TeamLeadCandidateDto(int Id, string Name, string? ResourceName);
 
 /// <summary>Planerad frånvaro (v1.32). Se docs/plan-franvaro.md och Services/Absences.cs.</summary>
 public static class AbsenceEndpoints
@@ -86,7 +90,7 @@ public static class AbsenceEndpoints
                 list.AddRange(await db.Absences.AsNoTracking().Include(a => a.Resource)
                     .Where(a => a.ResourceId == own && a.Status == AbsenceStatus.InteGodkand && a.StartDate <= end && a.EndDate >= start)
                     .ToListAsync(ct));
-            var leads = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.LeadUserId, ct);
+            var leads = await Absences.LeadUsersAsync(db, null, ct);
             var cal = await WorkCalendar.LoadAsync(db, ct);
             return Results.Ok(list.Select(a => Absences.Basic(a, a.Resource!, Absences.Workdays(a, cal),
                 Absences.SeesDetails(v, a.Resource!, a.Resource!.TeamId is { } t ? leads.GetValueOrDefault(t) : null))).ToList());
@@ -279,6 +283,7 @@ public static class AbsenceEndpoints
             var role = Absences.ApproveRole(v, ap, a);
             if (role is null) return Results.Forbid();
             if (a.Status != AbsenceStatus.Vantar) return Problem("Frånvaron väntar inte på godkännande.", 409);
+            if (role == "Chef" && Absences.WaitsForLead(a, ap)) return Problem("Teamledaren godkänner först.", 409);
             var comment = string.IsNullOrWhiteSpace(req.Comment) ? null : req.Comment.Trim();
             if (comment?.Length > 500) return Problem("Kommentaren får vara högst 500 tecken.");
             var period = Absences.Period(a.StartDate, a.EndDate);
@@ -305,6 +310,9 @@ public static class AbsenceEndpoints
                     a.DecisionComment = comment;
                     Absences.Notify(db, ownerUser, a, $"Din frånvaro {period} är godkänd." + (comment is null ? "" : $" {v.Name}: {comment}"));
                 }
+                else if (role == "Teamledare" && ap.ManagerRequired)
+                    Absences.Notify(db, ap.ManagerUserId, a,
+                        $"{a.Kind} för {r.Name} {period} är godkänd av teamledaren och väntar på ditt godkännande.");
                 db.Log(user, Absences.EntityType, a.Id, "Godkänd",
                     $"{r.Name}: frånvaro {period} godkänd av {role.ToLowerInvariant()}" + (a.Status == AbsenceStatus.Godkand ? "" : ", väntar på fler"),
                     resourceId: r.Id);
@@ -326,6 +334,7 @@ public static class AbsenceEndpoints
                 var ap = await Absences.ApproversAsync(db, a.Resource!, ct);
                 var role = Absences.ApproveRole(v, ap, a);
                 if (role is null || a.Approvals.Any(x => x.Role == role)) continue;
+                if (role == "Chef" && Absences.WaitsForLead(a, ap)) continue;
                 toApprove.Add(await Absences.ToDtoAsync(db, a, v, true, ct));
             }
             var notices = v.UserId is { } uid
@@ -367,7 +376,7 @@ public static class AbsenceEndpoints
             var a = await db.Absences.Include(x => x.Resource).FirstOrDefaultAsync(x => x.Id == id, ct);
             if (a is null) return Results.NotFound();
             var v = await Absences.ViewerAsync(db, user);
-            var lead = a.Resource!.TeamId is { } tid ? await db.Teams.Where(t => t.Id == tid).Select(t => t.LeadUserId).FirstOrDefaultAsync(ct) : null;
+            var lead = await Absences.LeadUserAsync(db, a.Resource!.TeamId, ct);
             if (!Absences.CanReplan(v, lead)) return Results.Forbid();
             if (req.Moves.Count == 0) return Results.Ok(new { moved = 0 });
             if (req.Moves.Any(m => m.Hours <= 0 || m.Hours > 744 || m.Month is < 1 or > 12 || m.ToMonth is < 1 or > 12))
@@ -499,10 +508,12 @@ public static class AbsenceEndpoints
         {
             var t = await db.Teams.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (t is null) return Results.NotFound();
-            var users = (await db.Users.AsNoTracking().Where(u => u.IsActive && u.MergedIntoUserId == null).ToListAsync())
-                .OrderBy(u => u.DisplayName, ApplicationViews.Swedish).Select(u => new ManagerCandidateDto(u.Id, u.DisplayName)).ToList();
+            var users = (await db.Users.AsNoTracking().Where(u => u.IsActive && u.MergedIntoUserId == null)
+                    .Select(u => new TeamLeadCandidateDto(u.Id, u.DisplayName, u.Resource != null ? u.Resource.Name : null)).ToListAsync())
+                .OrderBy(u => u.Name, ApplicationViews.Swedish).ToList();
             var name = t.LeadUserId is { } lid ? await db.Users.AsNoTracking().Where(u => u.Id == lid).Select(u => u.DisplayName).FirstOrDefaultAsync() : null;
-            return Results.Ok(new TeamLeadUserDto(t.LeadUserId, name, users));
+            var auto = Absences.MatchLead(t.Lead, users.Select(u => new Absences.LeadCandidate(u.Id, u.Name, u.ResourceName)).ToList());
+            return Results.Ok(new TeamLeadUserDto(t.LeadUserId, name, users, auto));
         }).RequireAuthorization("Planner");
 
         app.MapPut("/api/teams/{id:int}/lead-user", async (int id, TeamLeadUserRequest req, AppDbContext db, ClaimsPrincipal user) =>

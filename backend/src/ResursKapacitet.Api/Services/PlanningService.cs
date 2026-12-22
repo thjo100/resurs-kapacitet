@@ -96,6 +96,7 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         var settings = await settingsStore.GetAsync(ct);
 
         var teams = await db.Teams.AsNoTracking().OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync(ct);
+        var leads = await Absences.LeadUsersAsync(db, null, ct);
         var resources = await db.Resources.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name)
             .ToListAsync(ct);
         var overrides = await db.CapacityOverrides.AsNoTracking().Where(o => o.Year == year).ToListAsync(ct);
@@ -159,7 +160,7 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         return new PlanningDto(
             year,
             SettingsDto.From(settings),
-            teams.Select(TeamDto.From).ToList(),
+            teams.Select(t => TeamDto.From(t) with { LeadUserId = leads.GetValueOrDefault(t.Id) }).ToList(),
             resources.Select(r => ResourceDto.From(r,
                 CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id], shares.GetValueOrDefault((r.Id, year)),
                     dayFactors),
