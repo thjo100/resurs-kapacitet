@@ -12,6 +12,7 @@ import AssignmentDialog from '../components/AssignmentDialog.vue'
 import TimeCode from '../components/TimeCode.vue'
 import { codesTable, copyText, defaultCode, inheritedCode } from '../utils/timecode.js'
 import { responsibleOf } from '../utils/responsible.js'
+import { saveBrowseList } from '../utils/browse.js'
 
 const year = computed(() => store.planningYear ?? store.year)
 const currentMonth = computed(() => (year.value === new Date().getFullYear() ? new Date().getMonth() : -1))
@@ -136,6 +137,8 @@ const sections = computed(() => {
   const items = [...rows.value].sort(COMPARE[sortBy.value])
   return [{ o: { id: 'lista', name: 'Alla uppdrag' }, items, ...totals(items) }]
 })
+// Ordningen som visas sparas, så att uppdragssidan kan bläddra till föregående och nästa (v1.37.3).
+watch(sections, (ss) => saveBrowseList('uppdrag', ss.flatMap((g) => g.items.map((r) => ({ key: r.a.id, name: r.a.name })))), { immediate: true })
 const initials = (name) =>
   (name ?? '')
     .split(' ')

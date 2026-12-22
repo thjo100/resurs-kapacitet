@@ -8,6 +8,7 @@ import { STATUS, fmt, fmtDate } from '../utils/format.js'
 import { initials } from '../utils/calc.js'
 import { copyLink } from '../utils/pages.js'
 import Icon from '../components/Icon.vue'
+import BrowseNav from '../components/BrowseNav.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
@@ -54,6 +55,13 @@ const contacts = computed(() => {
   return { It: all.filter((c) => c.kind === 'It'), Verksamhet: all.filter((c) => c.kind === 'Verksamhet') }
 })
 // Kontaktpersoner som också är resurser länkas till personsidan.
+// Föregående/nästa (v1.37.3): standardordningen är de aktiva applikationerna i bokstavsordning, som på listsidan.
+const appFallback = computed(() =>
+  (store.planning?.applications ?? [])
+    .filter((x) => x.isActive)
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+    .map((x) => ({ key: x.slug, name: x.name })),
+)
 const personSlug = (name) => store.planning?.resources.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.slug)?.slug
 const devOpsHost = (url) => {
   try {
@@ -127,6 +135,7 @@ function editAssignment(id) {
       <RouterLink to="/applikationer">Applikationer</RouterLink>
       <Icon name="chevron-right" :size="14" />
       <span>{{ app?.name ?? '…' }}</span>
+      <BrowseNav kind="applikationer" :current="app?.slug" :fallback="appFallback" :to="(k) => `/applikationer/${k}`" />
     </nav>
 
     <div v-if="error" class="card empty">

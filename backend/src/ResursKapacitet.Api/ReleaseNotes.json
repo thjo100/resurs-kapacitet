@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.37.3",
+    "date": "2026-12-22",
+    "title": "Fyra förslag från användarna",
+    "items": [
+      { "type": "improved", "text": "Menyn är grupperad med rubriker: Planering, Organisation, Kompetens och Övrigt. Frånvaro ligger nu under Planering. I den indragna menyn blir rubrikerna tunna linjer." },
+      { "type": "improved", "text": "Lägg till uppdrag på Planering visar uppdragen i bokstavsordning." },
+      { "type": "new", "text": "En kontaktperson kan ha flera roller, till exempel Systemutvecklare och Mjukvaruarkitekt. Rollerna skrivs in under Admin › Kontaktpersoner, och på applikationen föreslås personens roller först så att du kan välja den som gäller där." },
+      { "type": "new", "text": "Föregående och Nästa högst upp på uppdrags- och applikationssidan. De bläddrar i samma ordning som listan visades, med din sökning, dina filter och din sortering." }
+    ]
+  },
+  {
     "version": "1.37.2",
     "date": "2026-12-22",
     "title": "Teamledaren godkänner frånvaro först",

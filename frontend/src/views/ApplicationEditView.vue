@@ -4,7 +4,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { loadPlanning, store, isAdmin, toast, toastError, contactFor } from '../store.js'
-import { contactDetails } from '../utils/contacts.js'
+import { allRoles, contactDetails } from '../utils/contacts.js'
 import { isValidSlug, slugify } from '../utils/richtext.js'
 import { STATUS } from '../utils/format.js'
 import { appProjKodError, defaultCode, DESCRIPTION_MAX } from '../utils/timecode.js'
@@ -132,6 +132,12 @@ function addValue(f, text = form.adding[f.id] ?? '') {
 const pickValue = (f) => optionMatch(f, form.adding[f.id] ?? '') && addValue(f)
 const removeValue = (f, value) => (form.multi[f.id] = chosen(f).filter((x) => x !== value))
 const isNewMulti = (f) => chosen(f).some((v) => !optionMatch(f, v))
+// Rollförslag för en kontaktperson: personens egna roller först, sedan övriga roller i registret.
+const registryRoles = computed(() => allRoles(store.planning?.contacts ?? []))
+function roleOptions(name) {
+  const own = contactFor(name)?.roles ?? []
+  return [...own, ...registryRoles.value.filter((r) => !own.some((o) => o.toLowerCase() === r.toLowerCase()))]
+}
 const addContact = (kind) => form.contacts[kind].push({ key: ++keySeq, name: '', role: '', email: '' })
 
 async function save() {
@@ -344,7 +350,14 @@ function onAssignmentSaved(saved) {
             <div v-for="(c, i) in form.contacts[kind]" :key="c.key" class="contact-row">
               <label class="field"><span>Namn</span><ContactInput v-model="c.name" :extra="people" :hint="false" /></label>
               <!-- Tomma fält visar uppgifterna ur kontaktregistret (v1.14). -->
-              <label class="field"><span>Roll</span><input v-model="c.role" class="input" maxlength="120" :placeholder="contactFor(c.name)?.role ?? 't.ex. Objektägare'" /></label>
+              <!-- Har kontaktpersonen flera roller (v1.37.3) föreslås de först, så att rätt roll för applikationen kan väljas. -->
+              <label class="field">
+                <span>Roll</span>
+                <input v-model="c.role" class="input" maxlength="120" :list="`roles-${c.key}`" :placeholder="contactFor(c.name)?.role ?? 't.ex. Objektägare'" />
+                <datalist :id="`roles-${c.key}`">
+                  <option v-for="r in roleOptions(c.name)" :key="r" :value="r" />
+                </datalist>
+              </label>
               <label class="field">
                 <span>E-post</span>
                 <input v-model.trim="c.email" class="input" type="email" maxlength="200" :placeholder="contactFor(c.name)?.email ?? ''" :aria-invalid="!!emailError(c)" />

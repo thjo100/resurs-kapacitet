@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import { store, loadPlanning, toast, toastError } from '../store.js'
-import { contactKey, missingContacts } from '../utils/contacts.js'
+import { allRoles, contactKey, missingContacts } from '../utils/contacts.js'
 import CrudSection from './CrudSection.vue'
 import ContactName from './ContactName.vue'
 import Icon from './Icon.vue'
@@ -35,7 +35,7 @@ const places = (n) => (n === 1 ? '1 ställe' : `${n} ställen`)
 
 const columns = [
   { key: 'name', label: 'Namn', format: (c) => [c.name, subName(c)].join(' ') },
-  { key: 'role', label: 'Roll', format: (c) => c.role ?? '–' },
+  { key: 'role', label: 'Roller', format: (c) => c.role ?? '–' },
   { key: 'organization', label: 'Organisation', format: (c) => c.organization ?? '–' },
   { key: 'email', label: 'E-post', format: (c) => c.email ?? '' },
   { key: 'phone', label: 'Telefon', format: (c) => c.phone ?? '' },
@@ -51,7 +51,17 @@ const substituteOptions = (item) =>
 
 const fields = [
   { key: 'name', label: 'Namn', required: true, maxlength: 120, hint: 'Byter du namn ändras det också överallt där kontaktpersonen används.' },
-  { key: 'role', label: 'Roll / titel', placeholder: 'T.ex. Förvaltningsledare', maxlength: 120 },
+  // Flera roller (v1.37.3, förslag #17): t.ex. Systemutvecklare i ett uppdrag och Mjukvaruarkitekt i ett annat.
+  {
+    key: 'roles',
+    label: 'Roller / titlar',
+    type: 'tags',
+    empty: [],
+    toForm: (item) => [...(item?.roles ?? [])],
+    suggestions: () => allRoles(contacts.value),
+    placeholder: 'T.ex. Förvaltningsledare, tryck Enter',
+    hint: 'En person kan ha flera roller. Vilken roll som gäller på en applikation väljer du på applikationen.',
+  },
   { key: 'organization', label: 'Organisation / enhet', placeholder: 'T.ex. Ekonomi', maxlength: 120 },
   { key: 'email', label: 'E-post', type: 'email', maxlength: 200 },
   { key: 'phone', label: 'Telefon', type: 'tel', maxlength: 40 },
@@ -110,6 +120,12 @@ async function addMissing(names) {
       @changed="refresh"
     >
       <template #cell-name="{ item }"><ContactName :name="item.name" compact /></template>
+      <template #cell-role="{ item }">
+        <span v-if="item.roles?.length" class="roles">
+          <span v-for="r in item.roles" :key="r" class="chip">{{ r }}</span>
+        </span>
+        <span v-else class="faint">–</span>
+      </template>
       <template #cell-email="{ item }">
         <a v-if="item.email" :href="`mailto:${item.email}`">{{ item.email }}</a>
         <span v-else class="faint">–</span>
@@ -183,6 +199,11 @@ async function addMissing(names) {
 </template>
 
 <style scoped>
+.roles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .sub {
   display: inline-flex;
   align-items: center;

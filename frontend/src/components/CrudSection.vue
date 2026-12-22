@@ -10,6 +10,7 @@ import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import ContactInput from './ContactInput.vue'
 import EmploymentEditor from './EmploymentEditor.vue'
+import TagsInput from './TagsInput.vue'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -176,6 +177,12 @@ async function remove(item) {
             <legend>{{ f.label }}</legend>
             <EmploymentEditor v-model="form.data[f.key]" v-bind="f.props ? f.props(form.item, form.data) : {}" />
           </fieldset>
+          <!-- Flera värden som etiketter, t.ex. en kontaktpersons roller (v1.37.3). -->
+          <fieldset v-else-if="f.type === 'tags'" class="field tags-field">
+            <legend>{{ f.label }}</legend>
+            <TagsInput v-model="form.data[f.key]" :suggestions="f.suggestions ? f.suggestions() : []" :placeholder="f.placeholder" :aria-label="f.label" />
+            <small v-if="f.hint" class="faint">{{ f.hint }}</small>
+          </fieldset>
           <label v-else class="field">
             <span>{{ f.label }}{{ f.required ? ' *' : '' }}</span>
             <select v-if="f.type === 'select'" v-model="form.data[f.key]" class="input">
@@ -246,14 +253,16 @@ async function remove(item) {
 }
 /* Tidkod i formuläret (v1.12): tre fält på en rad, beskrivningen under. Sysselsättningsperioder (v1.15) likadant. */
 .tc-field,
-.emp-field {
+.emp-field,
+.tags-field {
   border: 0;
   padding: 0;
   margin: 0;
   min-width: 0;
 }
 .tc-field legend,
-.emp-field legend {
+.emp-field legend,
+.tags-field legend {
   padding: 0;
   margin-bottom: 6px;
   font-size: var(--fs-sm);

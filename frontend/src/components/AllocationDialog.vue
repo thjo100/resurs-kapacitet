@@ -118,8 +118,11 @@ const selectedWishes = computed(() => {
   const p = wishesFor(resourceId.value)
   return p ? { person: p, groups: groupMatches(p.matches) } : null
 })
+// Uppdragen i bokstavsordning, så att det går att hitta rätt i listan (förslag #19).
 const assignments = computed(() =>
-  (store.planning?.assignments ?? []).filter((a) => a.status !== 'Klar'),
+  (store.planning?.assignments ?? [])
+    .filter((a) => a.status !== 'Klar')
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv')),
 )
 
 const year = computed(() => store.planningYear ?? store.year)

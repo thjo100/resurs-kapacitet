@@ -4,7 +4,7 @@ import { ApiError, setDemoPhotoLookup } from '../api.js'
 import { plainText, sanitizeHtml, slugify } from '../utils/richtext.js'
 import { describeLifecycle, effectiveLifecycle, optionLabel, sortValues, valuesOf } from '../utils/lifecycle.js'
 import { defaultRelease, isIssue, isValidProduct, linkOf, matchRelease, parseValue, refOf, reviewItems, squash, syncShort } from '../utils/endoflife.js'
-import { contactKey } from '../utils/contacts.js'
+import { contactKey, joinRoles, splitRoles } from '../utils/contacts.js'
 import { capacityForYear, cleanPeriods, currentPercent, validatePeriods } from '../utils/employment.js'
 import { isPlainWorkday, setWorkdayExceptions, suggestWorkdays } from '../utils/holidays.js'
 import { cleanSkillName, skillKey } from '../utils/skills.js'
@@ -3394,7 +3394,7 @@ const places = (n) => (n === 1 ? 'ett ställe' : `${n} ställen`)
 const listText = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} och ${items.at(-1)}`)
 const contactDto = (c) => ({
   id: c.id, name: c.name, role: c.role ?? null, organization: c.organization ?? null, email: c.email ?? null, phone: c.phone ?? null,
-  substituteId: c.substituteId ?? null, hasSubstitute: c.substituteId != null,
+  substituteId: c.substituteId ?? null, hasSubstitute: c.substituteId != null, roles: splitRoles(c.role),
 })
 const contactList = () => [...db.contacts].sort((a, b) => svSort(a.name, b.name)).map(contactDto)
 
@@ -3423,9 +3423,10 @@ function substituteError(self, subId, byId) {
 function applyContact(c, b) {
   const name = cleanText(b.name) ?? fail('Kontaktpersonen måste ha ett namn.')
   if (name.length > 120) fail('Namnet får vara högst 120 tecken.')
-  const role = cleanText(b.role)
+  const role = Array.isArray(b.roles) ? joinRoles(b.roles) : joinRoles([b.role ?? ''])
   const organization = cleanText(b.organization)
-  if ((role?.length ?? 0) > 120 || (organization?.length ?? 0) > 120) fail(`${name}: roll och organisation får vara högst 120 tecken.`)
+  if ((role?.length ?? 0) > 120) fail(`${name}: rollerna får vara högst 120 tecken tillsammans.`)
+  if ((organization?.length ?? 0) > 120) fail(`${name}: organisationen får vara högst 120 tecken.`)
   const email = cleanText(b.email)
   if (email && !isEmail(email)) fail(`E-postadressen för ${name} ser inte rätt ut.`)
   const phone = cleanText(b.phone)
@@ -3501,7 +3502,7 @@ on('PUT', '/api/contacts/:id', (_, b, id) => {
   const before = { ...c, sub: subName(c.substituteId) }
   applyContact(c, b)
   const renamed = before.name !== c.name ? renameUses(before.name, c.name) : 0
-  let d = diff(['Namn', before.name, c.name], ['Roll', before.role, c.role], ['Organisation', before.organization, c.organization], ['E-post', before.email, c.email], ['Telefon', before.phone, c.phone], ['Ersättare', before.sub, subName(c.substituteId)])
+  let d = diff(['Namn', before.name, c.name], ['Roller', before.role, c.role], ['Organisation', before.organization, c.organization], ['E-post', before.email, c.email], ['Telefon', before.phone, c.phone], ['Ersättare', before.sub, subName(c.substituteId)])
   if (renamed) d += ` (namnet ändrades på ${places(renamed)} där kontaktpersonen används)`
   if (d) log(CONTACT, c.id, 'Ändrad', `Kontaktpersonen ${c.name} ändrades: ${d}`)
   return { contact: contactDto(c), renamed, message: renamed ? `Kontaktpersonen sparades. Namnet ändrades också på ${places(renamed)} där den används.` : null }

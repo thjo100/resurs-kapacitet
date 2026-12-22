@@ -8,9 +8,10 @@ namespace ResursKapacitet.Api.Endpoints;
 /// <summary>
 /// En kontaktperson från formuläret. HasSubstitute är kryssrutan "Har ersättare": false tar bort ersättaren,
 /// true kräver SubstituteId. Saknas HasSubstitute gäller SubstituteId som det skickas.
+/// Roles är rollerna var för sig (v1.37.3). Skickas Roles används de i stället för Role.
 /// </summary>
 public record ContactRequest(string? Name, string? Role = null, string? Organization = null, string? Email = null,
-    string? Phone = null, bool? HasSubstitute = null, int? SubstituteId = null);
+    string? Phone = null, bool? HasSubstitute = null, int? SubstituteId = null, List<string>? Roles = null);
 
 /// <summary>Lägg till flera namn på en gång (de som används i systemet men saknas i registret).</summary>
 public record ContactBulkRequest(List<string>? Names);
@@ -57,7 +58,7 @@ public static class ContactEndpoints
             if (Apply(contact, req, all) is { } error) return error;
 
             var renamed = oldName != contact.Name ? await Contacts.RenameUsesAsync(db, oldName, contact.Name) : 0;
-            var diff = ChangeLog.Diff(("Namn", oldName, contact.Name), ("Roll", before.Role, contact.Role),
+            var diff = ChangeLog.Diff(("Namn", oldName, contact.Name), ("Roller", before.Role, contact.Role),
                 ("Organisation", before.Organization, contact.Organization), ("E-post", before.Email, contact.Email),
                 ("Telefon", before.Phone, contact.Phone), ("Ersättare", oldSub, NameOf(contact.SubstituteId)));
             if (renamed > 0) diff += $" (namnet ändrades på {Contacts.Places(renamed)} där kontaktpersonen används)";
@@ -112,7 +113,8 @@ public static class ContactEndpoints
     {
         static IResult Bad(string msg, int status = 400) => Results.Problem(msg, statusCode: status);
 
-        var (error, v) = Contacts.Clean(req.Name, req.Role, req.Organization, req.Email, req.Phone);
+        var role = req.Roles is null ? req.Role : Contacts.JoinRoles(req.Roles);
+        var (error, v) = Contacts.Clean(req.Name, role, req.Organization, req.Email, req.Phone);
         if (error is not null) return Bad(error);
         if (all.Any(c => c.Id != contact.Id && Contacts.Key(c.Name) == Contacts.Key(v!.Name)))
             return Bad($"Det finns redan en kontaktperson som heter {v!.Name}.", 409);

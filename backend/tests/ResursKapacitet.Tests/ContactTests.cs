@@ -101,6 +101,32 @@ public class ContactTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task En_kontaktperson_kan_ha_flera_roller()
+    {
+        var c = await Planner();
+        var id = await Create(c, new { name = "Roll Rollsson", roles = new[] { " Systemutvecklare ", "Mjukvaruarkitekt", "systemutvecklare", "" } });
+        var created = await Contact(Anon(), id);
+        // Dubbletter och tomma tas bort. Texten fungerar också i förra versionen.
+        Assert.Equal("Systemutvecklare, Mjukvaruarkitekt", Str(created, "role"));
+        Assert.Equal(["Systemutvecklare", "Mjukvaruarkitekt"], created.GetProperty("roles").EnumerateArray().Select(x => x.GetString()).ToList());
+
+        // Den gamla formen med en text fungerar fortfarande.
+        await Send(c, HttpMethod.Put, $"/api/contacts/{id}", new { name = "Roll Rollsson", role = "Objektägare" });
+        Assert.Equal(["Objektägare"], (await Contact(Anon(), id)).GetProperty("roles").EnumerateArray().Select(x => x.GetString()).ToList());
+
+        // Inga roller alls.
+        await Send(c, HttpMethod.Put, $"/api/contacts/{id}", new { name = "Roll Rollsson", roles = Array.Empty<string>() });
+        Assert.Null(Str(await Contact(Anon(), id), "role"));
+
+        // Rollerna får vara högst 120 tecken tillsammans.
+        await Send(c, HttpMethod.Put, $"/api/contacts/{id}", new { name = "Roll Rollsson", roles = new[] { new string('a', 70), new string('b', 70) } },
+            HttpStatusCode.BadRequest);
+
+        var log = await Get(await Admin(), "/api/changes?entityType=Kontaktperson");
+        Assert.Contains(log.EnumerateArray(), x => (Str(x, "summary") ?? "").StartsWith("Kontaktpersonen Roll Rollsson ändrades: Roller"));
+    }
+
+    [Fact]
     public async Task Ersättaren_väljs_med_kryssrutan_och_kan_inte_gå_i_ring()
     {
         var c = await Planner();

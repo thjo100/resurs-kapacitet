@@ -31,6 +31,24 @@ export function substituteFor(index, name) {
   return c?.substituteId ? (index.byId.get(c.substituteId) ?? null) : null
 }
 
+/**
+ * En kontaktperson kan ha flera roller (v1.37.3). De sparas som en text med kommatecken mellan, samma regel som
+ * Contacts.SplitRoles i backend. Tomma och dubbletter (stora och små bokstäver räknas lika) tas bort.
+ */
+export function splitRoles(role) {
+  const seen = new Set()
+  return String(role ?? '')
+    .split(',')
+    .map((r) => r.trim().split(/\s+/).join(' '))
+    .filter((r) => r && !seen.has(r.toLowerCase()) && seen.add(r.toLowerCase()))
+}
+
+/** Rollerna som en text, eller null när det inte finns någon. */
+export const joinRoles = (roles) => splitRoles((roles ?? []).join(',')).join(', ') || null
+
+/** Alla roller som finns i registret, i bokstavsordning. Förslag när en roll skrivs in. */
+export const allRoles = (contacts = []) => splitRoles(contacts.map((c) => c.role ?? '').join(',')).sort((a, b) => a.localeCompare(b, 'sv'))
+
 /** "Förvaltningsledare · Ekonomi" */
 export const contactDetails = (c) => [c?.role, c?.organization].filter(Boolean).join(' · ')
 

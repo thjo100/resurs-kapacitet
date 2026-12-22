@@ -60,21 +60,13 @@ const nav = computed(() =>
       dotLabel: 'Nya säkerhetslarm',
       alarm: store.security.new > 0,
     },
-    { to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
-    { to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
-    { to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase', match: ['assignments', 'assignment'] },
-    { to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
-    { to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit', 'competency-plan'] },
-    {
-      to: '/applikationer',
-      name: 'applications',
-      label: 'Applikationer',
-      icon: 'layers',
-      match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
-    },
-    { to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
+    // Menyn är grupperad med rubriker (v1.37.3, förslag #18). De fyra första är också bottenmenyn i mobilen.
+    { group: 'Planering', to: '/planering', name: 'planning', label: 'Planering', icon: 'table' },
+    { group: 'Planering', to: '/backlogg', name: 'backlog', label: 'Backlogg', icon: 'inbox' },
+    { group: 'Planering', to: '/uppdrag', name: 'assignments', label: 'Uppdrag', icon: 'briefcase', match: ['assignments', 'assignment'] },
     // Planerad frånvaro (v1.32), för inloggade. Pricken visar frånvaro att godkänna och nya notiser.
     absencesEnabled.value && {
+      group: 'Planering',
       to: '/franvaro',
       name: 'absences',
       label: 'Frånvaro',
@@ -82,23 +74,37 @@ const nav = computed(() =>
       dot: (store.absenceInbox?.count ?? 0) > 0,
       dotLabel: 'Frånvaro att hantera',
     },
-    isCoordinator.value && { to: '/kompetensplaner', name: 'competency-plans', label: 'Kompetensplaner', icon: 'target' },
+    { group: 'Organisation', to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
+    { group: 'Organisation', to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit', 'competency-plan'] },
+    {
+      group: 'Organisation',
+      to: '/applikationer',
+      name: 'applications',
+      label: 'Applikationer',
+      icon: 'layers',
+      match: ['applications', 'application', 'application-new', 'application-edit', 'application-import'],
+    },
+    { group: 'Kompetens', to: '/kompetensmatris', name: 'competency', label: 'Kompetensmatris', icon: 'tree' },
+    isCoordinator.value && { group: 'Kompetens', to: '/kompetensplaner', name: 'competency-plans', label: 'Kompetensplaner', icon: 'target' },
     // Medarbetarsamtal (v1.28): för funktionschefer, admin (bara perioderna) och den som har ett samtal.
     store.me &&
       import.meta.env.VITE_DEMO !== 'true' &&
       (hasRole('Funktionschef') || hasRole('Admin') || store.conversationsMine > 0) && {
+        group: 'Kompetens',
         to: '/medarbetarsamtal',
         name: 'conversations',
         label: 'Medarbetarsamtal',
         icon: 'message',
         match: ['conversations', 'conversation', 'conversation-security'],
       },
-    { to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
-    store.me && { to: '/kom-igang', name: 'guide', label: 'Kom igång', icon: 'info' },
-    { to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
-    canEdit.value && { to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
+    { group: 'Övrigt', to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
+    store.me && { group: 'Övrigt', to: '/kom-igang', name: 'guide', label: 'Kom igång', icon: 'info' },
+    { group: 'Övrigt', to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
+    canEdit.value && { group: 'Övrigt', to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },
   ].filter(Boolean),
 )
+// Rubriken visas före den första länken i varje grupp.
+const firstInGroup = (list, i) => !!list[i].group && list[i].group !== list[i - 1]?.group
 const bottomNav = computed(() => nav.value.slice(0, 4))
 const moreOpen = ref(false)
 const userMenu = ref(false)
@@ -313,18 +319,14 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
           <Icon :name="store.ui.sidebarPinned ? 'panel-left' : 'pin'" :size="16" />
         </button>
       </div>
-      <RouterLink
-        v-for="item in nav"
-        :key="item.to"
-        :to="item.to"
-        class="nav-item"
-        :class="{ active: isActive(item) }"
-        :title="item.label"
-      >
-        <Icon :name="item.icon" />
-        <span class="label">{{ item.label }}</span>
-        <span v-if="item.dot" class="dot" :aria-label="item.dotLabel ?? 'Nyheter finns'" />
-      </RouterLink>
+      <template v-for="(item, i) in nav" :key="item.to">
+        <div v-if="firstInGroup(nav, i)" class="nav-group" aria-hidden="true"><span class="label">{{ item.group }}</span></div>
+        <RouterLink :to="item.to" class="nav-item" :class="{ active: isActive(item) }" :title="item.label">
+          <Icon :name="item.icon" />
+          <span class="label">{{ item.label }}</span>
+          <span v-if="item.dot" class="dot" :aria-label="item.dotLabel ?? 'Nyheter finns'" />
+        </RouterLink>
+      </template>
       <div class="spacer" />
       <div class="side-foot">
         <span class="faint xs" :title="store.version?.commit ? `Commit ${store.version.commit}` : ''">
@@ -361,10 +363,13 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
 
     <Modal v-if="moreOpen" title="Mer" @close="moreOpen = false">
       <div class="more-list">
-        <RouterLink v-for="item in nav.slice(4)" :key="item.to" :to="item.to" class="menu-item" @click="moreOpen = false">
-          <Icon :name="item.icon" :size="18" /> {{ item.label }}
-          <span v-if="item.dot" class="dot" />
-        </RouterLink>
+        <template v-for="(item, i) in nav.slice(4)" :key="item.to">
+          <div v-if="firstInGroup(nav.slice(4), i)" class="more-group">{{ item.group }}</div>
+          <RouterLink :to="item.to" class="menu-item" @click="moreOpen = false">
+            <Icon :name="item.icon" :size="18" /> {{ item.label }}
+            <span v-if="item.dot" class="dot" />
+          </RouterLink>
+        </template>
         <button class="menu-item" @click="openFeedback"><Icon name="lightbulb" :size="18" /> Ge förslag</button>
         <button class="menu-item" @click="toggleTheme">
           <Icon :name="store.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
@@ -597,8 +602,13 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
   padding: var(--sp-3) var(--sp-2);
   background: var(--surface);
   border-right: 1px solid var(--border);
+  /* Med rubrikerna (v1.37.3) kan menyn bli högre än fönstret. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .nav-item {
+  flex: none;
   position: relative;
   display: flex;
   align-items: center;
@@ -630,6 +640,36 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
+}
+/* Rubrik för en grupp i menyn (v1.37.3). I den indragna menyn blir den en tunn linje. */
+.nav-group {
+  flex: none;
+  position: relative;
+  height: 26px;
+  margin-top: var(--sp-2);
+  padding: 8px 12px 0;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.shell.rail .sidebar:not(:hover):not(:has(:focus-visible)) .nav-group::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 50%;
+  border-top: 1px solid var(--border);
+}
+.more-group {
+  padding: var(--sp-3) 12px 4px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 .dot {
   width: 8px;
@@ -704,7 +744,7 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
 .shell.rail .sidebar {
   z-index: 40;
   width: 64px;
-  overflow: hidden;
+  overflow-x: hidden;
   transition:
     width var(--dur-2) var(--ease-out),
     box-shadow var(--dur-2) var(--ease-out);
