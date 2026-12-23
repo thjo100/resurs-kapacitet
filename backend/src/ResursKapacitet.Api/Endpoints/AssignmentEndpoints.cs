@@ -133,7 +133,7 @@ public static class AssignmentEndpoints
                 rank = await db.Assignments.CountAsync(x => x.Status == AssignmentStatus.Backlogg &&
                     (x.Priority < a.Priority || (x.Priority == a.Priority && x.Id < a.Id))) + 1;
 
-            var changes = await db.ChangeLog.AsNoTracking()
+            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await db.ChangeLog.AsNoTracking()
                 .Where(c => c.AssignmentId == id || (c.EntityType == "Uppdrag" && c.EntityId == id))
                 .OrderByDescending(c => c.Id).Take(8)
                 .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
@@ -147,7 +147,7 @@ public static class AssignmentEndpoints
                 a.EstimatedHours, months.Sum(m => m.Hours), monthTotals.Sum(), a.StartDate, a.EndDate, a.Requester,
                 a.Responsible, a.Description, a.CreatedAt, TimeCodes.Dtos(a.TimeCodes), apps, people, involved, y,
                 monthTotals, a.UpgradeOptionId, await Lifecycles.UpgradeNameAsync(db, a.UpgradeOptionId), changes, planner,
-                await PageEndpoints.LastEditAsync(db, "Uppdrag", a.Id), TimeCodes.Inherited(a),
+                await PageEndpoints.LastEditAsync(db, user, "Uppdrag", a.Id), TimeCodes.Inherited(a),
                 await SkillNeeds.ForAssignmentAsync(db, a.Id)));
         });
 

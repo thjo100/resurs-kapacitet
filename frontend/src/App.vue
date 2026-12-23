@@ -97,7 +97,8 @@ const nav = computed(() =>
         icon: 'message',
         match: ['conversations', 'conversation', 'conversation-security'],
       },
-    { group: 'Övrigt', to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
+    // Ändringsloggen är bara för inloggade (v1.39.2).
+    store.me && { group: 'Övrigt', to: '/andringar', name: 'changes', label: 'Ändringslogg', icon: 'clock' },
     store.me && { group: 'Övrigt', to: '/kom-igang', name: 'guide', label: 'Kom igång', icon: 'info' },
     { group: 'Övrigt', to: '/nyheter', name: 'news', label: 'Nyheter', icon: 'sparkles', dot: unseenReleases.value.length > 0 },
     canEdit.value && { group: 'Övrigt', to: '/admin', name: 'admin', label: 'Admin', icon: 'settings', dot: store.feedbackNew > 0, dotLabel: 'Nya förslag finns' },

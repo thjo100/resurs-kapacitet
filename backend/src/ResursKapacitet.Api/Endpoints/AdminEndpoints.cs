@@ -356,6 +356,7 @@ public static class AdminEndpoints
         app.MapGet("/api/changes", async (AppDbContext db, ClaimsPrincipal principal, int? take, long? before, string? entityType,
             int? resourceId, int? assignmentId, string? q, string? user) =>
         {
+            if (!ChangeLog.CanRead(principal)) return Results.Ok(Array.Empty<ChangeDto>());
             // Rader om kompetensplaner visas bara för samordnare, admin och personen själv (v1.20).
             var query = await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             if (before is { } b) query = query.Where(c => c.Id < b);
@@ -379,7 +380,12 @@ public static class AdminEndpoints
         // Lätt anrop för att se om något har ändrats sedan sidan laddades (används för "Ny data finns").
         app.MapGet("/api/changes/latest", async (AppDbContext db, ClaimsPrincipal principal) =>
         {
-            var latest = await (await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal)).OrderByDescending(c => c.Id)
+            var visible = await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
+            // Den som inte är inloggad får bara veta att något har ändrats, inte vem eller vad.
+            if (!ChangeLog.CanRead(principal))
+                return Results.Ok(await visible.OrderByDescending(c => c.Id)
+                    .Select(c => new { c.Id, c.Timestamp, c.EntityType }).FirstOrDefaultAsync());
+            var latest = await visible.OrderByDescending(c => c.Id)
                 .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();
             return Results.Ok(latest);
         });

@@ -9,6 +9,12 @@ public static class ChangeLog
     public static readonly string[] MonthNames =
         ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"];
 
+    /// <summary>
+    /// Ändringsloggen (Senaste ändringar, Ändringslogg och "Ändrades senast av") visas bara för inloggade (v1.39.2).
+    /// Raderna innehåller namn och detaljer som inte ska synas för den som inte är inloggad.
+    /// </summary>
+    public static bool CanRead(ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true;
+
     /// <summary>Lägger till en rad i ändringsloggen (sparas vid nästa SaveChanges).</summary>
     public static void Log(this AppDbContext db, ClaimsPrincipal user, string entityType, int? entityId,
         string action, string summary, object? details = null, int? resourceId = null, int? assignmentId = null) =>

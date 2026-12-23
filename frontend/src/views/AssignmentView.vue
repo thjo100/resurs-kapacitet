@@ -381,7 +381,7 @@ function removed() {
             </div>
           </section>
 
-          <section class="card">
+          <section v-if="store.me" class="card">
             <header class="card-head">
               <h2>Senaste ändringar</h2>
               <span class="spacer" />

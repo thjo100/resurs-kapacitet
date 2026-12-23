@@ -89,7 +89,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Applikationsregister** med teknikfält, tidkoder, kontaktpersoner med ersättare och flera roller, och livscykel från
   [endoflife.date](https://endoflife.date) (*Se över värden*).
 - **Sök** över allt: personer, team, uppdrag, applikationer, kompetenser, områden och kurser.
-- **Ändringslogg** som visar vem som ändrade vad och när.
+- **Ändringslogg** som visar vem som ändrade vad och när (bara för inloggade).
 
 ### Lärande: kompetensmatris och kompetensplaner
 

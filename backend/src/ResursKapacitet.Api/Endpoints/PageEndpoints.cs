@@ -120,8 +120,8 @@ public static class PageEndpoints
             : resources.Where(r => string.Equals(r.Name.Trim(), team.Lead.Trim(), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(r => r.TeamId == team.Id).ThenByDescending(r => r.IsActive).FirstOrDefault();
 
-    internal static async Task<LastEditDto?> LastEditAsync(AppDbContext db, string entityType, int id) =>
-        await db.ChangeLog.AsNoTracking().Where(c => c.EntityType == entityType && c.EntityId == id)
+    internal static async Task<LastEditDto?> LastEditAsync(AppDbContext db, ClaimsPrincipal user, string entityType, int id) =>
+        !ChangeLog.CanRead(user) ? null : await db.ChangeLog.AsNoTracking().Where(c => c.EntityType == entityType && c.EntityId == id)
             .OrderByDescending(c => c.Id).Select(c => new LastEditDto(c.User, c.Timestamp)).FirstOrDefaultAsync();
 
     /// <summary>Id som en adress pekar på: nuvarande adress, en gammal adress (alias) eller ett id.</summary>
@@ -253,7 +253,7 @@ public static class PageEndpoints
                     focus.GetValueOrDefault(r.Id) ?? [], r.StartDate, r.EndDate)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
-                assignments, IsPlanner(user), await LastEditAsync(db, "Teamsida", team.Id), apps, tech, skills));
+                assignments, IsPlanner(user), await LastEditAsync(db, user, "Teamsida", team.Id), apps, tech, skills));
         });
 
         // Teamsidan: grunduppgifter, adress, texter, länkar och vad som visas. Planerare och admin.
@@ -434,7 +434,7 @@ public static class PageEndpoints
                 .Select(o => new PersonAbsenceDto(o.Year, o.Month, o.Hours, o.Reason)).ToList();
 
             List<ChangeDto>? changes = null;
-            if (Show(PersonPages.Changes))
+            if (Show(PersonPages.Changes) && ChangeLog.CanRead(user))
                 changes = await (await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
                     .Where(c => c.ResourceId == r.Id).OrderByDescending(c => c.Id).Take(6)
                     .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
@@ -470,7 +470,7 @@ public static class PageEndpoints
                 Show(PersonPages.Occupancy) ? yearLoad.AllocatedOf(r.Id) : null,
                 Show(PersonPages.Occupancy) ? yearLoad.CapacityOf(r.Id) : null,
                 Show(PersonPages.Occupancy) ? absences : [],
-                changes, suggested, await LastEditAsync(db, "Personsida", r.Id),
+                changes, suggested, await LastEditAsync(db, user, "Personsida", r.Id),
                 r.Links.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new TeamLinkDto(l.Id, l.Label, l.Url)).ToList(),
                 Employment.PercentOn(r.EmploymentPercent, r.EmploymentPeriods, DateOnly.FromDateTime(now)),
                 // Anteckningen (t.ex. föräldraledig) visas bara för personen själv, admin och planerare.
