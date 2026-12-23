@@ -14,15 +14,24 @@ const props = defineProps({
   note: { type: Object, required: true },
   teams: { type: Array, default: () => [] },
   employeeCount: { type: Number, default: 0 },
+  /** Alla som infon kan gå till (v1.39.1), med lag och om de har konto. */
+  employees: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['close', 'saved', 'removed'])
 
 const form = reactive({ ...props.note, teamIds: [...(props.note.teamIds ?? [])] })
 const busy = ref(false)
 const preview = ref(false)
+const reached = computed(() => props.employees.filter((e) => !form.teamIds.length || form.teamIds.includes(e.teamId)))
 const recipients = computed(() =>
-  form.teamIds.length ? props.teams.filter((t) => form.teamIds.includes(t.id)).reduce((s, t) => s + t.count, 0) : props.employeeCount,
+  props.employees.length
+    ? reached.value.length
+    : form.teamIds.length
+      ? props.teams.filter((t) => form.teamIds.includes(t.id)).reduce((s, t) => s + t.count, 0)
+      : props.employeeCount,
 )
+const withoutAccount = computed(() => reached.value.filter((e) => !e.hasAccount))
+const showWho = ref(false)
 
 async function uploadImage(file) {
   if (file.size > 3 * 1024 * 1024) {
@@ -100,7 +109,23 @@ async function remove() {
           <input v-model="form.teamIds" type="checkbox" :value="t.id" /> {{ t.name }} ({{ t.count }})
         </label>
       </fieldset>
-      <p class="muted small to">Går till {{ recipients }} {{ form.teamIds.length ? 'medarbetare i valda team' : 'medarbetare, alla där du är satt som chef' }}.</p>
+      <div class="who small">
+        <p class="muted to">
+          Går till {{ recipients }} {{ form.teamIds.length ? 'medarbetare i valda team' : 'medarbetare, alla där du är satt som chef' }}.
+          <button v-if="reached.length" type="button" class="link-btn" :aria-expanded="showWho" @click="showWho = !showWho">
+            {{ showWho ? 'Dölj vilka' : 'Visa vilka' }}
+          </button>
+        </p>
+        <p v-if="showWho" class="names">
+          <template v-for="(e, i) in reached" :key="e.resourceId">
+            <RouterLink :to="`/person/${e.slug}`" target="_blank">{{ e.name }}</RouterLink><span v-if="!e.hasAccount" class="faint"> (saknar konto)</span><span v-if="i < reached.length - 1">, </span>
+          </template>
+        </p>
+        <p v-if="withoutAccount.length" class="faint to">
+          {{ withoutAccount.length }} saknar konto som är kopplat till personen och ser inte infon förrän de har det.
+        </p>
+        <p class="faint to">Saknas någon? Chefen väljs på varje personsida under Fakta › Chef.</p>
+      </div>
       <label class="checkbox ack">
         <input v-model="form.requireAck" type="checkbox" />
         <span><b>Be om bekräftelse</b> <span class="muted">Medarbetarna får knappen Jag har läst, och du ser vilka som läst.</span></span>
@@ -207,6 +232,15 @@ async function remove() {
 }
 .to {
   margin: 0;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.names {
+  margin: 0;
+  line-height: 1.7;
 }
 .ack {
   background: var(--surface-2);

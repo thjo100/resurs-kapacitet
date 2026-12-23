@@ -221,6 +221,22 @@ public static class AdminEndpoints
             if (await Sso.LinkAsync(db, target, source, user) is { } error) return Results.Problem(error, statusCode: 400);
             await AccountChanges.RecordAsync(db, target, user, AccountChanges.SsoLinked);
             await db.SaveChangesAsync();
+            // Det som pekar på SSO-kontot flyttar med till det befintliga kontot (v1.39.1): chef på personsidor, teamledare
+            // och info från chefen. Annars pekar de kvar på ett inaktivt konto. Samtal får den nya chefen först när
+            // medarbetaren godkänner, som när chefen byts på personsidan.
+            var managed = await db.Resources.Where(r => r.ManagerUserId == source.Id).ToListAsync();
+            foreach (var r in managed)
+                if (await ConversationEndpoints.SetManagerAsync(r, target.Id, db, user, http, alerts) is { } managerError)
+                    db.Log(user, "Resurs", r.Id, "Ändrad", $"Chef för {r.Name} kunde inte flyttas till {target.DisplayName}: {managerError}",
+                        resourceId: r.Id);
+            foreach (var t in await db.Teams.Where(t => t.LeadUserId == source.Id).ToListAsync())
+            {
+                t.LeadUserId = target.Id;
+                db.Log(user, "Team", t.Id, "Ändrad", $"Teamledarens konto för {t.Name} flyttades till {target.DisplayName} ({target.UserName})");
+            }
+            foreach (var n in await db.ManagerNotes.Where(n => n.AuthorUserId == source.Id).ToListAsync()) n.AuthorUserId = target.Id;
+            foreach (var i in await db.ManagerNoteImages.Where(i => i.AuthorUserId == source.Id).ToListAsync()) i.AuthorUserId = target.Id;
+            await db.SaveChangesAsync();
             await AccountChanges.AlertAsync(db, alerts, target, user, AccountChanges.SsoLinked, http);
             return Results.Ok(ToDto(target));
         });
