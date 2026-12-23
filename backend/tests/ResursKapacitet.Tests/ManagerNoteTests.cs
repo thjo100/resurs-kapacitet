@@ -223,6 +223,27 @@ public class ManagerNoteTests(ApiFactory factory) : PlanTestBase(factory), IClas
     }
 
     [Fact]
+    public async Task Konton_med_samma_namn_skiljs_at_och_mottagarna_listas()
+    {
+        // v1.39.1: ett adminkonto och ett chefskonto med samma namn gick inte att skilja åt i Chef-listan.
+        await Setup();
+        await Read(await (await Admin()).PostAsJsonAsync("/api/users", new
+        {
+            userName = "maria.admin", displayName = "maria", role = "Admin", password = "hemligt", mustChangePassword = false,
+            extraRoles = new[] { "Funktionschef" },
+        }));
+        var manager = await Read(await (await Admin()).GetAsync("/api/people/kalle-anka/manager"));
+        var names = manager.GetProperty("candidates").EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToList();
+        Assert.Contains("maria (maria)", names);
+        Assert.Contains("maria (maria.admin)", names);
+        Assert.Equal("maria (maria)", manager.GetProperty("managerName").GetString());
+
+        var authored = await Read(await (await Maria()).GetAsync("/api/info/authored"));
+        var employees = authored.GetProperty("employees").EnumerateArray().Select(e => e.GetProperty("name").GetString()).ToList();
+        Assert.Equal(["Erik Lindqvist", "Kalle Anka"], employees);
+    }
+
+    [Fact]
     public void Bilder_utan_uppladdad_adress_tas_bort()
     {
         Assert.Equal("<p>a</p>", RichText.Sanitize("<p>a</p><img src=\"/api/info/images/x\">", allowImages: true));

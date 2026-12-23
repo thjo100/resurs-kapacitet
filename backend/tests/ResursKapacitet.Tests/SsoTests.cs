@@ -202,6 +202,32 @@ public class SsoTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Ihopkoppling_flyttar_chefsvalet_till_det_befintliga_kontot()
+    {
+        // v1.39.1: personer som hade SSO-kontot som chef ska inte peka kvar på ett inaktivt konto.
+        var c = await Admin();
+        var old = await Read(await c.PostAsJsonAsync("/api/users", new
+        {
+            userName = "doris.chef", displayName = "Doris", role = "Lasare", password = "lösenord1", extraRoles = new[] { "Funktionschef" },
+        }));
+        var oldId = old.GetProperty("id").GetInt32();
+        var id = Person("doris.d@example.se", true, "resurs-lasare");
+        var sso = (await WithDb(db => Sso.SignInAsync(db, id, Groups))).User!;
+        await WithDb(async db =>
+        {
+            var kalle = await db.Resources.FirstAsync(r => r.Slug == "kalle-anka");
+            kalle.ManagerUserId = sso.Id;
+            return await db.SaveChangesAsync();
+        });
+
+        await Read(await c.PostAsJsonAsync($"/api/users/{oldId}/sso-link", new { ssoUserId = sso.Id }));
+
+        var manager = await Read(await c.GetAsync("/api/people/kalle-anka/manager"));
+        Assert.Equal(oldId, manager.GetProperty("managerUserId").GetInt32());
+        Assert.True(manager.GetProperty("managerActive").GetBoolean());
+    }
+
+    [Fact]
     public async Task Admin_kopplar_ihop_ett_befintligt_konto_med_ett_sso_konto()
     {
         var c = await Admin();

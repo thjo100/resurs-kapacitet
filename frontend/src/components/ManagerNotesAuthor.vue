@@ -134,7 +134,7 @@ async function saved() {
       </Expander>
     </div>
 
-    <ManagerNoteDialog v-if="edit" :note="edit" :teams="data.teams" :employee-count="data.employeeCount" @close="edit = null" @saved="saved" @removed="saved" />
+    <ManagerNoteDialog v-if="edit" :note="edit" :teams="data.teams" :employee-count="data.employeeCount" :employees="data.employees ?? []" @close="edit = null" @saved="saved" @removed="saved" />
   </section>
 </template>
 

@@ -38,3 +38,12 @@ Nya tabeller, bara tillägg (bakåtkompatibelt): `ManagerNotes` (författare, ru
 - Påminnelse till dem som inte bekräftat, och notis när ny info kommer.
 - Info till *alla i appen* (läsningen *Mottagarnivå* med alla). Kan läggas till för admin om det behövs.
 - Underrubrik i redigeraren (läsningen *Rubriknivåer i texten*).
+
+## v1.39.1: lättare att välja rätt chef
+
+Thomas såg "Går till 1 medarbetare" fast han valt chef på över 20 personer. Orsaken var att fel konto var valt: adminkontot och chefskontot hade samma namn i Chef-listan. Rättat:
+
+- Chef-listan visar användarnamnet när två konton heter likadant, och ändringsloggen skriver alltid "Namn (användarnamn)" när chefen byts.
+- Ny info har *Visa vilka* med mottagarnas namn, och säger hur många som saknar konto.
+- Kopplar admin ihop ett konto med ett SSO-konto flyttar chefsvalet, teamledarkontot och infon med till det kopplade kontot.
+- Pekar chefen på ett inaktivt konto, eller ett konto utan Funktionschef, står det på personsidan.

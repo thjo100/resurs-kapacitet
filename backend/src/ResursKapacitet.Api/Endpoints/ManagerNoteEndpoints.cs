@@ -27,7 +27,11 @@ public record ManagerNoteAuthoredDto(int Id, string Title, string BodyHtml, Mana
 public record ManagerNoteTeamDto(int Id, string Name, int Count);
 
 /// <summary>Chefens vy: egna infon (aktuella, schemalagda och tidigare) och medarbetarna per team.</summary>
-public record ManagerNotesAuthoredDto(List<ManagerNoteAuthoredDto> Notes, int EmployeeCount, List<ManagerNoteTeamDto> Teams);
+/// <summary>Employees (v1.39.1): alla som infon kan gå till, så att Ny info kan visa vilka det är.</summary>
+public record ManagerNotesAuthoredDto(List<ManagerNoteAuthoredDto> Notes, int EmployeeCount, List<ManagerNoteTeamDto> Teams,
+    List<ManagerNoteEmployeeDto>? Employees = null);
+
+public record ManagerNoteEmployeeDto(int ResourceId, string Name, string Slug, int? TeamId, bool HasAccount);
 
 /// <summary>Info från funktionschefen överst på Översikt (v1.38). Se docs/plan-info-fran-chefen.md.</summary>
 public static class ManagerNoteEndpoints
@@ -98,7 +102,8 @@ public static class ManagerNoteEndpoints
                 .Concat(notes.Where(n => n.EndDate < today).OrderByDescending(n => n.EndDate).ThenByDescending(n => n.Id));
             var teams = employees.Where(e => e.TeamId != null).GroupBy(e => e.TeamId!.Value)
                 .Select(x => new ManagerNoteTeamDto(x.Key, x.First().Team?.Name ?? "", x.Count())).OrderBy(t => t.Name).ToList();
-            return Results.Ok(new ManagerNotesAuthoredDto(ordered.Select(Dto).ToList(), employees.Count, teams));
+            var list = employees.Select(e => new ManagerNoteEmployeeDto(e.Id, e.Name, e.Slug ?? "", e.TeamId, accountOf.ContainsKey(e.Id))).ToList();
+            return Results.Ok(new ManagerNotesAuthoredDto(ordered.Select(Dto).ToList(), employees.Count, teams, list));
         }).RequireAuthorization("Funktionschef");
 
         g.MapPost("/", async (ManagerNoteRequest req, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
