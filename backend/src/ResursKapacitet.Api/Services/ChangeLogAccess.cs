@@ -1,0 +1,73 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using ResursKapacitet.Api.Data;
+using ResursKapacitet.Api.Endpoints;
+
+namespace ResursKapacitet.Api.Services;
+
+/// <summary>
+/// Vilka rader i ändringsloggen den inloggade får se (v1.39.4). Samma regler gäller överallt där loggen lämnas ut:
+/// Senaste ändringar på Översikt, Ändringslogg, sidorna för uppdrag, applikationer och personer och "Ändrades senast av".
+/// En rad visas bara om man får se det raden handlar om.
+/// </summary>
+public static class ChangeLogAccess
+{
+    /// <summary>Rader om sådant som bara admin når: konton, inställningar och mallarna för checklistor.</summary>
+    public static readonly string[] AdminOnly = ["Användare", "Inställningar", Onboarding.TemplateEntityType];
+
+    public static async Task<IQueryable<ChangeLogEntry>> VisibleAsync(IQueryable<ChangeLogEntry> query, AppDbContext db,
+        ClaimsPrincipal user)
+    {
+        // Utan inloggning visas ingenting (v1.39.2).
+        if (!ChangeLog.CanRead(user)) return query.Where(_ => false);
+
+        // Kompetensplaner (samordnare, admin och personen) och checklistor (den som får se checklistan).
+        query = await CompetencyPlans.VisibleAsync(query, db, user);
+
+        var uid = user.UserId();
+        var name = user.DisplayName();
+
+        // Info från chefen: bara chefen som skrev den, inte heller admin (som inte ser infon). Mottagarna ser infon på Översikt.
+        // En borttagen info finns inte kvar, så då räcker det att raden är skriven av den inloggade.
+        var allNotes = await db.ManagerNotes.AsNoTracking().Select(n => new { n.Id, n.AuthorUserId }).ToListAsync();
+        var mine = allNotes.Where(n => n.AuthorUserId == uid).Select(n => n.Id).ToList();
+        var existing = allNotes.Select(n => n.Id).ToList();
+        query = query.Where(c => c.EntityType != ManagerNotes.EntityType || (c.EntityId != null &&
+            (mine.Contains(c.EntityId.Value) || (!existing.Contains(c.EntityId.Value) && c.User == name))));
+
+        if (user.IsInRole(nameof(UserRole.Admin))) return query;
+
+        var own = uid is { } id
+            ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.ResourceId).FirstOrDefaultAsync()
+            : null;
+        var planner = PageEndpoints.IsPlanner(user);
+
+        query = query.Where(c => !AdminOnly.Contains(c.EntityType));
+
+        // Förslag: admin hanterar dem, övriga ser bara sina egna (som under Mina förslag).
+        var feedback = uid is { } fu ? await db.Feedback.AsNoTracking().Where(f => f.UserId == fu).Select(f => f.Id).ToListAsync() : [];
+        query = query.Where(c => c.EntityType != "Förslag" || (c.EntityId != null && feedback.Contains(c.EntityId.Value)));
+
+        if (!planner)
+        {
+            // Frånvaro för en person: bara de som ser detaljerna (personen, teamledaren, chefen, planerare och admin).
+            var leads = await Absences.LeadUsersAsync(db);
+            var absenceIds = (await db.Resources.AsNoTracking().Select(r => new { r.Id, r.TeamId, r.ManagerUserId }).ToListAsync())
+                .Where(r => r.Id == own || (uid is { } au && (r.ManagerUserId == au ||
+                    (r.TeamId is { } tid && leads.GetValueOrDefault(tid) == au))))
+                .Select(r => r.Id).ToList();
+            query = query.Where(c => c.EntityType != Absences.EntityType || c.ResourceId == null ||
+                absenceIds.Contains(c.ResourceId.Value));
+
+            // Den som har dolt Ändringar på sin personsida: raderna om personen syns bara för personen, planerare och admin.
+            var hidden = (await db.Resources.AsNoTracking().Where(r => r.HiddenSections != null)
+                    .Select(r => new { r.Id, r.HiddenSections }).ToListAsync())
+                .Where(r => r.Id != own && Sections.Parse(r.HiddenSections, PersonPages.Sections).Contains(PersonPages.Changes))
+                .Select(r => r.Id).ToList();
+            if (hidden.Count > 0)
+                query = query.Where(c => c.ResourceId == null || !hidden.Contains(c.ResourceId.Value));
+        }
+
+        return query;
+    }
+}

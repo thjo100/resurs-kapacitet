@@ -121,7 +121,8 @@ public static class PageEndpoints
                 .OrderByDescending(r => r.TeamId == team.Id).ThenByDescending(r => r.IsActive).FirstOrDefault();
 
     internal static async Task<LastEditDto?> LastEditAsync(AppDbContext db, ClaimsPrincipal user, string entityType, int id) =>
-        !ChangeLog.CanRead(user) ? null : await db.ChangeLog.AsNoTracking().Where(c => c.EntityType == entityType && c.EntityId == id)
+        !ChangeLog.CanRead(user) ? null : await (await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
+            .Where(c => c.EntityType == entityType && c.EntityId == id)
             .OrderByDescending(c => c.Id).Select(c => new LastEditDto(c.User, c.Timestamp)).FirstOrDefaultAsync();
 
     /// <summary>Id som en adress pekar på: nuvarande adress, en gammal adress (alias) eller ett id.</summary>
@@ -435,7 +436,7 @@ public static class PageEndpoints
 
             List<ChangeDto>? changes = null;
             if (Show(PersonPages.Changes) && ChangeLog.CanRead(user))
-                changes = await (await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
+                changes = await (await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
                     .Where(c => c.ResourceId == r.Id).OrderByDescending(c => c.Id).Take(6)
                     .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
                         c.ResourceId, c.AssignmentId)).ToListAsync();

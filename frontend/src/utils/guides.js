@@ -123,7 +123,7 @@ export const GUIDES = [
       {
         title: 'Se vem som ändrade vad',
         who: ['alla'],
-        text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt och på sidorna för uppdrag, applikationer och personer. Allt det syns bara för den som är inloggad.',
+        text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt och på sidorna för uppdrag, applikationer och personer. Allt det syns bara för den som är inloggad, och du ser bara ändringar om sådant du har behörighet till.',
         link: { to: '/andringar', label: 'Öppna Ändringslogg' },
       },
       {

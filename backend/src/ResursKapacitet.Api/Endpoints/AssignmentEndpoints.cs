@@ -133,7 +133,7 @@ public static class AssignmentEndpoints
                 rank = await db.Assignments.CountAsync(x => x.Status == AssignmentStatus.Backlogg &&
                     (x.Priority < a.Priority || (x.Priority == a.Priority && x.Id < a.Id))) + 1;
 
-            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await db.ChangeLog.AsNoTracking()
+            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await (await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
                 .Where(c => c.AssignmentId == id || (c.EntityType == "Uppdrag" && c.EntityId == id))
                 .OrderByDescending(c => c.Id).Take(8)
                 .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,

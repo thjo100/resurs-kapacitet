@@ -81,11 +81,14 @@ public class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains(list.EnumerateArray(), f => f.GetProperty("id").GetInt32() == mine.GetProperty("id").GetInt32());
         Assert.DoesNotContain(list.EnumerateArray(), f => f.GetProperty("id").GetInt32() == anon.GetProperty("id").GetInt32());
 
-        // Ändringsloggen visar vem som lämnade förslaget, men bara för inloggade (v1.39.2).
+        // Ändringsloggen visar vem som lämnade förslaget: admin ser alla, andra bara sina egna (v1.39.4), utloggade inga.
         Assert.Empty((await Get(Anon(), "/api/changes?entityType=Förslag")).EnumerateArray());
-        var changes = await Get(member, "/api/changes?entityType=Förslag");
+        var changes = await Get(await Admin(), "/api/changes?entityType=Förslag");
         Assert.Contains(changes.EnumerateArray(), c => Str(c, "summary") == "Nytt förslag (Fel): Knappen syns inte" && Str(c, "user") == "Besökare");
         Assert.Contains(changes.EnumerateArray(), c => Str(c, "summary") == "Nytt förslag (Ny funktion): Exportera till PDF" && Str(c, "user") == "Kalle Anka");
+        var own = await Get(member, "/api/changes?entityType=Förslag");
+        Assert.Contains(own.EnumerateArray(), c => Str(c, "summary") == "Nytt förslag (Ny funktion): Exportera till PDF");
+        Assert.DoesNotContain(own.EnumerateArray(), c => Str(c, "user") == "Besökare");
     }
 
     [Fact]

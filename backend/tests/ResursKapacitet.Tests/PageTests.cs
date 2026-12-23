@@ -268,6 +268,43 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Ändringsloggen_visar_bara_det_man_får_se()
+    {
+        var admin = await Admin();
+        var planner = await Login("planerare", "planerare");
+        var kalle = await Login("kalle", "kalle");
+        async Task<List<string>> Summaries(HttpClient c, string query) =>
+            (await Get(c, $"/api/changes?take=500&{query}")).EnumerateArray().Select(e => e.GetProperty("summary").GetString()!).ToList();
+
+        // Konton och inställningar är bara för admin.
+        var created = await admin.PostAsJsonAsync("/api/users",
+            new { userName = "loggtest", displayName = "Logg Test", role = "Lasare", password = "hemligt", mustChangePassword = false });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        Assert.Contains(await Summaries(admin, "entityType=Användare"), s => s.Contains("Logg Test"));
+        Assert.Empty(await Summaries(planner, "entityType=Användare"));
+        Assert.Empty(await Summaries(kalle, "entityType=Användare"));
+
+        // Frånvaro syns bara för personen, teamledaren, chefen, planerare och admin.
+        var saraId = await ResourceId(admin, "Sara Nilsson");
+        (await admin.PostAsJsonAsync("/api/absences", new { resourceId = saraId, kind = "Semester", startDate = "2028-03-06", endDate = "2028-03-07" }))
+            .EnsureSuccessStatusCode();
+        Assert.Contains(await Summaries(planner, $"entityType=Frånvaro&resourceId={saraId}"), s => s.Contains("2028") || s.Contains("mar"));
+        Assert.Empty(await Summaries(kalle, $"entityType=Frånvaro&resourceId={saraId}"));
+
+        // Har personen dolt Ändringar på sin sida syns raderna om personen inte för andra än personen, planerare och admin.
+        var id = await ResourceId(admin, "Mohammed Ali");
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await admin.PutAsJsonAsync($"/api/people/{id}/profile", Profile("Dolda ändringar", hidden: ["andringar"]))).StatusCode);
+        Assert.NotEmpty(await Summaries(admin, $"resourceId={id}"));
+        Assert.NotEmpty(await Summaries(planner, $"resourceId={id}"));
+        Assert.Empty(await Summaries(kalle, $"resourceId={id}"));
+        Assert.Equal(JsonValueKind.Null, (await Get(kalle, "/api/people/mohammed-ali")).GetProperty("lastEdit").ValueKind);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await admin.PutAsJsonAsync($"/api/people/{id}/profile", Profile("Synliga ändringar"))).StatusCode);
+        Assert.NotEmpty(await Summaries(kalle, $"resourceId={id}"));
+    }
+
+    [Fact]
     public async Task Egna_länkar_sparas_valideras_och_lämnas_orörda_när_de_saknas()
     {
         var admin = await Admin();
