@@ -5339,6 +5339,14 @@ function seed(year) {
   ]
   // Teammedlem som får redigera sin egen sida.
   d.users.push({ id: id('users'), userName: 'kalle', displayName: 'Kalle Anka', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'kalle', createdAt: t, lastLoginAt: null, resourceId: kalle.id })
+  // Teamledaren anna (v1.40): ser sitt team på Översikt och kan anpassa startsidan.
+  const annaRes = d.resources.find((r) => r.name === 'Anna Svensson')
+  if (annaRes) {
+    const u = { id: id('users'), userName: 'anna', displayName: 'Anna Svensson', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'anna', createdAt: t, lastLoginAt: null, resourceId: annaRes.id }
+    d.users.push(u)
+    const lead = d.teams.find((x) => x.lead === 'Anna Svensson')
+    if (lead) lead.leadUserId = u.id
+  }
   const asg = (name, o, estimate, status, requester = null) => {
     const x = { id: id('assignments'), name, objectId: o.id, estimatedHours: estimate, status, priority: d.assignments.length + 1, startDate: null, endDate: null, requester, responsible: null, description: null, createdAt: t }
     d.assignments.push(x)
