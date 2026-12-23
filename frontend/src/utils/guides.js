@@ -126,6 +126,12 @@ export const GUIDES = [
         text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt och på sidorna för uppdrag, applikationer och personer. Allt det syns bara för den som är inloggad.',
         link: { to: '/andringar', label: 'Öppna Ändringslogg' },
       },
+      {
+        title: 'Ta säkerhetskopior',
+        who: ['admin'],
+        text: 'Den som sköter servern tar en kopia med docker-compose run --rm backup, gärna varje natt, och sparar kopiorna även utanför servern. Under Admin › Import & export kan du ladda ner hela databasen. JSON-exporten är ingen säkerhetskopia. Hur kopian läses tillbaka står i README.',
+        link: { to: '/admin/import', label: 'Öppna Import & export' },
+      },
     ],
   },
   {
