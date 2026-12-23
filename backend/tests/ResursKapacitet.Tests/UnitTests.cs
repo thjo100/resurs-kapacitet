@@ -263,3 +263,100 @@ public class WritableCheckTests
         }
     }
 }
+
+public class BackupTests
+{
+    private static async Task Exec(Microsoft.Data.Sqlite.SqliteConnection c, string sql)
+    {
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public async Task Packs_a_whole_database_and_the_keys_while_the_app_is_writing()
+    {
+        var root = Directory.CreateTempSubdirectory("rk-backup-").FullName;
+        try
+        {
+            var data = Path.Combine(root, "data");
+            Directory.CreateDirectory(Path.Combine(data, "keys"));
+            Directory.CreateDirectory(Path.Combine(data, "backups"));
+            File.WriteAllText(Path.Combine(data, "keys", "key-1.xml"), "<key/>");
+            File.WriteAllText(Path.Combine(data, "backups", "resurs-fore-x.db"), "gammal");
+            var db = Path.Combine(data, "resurs.db");
+
+            // Appen: en öppen anslutning i WAL-läge där de senaste raderna bara finns i WAL-filen.
+            await using var app = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={db};Pooling=False");
+            await app.OpenAsync();
+            await Exec(app, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE t(x INTEGER);");
+            for (var i = 0; i < 50; i++) await Exec(app, $"INSERT INTO t VALUES({i})");
+            Assert.True(new FileInfo(db + "-wal").Length > 0);
+
+            var r = await DatabaseBackup.CreateAsync(data, Path.Combine(root, "out"), new DateTime(2026, 12, 23, 10, 0, 0));
+            Assert.EndsWith("resurs-20261223-100000.tgz", r.File);
+
+            // Återställ som i README: packa upp i en tom katalog.
+            var restored = Path.Combine(root, "restored");
+            Directory.CreateDirectory(restored);
+            await using (var gz = new System.IO.Compression.GZipStream(File.OpenRead(r.File), System.IO.Compression.CompressionMode.Decompress))
+                await System.Formats.Tar.TarFile.ExtractToDirectoryAsync(gz, restored, overwriteFiles: true);
+            Assert.True(File.Exists(Path.Combine(restored, "keys", "key-1.xml")));
+            Assert.False(Directory.Exists(Path.Combine(restored, "backups")));
+            Assert.False(File.Exists(Path.Combine(restored, "resurs.db-wal")));
+
+            var copy = Path.Combine(restored, "resurs.db");
+            await DatabaseBackup.CheckAsync(copy);
+            await using var check = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={copy};Pooling=False");
+            await check.OpenAsync();
+            await using var cmd = check.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM t";
+            Assert.Equal(50L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Leaves_no_extra_files_in_the_data_dir_when_the_app_is_stopped()
+    {
+        var root = Directory.CreateTempSubdirectory("rk-backup-").FullName;
+        try
+        {
+            var data = Path.Combine(root, "data");
+            Directory.CreateDirectory(data);
+            var db = Path.Combine(data, "resurs.db");
+            await using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={db};Pooling=False"))
+            {
+                await c.OpenAsync();
+                await Exec(c, "PRAGMA journal_mode=WAL; CREATE TABLE t(x INTEGER); INSERT INTO t VALUES(1);");
+            }
+            await DatabaseBackup.CreateAsync(data, Path.Combine(root, "out"), DateTime.Now);
+            Assert.Equal(["resurs.db"], Directory.GetFiles(data).Select(Path.GetFileName));
+            Assert.Single(Directory.GetFiles(Path.Combine(root, "out")));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Refuses_when_there_is_no_database()
+    {
+        var root = Directory.CreateTempSubdirectory("rk-backup-").FullName;
+        try
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                DatabaseBackup.CreateAsync(root, Path.Combine(root, "out"), DateTime.Now));
+            Assert.Contains("ingen databas", ex.Message);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+}

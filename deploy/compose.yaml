@@ -40,14 +40,15 @@ services:
     restart: unless-stopped
 
   # Säkerhetskopia: docker-compose run --rm backup
-  # Packar hela datakatalogen (databas och nycklar) till ./backups/resurs-<datum>.tgz.
+  # Packar databasen och nycklarna till ./backups/resurs-<datum>.tgz. Kopian blir hel även om appen kör,
+  # och databasen kontrolleras innan den sparas. Återställning: se README, Återställa efter en olycka.
   # Startas bara när den körs med "run" (profilen gör att "up" hoppar över den).
   backup:
     image: ${IMAGE:-ghcr.io/thjo100/resurs-kapacitet:latest}
     profiles: [verktyg]
     user: "0"
     entrypoint: ["sh", "-c"]
-    command: ["tar czf /backups/resurs-`date +%Y%m%d-%H%M%S`.tgz -C /data . && ls -lh /backups"]
+    command: ["dotnet /app/ResursKapacitet.Api.dll --backup /backups && ls -lh /backups"]
     volumes:
       - resurs-data:/data
       - ./backups:/backups:Z

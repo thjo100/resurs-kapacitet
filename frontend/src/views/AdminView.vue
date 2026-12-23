@@ -481,6 +481,11 @@ async function copyYear() {
               <a class="btn" :href="`/api/export/assignments.csv?year=${year}`"><Icon name="briefcase" :size="16" /> Uppdragssammanställning {{ year }}</a>
               <a class="btn" href="/api/export/applications.csv"><Icon name="layers" :size="16" /> Applikationsregistret (uppdragsmatrisen)</a>
               <a class="btn" href="/api/admin/backup"><Icon name="database" :size="16" /> Säkerhetskopia av databasen</a>
+              <p class="muted small">
+                Säkerhetskopian är hela databasen och kontrolleras innan den laddas ner. Den läses tillbaka på servern,
+                se README › Säkerhetskopior och återställning. Verksamhetsdata (JSON) är ingen säkerhetskopia: där saknas
+                bland annat användare, frånvaro, kompetensplaner och medarbetarsamtal.
+              </p>
             </div>
           </section>
           <section class="card">

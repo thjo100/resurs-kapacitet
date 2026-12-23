@@ -205,7 +205,8 @@ podman pull ghcr.io/thjo100/resurs-kapacitet:latest
    docker-compose stop
    ```
 
-3. Ta en säkerhetskopia av all data. Den hamnar i katalogen `backups` som `resurs-<datum>.tgz`:
+3. Ta en säkerhetskopia av all data. Den hamnar i katalogen `backups` som `resurs-<datum>.tgz` (se
+   [Säkerhetskopior och återställning](#säkerhetskopior-och-återställning)):
 
    ```bash
    docker-compose run --rm backup
@@ -269,8 +270,48 @@ echo "IMAGE=ghcr.io/thjo100/resurs-kapacitet:1.5.0" >> .env
 docker-compose up -d
 ```
 
-Behöver datan också läggas tillbaka, stoppa appen och packa upp en säkerhetskopia. Byt filnamnet mot er kopia i
-`backups`:
+Behöver datan också läggas tillbaka, gör som i [Återställa från en säkerhetskopia](#återställa-från-en-säkerhetskopia).
+
+Ta bort raden `IMAGE=` i `.env` för att åter följa `:latest`.
+
+### Säkerhetskopior och återställning
+
+**Ta en kopia.** Kopian hamnar i katalogen `backups` som `resurs-<datum>.tgz`, med databasen och nycklarna för
+inloggningen:
+
+```bash
+docker-compose run --rm backup
+```
+
+Från v1.39.3 blir kopian hel även om appen kör, och databasen kontrolleras innan kopian sparas. Står det `FEL:` sparades
+ingen kopia. Har servern en `compose.yaml` från före v1.39.3, byt raden `command:` under `backup:` mot raden i
+[deploy/compose.yaml](deploy/compose.yaml). Den gamla raden fungerar fortfarande, men bara när appen är stoppad.
+
+**Varje natt.** Lägg en rad i `crontab -e` (som samma användare som kör appen). Byt sökvägen mot katalogen med
+`compose.yaml`. Raden tar en kopia klockan 02 och tar bort kopior som är äldre än 60 dagar:
+
+```bash
+0 2 * * * cd /opt/resurs-kapacitet/deploy && docker-compose run --rm backup >/dev/null && find backups -name 'resurs-*.tgz' -mtime +60 -delete
+```
+
+**Spara kopiorna på en annan plats också.** Katalogen `backups` ligger på samma server som appen och hjälper inte om
+servern går sönder. Kopiera den regelbundet till en filserver eller liknande, till exempel med `rsync` eller `scp`.
+
+**Det här finns inte i kopian** och behövs för att starta på en ny server. Spara det i lösenordshanteraren:
+
+- `secrets/samtal-nyckel`. Utan den går medarbetarsamtalen inte att läsa, inte heller ur en kopia.
+- `secrets/Oidc__ClientSecret` och filen `.env` (SSO-inställningarna och eventuell `IMAGE=`).
+
+Databasen kan också laddas ner i appen under *Admin → Import & export → Säkerhetskopia av databasen*. Den filen
+(`resurs-kapacitet-<datum>.db`) är hela databasen men saknar nycklarna, så alla får logga in igen efter en återställning.
+*Verksamhetsdata (JSON)* på samma ställe är ingen säkerhetskopia: den saknar till exempel användare, frånvaro,
+kompetensplaner och medarbetarsamtal.
+
+#### Återställa från en säkerhetskopia
+
+Det fungerar likadant efter en olycka, när datavolymen är borta och på en ny server (lägg först tillbaka `compose.yaml`,
+`.env`, `secrets` och kopian i `backups`). Byt filnamnet mot er kopia. Allt som ändrats efter kopian försvinner, så ta
+gärna en kopia av läget just nu först.
 
 ```bash
 docker-compose stop
@@ -284,7 +325,15 @@ docker-compose run --rm backup "rm -f /data/resurs.db-wal /data/resurs.db-shm &&
 docker-compose up -d
 ```
 
-Ta bort raden `IMAGE=` i `.env` för att åter följa `:latest`.
+Är kopian en nedladdad `.db`-fil, lägg den i `backups` och kör det här i stället för mittenkommandot:
+
+```bash
+docker-compose run --rm backup "rm -f /data/resurs.db-wal /data/resurs.db-shm && cp /backups/resurs-kapacitet-2026-12-03-1015.db /data/resurs.db && chown --reference=/data /data/resurs.db"
+```
+
+Är kopian från en äldre version uppdateras databasen när appen startar. Efter återställningen kan admin och
+funktionschefer få säkerhetslarmet *en äldre säkerhetskopia har lästs in*. Det är väntat: larmen som kom efter kopian
+finns inte längre.
 
 ### Inloggning med SSO (OpenID Connect)
 
@@ -447,8 +496,6 @@ Variabler läggs under `environment:` för tjänsten `app` i `compose.yaml`.
 | Loggen visar `UntrustedRoot` eller `PartialChain` vid SSO | Leverantörens certifikat kommer från en intern CA. Se *Intern rot-CA* under *Inloggning med SSO*. |
 | SSO: *Du har inte behörighet* | Personen är inte med i någon av grupperna. Loggen visar vilka grupper leverantören skickade. |
 | Annat | Läs loggen med `docker-compose logs --tail 100 app`. |
-
-Databasen kan också laddas ner från appen: *Admin → Import & export → Säkerhetskopia av databasen*.
 
 Knappen *Hämta från endoflife.date* under *Admin → Applikationsfält* (v1.24) behöver att servern når
 `https://endoflife.date` (utgående HTTPS). Gör den inte det visar appen att hämtningen inte gick, och datumen som

@@ -25,6 +25,10 @@ if (args.Contains("--healthcheck"))
     }
 }
 
+// Används av tjänsten backup i compose.yaml: en hel kopia av databasen och nycklarna, även medan appen kör.
+if (args.Contains("--backup"))
+    return await DatabaseBackup.RunCommandAsync(args);
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 // Hemligheter som filer (v1.26): varje fil i /run/secrets blir en inställning, t.ex. filen Oidc__ClientSecret blir
@@ -215,10 +219,18 @@ app.MapGet("/api/releases", (AppInfo info) => info.ReleaseNotes);
 
 app.MapGet("/api/admin/backup", async (AppDbContext db) =>
 {
-    var file = Path.Combine(Path.GetTempPath(), $"resurs-backup-{DateTime.UtcNow:yyyyMMddHHmmss}.db");
-    await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", file);
-    var bytes = await File.ReadAllBytesAsync(file);
-    File.Delete(file);
+    var file = Path.Combine(Path.GetTempPath(), $"resurs-backup-{Guid.NewGuid():N}.db");
+    byte[] bytes;
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", file);
+        await DatabaseBackup.CheckAsync(file);
+        bytes = await File.ReadAllBytesAsync(file);
+    }
+    finally
+    {
+        File.Delete(file);
+    }
     return Results.File(bytes, "application/vnd.sqlite3", $"resurs-kapacitet-{DateTime.Now:yyyy-MM-dd-HHmm}.db");
 }).RequireAuthorization("Admin");
 

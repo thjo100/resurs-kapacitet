@@ -206,7 +206,7 @@ jobs:
           smoke podman localhost/rk:rootless 8081
           echo "::endgroup::"
 
-      - name: Uppgraderingstest (föregående :latest -> ny image, samma volym)
+      - name: Uppgraderings- och återställningstest (föregående :latest -> ny image, samma volym; kopia -> ny volym)
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
@@ -233,17 +233,18 @@ jobs:
           if ! wait_health; then $ROOT_PODMAN logs upg-old; exit 1; fi
           OLD_VERSION=$(curl -fsS http://localhost:8090/api/version | jq -r .version)
           BEFORE=$(fingerprint)
-          $ROOT_PODMAN stop -t 30 upg-old >/dev/null && $ROOT_PODMAN rm upg-old >/dev/null
 
-          # Samma säkerhetskopia som "docker-compose run --rm backup" i deploy/compose.yaml
+          # Samma säkerhetskopia som "docker-compose run --rm backup" i deploy/compose.yaml, medan den gamla appen kör
           mkdir -p "$RUNNER_TEMP/backups"
-          # shellcheck disable=SC2016 # date ska köras inne i containern, precis som i compose-filen
           $ROOT_PODMAN run --rm --user 0 --entrypoint sh -v rk-upg:/data -v "$RUNNER_TEMP/backups:/backups:Z" \
-            localhost/rk:standard -c 'tar czf /backups/resurs-`date +%Y%m%d-%H%M%S`.tgz -C /data . && ls -lh /backups'
-          tar tzf "$RUNNER_TEMP"/backups/resurs-*.tgz > "$RUNNER_TEMP/backup-innehall.txt"
-          cat "$RUNNER_TEMP/backup-innehall.txt"
-          grep -qx './resurs.db' "$RUNNER_TEMP/backup-innehall.txt" ||
+            localhost/rk:standard -c 'dotnet /app/ResursKapacitet.Api.dll --backup /backups && ls -lh /backups'
+          tar tzvf "$RUNNER_TEMP"/backups/resurs-*.tgz | tee "$RUNNER_TEMP/backup-innehall.txt"
+          grep -q ' \./resurs\.db$' "$RUNNER_TEMP/backup-innehall.txt" ||
             { echo "::error::Säkerhetskopian saknar resurs.db."; exit 1; }
+          if grep -q ' root/root .*resurs\.db$' "$RUNNER_TEMP/backup-innehall.txt"; then
+            echo "::error::resurs.db i säkerhetskopian ägs av root. Appen skulle inte få skriva efter en återställning."; exit 1
+          fi
+          $ROOT_PODMAN stop -t 30 upg-old >/dev/null && $ROOT_PODMAN rm upg-old >/dev/null
 
           $ROOT_PODMAN run -d --name upg-new -p 8090:8080 -v rk-upg:/data localhost/rk:standard
           if ! wait_health; then $ROOT_PODMAN logs upg-new; exit 1; fi
@@ -260,6 +261,23 @@ jobs:
           fi
           $ROOT_PODMAN rm -f upg-new >/dev/null
           $ROOT_PODMAN volume rm rk-upg >/dev/null
+
+          # Återställning efter en olycka: kopian packas upp i en ny, tom volym med kommandot i README.
+          BACKUP=$(basename "$(ls "$RUNNER_TEMP"/backups/resurs-*.tgz)")
+          $ROOT_PODMAN volume create rk-rest >/dev/null
+          $ROOT_PODMAN run --rm --user 0 --entrypoint sh -v rk-rest:/data -v "$RUNNER_TEMP/backups:/backups:Z" \
+            localhost/rk:standard -c "rm -f /data/resurs.db-wal /data/resurs.db-shm && tar xzf /backups/$BACKUP -C /data"
+          $ROOT_PODMAN run -d --name rest-new -p 8090:8080 -v rk-rest:/data localhost/rk:standard
+          if ! wait_health; then $ROOT_PODMAN logs rest-new; exit 1; fi
+          RESTORED=$(fingerprint)
+          echo "Återställningstest: $BEFORE -> $RESTORED" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$BEFORE" != "$RESTORED" ]; then
+            $ROOT_PODMAN logs rest-new 2>&1 | tail -20
+            echo "::error::Datan skiljer sig efter återställning från säkerhetskopian."
+            exit 1
+          fi
+          $ROOT_PODMAN rm -f rest-new >/dev/null
+          $ROOT_PODMAN volume rm rk-rest >/dev/null
 
       - name: Publicera till ghcr.io
         id: push
