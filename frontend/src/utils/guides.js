@@ -123,7 +123,7 @@ export const GUIDES = [
       {
         title: 'Se vem som ändrade vad',
         who: ['alla'],
-        text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt.',
+        text: 'Ändringsloggen visar alla ändringar med vem och när, och går att söka i. De senaste ändringarna står också på Översikt och på sidorna för uppdrag, applikationer och personer. Allt det syns bara för den som är inloggad.',
         link: { to: '/andringar', label: 'Öppna Ändringslogg' },
       },
     ],
@@ -316,7 +316,7 @@ export const GUIDES = [
       {
         title: 'Förbered appen',
         who: ['admin', 'planerare'],
-        text: 'Ge chefen tilläggsrollen Funktionschef under Admin › Användare, och sätt chef på varje personsida under Fakta › Chef. Det är den kopplingen som avgör vem som får infon. Medarbetaren behöver ett konto som är kopplat till sin person.',
+        text: 'Ge chefen tilläggsrollen Funktionschef under Admin › Användare, och sätt chef på varje personsida under Fakta › Chef. Har två konton samma namn visar listan användarnamnet, så att du väljer chefskontot. Det är den kopplingen som avgör vem som får infon. Medarbetaren behöver ett konto som är kopplat till sin person.',
         link: { to: '/admin/anvandare', label: 'Öppna Användare' },
       },
       {
@@ -328,7 +328,7 @@ export const GUIDES = [
       {
         title: 'Välj nivå, period och mottagare',
         who: ['chef'],
-        text: 'Nivån är Info, Viktigt eller Kritiskt. Kritiskt står överst med röd kant, sedan Viktigt och sist Info. Visas från och till styr när infon syns, och info med ett framtida datum är Schemalagd och syns bara för dig tills dagen kommer. Välj team om infon inte gäller alla dina medarbetare.',
+        text: 'Nivån är Info, Viktigt eller Kritiskt. Kritiskt står överst med röd kant, sedan Viktigt och sist Info. Visas från och till styr när infon syns, och info med ett framtida datum är Schemalagd och syns bara för dig tills dagen kommer. Välj team om infon inte gäller alla dina medarbetare. Visa vilka listar mottagarna, och vilka som saknar konto och därför inte ser infon.',
       },
       {
         title: 'Be om bekräftelse när det behövs',

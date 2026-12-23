@@ -63,10 +63,11 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   ledig tid* eller *Namn*, med ledig tid i perioden och varför (Jobbat med appen, fokusområde, önskemål från
   kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
-  kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna.
+  kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna (bara för inloggade).
 - **Info från chefen** överst på Översikt. Funktionschefen skriver info till sina medarbetare med formatering, länkar
   och bilder, väljer nivå (Info, Viktigt, Kritiskt), period och team, och kan be om *Jag har läst*. Chefen ser vilka som
-  bekräftat. Info vars slutdatum passerat ligger kvar under *Tidigare info*.
+  bekräftat. *Visa vilka* listar mottagarna och vilka som saknar konto. Info vars slutdatum passerat ligger kvar under
+  *Tidigare info*.
 
 - **Checklistor när någon börjar eller slutar.** Planerare och admin startar *Börjar*, chefen och admin *Slutar*. Varje
   uppgift har en ansvarig och ett datum. Personen ser sina under *Dina uppgifter* på Översikt, andra ansvariga under
@@ -129,7 +130,8 @@ Mer i [docs/funktionsspec.md](docs/funktionsspec.md) och [docs/designspec.md](do
 ## Roller och inloggning
 
 Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas av med *Kräv inloggning* under
-*Admin → Inställningar*. Kompetensplaner och medarbetarsamtal kräver alltid inloggning.
+*Admin → Inställningar*. Kompetensplaner, medarbetarsamtal och ändringsloggen (*Senaste ändringar*, *Ändringslogg* och
+*Ändrades senast av*) kräver alltid inloggning.
 
 Varje konto har en **grundroll**:
 
@@ -148,7 +150,7 @@ Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
 | Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, skriva info till dem överst på Översikt, och starta checklistan när någon av dem slutar |
 
 Roller ges under *Admin → Användare* och gäller från nästa anrop. Chef sätts på personsidan under *Fakta → Chef* (planerare
-och admin). Admin ser aldrig innehållet i ett medarbetarsamtal.
+och admin). Har två konton samma namn visar listan användarnamnet. Admin ser aldrig innehållet i ett medarbetarsamtal.
 
 Kontot kopplas till en person (resurs) under *Admin → Användare*. Då får användaren *Min sida* och *Min kompetensplan* i
 menyn under sitt namn, och kan ha medarbetarsamtal med sin chef. Den egna kompetensplanen och de egna samtalen hänger på
