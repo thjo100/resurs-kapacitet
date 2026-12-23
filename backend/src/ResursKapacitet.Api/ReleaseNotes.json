@@ -6,7 +6,8 @@
     "items": [
       { "type": "improved", "text": "Säkerhetskopian på servern (docker-compose run --rm backup) blir hel även om appen kör, så att den kan tas varje natt. Databasen kontrolleras innan kopian sparas." },
       { "type": "improved", "text": "Säkerhetskopian av databasen under Admin › Import & export kontrolleras innan den laddas ner, och kortet berättar hur den läses tillbaka och att JSON-exporten inte är en säkerhetskopia." },
-      { "type": "improved", "text": "README beskriver hur man återställer efter en olycka, även på en ny server och från en nedladdad databasfil, och vad som måste sparas utanför kopian." }
+      { "type": "improved", "text": "README beskriver hur man återställer efter en olycka, även på en ny server och från en nedladdad databasfil, och vad som måste sparas utanför kopian." },
+      { "type": "improved", "text": "Kom igång › Planering och resurser har ett steg för admin om säkerhetskopior." }
     ]
   },
   {
