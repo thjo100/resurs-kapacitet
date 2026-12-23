@@ -217,9 +217,11 @@ public class ManagerNoteTests(ApiFactory factory) : PlanTestBase(factory), IClas
         var maria = await Maria();
         var id = await Create(maria, "Loggad info");
         await maria.DeleteAsync($"/api/info/{id}");
-        var log = await (await Admin()).GetStringAsync("/api/changes?take=20");
+        var log = await maria.GetStringAsync("/api/changes?take=20");
         Assert.Contains("skrev info till sina medarbetare: Loggad info", log);
         Assert.Contains("tog bort info till sina medarbetare: Loggad info", log);
+        // Raderna syns bara för chefen som skrev infon, inte för admin eller andra (v1.39.4).
+        Assert.DoesNotContain("Loggad info", await (await Admin()).GetStringAsync("/api/changes?take=20"));
     }
 
     [Fact]

@@ -157,7 +157,7 @@ public static class ApplicationEndpoints
                     otherApps.GetValueOrDefault(asg.Id), asg.UpgradeOptionId, TimeCodes.Inherited(asg, obj));
             }).ToList();
 
-            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await db.ChangeLog.AsNoTracking()
+            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await (await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, user))
                 .Where(c => c.EntityType == "Applikation" && c.EntityId == a.Id)
                 .OrderByDescending(c => c.Id).Take(6)
                 .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,

@@ -133,6 +133,11 @@ Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas 
 *Admin → Inställningar*. Kompetensplaner, medarbetarsamtal och ändringsloggen (*Senaste ändringar*, *Ändringslogg* och
 *Ändrades senast av*) kräver alltid inloggning.
 
+Ändringsloggen visar bara rader om sådant man får se (v1.39.4): konton, inställningar och checklistmallar bara för
+admin, förslag för admin och den som lämnade dem, info från chefen bara för chefen som skrev den, frånvaro för personen,
+teamledaren, chefen, planerare och admin, och kompetensplaner och checklistor för dem som får öppna dem. Har någon dolt
+*Ändringar* på sin personsida syns raderna om personen bara för personen, planerare och admin.
+
 Varje konto har en **grundroll**:
 
 | Grundroll | Kan |

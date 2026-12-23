@@ -373,8 +373,8 @@ public static class AdminEndpoints
             int? resourceId, int? assignmentId, string? q, string? user) =>
         {
             if (!ChangeLog.CanRead(principal)) return Results.Ok(Array.Empty<ChangeDto>());
-            // Rader om kompetensplaner visas bara för samordnare, admin och personen själv (v1.20).
-            var query = await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
+            // Bara rader om sådant man får se (v1.39.4), t.ex. kompetensplaner bara för samordnare, admin och personen.
+            var query = await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             if (before is { } b) query = query.Where(c => c.Id < b);
             if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(c => c.EntityType == entityType);
             if (resourceId is { } rid) query = query.Where(c => c.ResourceId == rid);
@@ -396,11 +396,11 @@ public static class AdminEndpoints
         // Lätt anrop för att se om något har ändrats sedan sidan laddades (används för "Ny data finns").
         app.MapGet("/api/changes/latest", async (AppDbContext db, ClaimsPrincipal principal) =>
         {
-            var visible = await CompetencyPlans.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             // Den som inte är inloggad får bara veta att något har ändrats, inte vem eller vad.
             if (!ChangeLog.CanRead(principal))
-                return Results.Ok(await visible.OrderByDescending(c => c.Id)
+                return Results.Ok(await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id)
                     .Select(c => new { c.Id, c.Timestamp, c.EntityType }).FirstOrDefaultAsync());
+            var visible = await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             var latest = await visible.OrderByDescending(c => c.Id)
                 .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();
             return Results.Ok(latest);
