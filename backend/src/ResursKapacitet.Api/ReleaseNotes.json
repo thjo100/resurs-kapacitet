@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.39.5",
+    "date": "2026-12-23",
+    "title": "Servern lämnar bara ut det du får se",
+    "items": [
+      { "type": "improved", "text": "Orsaken till avvikande kapacitet en månad, till exempel sjukdom eller föräldraledighet, syns bara för personen, teamledaren, chefen, planerare och admin. Andra ser timmarna och Avvikande kapacitet, i Planering, på personsidan och i Ändringsloggen. Det är samma regel som för frånvaro." },
+      { "type": "improved", "text": "Kommentaren på en resurs under Admin › Resurser lämnas bara ut till planerare och admin." },
+      { "type": "improved", "text": "Byte av chef syns i Ändringsloggen bara för planerare, admin, personen och chefen." },
+      { "type": "improved", "text": "Den som inte är inloggad får bara veta att något har ändrats, inte vilken sorts ändring. Numret på senaste säkerhetslarmet lämnas bara ut till funktionschefer och admin." }
+    ]
+  },
+  {
     "version": "1.39.4",
     "date": "2026-12-23",
     "title": "Ändringar bara om det du får se",

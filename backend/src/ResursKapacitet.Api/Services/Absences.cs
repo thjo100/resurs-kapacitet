@@ -169,6 +169,26 @@ public static class Absences
         return teams.ToDictionary(t => t.Id, t => t.LeadUserId ?? MatchLead(t.Lead, users));
     }
 
+    /// <summary>
+    /// Personerna vars frånvarodetaljer den inloggade får se: frånvarotypen och orsaken till avvikande kapacitet
+    /// (v1.39.5). Det är personen själv, teamledaren och chefen. Null betyder alla (planerare och admin), en tom
+    /// mängd ingen (t.ex. utan inloggning). Samma regel som <see cref="SeesDetails"/>.
+    /// </summary>
+    public static async Task<HashSet<int>?> DetailResourceIdsAsync(AppDbContext db, ClaimsPrincipal user,
+        CancellationToken ct = default)
+    {
+        if (PageEndpoints.IsPlanner(user)) return null;
+        if (user.UserId() is not { } uid) return [];
+        var own = await db.Users.AsNoTracking().Where(u => u.Id == uid).Select(u => u.ResourceId).FirstOrDefaultAsync(ct);
+        var leads = await LeadUsersAsync(db, null, ct);
+        return (await db.Resources.AsNoTracking().Select(r => new { r.Id, r.TeamId, r.ManagerUserId }).ToListAsync(ct))
+            .Where(r => r.Id == own || r.ManagerUserId == uid || (r.TeamId is { } tid && leads.GetValueOrDefault(tid) == uid))
+            .Select(r => r.Id).ToHashSet();
+    }
+
+    /// <summary>Får den inloggade se detaljerna för personen? Se <see cref="DetailResourceIdsAsync"/>.</summary>
+    public static bool SeesDetails(HashSet<int>? detailsFor, int resourceId) => detailsFor is null || detailsFor.Contains(resourceId);
+
     public static async Task<int?> LeadUserAsync(AppDbContext db, int? teamId, CancellationToken ct = default) =>
         teamId is { } tid ? (await LeadUsersAsync(db, tid, ct)).GetValueOrDefault(tid) : null;
 

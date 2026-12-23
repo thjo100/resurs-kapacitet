@@ -159,15 +159,20 @@ function allocDto(a, year) {
   }
   return { id: a.id, resourceId: a.resourceId, assignmentId: a.assignmentId, note: a.note ?? null, hours, otherYearsHours: other }
 }
+// Orsaken till avvikande kapacitet bara för personen, planerare och admin (v1.39.5). Demon har ingen chef eller teamledare.
+const seesReason = (r) => isPlanner() || me()?.resourceId === r.id
 function resourceDto(r, year) {
+  const reason = seesReason(r)
   return {
     ...r,
+    // Kommentaren syns bara i Admin och lämnas bara ut till planerare och admin (v1.39.5).
+    notes: isPlanner() ? r.notes ?? null : null,
     employmentPeriods: periodDtos(r, isPlanner()),
     capacity: capacity(r, year),
     absences: db.overrides
       .filter((o) => o.resourceId === r.id && o.year === year)
       .sort((a, b) => a.month - b.month)
-      .map((o) => ({ month: o.month, hours: o.hours, reason: o.reason ?? null })),
+      .map((o) => ({ month: o.month, hours: o.hours, reason: reason ? o.reason ?? null : null })),
   }
 }
 function relevant(a, year, other) {
@@ -797,7 +802,9 @@ on('GET', '/api/changes', (q) => {
 })
 on('GET', '/api/changes/latest', () => {
   const c = db.changes.filter(cpVisible).at(-1)
-  return c ? { id: c.id, timestamp: c.timestamp, user: c.user, summary: c.summary, entityType: c.entityType } : null
+  if (!c) return null
+  // Utan inloggning bara att något har ändrats (v1.39.5).
+  return me() ? { id: c.id, timestamp: c.timestamp, user: c.user, summary: c.summary, entityType: c.entityType } : { id: c.id, timestamp: c.timestamp }
 })
 
 // Användare
@@ -1443,7 +1450,7 @@ on('GET', '/api/people/([^/]+)', (q, __, slug) => {
     .filter((o) => o.resourceId === r.id && new Date(o.year, o.month - 1, 1) >= first && new Date(o.year, o.month - 1, 1) < until)
     .sort((a, b) => a.year - b.year || a.month - b.month)
     .slice(0, 6)
-    .map((o) => ({ year: o.year, month: o.month, hours: o.hours, reason: o.reason ?? null }))
+    .map((o) => ({ year: o.year, month: o.month, hours: o.hours, reason: seesReason(r) ? o.reason ?? null : null }))
   const skills = splitSkills(r.skills)
   let suggested = null
   if (canEdit) {

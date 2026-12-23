@@ -15,6 +15,12 @@ public static class ChangeLogAccess
     /// <summary>Rader om sådant som bara admin når: konton, inställningar och mallarna för checklistor.</summary>
     public static readonly string[] AdminOnly = ["Användare", "Inställningar", Onboarding.TemplateEntityType];
 
+    /// <summary>Avvikande kapacitet och sysselsättning per person (MasterDataEndpoints).</summary>
+    public const string CapacityEntityType = "Kapacitet";
+
+    /// <summary>Början på raden när chefen för en person byts (ConversationEndpoints, AdminEndpoints).</summary>
+    public const string ManagerSummaryPrefix = "Chef för ";
+
     public static async Task<IQueryable<ChangeLogEntry>> VisibleAsync(IQueryable<ChangeLogEntry> query, AppDbContext db,
         ClaimsPrincipal user)
     {
@@ -50,14 +56,18 @@ public static class ChangeLogAccess
 
         if (!planner)
         {
-            // Frånvaro för en person: bara de som ser detaljerna (personen, teamledaren, chefen, planerare och admin).
-            var leads = await Absences.LeadUsersAsync(db);
-            var absenceIds = (await db.Resources.AsNoTracking().Select(r => new { r.Id, r.TeamId, r.ManagerUserId }).ToListAsync())
-                .Where(r => r.Id == own || (uid is { } au && (r.ManagerUserId == au ||
-                    (r.TeamId is { } tid && leads.GetValueOrDefault(tid) == au))))
-                .Select(r => r.Id).ToList();
-            query = query.Where(c => c.EntityType != Absences.EntityType || c.ResourceId == null ||
-                absenceIds.Contains(c.ResourceId.Value));
+            // Frånvaro och avvikande kapacitet för en person (raderna kan ha orsaken, t.ex. sjukdom): bara de som ser
+            // detaljerna, alltså personen, teamledaren, chefen, planerare och admin (kapaciteten sedan v1.39.5).
+            var absenceIds = (await Absences.DetailResourceIdsAsync(db, user))?.ToList() ?? [];
+            query = query.Where(c => (c.EntityType != Absences.EntityType && c.EntityType != CapacityEntityType) ||
+                c.ResourceId == null || absenceIds.Contains(c.ResourceId.Value));
+
+            // Vem som är chef får bara planerare och admin se i API:et. I loggen ser personen och chefen raden också (v1.39.5).
+            var managedIds = uid is { } mu
+                ? await db.Resources.AsNoTracking().Where(r => r.ManagerUserId == mu).Select(r => r.Id).ToListAsync()
+                : [];
+            query = query.Where(c => c.EntityType != "Resurs" || !c.Summary.StartsWith(ManagerSummaryPrefix) ||
+                (c.ResourceId != null && (c.ResourceId == own || managedIds.Contains(c.ResourceId.Value))));
 
             // Den som har dolt Ändringar på sin personsida: raderna om personen syns bara för personen, planerare och admin.
             var hidden = (await db.Resources.AsNoTracking().Where(r => r.HiddenSections != null)
