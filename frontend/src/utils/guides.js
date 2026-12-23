@@ -150,7 +150,7 @@ export const GUIDES = [
       {
         title: 'Ange frånvaro',
         who: ['planerare'],
-        text: 'Fäll ut resursen i planeringen och klicka på månadens kapacitet. Där anger du tillgänglig tid för månaden och orsaken: Semester, Sjukdom, Föräldraledighet, Tjänstledighet, Utbildning eller Annat uppdrag.',
+        text: 'Fäll ut resursen i planeringen och klicka på månadens kapacitet. Där anger du tillgänglig tid för månaden och orsaken: Semester, Sjukdom, Föräldraledighet, Tjänstledighet, Utbildning eller Annat uppdrag. Orsaken ser bara personen, teamledaren, chefen, planerare och admin. Andra ser timmarna.',
         link: { to: '/planering', label: 'Öppna Planering' },
       },
       {
