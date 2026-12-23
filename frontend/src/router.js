@@ -83,7 +83,7 @@ const routes = [
   },
   { path: '/franvaro', name: 'absences', component: () => import('./views/AbsencesView.vue'), meta: { title: 'Frånvaro' } },
   { path: '/sok', name: 'search', component: () => import('./views/SearchView.vue'), meta: { title: 'Sök' } },
-  { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg' } },
+  { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg', requiresLogin: true } },
   // Kom igång (v1.30): guider och roller för den som är inloggad.
   {
     path: '/kom-igang',

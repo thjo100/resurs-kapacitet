@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.39.2",
+    "date": "2026-12-23",
+    "title": "Senaste ändringar bara för inloggade",
+    "items": [
+      { "type": "improved", "text": "Senaste ändringar på Översikt, personsidor, uppdrag och applikationer, Ändringslogg i menyn och raden Ändrades senast av visas bara när du är inloggad. Den som inte är inloggad ser inte vem som ändrat vad." }
+    ]
+  },
+  {
     "version": "1.39.1",
     "date": "2026-12-22",
     "title": "Lättare att välja rätt chef",

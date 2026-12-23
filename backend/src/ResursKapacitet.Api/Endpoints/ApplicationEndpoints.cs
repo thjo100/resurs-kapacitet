@@ -157,7 +157,7 @@ public static class ApplicationEndpoints
                     otherApps.GetValueOrDefault(asg.Id), asg.UpgradeOptionId, TimeCodes.Inherited(asg, obj));
             }).ToList();
 
-            var changes = await db.ChangeLog.AsNoTracking()
+            List<ChangeDto> changes = !ChangeLog.CanRead(user) ? [] : await db.ChangeLog.AsNoTracking()
                 .Where(c => c.EntityType == "Applikation" && c.EntityId == a.Id)
                 .OrderByDescending(c => c.Id).Take(6)
                 .Select(c => new ChangeDto(c.Id, c.Timestamp, c.User, c.EntityType, c.EntityId, c.Action, c.Summary,
@@ -170,7 +170,7 @@ public static class ApplicationEndpoints
                 fields.Select(f => FieldView(f, a.FieldValues.FirstOrDefault(v => v.FieldId == f.Id)?.Value, today)).ToList(),
                 a.Contacts.OrderBy(c => c.Kind).ThenBy(c => c.SortOrder)
                     .Select(c => new AppContactDto(c.Id, c.Kind, c.Name, c.Role, c.Email)).ToList(),
-                assignments, y, changes, PageEndpoints.IsPlanner(user), await PageEndpoints.LastEditAsync(db, "Applikation", a.Id),
+                assignments, y, changes, PageEndpoints.IsPlanner(user), await PageEndpoints.LastEditAsync(db, user, "Applikation", a.Id),
                 a.ProjKod, a.ProjKodDescription));
         });
 

@@ -224,6 +224,10 @@ const topBacklog = computed(() =>
 )
 const changes = ref([])
 async function loadChanges() {
+  if (!store.me) {
+    changes.value = []
+    return
+  }
   try {
     changes.value = await api.get('/api/changes?take=6')
   } catch {
@@ -232,6 +236,7 @@ async function loadChanges() {
 }
 onMounted(loadChanges)
 watch(() => store.planning?.lastChangeId, loadChanges)
+watch(() => store.me?.id, loadChanges)
 </script>
 
 <template>
@@ -472,7 +477,7 @@ watch(() => store.planning?.lastChangeId, loadChanges)
         </div>
       </section>
 
-      <div class="cols">
+      <div class="cols" :class="{ single: !store.me }">
         <section class="card">
           <header class="card-head">
             <Icon name="inbox" :size="16" />
@@ -491,7 +496,8 @@ watch(() => store.planning?.lastChangeId, loadChanges)
           <p v-else class="card-body muted">Backloggen är tom.</p>
         </section>
 
-        <section class="card">
+        <!-- Senaste ändringar visas bara för inloggade (v1.39.2). -->
+        <section v-if="store.me" class="card">
           <header class="card-head">
             <Icon name="clock" :size="16" />
             <h3>Senaste ändringar</h3>
@@ -600,6 +606,9 @@ watch(() => store.planning?.lastChangeId, loadChanges)
 }
 .w-link {
   color: inherit;
+}
+.cols.single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .cols > .card {
   min-width: 0;

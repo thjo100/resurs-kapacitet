@@ -205,7 +205,7 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal([".NET", "C#", "Vue"], after.GetProperty("skills").EnumerateArray().Select(s => s.GetString()!).ToArray());
         Assert.False(after.GetProperty("canEdit").GetBoolean());
 
-        var changes = await Get(Anon(), $"/api/changes?resourceId={kalleId}&take=1");
+        var changes = await Get(kalle, $"/api/changes?resourceId={kalleId}&take=1");
         // Standardmönstret räknas inte som ett ändrat omslag.
         Assert.Equal("Kalle Anka uppdaterade sin sida (Just nu, Om mig, kompetenser)", changes[0].GetProperty("summary").GetString());
 
@@ -241,6 +241,33 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Ändringsloggen_syns_bara_för_inloggade()
+    {
+        var admin = await Admin();
+        var id = await ResourceId(admin, "Mohammed Ali");
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await admin.PutAsJsonAsync($"/api/people/{id}/profile", Profile("Ändringslogg-test"))).StatusCode);
+
+        // Den som inte är inloggad ser varken Senaste ändringar, Ändringsloggen eller vem som ändrade senast.
+        var anon = Anon();
+        Assert.Empty((await Get(anon, "/api/changes?take=5")).EnumerateArray());
+        var latest = await Get(anon, "/api/changes/latest");
+        Assert.True(latest.GetProperty("id").GetInt64() > 0);
+        Assert.False(latest.TryGetProperty("user", out _));
+        Assert.False(latest.TryGetProperty("summary", out _));
+        var page = await Get(anon, "/api/people/mohammed-ali");
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("recentChanges").ValueKind);
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("lastEdit").ValueKind);
+
+        // Inloggade ser allt som förut.
+        Assert.NotEmpty((await Get(admin, "/api/changes?take=5")).EnumerateArray());
+        Assert.True((await Get(admin, "/api/changes/latest")).TryGetProperty("summary", out _));
+        var asAdmin = await Get(admin, "/api/people/mohammed-ali");
+        Assert.NotEmpty(asAdmin.GetProperty("recentChanges").EnumerateArray());
+        Assert.False(string.IsNullOrEmpty(asAdmin.GetProperty("lastEdit").GetProperty("user").GetString()));
+    }
+
+    [Fact]
     public async Task Egna_länkar_sparas_valideras_och_lämnas_orörda_när_de_saknas()
     {
         var admin = await Admin();
@@ -257,7 +284,7 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var links = page.GetProperty("links").EnumerateArray().ToList();
         Assert.Equal(["GitHub", "mailto:erik@example.se"], links.Select(l => l.GetProperty("label").GetString()!).ToArray());
         Assert.Equal("https://github.com/erik", links[0].GetProperty("url").GetString());
-        var change = (await Get(Anon(), $"/api/changes?resourceId={id}&take=1"))[0].GetProperty("summary").GetString();
+        var change = (await Get(admin, $"/api/changes?resourceId={id}&take=1"))[0].GetProperty("summary").GetString();
         Assert.Contains("länkar (2)", change);
 
         // Utan links (äldre klienter) lämnas länkarna orörda.
