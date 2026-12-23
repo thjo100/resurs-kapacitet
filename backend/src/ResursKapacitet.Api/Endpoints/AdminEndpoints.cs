@@ -396,10 +396,10 @@ public static class AdminEndpoints
         // Lätt anrop för att se om något har ändrats sedan sidan laddades (används för "Ny data finns").
         app.MapGet("/api/changes/latest", async (AppDbContext db, ClaimsPrincipal principal) =>
         {
-            // Den som inte är inloggad får bara veta att något har ändrats, inte vem eller vad.
+            // Den som inte är inloggad får bara veta att något har ändrats, inte vem, vad eller vilken sorts ändring (v1.39.5).
             if (!ChangeLog.CanRead(principal))
                 return Results.Ok(await db.ChangeLog.AsNoTracking().OrderByDescending(c => c.Id)
-                    .Select(c => new { c.Id, c.Timestamp, c.EntityType }).FirstOrDefaultAsync());
+                    .Select(c => new { c.Id, c.Timestamp }).FirstOrDefaultAsync());
             var visible = await ChangeLogAccess.VisibleAsync(db.ChangeLog.AsNoTracking(), db, principal);
             var latest = await visible.OrderByDescending(c => c.Id)
                 .Select(c => new { c.Id, c.Timestamp, c.User, c.Summary, c.EntityType }).FirstOrDefaultAsync();

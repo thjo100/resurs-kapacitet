@@ -131,7 +131,10 @@ public static class MasterDataEndpoints
             var notes = PageEndpoints.IsPlanner(user);
             var shares = await Absences.SharesAsync(db, [y]);
             var days = (await WorkCalendar.LoadAsync(db)).DayFactors(y);
-            return list.Select(r => ToDto(r, settings, y, overrides, notes, shares.GetValueOrDefault((r.Id, y)), days));
+            // Orsaken till avvikande kapacitet (t.ex. sjukdom) bara för den som ser frånvarodetaljerna (v1.39.5).
+            var details = await Absences.DetailResourceIdsAsync(db, user);
+            return list.Select(r => ToDto(r, settings, y, overrides, notes, shares.GetValueOrDefault((r.Id, y)), days,
+                Absences.SeesDetails(details, r.Id)));
         });
 
         g.MapPost("/", async (ResourceRequest req, AppDbContext db, ClaimsPrincipal user, SettingsStore store) =>
@@ -295,9 +298,10 @@ public static class MasterDataEndpoints
     }
 
     private static ResourceDto ToDto(Resource r, AppSettings settings, int year, List<CapacityOverride> overrides,
-        bool includeNotes, Dictionary<int, double>? shares = null, double[]? dayFactors = null) =>
+        bool includeNotes, Dictionary<int, double>? shares = null, double[]? dayFactors = null, bool includeReasons = true) =>
         ResourceDto.From(r, CapacityCalculator.ForYear(r, settings, year, overrides, null, shares, dayFactors),
-            overrides.Where(o => o.ResourceId == r.Id).Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
+            overrides.Where(o => o.ResourceId == r.Id)
+                .Select(o => new AbsenceDto(o.Month, o.Hours, includeReasons ? o.Reason : null)).ToList(),
             r.EmploymentPeriods, includeNotes);
 
     // ---------------- Förvaltningsobjekt / projekt ----------------

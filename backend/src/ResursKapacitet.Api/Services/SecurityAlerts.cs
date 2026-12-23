@@ -175,7 +175,9 @@ public class SecurityAlerts(IServiceScopeFactory scopes, ILogger<SecurityAlerts>
                 acks[a.Id].OrderBy(k => k.Id).Select(k => new SecurityAlertAckDto(k.ActorName ?? "", k.At, k.Comment)).ToList(),
                 a.Kind == AlertLogTampered));
         }
-        var last = all.FirstOrDefault();
+        // Kvittot (senaste numret och kontrollsumman) bara till funktionschefer och admin, som sparar det i webbläsaren.
+        // Andra skulle annars se att det finns larm de inte får läsa, och hur många (v1.39.5).
+        var last = v.IsManager || v.IsAdmin ? all.FirstOrDefault() : null;
         return new SecurityAlertsDto(list, news, await VerifyAsync(db) is null, last?.Id, last?.Hash);
     }
 

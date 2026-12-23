@@ -138,6 +138,10 @@ admin, förslag för admin och den som lämnade dem, info från chefen bara för
 teamledaren, chefen, planerare och admin, och kompetensplaner och checklistor för dem som får öppna dem. Har någon dolt
 *Ändringar* på sin personsida syns raderna om personen bara för personen, planerare och admin.
 
+Servern lämnar bara ut det var och en får se (v1.39.5): orsaken till avvikande kapacitet (till exempel sjukdom) bara
+till personen, teamledaren, chefen, planerare och admin, och kommentaren på en resurs bara till planerare och admin.
+Andra ser timmarna. Byte av chef syns i ändringsloggen för planerare, admin, personen och chefen.
+
 Varje konto har en **grundroll**:
 
 | Grundroll | Kan |

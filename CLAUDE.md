@@ -15,7 +15,7 @@ UI-text och kodkommentarer skrivs på svenska.
 
 - När en ändring är klar: committa, pusha och skapa alltid en pull request mot `main` (följ `.github/pull_request_template.md`), så att den kan testas i PR-miljön.
 - Alla ändringar som ska synas för användare: ny post överst i `backend/src/ResursKapacitet.Api/ReleaseNotes.json` (höj versionen).
-- Varje skrivande endpoint loggar en läsbar rad i ändringsloggen via `db.Log(...)`. Loggen lämnas bara ut genom `Services/ChangeLogAccess.VisibleAsync`, som döljer rader om sådant användaren inte får se (v1.39.4). Ny känslig entitetstyp: lägg till en regel där.
+- Varje skrivande endpoint loggar en läsbar rad i ändringsloggen via `db.Log(...)`. Loggen lämnas bara ut genom `Services/ChangeLogAccess.VisibleAsync`, som döljer rader om sådant användaren inte får se (v1.39.4). Ny känslig entitetstyp: lägg till en regel där. Frånvarodetaljer och orsaken till avvikande kapacitet följer `Absences.DetailResourceIdsAsync` (personen, teamledaren, chefen, planerare och admin, v1.39.5).
 - Roller: policy `Planner` (Planerare + Admin) och `Admin`. Läs-API:er är öppna om inte inställningen "Kräv inloggning" är på.
 - Timmar är heltal. Kapacitet räknas i `Services/CapacityCalculator.cs`; motsvarande nivålogik i `frontend/src/utils/calc.js`.
 - Designtokens i `frontend/src/styles/tokens.css` – använd variabler, inga hårdkodade färger. Mjuka övergångar via `components/Expander.vue`.

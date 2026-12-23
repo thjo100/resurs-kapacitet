@@ -305,6 +305,86 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Orsak_kommentar_och_chef_lämnas_bara_ut_till_den_som_får_se_dem()
+    {
+        var admin = await Admin();
+        var planner = await Login("planerare", "planerare");
+        var kalle = await Login("kalle", "kalle");
+        var anon = Anon();
+        var saraId = await ResourceId(admin, "Sara Nilsson");
+        var kalleId = await ResourceId(admin, "Kalle Anka");
+
+        // Avvikande kapacitet med orsak för Sara (annat team) och för Kalle själv.
+        foreach (var id in new[] { saraId, kalleId })
+            (await admin.PutAsJsonAsync($"/api/resources/{id}/absences", new { year = 2029, month = 4, hours = 20, reason = "Sjukdom" }))
+                .EnsureSuccessStatusCode();
+
+        // Kommentaren på Sara, som bara syns i Admin.
+        var sara = (await Get(admin, "/api/resources")).EnumerateArray().First(r => r.GetProperty("id").GetInt32() == saraId);
+        (await admin.PutAsJsonAsync($"/api/resources/{saraId}", new
+        {
+            name = sara.GetProperty("name").GetString(), teamId = sara.GetProperty("teamId").GetInt32(),
+            role = sara.GetProperty("role").GetString(), type = sara.GetProperty("type").GetString(),
+            capacityPerMonth = (int?)null, employmentPercent = sara.GetProperty("employmentPercent").GetInt32(),
+            isActive = true, notes = "Intern kommentar", sortOrder = sara.GetProperty("sortOrder").GetInt32(),
+        })).EnsureSuccessStatusCode();
+
+        static JsonElement Of(JsonElement list, int id) => list.EnumerateArray().First(r => r.GetProperty("id").GetInt32() == id);
+        static string? Reason(JsonElement r) =>
+            r.GetProperty("absences").EnumerateArray().First(a => a.GetProperty("month").GetInt32() == 4).GetProperty("reason").GetString();
+
+        foreach (var url in new[] { "/api/planning?year=2029", "/api/resources?year=2029" })
+        {
+            JsonElement Resources(JsonElement e) => url.StartsWith("/api/planning") ? e.GetProperty("resources") : e;
+            var asAnon = Resources(await Get(anon, url));
+            var asKalle = Resources(await Get(kalle, url));
+            var asPlanner = Resources(await Get(planner, url));
+
+            // Orsaken: bara personen, teamledaren, chefen, planerare och admin. Timmarna syns för alla.
+            Assert.Null(Reason(Of(asAnon, saraId)));
+            Assert.Null(Reason(Of(asKalle, saraId)));
+            Assert.Equal("Sjukdom", Reason(Of(asKalle, kalleId)));
+            Assert.Equal("Sjukdom", Reason(Of(asPlanner, saraId)));
+            Assert.Equal(20, Of(asAnon, saraId).GetProperty("absences").EnumerateArray().First(a => a.GetProperty("month").GetInt32() == 4)
+                .GetProperty("hours").GetInt32());
+
+            // Kommentaren: bara planerare och admin.
+            Assert.Equal(JsonValueKind.Null, Of(asAnon, saraId).GetProperty("notes").ValueKind);
+            Assert.Equal(JsonValueKind.Null, Of(asKalle, saraId).GetProperty("notes").ValueKind);
+            Assert.Equal("Intern kommentar", Of(asPlanner, saraId).GetProperty("notes").GetString());
+        }
+
+        // Ändringsloggen: raderna om avvikande kapacitet följer samma regel.
+        async Task<List<string>> Summaries(HttpClient c, string query) =>
+            (await Get(c, $"/api/changes?take=500&{query}")).EnumerateArray().Select(e => e.GetProperty("summary").GetString()!).ToList();
+        Assert.Contains(await Summaries(planner, $"entityType=Kapacitet&resourceId={saraId}"), s => s.Contains("Sjukdom"));
+        Assert.Empty(await Summaries(kalle, $"entityType=Kapacitet&resourceId={saraId}"));
+        Assert.Contains(await Summaries(kalle, $"entityType=Kapacitet&resourceId={kalleId}"), s => s.Contains("Sjukdom"));
+
+        // Byte av chef: bara planerare, admin, personen och chefen ser raden, som i API:et för chef.
+        var chef = await admin.PostAsJsonAsync("/api/users", new
+        {
+            userName = "chefsynlig", displayName = "Chef Synlig", role = "Lasare", password = "hemligt", mustChangePassword = false,
+            extraRoles = new[] { "Funktionschef" },
+        });
+        Assert.True(chef.IsSuccessStatusCode, await chef.Content.ReadAsStringAsync());
+        var chefId = (await chef.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        (await admin.PutAsJsonAsync("/api/people/sara-nilsson/manager", new { managerUserId = chefId })).EnsureSuccessStatusCode();
+        Assert.Contains(await Summaries(planner, $"entityType=Resurs&resourceId={saraId}"), s => s.StartsWith("Chef för"));
+        Assert.DoesNotContain(await Summaries(kalle, $"entityType=Resurs&resourceId={saraId}"), s => s.StartsWith("Chef för"));
+        var asChef = await Login("chefsynlig", "hemligt");
+        Assert.Contains(await Summaries(asChef, $"entityType=Resurs&resourceId={saraId}"), s => s.StartsWith("Chef för"));
+
+        // Senaste ändring utan inloggning: bara att något har ändrats, inte vilken sorts ändring.
+        var latest = await Get(anon, "/api/changes/latest");
+        Assert.True(latest.TryGetProperty("id", out _));
+        Assert.False(latest.TryGetProperty("entityType", out _));
+
+        // Säkerhetslarmens kvitto bara till funktionschefer och admin.
+        Assert.Equal(JsonValueKind.Null, (await Get(kalle, "/api/security-alerts")).GetProperty("lastId").ValueKind);
+    }
+
+    [Fact]
     public async Task Egna_länkar_sparas_valideras_och_lämnas_orörda_när_de_saknas()
     {
         var admin = await Admin();

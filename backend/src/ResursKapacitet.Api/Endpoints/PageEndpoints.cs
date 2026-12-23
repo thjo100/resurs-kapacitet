@@ -429,10 +429,12 @@ public static class PageEndpoints
             }
 
             var firstMonth = new DateTime(now.Year, now.Month, 1);
+            // Orsaken (t.ex. sjukdom) bara för personen, teamledaren, chefen, planerare och admin (v1.39.5).
+            var reasons = Absences.SeesDetails(await Absences.DetailResourceIdsAsync(db, user), r.Id);
             var absences = (await db.CapacityOverrides.AsNoTracking().Where(o => o.ResourceId == r.Id).ToListAsync())
                 .Where(o => new DateTime(o.Year, o.Month, 1) >= firstMonth && new DateTime(o.Year, o.Month, 1) < firstMonth.AddMonths(12))
                 .OrderBy(o => o.Year).ThenBy(o => o.Month).Take(6)
-                .Select(o => new PersonAbsenceDto(o.Year, o.Month, o.Hours, o.Reason)).ToList();
+                .Select(o => new PersonAbsenceDto(o.Year, o.Month, o.Hours, reasons ? o.Reason : null)).ToList();
 
             List<ChangeDto>? changes = null;
             if (Show(PersonPages.Changes) && ChangeLog.CanRead(user))

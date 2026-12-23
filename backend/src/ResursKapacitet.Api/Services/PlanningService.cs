@@ -41,10 +41,12 @@ public record ResourceDto(
     List<PlannedMonthDto>? PlannedAbsences = null)
 {
     /// <param name="planned">Planerad frånvaro per månad (v1.32), bara för inloggade.</param>
+    /// <param name="includeNotes">Kommentaren och anteckningarna på sysselsättningsperioderna. Kommentaren syns bara i
+    /// Admin och lämnas bara ut till planerare och admin (v1.39.5).</param>
     public static ResourceDto From(Resource r, int[] capacity, List<AbsenceDto> absences,
         IEnumerable<EmploymentPeriod>? periods = null, bool includeNotes = false, List<PlannedMonthDto>? planned = null) => new(r.Id, r.Name,
         r.TeamId, r.Role, r.Type, r.CapacityPerMonth, r.EmploymentPercent, r.StartDate, r.EndDate, r.IsActive,
-        r.Notes, r.SortOrder, capacity, absences, r.Slug,
+        includeNotes ? r.Notes : null, r.SortOrder, capacity, absences, r.Slug,
         Employment.Ordered(periods ?? r.EmploymentPeriods).Select(p => EmploymentPeriodDto.From(p, includeNotes)).ToList(),
         planned ?? []);
 }
@@ -90,8 +92,10 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
 {
     /// <param name="includeNotes">Ta med anteckningarna på sysselsättningsperioderna (bara för planerare och admin).</param>
     /// <param name="includeAbsences">Ta med planerad frånvaro per månad (v1.32, bara för inloggade).</param>
+    /// <param name="detailsFor">Personerna där orsaken till avvikande kapacitet tas med (v1.39.5), se
+    /// Absences.DetailResourceIdsAsync. Null tillsammans med includeNotes betyder alla.</param>
     public async Task<PlanningDto> BuildAsync(int year, CancellationToken ct = default, bool includeNotes = false,
-        bool includeAbsences = false)
+        bool includeAbsences = false, HashSet<int>? detailsFor = null)
     {
         var settings = await settingsStore.GetAsync(ct);
 
@@ -166,7 +170,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
                     dayFactors),
                 overrides.Where(o => o.ResourceId == r.Id)
                     .OrderBy(o => o.Month)
-                    .Select(o => new AbsenceDto(o.Month, o.Hours, o.Reason)).ToList(),
+                    .Select(o => new AbsenceDto(o.Month, o.Hours,
+                        includeNotes || detailsFor?.Contains(r.Id) == true ? o.Reason : null)).ToList(),
                 periodsBy[r.Id], includeNotes, planned.GetValueOrDefault(r.Id))).ToList(),
             objects.Select(ObjectDto.From).ToList(),
             assignments.Select(a => ToDto(a, totalByAssignment.GetValueOrDefault(a.Id),
