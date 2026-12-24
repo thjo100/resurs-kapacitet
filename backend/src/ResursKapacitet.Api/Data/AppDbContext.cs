@@ -68,6 +68,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AbsenceCheck> AbsenceChecks => Set<AbsenceCheck>();
     public DbSet<AbsenceNotice> AbsenceNotices => Set<AbsenceNotice>();
     public DbSet<AbsenceView> AbsenceViews => Set<AbsenceView>();
+    public DbSet<DayAbsence> DayAbsences => Set<DayAbsence>();
     public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
     public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
     public DbSet<ManagerNoteImage> ManagerNoteImages => Set<ManagerNoteImage>();
@@ -202,6 +203,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.Name).HasMaxLength(80).IsRequired();
             e.Property(x => x.TeamIds).HasMaxLength(400);
+        });
+
+        // Borta i dag (v1.41).
+        b.Entity<DayAbsence>(e =>
+        {
+            e.Property(x => x.Message).HasMaxLength(200);
+            e.Property(x => x.ReportedBy).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Part).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.ResourceId, x.StartDate });
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Info från funktionschefen (v1.38).

@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.41.0",
+    "date": "2026-12-24",
+    "title": "Frånvaro i dag",
+    "items": [
+      { "type": "new", "text": "Borta i dag: anmäl att du är borta samma dag, hela dagen, förmiddag eller eftermiddag, och när du är tillbaka. Knappen finns på Översikt och i menyn under ditt namn. Ingen orsak sparas, så skriv aldrig varför. Sjukanmälan gör du som vanligt i HR-systemet." },
+      { "type": "new", "text": "Ny ruta Frånvaro i dag överst på Översikt: alla som saknas i dag i en tabell med kolumnen Team, och hur många som är på plats per team. Orange är Borta i dag, lila är planerad frånvaro. I mobilen blir tabellen en lista." },
+      { "type": "new", "text": "Chefen och teamledaren får en notis under Att hantera när någon anmäler sig, med personens uppdrag den här månaden. De kan också anmäla någon som har ringt, och trycka Tillbaka." },
+      { "type": "improved", "text": "Frånvarovyerna, till exempel Julledigt, räknar med Borta i dag: dagens kolumn får orange markering och På plats stämmer med rutan Frånvaro i dag." },
+      { "type": "improved", "text": "Bara inloggade ser vem som är borta, och bara för i dag. Tidigare anmälningar visas aldrig och raderas 30 dagar efter att personen kom tillbaka. I Ändringsloggen ser bara personen, chefen och admin raderna. Efter fem arbetsdagar utan återdatum får chefen en påminnelse." }
+    ]
+  },
+  {
     "version": "1.40.1",
     "date": "2026-12-24",
     "title": "Anpassa bara för inloggade",

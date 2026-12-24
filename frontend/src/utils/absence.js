@@ -4,6 +4,7 @@ import { days, isWorkday } from './holidays.js'
 export const STATUS_LABELS = { Vantar: 'Väntar på godkännande', Godkand: 'Godkänd', InteGodkand: 'Inte godkänd' }
 
 export function statusLabel(a) {
+  if (a.away) return 'anmält i dag'
   if (a.status === 'Godkand' && a.autoApproved) return 'Godkänd direkt'
   return STATUS_LABELS[a.status] ?? a.status
 }
@@ -12,7 +13,7 @@ export function statusLabel(a) {
 export const statusClass = (a) => ({ Vantar: 'abs-wait', Godkand: 'abs-ok', InteGodkand: 'abs-no' })[a.status] ?? ''
 
 /** Det som visas i kalendern: typen eller benämningen för den som får se, annars Ledig. */
-export const absenceTitle = (a) => (a.details ? a.label || a.kind : 'Ledig')
+export const absenceTitle = (a) => (a.away ? 'Borta' : a.details ? a.label || a.kind : 'Ledig')
 
 /** Förkortning i cellen på Planering: S för semester, F föräldraledig osv. */
 export function kindLetter(kind) {

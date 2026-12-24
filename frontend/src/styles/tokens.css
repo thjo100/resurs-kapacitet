@@ -57,6 +57,10 @@
   --abs-soft: #efeafe;
   --abs-stripe: #d8cdfd;
   --on-abs: #fff;
+  /* Borta i dag (v1.41): anmält samma dag, orange till skillnad från lila planerad frånvaro. */
+  --away: #c2410c;
+  --away-soft: #ffedd5;
+  --on-away: #fff;
   --holiday-bg: #f7e9ea;
   color-scheme: light;
 
@@ -137,6 +141,9 @@
   --abs-soft: #2c2547;
   --abs-stripe: #3d3363;
   --on-abs: #fff;
+  --away: #f0894d;
+  --away-soft: #3b2416;
+  --on-away: #1a1d23;
   --holiday-bg: #3a2a2d;
   --shadow-edge: rgba(0, 0, 0, 0.5);
   --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -191,6 +198,9 @@
     --abs-soft: #2c2547;
     --abs-stripe: #3d3363;
     --on-abs: #fff;
+    --away: #f0894d;
+    --away-soft: #3b2416;
+    --on-away: #1a1d23;
     --holiday-bg: #3a2a2d;
     --shadow-edge: rgba(0, 0, 0, 0.5);
     --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);

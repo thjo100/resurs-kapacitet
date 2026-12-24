@@ -117,7 +117,7 @@ function clickEmpty(r, c) {
               v-if="cell(r, c) && !c.off"
               type="button"
               class="bar"
-              :class="[cell(r, c).a.status === 'Vantar' ? 'wait' : 'ok', { first: cell(r, c).first, last: cell(r, c).last }]"
+              :class="[cell(r, c).a.away ? 'away' : cell(r, c).a.status === 'Vantar' ? 'wait' : 'ok', { first: cell(r, c).first, last: cell(r, c).last }]"
               :title="title(cell(r, c).a)"
               :aria-label="title(cell(r, c).a)"
               @click.stop="emit('open', cell(r, c).a)"
@@ -264,6 +264,11 @@ td.add:hover {
   background: repeating-linear-gradient(135deg, var(--abs-soft) 0 5px, var(--abs-stripe) 5px 10px);
   color: var(--abs);
   box-shadow: inset 0 0 0 1px var(--abs);
+}
+.bar.away {
+  background: var(--away);
+  color: var(--on-away);
+  cursor: default;
 }
 .bar.thin {
   height: 4px;

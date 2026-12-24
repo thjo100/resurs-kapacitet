@@ -66,6 +66,8 @@ builder.Services.AddSingleton<SecurityAlerts>();
 builder.Services.AddHostedService<SecurityAlertMonitor>();
 // Checklistor (v1.39): kontrollerna och avstängningen av konton körs varje timme.
 builder.Services.AddHostedService<ChecklistMonitor>();
+// Borta i dag (v1.41): gallring efter 30 dagar och påminnelse till chefen, varje timme.
+builder.Services.AddHostedService<DayAbsenceMonitor>();
 // endoflife.date (v1.24): bara när admin trycker Hämta eller kopplar ett värde.
 builder.Services.AddHttpClient<EndOfLifeClient>(c =>
 {
@@ -255,6 +257,7 @@ app.MapWishEndpoints();
 app.MapConversationEndpoints();
 app.MapSecurityAlertEndpoints();
 app.MapAbsenceEndpoints();
+app.MapDayAbsenceEndpoints();
 app.MapWorkdayEndpoints();
 app.MapManagerNoteEndpoints();
 app.MapChecklistEndpoints();
