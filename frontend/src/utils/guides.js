@@ -189,6 +189,12 @@ export const GUIDES = [
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
+        title: 'Teamledaren formar teamsidan',
+        who: ['alla'],
+        text: 'Teamledaren, planerare och admin klickar Redigera sidan på teamsidan. Under Sidans upplägg väljer du vad som visas, flyttar rutor upp och ner och mellan huvudspalten och sidospalten. Under Egna rutor skriver du till exempel Veckans fokus eller Våra rutiner. Upplägget gäller för alla som öppnar sidan. Namn, teamledare och adress ändras av planerare och admin.',
+        link: { to: '/team', label: 'Öppna Team' },
+      },
+      {
         title: 'Räcker kapaciteten?',
         who: ['alla'],
         text: 'I Backlogg jämförs det som är kvar att fördela med den lediga tiden per team. Där ser du om nya uppdrag får plats.',

@@ -14,7 +14,8 @@ const routes = [
     path: '/team/:slug/redigera',
     name: 'team-edit',
     component: () => import('./views/TeamEditView.vue'),
-    meta: { title: 'Redigera team', requiresRole: ['Admin', 'Planerare'] },
+    // Planerare, admin och teamets teamledare (v1.40). Sidan skickar andra vidare till teamsidan.
+    meta: { title: 'Redigera team', requiresLogin: true },
   },
   { path: '/utvecklare', name: 'people', component: () => import('./views/PeopleView.vue'), meta: { title: 'Utvecklare' } },
   { path: '/person/:slug', name: 'person', component: () => import('./views/PersonView.vue'), meta: { title: 'Person' } },

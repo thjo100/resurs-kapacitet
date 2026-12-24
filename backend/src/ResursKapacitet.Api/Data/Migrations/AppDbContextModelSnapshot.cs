@@ -2589,6 +2589,10 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PageLayout")
+                        .HasMaxLength(40000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Slug")
                         .HasMaxLength(60)
                         .HasColumnType("TEXT");

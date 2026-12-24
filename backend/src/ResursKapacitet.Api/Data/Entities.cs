@@ -41,6 +41,8 @@ public class Team
     public string? OrderInfo { get; set; }
     /// <summary>Delar av teamsidan som inte visas, kommaseparerade nycklar (se TeamPages.Sections).</summary>
     public string? HiddenSections { get; set; }
+    /// <summary>Teamsidans upplägg (v1.40): spalter, ordning och egna rutor som JSON (se TeamLayout). Null = standard.</summary>
+    public string? PageLayout { get; set; }
     public List<Resource> Resources { get; set; } = [];
     public List<TeamLink> Links { get; set; } = [];
     /// <summary>

@@ -85,7 +85,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   och ledig tid i uppdragets period. Bara katalogen räknas, aldrig nivåerna i de privata kompetensplanerna.
 - **Ansvarigt team eller ansvarig resurs** på varje objekt (aldrig båda), vald under Admin › Objekt & projekt. Den
   ansvariga syns på objektets uppdrag och i listan Uppdrag, och går att söka på.
-- **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål.
+- **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål. Teamledaren (och planerare och
+  admin) bestämmer upplägget för alla: vad som visas, ordning, huvud- eller sidospalt och egna rutor med text.
 - **Utvecklare och personsidor.** Om mig, kompetenser ur en gemensam katalog, upp till tre fokusområden, länkar, planerade
   uppdrag, sysselsättning och chef. Personen redigerar sin egen sida och kan dölja delar. Filter på kompetens,
   fokusområde och *Vill göra mer av*.

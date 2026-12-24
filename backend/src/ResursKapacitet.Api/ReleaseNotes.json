@@ -2,11 +2,14 @@
   {
     "version": "1.40.0",
     "date": "2026-12-23",
-    "title": "Gör Översikt till din egen",
+    "title": "Startsidor som du formar själv",
     "items": [
       { "type": "new", "text": "Välj team på Översikt. Nyckeltalen, Kapacitet och planerat per månad, Beläggning per team, Att hålla koll på, teknik och backloggen visar då bara det teamet. Är du teamledare visas ditt team från början." },
       { "type": "new", "text": "Anpassa på Översikt: välj vilka rutor som syns och flytta dem upp eller ner. Valen sparas på ditt konto och följer med till andra datorer, och Återställ tar tillbaka standard." },
-      { "type": "improved", "text": "Info från chefen, säkerhetslarm, dina uppgifter och Att hantera står alltid överst och går inte att dölja." }
+      { "type": "improved", "text": "Info från chefen, säkerhetslarm, dina uppgifter och Att hantera står alltid överst och går inte att dölja." },
+      { "type": "new", "text": "Teamledaren kan redigera sitt teams sida, inte bara planerare och admin. Namn, teamledare och adress ändras fortfarande av planerare och admin." },
+      { "type": "new", "text": "Sidans upplägg på teamsidan: välj vad som visas, flytta rutor upp och ner och mellan huvudspalten och sidospalten. Upplägget gäller för alla som öppnar sidan." },
+      { "type": "new", "text": "Egna rutor på teamsidan, till exempel Veckans fokus eller Våra rutiner, med text där webbadresser blir länkar." }
     ]
   },
   {
