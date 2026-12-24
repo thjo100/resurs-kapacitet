@@ -160,6 +160,12 @@ export const GUIDES = [
         link: { to: '/franvaro', label: 'Öppna Frånvaro' },
       },
       {
+        title: 'Borta i dag',
+        who: ['sjalv', 'chef', 'planerare'],
+        text: 'Är du sjuk, hemma med barn eller borta av annat skäl samma dag väljer du Borta i dag på Översikt eller i menyn under ditt namn. Välj hela dagen, förmiddag eller eftermiddag och när du är tillbaka. Skriv aldrig varför: appen sparar ingen orsak, och sjukanmälan gör du som vanligt i HR-systemet. Alla inloggade ser vem som är borta i rutan Frånvaro i dag, med orange för Borta i dag och lila för planerad frånvaro. Chefen och teamledaren får en notis och kan också anmäla någon som har ringt. Anmälningarna raderas 30 dagar efter att personen kom tillbaka.',
+        link: { to: '/?borta=1', label: 'Anmäl Borta i dag' },
+      },
+      {
         title: 'Godkänn frånvaro',
         who: ['chef', 'planerare'],
         text: 'Teamledaren godkänner först och chefen sedan, under Att hantera på Översikt. Teamledarens konto hittas via namnet, eller väljs under Redigera teamsidan, och en varning visas om det saknas. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',

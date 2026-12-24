@@ -27,6 +27,8 @@ describe('anpassad översikt', () => {
     expect(l.order.indexOf('borjar-slutar')).toBe(l.order.indexOf('nyckeltal') + 1)
     expect(l.order).toHaveLength(ids.length)
     expect(new Set(l.order).size).toBe(ids.length)
+    // Frånvaro i dag (v1.41) är först i standardordningen och hamnar först även i ett äldre val.
+    expect(l.order[0]).toBe('franvaro-idag')
     // koll kommer efter kapacitet i standardordningen
     expect(l.order.indexOf('koll')).toBe(l.order.indexOf('kapacitet') + 1)
   })
@@ -34,7 +36,7 @@ describe('anpassad översikt', () => {
   it('flyttar rutor upp och ner, men inte utanför listan', () => {
     const up = moveSection(null, 'team', -1)
     expect(up.order.indexOf('team')).toBe(ids.indexOf('team') - 1)
-    expect(moveSection(null, 'nyckeltal', -1).order).toEqual(ids)
+    expect(moveSection(null, 'franvaro-idag', -1).order).toEqual(ids)
     expect(moveSection(null, 'kurser', 1).order).toEqual(ids)
     expect(isDefaultLayout(moveSection(up, 'team', 1))).toBe(true)
   })
@@ -49,6 +51,7 @@ describe('anpassad översikt', () => {
   it('ställer två halva rutor bredvid varandra och låter en ensam halv ruta ta hela bredden', () => {
     const rows = overviewRows(null)
     expect(rows.map((r) => r.ids)).toEqual([
+      ['franvaro-idag'],
       ['nyckeltal'],
       ['borjar-slutar'],
       ['franvarovyer'],

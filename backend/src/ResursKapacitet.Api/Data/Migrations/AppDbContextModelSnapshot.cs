@@ -1909,6 +1909,51 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.ToTable("CourseInterests");
                 });
 
+            modelBuilder.Entity("ResursKapacitet.Api.Data.DayAbsence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Part")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RemindedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ReportedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ResourceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("ReturnDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId", "StartDate");
+
+                    b.ToTable("DayAbsences");
+                });
+
             modelBuilder.Entity("ResursKapacitet.Api.Data.EmploymentPeriod", b =>
                 {
                     b.Property<int>("Id")
@@ -3277,6 +3322,17 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Course");
+
+                    b.Navigation("Resource");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.DayAbsence", b =>
+                {
+                    b.HasOne("ResursKapacitet.Api.Data.Resource", "Resource")
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Resource");
                 });

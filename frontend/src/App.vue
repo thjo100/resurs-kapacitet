@@ -291,6 +291,9 @@ const isActive = (item) => (item.match ? item.match.includes(route.name) : route
             <RouterLink v-if="store.me.resourceSlug" class="menu-item" :to="`/person/${store.me.resourceSlug}/kompetensplan`" @click="userMenu = false">
               <Icon name="target" :size="16" /> Min kompetensplan
             </RouterLink>
+            <RouterLink v-if="absencesEnabled" class="menu-item" to="/?borta=1" @click="userMenu = false">
+              <Icon name="calendar" :size="16" /> Borta i dag
+            </RouterLink>
             <RouterLink v-if="store.me.resourceSlug && absencesEnabled" class="menu-item" to="/franvaro?ny=1" @click="userMenu = false">
               <Icon name="calendar" :size="16" /> Planera frånvaro
             </RouterLink>

@@ -54,6 +54,14 @@ public static class ChangeLogAccess
         var feedback = uid is { } fu ? await db.Feedback.AsNoTracking().Where(f => f.UserId == fu).Select(f => f.Id).ToListAsync() : [];
         query = query.Where(c => c.EntityType != "Förslag" || (c.EntityId != null && feedback.Contains(c.EntityId.Value)));
 
+        // Borta i dag (v1.41): bara personen och chefen, eftersom raderna tillsammans visar hur ofta någon har varit borta.
+        // Gallras efter 30 dagar (DayAbsences.PurgeAsync).
+        var managed = uid is { } du
+            ? await db.Resources.AsNoTracking().Where(r => r.ManagerUserId == du).Select(r => r.Id).ToListAsync()
+            : [];
+        query = query.Where(c => c.EntityType != DayAbsences.EntityType ||
+            (c.ResourceId != null && (c.ResourceId == own || managed.Contains(c.ResourceId.Value))));
+
         if (!planner)
         {
             // Frånvaro och avvikande kapacitet för en person (raderna kan ha orsaken, t.ex. sjukdom): bara de som ser

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import {
   store,
@@ -27,6 +28,9 @@ import AbsenceInbox from '../components/AbsenceInbox.vue'
 import MyTasks from '../components/MyTasks.vue'
 import ChecklistUpcoming from '../components/ChecklistUpcoming.vue'
 import AbsenceViews from '../components/AbsenceViews.vue'
+import AbsenceToday from '../components/AbsenceToday.vue'
+import DayAbsenceDialog from '../components/DayAbsenceDialog.vue'
+import { dayAbsences, loadDayAbsences } from '../dayAbsences.js'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import UpgradeDialog from '../components/UpgradeDialog.vue'
 import { unsupportedText } from '../utils/lifecycle.js'
@@ -57,7 +61,7 @@ const layout = computed(() => normalizeLayout(layoutPref.value))
 const setLayout = (l) => (layoutPref.value = isDefaultLayout(l) ? null : l)
 const editing = ref(false)
 // Frånvaro och checklistor finns bara när de används (inloggad, inte i demoläget). Annars syns de inte i listan.
-const NEEDS_ABSENCES = new Set(['borjar-slutar', 'franvarovyer'])
+const NEEDS_ABSENCES = new Set(['franvaro-idag', 'borjar-slutar', 'franvarovyer'])
 const sectionList = computed(() =>
   layout.value.order
     .filter((id) => absencesEnabled.value || !NEEDS_ABSENCES.has(id))
@@ -288,10 +292,29 @@ onMounted(loadChanges)
 watch(() => store.planning?.lastChangeId, loadChanges)
 watch(() => store.me?.id, loadChanges)
 
+// ---------- Borta i dag (v1.41) ----------
+// Dialogen öppnas med knappen, från rutan Frånvaro i dag eller från användarmenyn (/?borta=1).
+const route = useRoute()
+const router = useRouter()
+const reportOpen = ref(false)
+// Knappen visas för den som får anmäla någon. Hämtas även när rutan Frånvaro i dag är dold.
+watch(() => absencesEnabled.value && store.me?.id, (on) => on && !dayAbsences.loaded && loadDayAbsences(), { immediate: true })
+watch(
+  () => route.query.borta,
+  (v) => {
+    if (v && absencesEnabled.value) {
+      reportOpen.value = true
+      router.replace({ query: { ...route.query, borta: undefined } })
+    }
+  },
+  { immediate: true },
+)
+
 // ---------- Raderna på sidan ----------
 const HALF = new Set(OVERVIEW_SECTIONS.filter((s) => s.half).map((s) => s.id))
 const available = (id) =>
   ({
+    'franvaro-idag': absencesEnabled.value,
     'borjar-slutar': absencesEnabled.value,
     franvarovyer: absencesEnabled.value,
     teknik: techAvailable.value,
@@ -318,6 +341,9 @@ const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när 
           <option v-for="t in p.teams" :key="t.id" :value="t.id">{{ t.name }}{{ leads.includes(t.id) ? ' (ditt team)' : '' }}</option>
         </select>
       </label>
+      <button v-if="absencesEnabled && dayAbsences.reportable.length" type="button" class="btn away-btn" @click="reportOpen = true">
+        <Icon name="calendar" :size="16" /> Borta i dag
+      </button>
       <button type="button" class="btn" :aria-expanded="editing" aria-controls="ov-customize" @click="editing = !editing">
         <Icon name="settings" :size="16" /> Anpassa
       </button>
@@ -416,6 +442,8 @@ const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när 
               <span class="k-sub">över {{ thresholds?.thresholdHigh ?? 100 }} % av kapaciteten</span>
             </div>
           </section>
+          <!-- Frånvaro i dag (v1.41): Borta i dag och Ledig i en tabell med kolumnen Team. -->
+          <AbsenceToday v-else-if="id === 'franvaro-idag'" :focus="focus" />
           <ChecklistUpcoming v-else-if="id === 'borjar-slutar'" />
           <!-- Frånvarovyer (v1.32), t.ex. Julledigt och Sommarsemester. -->
           <AbsenceViews v-else-if="id === 'franvarovyer'" />
@@ -654,10 +682,17 @@ const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när 
       @close="upgrade = null"
       @done="loadLifecycle"
     />
+    <DayAbsenceDialog v-if="reportOpen" @close="reportOpen = false" />
   </div>
 </template>
 
 <style scoped>
+.away-btn {
+  background: var(--away);
+  border-color: var(--away);
+  color: var(--on-away);
+  font-weight: 600;
+}
 .kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(210px, 45%), 1fr));

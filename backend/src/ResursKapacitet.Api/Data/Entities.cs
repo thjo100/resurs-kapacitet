@@ -1172,6 +1172,38 @@ public class AbsenceNotice
     public DateTime? SeenAt { get; set; }
 }
 
+/// <summary>Del av dagen för Borta i dag (v1.41).</summary>
+public enum DayPart
+{
+    HelaDagen,
+    Formiddag,
+    Eftermiddag,
+}
+
+/// <summary>
+/// Borta i dag (v1.41): frånvaro som anmäls samma dag. Ingen typ och ingen orsak sparas, så att appen inte hanterar
+/// uppgifter om hälsa eller familj. Gallras 30 dagar efter att personen kom tillbaka. Se docs/plan-franvaro-idag.md.
+/// </summary>
+public class DayAbsence
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Dagen anmälan gäller från (alltid den dag den görs).</summary>
+    public DateOnly StartDate { get; set; }
+    /// <summary>Första dagen tillbaka. Null = vet inte än.</summary>
+    public DateOnly? ReturnDate { get; set; }
+    /// <summary>Hela dagen, förmiddag eller eftermiddag den första dagen.</summary>
+    public DayPart Part { get; set; }
+    /// <summary>Frivilligt meddelande till teamet, i ren text. Aldrig orsaken.</summary>
+    public string? Message { get; set; }
+    public int? ReportedByUserId { get; set; }
+    public string ReportedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>När chefen påmindes om en anmälan utan återdatum.</summary>
+    public DateTime? RemindedAt { get; set; }
+}
+
 /// <summary>Frånvarovy på Översikt, t.ex. Julledigt 2026: en period och vilka team som visas.</summary>
 public class AbsenceView
 {

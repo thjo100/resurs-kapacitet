@@ -6,6 +6,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { canEdit, store, toast, toastError, usePref } from '../store.js'
 import { lowest, presence, shortDate } from '../utils/absence.js'
+import { awayAsAbsences } from '../utils/absenceToday.js'
+import { dayAbsences, loadDayAbsences } from '../dayAbsences.js'
 import { confirmDialog } from './dialogs.js'
 import AbsenceCalendar from './AbsenceCalendar.vue'
 import AbsenceDialog from './AbsenceDialog.vue'
@@ -41,6 +43,19 @@ async function loadData(v) {
 }
 watch(() => store.me?.id, (id) => id && load(), { immediate: true })
 
+// Borta i dag (v1.41) räknas in i vyerna som gäller i dag: orange i kalendern och bortdraget från På plats.
+watch(() => store.me?.id, (id) => id && !dayAbsences.loaded && loadDayAbsences(), { immediate: true })
+function withAway(v) {
+  const list = data[v.id]
+  const today = dayAbsences.today
+  if (!list || !today || today < v.startDate || today > v.endDate || !dayAbsences.items.length) return list
+  // Borta i dag först, så att den gäller före planerad frånvaro samma dag (absenceOn tar den första).
+  return [...awayAsAbsences(dayAbsences.items, today), ...list]
+}
+function openAbsence(a) {
+  if (!a.away) dialog.value = { absence: a }
+}
+
 const isOpen = (v) => openPref.value[v.id] ?? v.openByDefault
 function toggle(v) {
   openPref.value = { ...openPref.value, [v.id]: !isOpen(v) }
@@ -50,7 +65,7 @@ const teamNames = (v) => (v.teamIds.length ? v.teamIds.map((id) => teams.value.f
 
 // Varningen i rubriken: lägsta antal på plats i något team, eller antal team under gränsen.
 function warning(v) {
-  const list = data[v.id]
+  const list = withAway(v)
   if (!list) return null
   const p = presence(peopleIn(v), list, v.startDate, v.endDate)
   const lows = Object.entries(p).map(([team, days]) => ({ team, ...lowest(days) })).filter((x) => x.day)
@@ -117,7 +132,7 @@ defineExpose({ newView })
       <button class="btn sm" @click="newView"><Icon name="plus" :size="14" /> Ny frånvarovy</button>
       <span class="muted small">T.ex. Julledigt eller Sommarsemester: vilka som är lediga dag för dag, och hur många som är på plats.</span>
     </div>
-    <section v-for="v in views" :key="v.id" class="card view">
+    <section v-for="v in views" :id="`franvarovy-${v.id}`" :key="v.id" class="card view">
       <header class="vh">
         <button type="button" class="toggle" :aria-expanded="isOpen(v)" @click="toggle(v)">
           <Icon :name="isOpen(v) ? 'chevron-down' : 'chevron-right'" :size="16" />
@@ -140,10 +155,10 @@ defineExpose({ newView })
             :to="v.endDate"
             :resources="peopleIn(v)"
             :teams="teams"
-            :absences="data[v.id]"
+            :absences="withAway(v)"
             :min-present="v.minPresent"
             :can-create="canCreate"
-            @open="(a) => (dialog = { absence: a })"
+            @open="openAbsence"
             @create="(x) => (dialog = { resourceId: x.resourceId, start: x.day })"
           />
         </div>

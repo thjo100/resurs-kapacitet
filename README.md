@@ -55,6 +55,11 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
   också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*. Godkänd frånvaro drar ner kapaciteten. *Frånvarovyer* på Översikt (t.ex. Julledigt)
   visar vilka som är lediga dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
+- **Borta i dag** (v1.41): den som är borta samma dag anmäler det på Översikt eller i menyn under sitt namn, med del av
+  dagen och när hen är tillbaka, men aldrig orsaken. Chefen, teamledaren, planerare och admin kan anmäla andra. Rutan
+  *Frånvaro i dag* överst på Översikt visar alla som saknas i dag i en tabell med kolumnen Team (orange = Borta i dag,
+  lila = planerad frånvaro) och På plats per team. Chefen och teamledaren får en notis under *Att hantera*. Bara inloggade
+  ser listan och bara för i dag. Anmälningarna raderas 30 dagar efter återkomsten (`Services/DayAbsences.cs`).
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
   (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
   sänkts används det lägsta, så att inget dras av två gånger. Svenska helgdagar räknas fram automatiskt.
@@ -138,7 +143,7 @@ Alla på intranätet kan **se** planeringen utan att logga in. Det kan stängas 
 
 Ändringsloggen visar bara rader om sådant man får se (v1.39.4): konton, inställningar och checklistmallar bara för
 admin, förslag för admin och den som lämnade dem, info från chefen bara för chefen som skrev den, frånvaro för personen,
-teamledaren, chefen, planerare och admin, och kompetensplaner och checklistor för dem som får öppna dem. Har någon dolt
+teamledaren, chefen, planerare och admin, Borta i dag bara för personen, chefen och admin (v1.41), och kompetensplaner och checklistor för dem som får öppna dem. Har någon dolt
 *Ändringar* på sin personsida syns raderna om personen bara för personen, planerare och admin.
 
 Servern lämnar bara ut det var och en får se (v1.39.5): orsaken till avvikande kapacitet (till exempel sjukdom) bara
@@ -671,6 +676,7 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-sso-oidc.md](docs/plan-sso-oidc.md) | Inloggning med SSO via OpenID Connect |
 | [docs/plan-medarbetarsamtal.md](docs/plan-medarbetarsamtal.md) | Medarbetarsamtal, skyddslagren och säkerhetslarm |
 | [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
+| [docs/plan-franvaro-idag.md](docs/plan-franvaro-idag.md) | Borta i dag och rutan Frånvaro i dag på Översikt (v1.41) |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
