@@ -69,7 +69,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
   kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna (bara för inloggade).
-  Var och en anpassar sin Översikt: välj team (teamledaren ser sitt team från början), vilka rutor som syns och i vilken
+  Den som är inloggad anpassar sin Översikt: välj team (teamledaren ser sitt team från början), vilka rutor som syns och i vilken
   ordning. Valen sparas på kontot. Info från chefen, säkerhetslarm och sådant man behöver göra står alltid överst.
 - **Info från chefen** överst på Översikt. Funktionschefen skriver info till sina medarbetare med formatering, länkar
   och bilder, väljer nivå (Info, Viktigt, Kritiskt), period och team, och kan be om *Jag har läst*. Chefen ser vilka som

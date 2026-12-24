@@ -22,6 +22,14 @@
     ]
   },
   {
+    "version": "1.40.1",
+    "date": "2026-12-24",
+    "title": "Anpassa bara för inloggade",
+    "items": [
+      { "type": "improved", "text": "Anpassa och teamvalet på Översikt visas bara för den som är inloggad. Utan inloggning visas Översikt som standard för alla team." }
+    ]
+  },
+  {
     "version": "1.40.0",
     "date": "2026-12-23",
     "title": "Startsidor som du formar själv",
