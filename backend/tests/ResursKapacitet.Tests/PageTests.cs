@@ -182,6 +182,87 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Teamledaren_bestämmer_upplägget_på_teamsidan_för_alla()
+    {
+        // Sara leder Team 2. Hennes konto hittas via namnet, utan att något konto är valt på teamet.
+        var admin = await Admin();
+        var saraId = await ResourceId(admin, "Sara Nilsson");
+        (await admin.PostAsJsonAsync("/api/users", new
+        {
+            userName = "sara", displayName = "Sara Nilsson", role = "Teammedlem", password = "hemligt", mustChangePassword = false,
+            resourceId = saraId,
+        })).EnsureSuccessStatusCode();
+        var sara = await Login("sara", "hemligt");
+
+        var page = await Get(sara, "/api/teams/page/integration");
+        var id = page.GetProperty("id").GetInt32();
+        Assert.True(page.GetProperty("canEdit").GetBoolean());
+        Assert.False(page.GetProperty("canEditBasics").GetBoolean());
+        Assert.Equal(TeamLayout.DefaultMain, page.GetProperty("layout").GetProperty("main").EnumerateArray().Select(x => x.GetString()));
+
+        // Namn, teamledare och adress ändras bara av planerare och admin: teamledarens värden används inte.
+        var req = new
+        {
+            name = "Kapat namn", lead = "Någon annan", slug = "kapad", description = "Vi bygger e-tjänster", color = "#0f9d8a",
+            about = "Om oss", orderInfo = (string?)null, links = Array.Empty<object>(),
+            hiddenSections = new[] { "applikationer", "teknik" },
+            layout = new
+            {
+                main = new[] { "egen-1", "kompetenser", "medlemmar" },
+                side = new[] { "kontakt", "om-oss", "okänd" },
+                boxes = new[] { new { id = "egen-1", title = "Veckans fokus", text = "Release fredag\nhttps://wiki.example.se/release" } },
+            },
+        };
+        (await sara.PutAsJsonAsync($"/api/teams/{id}/page", req)).EnsureSuccessStatusCode();
+
+        var after = await Get(Anon(), "/api/teams/page/integration");
+        Assert.Equal("Team 2", after.GetProperty("name").GetString());
+        Assert.Equal("Sara Nilsson", after.GetProperty("lead").GetString());
+        Assert.Equal("Vi bygger e-tjänster", after.GetProperty("description").GetString());
+        Assert.False(after.GetProperty("canEdit").GetBoolean());
+        var layout = after.GetProperty("layout");
+        var main = layout.GetProperty("main").EnumerateArray().Select(x => x.GetString()).ToList();
+        var side = layout.GetProperty("side").EnumerateArray().Select(x => x.GetString()).ToList();
+        Assert.Equal(["egen-1", "kompetenser", "medlemmar", "uppdrag", "applikationer", "teknik"], main);
+        Assert.Equal(["kontakt", "om-oss", "onskemal", "lankar", "bestall"], side);
+        Assert.Equal("Veckans fokus", layout.GetProperty("boxes")[0].GetProperty("title").GetString());
+        // Dolda applikationer och teknik lämnas inte ut.
+        Assert.Equal(0, after.GetProperty("applications").GetArrayLength());
+        Assert.Equal(0, after.GetProperty("tech").GetArrayLength());
+
+        // Ändringen syns i ändringsloggen.
+        var log = await Get(admin, "/api/changes?take=20");
+        Assert.Contains(log.EnumerateArray(), c => c.GetProperty("summary").GetString()!.Contains("upplägg och egna rutor"));
+
+        // För många eller tomma egna rutor går inte att spara.
+        var many = Enumerable.Range(1, TeamLayout.MaxBoxes + 1).Select(i => new { id = $"egen-{i}", title = $"Ruta {i}", text = "" }).ToArray();
+        Assert.Equal(HttpStatusCode.BadRequest, (await sara.PutAsJsonAsync($"/api/teams/{id}/page", new
+        {
+            req.name, req.description, req.color, req.links,
+            layout = new { main = Array.Empty<string>(), side = Array.Empty<string>(), boxes = many },
+        })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await sara.PutAsJsonAsync($"/api/teams/{id}/page", new
+        {
+            req.name, req.description, req.color, req.links,
+            layout = new { main = Array.Empty<string>(), side = Array.Empty<string>(), boxes = new[] { new { id = "egen-1", title = " ", text = "" } } },
+        })).StatusCode);
+
+        // Andra teams sidor är bara planerare och admin.
+        var webb = (await Get(Anon(), "/api/teams/page/plattform")).GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PutAsJsonAsync($"/api/teams/{webb}/page", new { name = "Team 1" })).StatusCode);
+
+        // Standard sparas inte: Återställ tar tillbaka nya rutor och ändrad standard.
+        (await sara.PutAsJsonAsync($"/api/teams/{id}/page", new
+        {
+            name = "Team 2", description = "Integration och e-tjänster", color = "#0f9d8a", links = Array.Empty<object>(),
+            hiddenSections = Array.Empty<string>(), layout = TeamLayout.Default,
+        })).EnsureSuccessStatusCode();
+        var reset = await Get(Anon(), "/api/teams/page/integration");
+        Assert.Equal(0, reset.GetProperty("layout").GetProperty("boxes").GetArrayLength());
+        Assert.NotEqual(0, reset.GetProperty("applications").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Teammedlem_redigerar_sin_egen_sida_men_inte_andras()
     {
         var kalle = await Login("kalle", "kalle");
@@ -601,5 +682,32 @@ public class PageTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var dry = await (await admin.PostAsync("/api/import/json?dryRun=true",
             new StringContent(bad, System.Text.Encoding.UTF8, "application/json"))).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Contains("ftp://nina.se", dry.GetProperty("errors")[0].GetString());
+    }
+}
+
+public class TeamLayoutTests
+{
+    [Fact]
+    public void Trasigt_eller_tomt_upplägg_ger_standard()
+    {
+        Assert.Equal(TeamLayout.DefaultMain, TeamLayout.Parse(null).Main);
+        Assert.Equal(TeamLayout.DefaultSide, TeamLayout.Parse("{inte json").Side);
+    }
+
+    [Fact]
+    public void Nya_rutor_hamnar_sist_i_sin_spalt_och_okända_försvinner()
+    {
+        var l = TeamLayout.Normalize(new TeamLayoutDto(["kontakt", "okänd", "kontakt"], ["medlemmar"],
+            [new TeamBoxDto("egen-2", "Rutiner", ""), new TeamBoxDto("trasig", "X", "")]));
+        Assert.Equal(["kontakt", "om-oss", "uppdrag", "applikationer", "teknik", "egen-2"], l.Main);
+        Assert.Equal(["medlemmar", "kompetenser", "onskemal", "lankar", "bestall"], l.Side);
+        Assert.Single(l.Boxes);
+    }
+
+    [Fact]
+    public void Standard_sparas_inte()
+    {
+        Assert.Null(TeamLayout.Serialize(TeamLayout.Default));
+        Assert.NotNull(TeamLayout.Serialize(TeamLayout.Default with { Boxes = [new TeamBoxDto("egen-1", "Fokus", "")] }));
     }
 }

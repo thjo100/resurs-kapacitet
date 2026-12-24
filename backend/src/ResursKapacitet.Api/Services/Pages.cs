@@ -13,7 +13,14 @@ public static class TeamPages
     public const string Occupancy = "belaggning";
     public const string Assignments = "uppdrag";
     public const string Skills = "kompetenser";
-    public static readonly string[] Sections = [Occupancy, Assignments, Skills];
+    // Fler delar som kan döljas (v1.40). Applikationer och teknik lämnas då inte ut av servern.
+    public const string About = "om-oss";
+    public const string Applications = "applikationer";
+    public const string Tech = "teknik";
+    public const string Wishes = "onskemal";
+    public const string Links = "lankar";
+    public const string Order = "bestall";
+    public static readonly string[] Sections = [Occupancy, Assignments, Skills, About, Applications, Tech, Wishes, Links, Order];
     public const int MaxLinks = 20;
 }
 

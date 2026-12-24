@@ -20,6 +20,7 @@ import SubstituteBadge from '../components/SubstituteBadge.vue'
 import Expander from '../components/Expander.vue'
 import { defaultCode } from '../utils/timecode.js'
 import { teamWishes } from '../utils/wishes.js'
+import { TEAM_BLOCKS, normalizeTeamLayout } from '../utils/teamLayout.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -68,6 +69,14 @@ const wishLink = (tag) => ({ path: '/utvecklare', query: { team: String(team.val
 
 const thresholds = computed(() => store.planning?.settings)
 const hidden = computed(() => new Set(team.value?.hiddenSections ?? []))
+// Upplägget som teamledaren har valt (v1.40): huvudspalten och sidospalten, i ordning, och egna rutor.
+const layout = computed(() => normalizeTeamLayout(team.value?.layout))
+const columns = computed(() => [
+  { key: 'main', tag: 'div', ids: layout.value.main },
+  { key: 'side', tag: 'aside', ids: layout.value.side },
+])
+const boxOf = (id) => layout.value.boxes.find((b) => b.id === id && b.title) ?? null
+const hiddenLabel = (h) => (h === 'belaggning' ? 'beläggning' : (Object.values(TEAM_BLOCKS).find((b) => b.hide === h)?.label ?? h).toLowerCase())
 const showOccupancy = computed(() => !!team.value?.totalCapacity)
 const orderSteps = computed(() =>
   (team.value?.orderInfo ?? '')
@@ -149,260 +158,257 @@ const memberPct = (m) => {
         </div>
       </section>
 
+      <!-- Rutorna i den ordning och spalt som teamledaren har valt (v1.40). -->
       <div class="cols-21">
-        <div class="col">
-          <section v-if="team.about" class="card">
-            <header class="card-head"><h2>Om oss</h2></header>
-            <div class="card-body prose"><LinkText :text="team.about" /></div>
-          </section>
-
-          <section class="card">
-            <header class="card-head">
-              <h2>Medlemmar{{ showOccupancy ? ' och beläggning' : '' }}</h2>
-              <span class="spacer" />
-              <span v-if="showOccupancy" class="hint">Planerat / kapacitet per månad</span>
-            </header>
-            <div v-if="!team.members.length" class="card-body muted">Teamet har inga aktiva medlemmar.</div>
-            <div v-else class="members" :class="{ occ: showOccupancy }">
-              <div v-if="showOccupancy" class="m-row m-head">
-                <span>Person</span>
-                <span v-for="(m, i) in team.months" :key="i" class="num">{{ monthLabel(m) }}</span>
-                <span class="num">Snitt</span>
-              </div>
-              <div v-for="m in team.members" :key="m.id" class="m-row">
-                <RouterLink :to="`/person/${m.slug}`" class="person-link">
-                  <PersonPhoto :id="m.id" :name="m.name" :version="m.photoVersion" :size="32" />
-                  <span class="m-name">
-                    <span class="pl-name">
-                      {{ m.name }}
-                      <span v-if="responsibleFor(m).length" class="resp" :title="`Områdesansvarig för ${responsibleFor(m).join(', ')}`">
-                        <Icon name="target" :size="12" /><span class="sr-only">Områdesansvarig för {{ responsibleFor(m).join(', ') }}</span>
-                      </span>
-                    </span>
-                    <PhaseBadge :person="m" />
-                    <span class="muted small ellipsis" :title="memberLine(m)">{{ memberLine(m) }}</span>
-                  </span>
-                </RouterLink>
-                <template v-if="showOccupancy">
-                  <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
-                    <OccCell :allocated="m.allocated[i]" :capacity="m.capacity[i]" :label="`${m.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
-                    <span class="faint xs num">{{ fmt(m.allocated[i]) }} / {{ fmt(m.capacity[i]) }} h</span>
-                  </div>
-                  <span class="num m-pct">{{ memberPct(m) }}</span>
-                </template>
-              </div>
-              <div v-if="showOccupancy" class="m-row m-total">
-                <strong>Hela teamet</strong>
-                <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
-                  <OccCell :allocated="team.totalAllocated[i]" :capacity="team.totalCapacity[i]" :label="`${team.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
-                  <span class="faint xs num">{{ fmt(team.totalAllocated[i]) }} / {{ fmt(team.totalCapacity[i]) }} h</span>
+        <component :is="col.tag" v-for="col in columns" :key="col.key" class="col">
+          <template v-for="id in col.ids" :key="id">
+            <section v-if="id === 'om-oss' && team.about && !hidden.has('om-oss')" class="card">
+              <header class="card-head"><h2>Om oss</h2></header>
+              <div class="card-body prose"><LinkText :text="team.about" /></div>
+            </section>
+            <section v-else-if="id === 'medlemmar'" class="card">
+              <header class="card-head">
+                <h2>Medlemmar{{ showOccupancy ? ' och beläggning' : '' }}</h2>
+                <span class="spacer" />
+                <span v-if="showOccupancy" class="hint">Planerat / kapacitet per månad</span>
+              </header>
+              <div v-if="!team.members.length" class="card-body muted">Teamet har inga aktiva medlemmar.</div>
+              <div v-else class="members" :class="{ occ: showOccupancy }">
+                <div v-if="showOccupancy" class="m-row m-head">
+                  <span>Person</span>
+                  <span v-for="(m, i) in team.months" :key="i" class="num">{{ monthLabel(m) }}</span>
+                  <span class="num">Snitt</span>
                 </div>
-                <span class="num m-pct">{{ memberPct({ allocated: team.totalAllocated, capacity: team.totalCapacity }) }}</span>
-              </div>
-            </div>
-            <div v-if="showOccupancy" class="card-body legend-wrap">
-              <div class="legend">
-                <span><i class="lg-low" />Ledig kapacitet</span>
-                <span><i class="lg-ok" />Bra beläggning</span>
-                <span><i class="lg-near" />Överbelagd</span>
-                <span><i class="lg-over" />Kraftigt överbelagd</span>
-              </div>
-            </div>
-          </section>
-
-          <section v-if="team.assignments" class="card">
-            <header class="card-head">
-              <h2>Uppdrag vi arbetar med</h2>
-              <span class="spacer" />
-              <span class="hint">Timmar de kommande tre månaderna</span>
-            </header>
-            <div v-if="!team.assignments.length" class="card-body muted">Inga pågående eller planerade uppdrag.</div>
-            <div v-else class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Uppdrag</th>
-                    <th>Tidkod</th>
-                    <th>Objekt</th>
-                    <th>Status</th>
-                    <th>Från teamet</th>
-                    <th class="num">Timmar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="a in team.assignments" :key="a.id">
-                    <td><RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink></td>
-                    <td>
-                      <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
-                      <!-- Utan egen tidkod: grund-tidkoden från objektet (v1.12). -->
-                      <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
-                      <span v-else class="faint">–</span>
-                    </td>
-                    <td>
-                      <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
-                      <span v-else class="faint">–</span>
-                    </td>
-                    <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
-                    <td>
-                      <span class="people">
-                        <RouterLink v-for="p in a.people" :key="p.id" :to="`/person/${p.slug}`" :title="p.name">{{ p.name.split(' ')[0] }}</RouterLink>
+                <div v-for="m in team.members" :key="m.id" class="m-row">
+                  <RouterLink :to="`/person/${m.slug}`" class="person-link">
+                    <PersonPhoto :id="m.id" :name="m.name" :version="m.photoVersion" :size="32" />
+                    <span class="m-name">
+                      <span class="pl-name">
+                        {{ m.name }}
+                        <span v-if="responsibleFor(m).length" class="resp" :title="`Områdesansvarig för ${responsibleFor(m).join(', ')}`">
+                          <Icon name="target" :size="12" /><span class="sr-only">Områdesansvarig för {{ responsibleFor(m).join(', ') }}</span>
+                        </span>
                       </span>
-                    </td>
-                    <td class="num">{{ fmt(a.hours) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section v-if="team.applications?.length" class="card">
-            <header class="card-head">
-              <h2>Applikationer vi förvaltar</h2>
-              <span class="spacer" />
-              <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id } }">Visa i registret</RouterLink>
-            </header>
-            <div class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Applikation</th>
-                    <th>Tidkod</th>
-                    <th class="num">Uppdrag</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="x in team.applications" :key="x.id">
-                    <td><RouterLink :to="`/applikationer/${x.slug}`">{{ x.name }}</RouterLink></td>
-                    <td>
-                      <TimeCode v-if="x.timeCode" :code="x.timeCode" :more="x.moreTimeCodes" />
-                      <span v-else class="faint small">{{ x.assignments ? 'Ingen tidkod' : 'Saknar uppdrag' }}</span>
-                    </td>
-                    <td class="num">{{ x.assignments }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section v-if="team.tech?.length" class="card">
-            <header class="card-head">
-              <h2>Teknik att uppgradera</h2>
-              <span class="chip">{{ team.tech.length }}</span>
-              <span class="spacer" />
-              <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id, uppgradera: '1' } }">Visa i registret</RouterLink>
-            </header>
-            <div class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Teknik</th>
-                    <th>Livscykel</th>
-                    <th>Applikationer</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="t in team.tech" :key="t.optionId">
-                    <td><LifecycleChip :value="t.label" :lifecycle="t.lifecycle" :text="t.text" /></td>
-                    <td class="muted small">{{ t.text }}</td>
-                    <td>
-                      <span class="tech-apps">
-                        <template v-for="name in t.applications" :key="name">
-                          <RouterLink v-if="appSlug(name)" :to="`/applikationer/${appSlug(name)}`">{{ name }}</RouterLink>
-                          <span v-else>{{ name }}</span>
-                        </template>
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-
-        <aside class="col">
-          <section v-if="team.skills && (team.skills.length || team.canEdit)" class="card">
-            <header class="card-head">
-              <h2>Kompetenser i teamet</h2>
-              <span v-if="team.skills.length" class="chip">{{ team.skills.length }}</span>
-            </header>
-            <div v-if="!team.skills.length" class="card-body muted small">Ingen i teamet visar sina kompetenser ännu. De skrivs på personsidorna.</div>
-            <div v-else class="card-body team-skills">
-              <div class="tags">
-                <RouterLink v-for="s in skillsFirst" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
-                  {{ s.name }}<span class="cnt">{{ s.members.length }}</span>
-                </RouterLink>
+                      <PhaseBadge :person="m" />
+                      <span class="muted small ellipsis" :title="memberLine(m)">{{ memberLine(m) }}</span>
+                    </span>
+                  </RouterLink>
+                  <template v-if="showOccupancy">
+                    <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
+                      <OccCell :allocated="m.allocated[i]" :capacity="m.capacity[i]" :label="`${m.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
+                      <span class="faint xs num">{{ fmt(m.allocated[i]) }} / {{ fmt(m.capacity[i]) }} h</span>
+                    </div>
+                    <span class="num m-pct">{{ memberPct(m) }}</span>
+                  </template>
+                </div>
+                <div v-if="showOccupancy" class="m-row m-total">
+                  <strong>Hela teamet</strong>
+                  <div v-for="(mm, i) in team.months" :key="i" class="m-cell">
+                    <OccCell :allocated="team.totalAllocated[i]" :capacity="team.totalCapacity[i]" :label="`${team.name}, ${monthLabel(mm)}`" :thresholds="thresholds" />
+                    <span class="faint xs num">{{ fmt(team.totalAllocated[i]) }} / {{ fmt(team.totalCapacity[i]) }} h</span>
+                  </div>
+                  <span class="num m-pct">{{ memberPct({ allocated: team.totalAllocated, capacity: team.totalCapacity }) }}</span>
+                </div>
               </div>
-              <Expander v-if="skillsMore.length" id="team-skills-more" :open="allSkills">
-                <div class="tags more">
-                  <RouterLink v-for="s in skillsMore" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
+              <div v-if="showOccupancy" class="card-body legend-wrap">
+                <div class="legend">
+                  <span><i class="lg-low" />Ledig kapacitet</span>
+                  <span><i class="lg-ok" />Bra beläggning</span>
+                  <span><i class="lg-near" />Överbelagd</span>
+                  <span><i class="lg-over" />Kraftigt överbelagd</span>
+                </div>
+              </div>
+            </section>
+            <section v-else-if="id === 'uppdrag' && team.assignments" class="card">
+              <header class="card-head">
+                <h2>Uppdrag vi arbetar med</h2>
+                <span class="spacer" />
+                <span class="hint">Timmar de kommande tre månaderna</span>
+              </header>
+              <div v-if="!team.assignments.length" class="card-body muted">Inga pågående eller planerade uppdrag.</div>
+              <div v-else class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Uppdrag</th>
+                      <th>Tidkod</th>
+                      <th>Objekt</th>
+                      <th>Status</th>
+                      <th>Från teamet</th>
+                      <th class="num">Timmar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="a in team.assignments" :key="a.id">
+                      <td><RouterLink :to="`/uppdrag/${a.id}`">{{ a.name }}</RouterLink></td>
+                      <td>
+                        <TimeCode v-if="defaultCode(a.timeCodes)" :code="defaultCode(a.timeCodes)" :more="(a.timeCodes?.length ?? 1) - 1" />
+                        <!-- Utan egen tidkod: grund-tidkoden från objektet (v1.12). -->
+                        <TimeCode v-else-if="a.inheritedCode" :code="a.inheritedCode" />
+                        <span v-else class="faint">–</span>
+                      </td>
+                      <td>
+                        <span v-if="a.objectName" class="chip dot" :style="{ '--chip-color': a.objectColor }">{{ a.objectName }}</span>
+                        <span v-else class="faint">–</span>
+                      </td>
+                      <td><span class="badge" :class="`st-${a.status}`">{{ STATUS[a.status] }}</span></td>
+                      <td>
+                        <span class="people">
+                          <RouterLink v-for="p in a.people" :key="p.id" :to="`/person/${p.slug}`" :title="p.name">{{ p.name.split(' ')[0] }}</RouterLink>
+                        </span>
+                      </td>
+                      <td class="num">{{ fmt(a.hours) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section v-else-if="id === 'applikationer' && team.applications?.length" class="card">
+              <header class="card-head">
+                <h2>Applikationer vi förvaltar</h2>
+                <span class="spacer" />
+                <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id } }">Visa i registret</RouterLink>
+              </header>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Applikation</th>
+                      <th>Tidkod</th>
+                      <th class="num">Uppdrag</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="x in team.applications" :key="x.id">
+                      <td><RouterLink :to="`/applikationer/${x.slug}`">{{ x.name }}</RouterLink></td>
+                      <td>
+                        <TimeCode v-if="x.timeCode" :code="x.timeCode" :more="x.moreTimeCodes" />
+                        <span v-else class="faint small">{{ x.assignments ? 'Ingen tidkod' : 'Saknar uppdrag' }}</span>
+                      </td>
+                      <td class="num">{{ x.assignments }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section v-else-if="id === 'teknik' && team.tech?.length" class="card">
+              <header class="card-head">
+                <h2>Teknik att uppgradera</h2>
+                <span class="chip">{{ team.tech.length }}</span>
+                <span class="spacer" />
+                <RouterLink class="small" :to="{ path: '/applikationer', query: { team: team.id, uppgradera: '1' } }">Visa i registret</RouterLink>
+              </header>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Teknik</th>
+                      <th>Livscykel</th>
+                      <th>Applikationer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="t in team.tech" :key="t.optionId">
+                      <td><LifecycleChip :value="t.label" :lifecycle="t.lifecycle" :text="t.text" /></td>
+                      <td class="muted small">{{ t.text }}</td>
+                      <td>
+                        <span class="tech-apps">
+                          <template v-for="name in t.applications" :key="name">
+                            <RouterLink v-if="appSlug(name)" :to="`/applikationer/${appSlug(name)}`">{{ name }}</RouterLink>
+                            <span v-else>{{ name }}</span>
+                          </template>
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section v-else-if="id === 'kompetenser' && team.skills && (team.skills.length || team.canEdit)" class="card">
+              <header class="card-head">
+                <h2>Kompetenser i teamet</h2>
+                <span v-if="team.skills.length" class="chip">{{ team.skills.length }}</span>
+              </header>
+              <div v-if="!team.skills.length" class="card-body muted small">Ingen i teamet visar sina kompetenser ännu. De skrivs på personsidorna.</div>
+              <div v-else class="card-body team-skills">
+                <div class="tags">
+                  <RouterLink v-for="s in skillsFirst" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
                     {{ s.name }}<span class="cnt">{{ s.members.length }}</span>
                   </RouterLink>
                 </div>
-              </Expander>
-              <button v-if="skillsMore.length" type="button" class="link-btn small" :aria-expanded="allSkills" aria-controls="team-skills-more" @click="allSkills = !allSkills">
-                <Icon :name="allSkills ? 'chevron-up' : 'chevron-down'" :size="13" /> {{ allSkills ? 'Visa färre' : `Visa alla (${team.skills.length})` }}
-              </button>
-              <p class="faint xs">Siffran är hur många i teamet som har kompetensen. Klicka för att se vilka.</p>
-            </div>
-          </section>
-
-          <section v-if="canEdit && (wishGroups.length || targetRoles.length)" class="card">
-            <header class="card-head">
-              <h2>Teamets önskemål</h2>
-              <span class="chip">{{ wishPeople.length }}</span>
-            </header>
-            <div class="card-body stack team-wishes">
-              <div v-for="g in wishGroups" :key="g.kind">
-                <h3 class="small">{{ g.label }}</h3>
-                <div class="tags">
-                  <template v-for="t in g.tags" :key="t.text">
-                    <RouterLink v-if="g.kind === 'Mer'" class="tag" :to="wishLink(t)" :title="wishTitle(t)">
-                      {{ t.text }}<span class="cnt">{{ t.people.length }}</span>
+                <Expander v-if="skillsMore.length" id="team-skills-more" :open="allSkills">
+                  <div class="tags more">
+                    <RouterLink v-for="s in skillsMore" :key="s.id" class="tag" :to="skillLink(s)" :title="skillTitle(s)">
+                      {{ s.name }}<span class="cnt">{{ s.members.length }}</span>
                     </RouterLink>
-                    <span v-else class="tag" :title="wishTitle(t)">{{ t.text }}<span class="cnt">{{ t.people.length }}</span></span>
-                  </template>
+                  </div>
+                </Expander>
+                <button v-if="skillsMore.length" type="button" class="link-btn small" :aria-expanded="allSkills" aria-controls="team-skills-more" @click="allSkills = !allSkills">
+                  <Icon :name="allSkills ? 'chevron-up' : 'chevron-down'" :size="13" /> {{ allSkills ? 'Visa färre' : `Visa alla (${team.skills.length})` }}
+                </button>
+                <p class="faint xs">Siffran är hur många i teamet som har kompetensen. Klicka för att se vilka.</p>
+              </div>
+            </section>
+            <section v-else-if="id === 'onskemal' && canEdit && !hidden.has('onskemal') && (wishGroups.length || targetRoles.length)" class="card">
+              <header class="card-head">
+                <h2>Teamets önskemål</h2>
+                <span class="chip">{{ wishPeople.length }}</span>
+              </header>
+              <div class="card-body stack team-wishes">
+                <div v-for="g in wishGroups" :key="g.kind">
+                  <h3 class="small">{{ g.label }}</h3>
+                  <div class="tags">
+                    <template v-for="t in g.tags" :key="t.text">
+                      <RouterLink v-if="g.kind === 'Mer'" class="tag" :to="wishLink(t)" :title="wishTitle(t)">
+                        {{ t.text }}<span class="cnt">{{ t.people.length }}</span>
+                      </RouterLink>
+                      <span v-else class="tag" :title="wishTitle(t)">{{ t.text }}<span class="cnt">{{ t.people.length }}</span></span>
+                    </template>
+                  </div>
                 </div>
+                <div v-if="targetRoles.length">
+                  <h3 class="small">Vill utvecklas mot</h3>
+                  <p v-for="p in targetRoles" :key="p.resourceId" class="small">
+                    <RouterLink :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>: {{ p.targetRole }}
+                  </p>
+                </div>
+                <p class="faint xs">Från kompetensplanerna. Syns bara för planerare och admin. Håll muspekaren över ett märke för att se vilka.</p>
               </div>
-              <div v-if="targetRoles.length">
-                <h3 class="small">Vill utvecklas mot</h3>
-                <p v-for="p in targetRoles" :key="p.resourceId" class="small">
-                  <RouterLink :to="`/person/${p.slug}`">{{ p.name }}</RouterLink>: {{ p.targetRole }}
-                </p>
+            </section>
+            <section v-else-if="id === 'lankar' && team.links.length && !hidden.has('lankar')" class="card">
+              <header class="card-head"><h2>Länkar</h2></header>
+              <LinkList :links="team.links" />
+            </section>
+            <section v-else-if="id === 'bestall' && orderSteps.length && !hidden.has('bestall')" class="card">
+              <header class="card-head"><h2>Så beställer du arbete av oss</h2></header>
+              <ol class="card-body steps">
+                <li v-for="(s, i) in orderSteps" :key="i"><LinkText :text="s" /></li>
+              </ol>
+            </section>
+            <section v-else-if="id === 'kontakt'" class="card">
+              <header class="card-head"><h2>Kontakt</h2></header>
+              <div class="card-body stack tight">
+                <component
+                  :is="team.leadPerson ? 'RouterLink' : 'div'"
+                  v-if="team.lead"
+                  :to="team.leadPerson ? `/person/${team.leadPerson.slug}` : undefined"
+                  class="person-link"
+                >
+                  <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
+                  <span><span class="pl-name">{{ team.lead }}</span><SubstituteBadge :name="team.lead" /><br /><span class="muted small">Teamledare</span></span>
+                </component>
+                <p v-else class="muted small">Teamet har ingen teamledare angiven.</p>
+                <p v-if="team.lastEdit" class="faint xs">Sidan ändrades senast {{ fmtDate(team.lastEdit.timestamp) }} av {{ team.lastEdit.user }}.</p>
+                <p v-if="hidden.size && team.canEdit" class="faint xs">Dolt på sidan: {{ [...hidden].map(hiddenLabel).join(', ') }}.</p>
               </div>
-              <p class="faint xs">Från kompetensplanerna. Syns bara för planerare och admin. Håll muspekaren över ett märke för att se vilka.</p>
-            </div>
-          </section>
-
-          <section v-if="team.links.length" class="card">
-            <header class="card-head"><h2>Länkar</h2></header>
-            <LinkList :links="team.links" />
-          </section>
-
-          <section v-if="orderSteps.length" class="card">
-            <header class="card-head"><h2>Så beställer du arbete av oss</h2></header>
-            <ol class="card-body steps">
-              <li v-for="(s, i) in orderSteps" :key="i"><LinkText :text="s" /></li>
-            </ol>
-          </section>
-
-          <section class="card">
-            <header class="card-head"><h2>Kontakt</h2></header>
-            <div class="card-body stack tight">
-              <component
-                :is="team.leadPerson ? 'RouterLink' : 'div'"
-                v-if="team.lead"
-                :to="team.leadPerson ? `/person/${team.leadPerson.slug}` : undefined"
-                class="person-link"
-              >
-                <PersonPhoto :id="team.leadPerson?.id" :name="team.lead" :version="team.leadPerson?.photoVersion" :size="36" />
-                <span><span class="pl-name">{{ team.lead }}</span><SubstituteBadge :name="team.lead" /><br /><span class="muted small">Teamledare</span></span>
-              </component>
-              <p v-else class="muted small">Teamet har ingen teamledare angiven.</p>
-              <p v-if="team.lastEdit" class="faint xs">Sidan ändrades senast {{ fmtDate(team.lastEdit.timestamp) }} av {{ team.lastEdit.user }}.</p>
-              <p v-if="hidden.size && team.canEdit" class="faint xs">Dolt på sidan: {{ [...hidden].map((h) => (h === 'belaggning' ? 'beläggning' : h)).join(', ') }}.</p>
-            </div>
-          </section>
-        </aside>
+            </section>
+            <!-- Egna rutor som teamet har skrivit (v1.40). -->
+            <section v-else-if="boxOf(id)" class="card own-box">
+              <header class="card-head"><h2>{{ boxOf(id).title }}</h2></header>
+              <div v-if="boxOf(id).text" class="card-body prose"><LinkText :text="boxOf(id).text" /></div>
+            </section>
+          </template>
+        </component>
       </div>
     </template>
   </div>
@@ -477,6 +483,8 @@ const memberPct = (m) => {
 .members {
   display: flex;
   flex-direction: column;
+  /* I sidospalten (v1.40) kan beläggningen bli bredare än spalten. */
+  overflow-x: auto;
 }
 .m-row {
   display: grid;

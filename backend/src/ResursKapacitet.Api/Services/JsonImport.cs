@@ -9,7 +9,8 @@ namespace ResursKapacitet.Api.Services;
 public record DatasetSettings(string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors);
 public record DatasetLink(string Label, string Url);
 /// <summary>Teamsidan (v1.7). Valfri – saknas den lämnas sidan orörd.</summary>
-public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, List<DatasetLink>? Links, List<string>? HiddenSections);
+public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, List<DatasetLink>? Links, List<string>? HiddenSections,
+    TeamLayoutDto? Layout = null);
 public record DatasetTeam(string Name, string? Lead, string? Description, string? Color, bool? IsActive = null,
     DatasetTeamPage? Page = null);
 public record DatasetAbsence(int Month, int Hours, string? Reason, int? Year);
@@ -724,6 +725,11 @@ public static class JsonImport
             if (Sections.Unknown(page.HiddenSections, TeamPages.Sections) is { } u) errors.Add($"{label}.hiddenSections: okänd del '{u}'.");
             team.HiddenSections = Sections.Join(page.HiddenSections, TeamPages.Sections);
         }
+        if (page.Layout is not null)
+        {
+            if (TeamLayout.Validate(page.Layout) is { } e) errors.Add($"{label}.layout: {e}");
+            else team.PageLayout = TeamLayout.Serialize(page.Layout);
+        }
         if (page.Links is not null)
         {
             var links = DatasetLinks(page.Links, TeamPages.MaxLinks, label, errors)
@@ -960,7 +966,8 @@ public static class JsonImport
             teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive,
                 new DatasetTeamPage(t.Slug, t.About, t.OrderInfo,
                     t.Links.Count == 0 ? null : t.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList(),
-                    t.HiddenSections is null ? null : Sections.Parse(t.HiddenSections, TeamPages.Sections)))).ToList(),
+                    t.HiddenSections is null ? null : Sections.Parse(t.HiddenSections, TeamPages.Sections),
+                    t.PageLayout is null ? null : TeamLayout.Parse(t.PageLayout)))).ToList(),
             resources.Select(r => new DatasetResource(r.Name, r.Team?.Name, r.Role, r.Type.ToString(), r.CapacityPerMonth,
                 r.EmploymentPercent, D(r.StartDate), D(r.EndDate), r.Notes,
                 r.CapacityOverrides.OrderBy(o => o.Year).ThenBy(o => o.Month)

@@ -43,13 +43,15 @@ public record TeamPageDto(
     bool IsActive, string? About, string? OrderInfo, List<TeamLinkDto> Links, List<string> HiddenSections,
     List<MonthRef> Months, List<TeamMemberDto> Members, int[]? TotalAllocated, int[]? TotalCapacity,
     List<TeamAssignmentDto>? Assignments, bool CanEdit, LastEditDto? LastEdit, List<TeamAppDto>? Applications = null,
-    List<TeamTechDto>? Tech = null, List<TeamSkillDto>? Skills = null);
+    List<TeamTechDto>? Tech = null, List<TeamSkillDto>? Skills = null, TeamLayoutDto? Layout = null,
+    bool CanEditBasics = false);
 
 public record TeamLinkRequest(string? Label, string? Url);
 
+/// <summary>Layout (v1.40): null lämnar upplägget orört.</summary>
 public record TeamPageRequest(
     string Name, string? Lead, string? Description, string? Color, string? Slug, string? About, string? OrderInfo,
-    List<TeamLinkRequest>? Links, List<string>? HiddenSections);
+    List<TeamLinkRequest>? Links, List<string>? HiddenSections, TeamLayoutDto? Layout = null);
 
 /// <summary>InheritedCode (v1.12): objektets grund-tidkod när uppdraget saknar egen tidkod.</summary>
 public record PersonAssignmentDto(
@@ -202,8 +204,8 @@ public static class PageEndpoints
                     .ToList();
             }
 
-            // Applikationer som teamet förvaltar.
-            var apps = (await db.Applications.AsNoTracking()
+            // Applikationer som teamet förvaltar. Dolda delar lämnas inte ut (v1.40).
+            var apps = hidden.Contains(TeamPages.Applications) ? [] : (await db.Applications.AsNoTracking()
                     .Where(a => a.TeamId == team.Id && a.IsActive)
                     .Include(a => a.Assignments).ThenInclude(x => x.Assignment).ThenInclude(x => x!.TimeCodes)
                     .ToListAsync())
@@ -237,7 +239,7 @@ public static class PageEndpoints
             }
 
             var today = Lifecycles.Today;
-            var tech = (await LifecycleUses.FindAsync(db, team.Id))
+            var tech = hidden.Contains(TeamPages.Tech) ? [] : (await LifecycleUses.FindAsync(db, team.Id))
                 .Select(u => new TeamTechDto(u.Option.Id, Lifecycles.Label(u.Option), u.Effective, u.Option.SupportEndsOn,
                     Lifecycles.Describe(u.Effective, u.Option.SupportEndsOn, today), u.Apps.Select(a => a.Name).ToList()))
                 .ToList();
@@ -254,14 +256,21 @@ public static class PageEndpoints
                     focus.GetValueOrDefault(r.Id) ?? [], r.StartDate, r.EndDate)).ToList(),
                 showOccupancy ? Sum(members.Select(r => window.AllocatedOf(r.Id)), n) : null,
                 showOccupancy ? Sum(members.Select(r => window.CapacityOf(r.Id)), n) : null,
-                assignments, IsPlanner(user), await LastEditAsync(db, user, "Teamsida", team.Id), apps, tech, skills));
+                assignments, await CanEditTeamPageAsync(db, user, team.Id), await LastEditAsync(db, user, "Teamsida", team.Id),
+                apps, tech, skills, TeamLayout.Parse(team.PageLayout), IsPlanner(user)));
         });
 
-        // Teamsidan: grunduppgifter, adress, texter, länkar och vad som visas. Planerare och admin.
+        // Teamsidan: grunduppgifter, adress, texter, länkar, vad som visas och upplägget. Planerare och admin, och
+        // teamledaren (v1.40), som ändrar allt utom namn, teamledare och adress.
         g.MapPut("/{id:int}/page", async (int id, TeamPageRequest req, AppDbContext db, ClaimsPrincipal user) =>
         {
             var team = await db.Teams.Include(t => t.Links).FirstOrDefaultAsync(t => t.Id == id);
             if (team is null) return Results.NotFound();
+            if (!await CanEditTeamPageAsync(db, user, team.Id)) return Results.Forbid();
+            if (!IsPlanner(user)) req = req with { Name = team.Name, Lead = team.Lead, Slug = team.Slug };
+            if (req.Layout is not null && TeamLayout.Validate(req.Layout) is { } layoutError)
+                return Results.Problem(layoutError, statusCode: 400);
+            var layout = req.Layout is null ? team.PageLayout : TeamLayout.Serialize(req.Layout);
 
             var name = (req.Name ?? "").Trim();
             if (name.Length == 0) return Results.Problem("Teamet måste ha ett namn.", statusCode: 400);
@@ -295,6 +304,7 @@ public static class PageEndpoints
             if (Clean(team.About) != about) texts.Add("Om oss");
             if (Clean(team.OrderInfo) != orderInfo) texts.Add("Så beställer du");
             if (oldLinks != newLinks) texts.Add($"länkar ({links.Count})");
+            if (layout != team.PageLayout) texts.Add("upplägg och egna rutor");
             var summary = string.Join(", ", new[] { diff, texts.Count > 0 ? "ändrat: " + string.Join(", ", texts) : "" }
                 .Where(s => s.Length > 0));
 
@@ -307,14 +317,19 @@ public static class PageEndpoints
             team.About = about;
             team.OrderInfo = orderInfo;
             team.HiddenSections = hidden;
+            team.PageLayout = layout;
             db.TeamLinks.RemoveRange(team.Links);
             team.Links = links;
             db.Log(user, "Teamsida", team.Id, "Ändrad",
                 $"Teamsidan för {team.Name} ändrades" + (summary.Length > 0 ? $": {summary}" : ""));
             await db.SaveChangesAsync();
             return Results.Ok(new { team.Id, team.Slug });
-        }).RequireAuthorization("Planner");
+        }).RequireAuthorization();
     }
+
+    /// <summary>Planerare, admin och teamets teamledare (kontot som valts eller hittas via namnet) ändrar teamsidan.</summary>
+    internal static async Task<bool> CanEditTeamPageAsync(AppDbContext db, ClaimsPrincipal user, int teamId) =>
+        IsPlanner(user) || (user.UserId() is { } uid && await Absences.LeadUserAsync(db, teamId) == uid);
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Replace("\r\n", "\n");
 

@@ -64,6 +64,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
   kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna (bara för inloggade).
+  Var och en anpassar sin Översikt: välj team (teamledaren ser sitt team från början), vilka rutor som syns och i vilken
+  ordning. Valen sparas på kontot. Info från chefen, säkerhetslarm och sådant man behöver göra står alltid överst.
 - **Info från chefen** överst på Översikt. Funktionschefen skriver info till sina medarbetare med formatering, länkar
   och bilder, väljer nivå (Info, Viktigt, Kritiskt), period och team, och kan be om *Jag har läst*. Chefen ser vilka som
   bekräftat. *Visa vilka* listar mottagarna och vilka som saknar konto. Info vars slutdatum passerat ligger kvar under
@@ -83,7 +85,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   och ledig tid i uppdragets period. Bara katalogen räknas, aldrig nivåerna i de privata kompetensplanerna.
 - **Ansvarigt team eller ansvarig resurs** på varje objekt (aldrig båda), vald under Admin › Objekt & projekt. Den
   ansvariga syns på objektets uppdrag och i listan Uppdrag, och går att söka på.
-- **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål.
+- **Teamsidor** med medlemmar, beläggning, kompetenser i teamet och teamets önskemål. Teamledaren (och planerare och
+  admin) bestämmer upplägget för alla: vad som visas, ordning, huvud- eller sidospalt och egna rutor med text.
 - **Utvecklare och personsidor.** Om mig, kompetenser ur en gemensam katalog, upp till tre fokusområden, länkar, planerade
   uppdrag, sysselsättning och chef. Personen redigerar sin egen sida och kan dölja delar. Filter på kompetens,
   fokusområde och *Vill göra mer av*.

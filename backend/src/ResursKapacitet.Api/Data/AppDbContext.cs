@@ -112,6 +112,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.About).HasMaxLength(4000);
             e.Property(x => x.OrderInfo).HasMaxLength(2000);
             e.Property(x => x.HiddenSections).HasMaxLength(200);
+            e.Property(x => x.PageLayout).HasMaxLength(40000);
         });
 
         b.Entity<TeamLink>(e =>

@@ -10,6 +10,7 @@ import { isPlainWorkday, setWorkdayExceptions, suggestWorkdays } from '../utils/
 import { cleanSkillName, skillKey } from '../utils/skills.js'
 import { extraRoleChanges, extraRolesOf, roleLabel, validateExtraRoles } from '../utils/roles.js'
 import { wishMatches, wishTarget, wishWords, containsWords } from '../utils/wishes.js'
+import { isDefaultTeamLayout, normalizeTeamLayout, teamLayoutError } from '../utils/teamLayout.js'
 import { HINDRANCES, countMoves, isMove, parseOutline, parsePriority, planChange, planResult, priorityLabel } from '../utils/competency.js'
 
 // Release notes läggs in vid demobygget (se vite.config.js) – det vanliga bygget behöver inte backend-mappen.
@@ -919,7 +920,9 @@ on('POST', '/api/import/planning', (_, b) => {
 })
 
 // ---------- Teamsidor, personsidor och sök (samma regler som PageEndpoints.cs och Search.cs) ----------
-const TEAM_SECTIONS = ['belaggning', 'uppdrag', 'kompetenser']
+const TEAM_SECTIONS = ['belaggning', 'uppdrag', 'kompetenser', 'om-oss', 'applikationer', 'teknik', 'onskemal', 'lankar', 'bestall']
+// Teamledaren (kontot som valts på teamet) ändrar sitt teams sida, som Endpoints/PageEndpoints.cs (v1.40).
+const canEditTeam = (t) => isPlanner() || (!!me() && t.leadUserId === me().id)
 const PERSON_SECTIONS = ['uppdrag', 'belaggning', 'kompetenser', 'andringar']
 const isSlug = (s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s ?? '') && s.length <= 60
 const isLinkUrl = (u) => /^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u ?? '') && u.length <= 500
@@ -1158,9 +1161,10 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
     })),
     totalAllocated: show ? sumRows(members.map((r) => w.allocatedOf(r.id)), 3) : null,
     totalCapacity: show ? sumRows(members.map((r) => w.capacityOf(r.id)), 3) : null,
-    assignments, canEdit: isPlanner(), lastEdit: lastEdit('Teamsida', t.id),
-    // Applikationer som teamet förvaltar.
-    applications: db.applications
+    assignments, canEdit: canEditTeam(t), canEditBasics: isPlanner(), lastEdit: lastEdit('Teamsida', t.id),
+    layout: normalizeTeamLayout(t.pageLayout),
+    // Applikationer som teamet förvaltar. Dolda delar lämnas inte ut.
+    applications: hidden.includes('applikationer') ? [] : db.applications
       .filter((x) => x.teamId === t.id && x.isActive)
       .sort((x, y) => svSort(x.name, y.name))
       .map((x) => {
@@ -1168,7 +1172,7 @@ on('GET', '/api/teams/page/([^/]+)', (_, __, slug) => {
         return { id: x.id, name: x.name, slug: x.slug, timeCode: codes[0] ? codeDto(codes[0]) : null, moreTimeCodes: Math.max(0, codes.length - 1), assignments: x.assignmentIds.length }
       }),
     // Teknik som behöver uppgraderas i teamets applikationer.
-    tech: lifecycleUses(t.id).map((u) => ({
+    tech: hidden.includes('teknik') ? [] : lifecycleUses(t.id).map((u) => ({
       optionId: u.o.id, label: lcLabel(u.f, u.o), lifecycle: u.effective, supportEndsOn: u.o.supportEndsOn ?? null,
       text: describeLifecycle(u.effective, u.o.supportEndsOn ?? null), applications: u.apps.map((a) => a.name),
     })),
@@ -1193,8 +1197,14 @@ function teamSkills(members) {
 }
 
 on('PUT', '/api/teams/:id/page', (_, b, id) => {
-  planner()
+  if (!me()) fail('Logga in först.', 401)
   const t = db.teams.find((x) => x.id === id) ?? fail('Hittades inte.', 404)
+  if (!canEditTeam(t)) fail('Du har inte behörighet.', 403)
+  if (!isPlanner()) b = { ...b, name: t.name, lead: t.lead, slug: t.slug }
+  if (b.layout && teamLayoutError(b.layout)) fail(teamLayoutError(b.layout))
+  const layout = !b.layout ? (t.pageLayout ?? null) : isDefaultTeamLayout(b.layout) ? null : normalizeTeamLayout({
+    ...b.layout, boxes: b.layout.boxes.map((x) => ({ ...x, title: x.title.trim(), text: (x.text ?? '').trim().replace(/\r\n/g, '\n') })),
+  })
   const name = clean(b.name) ?? fail('Teamet måste ha ett namn.')
   if (db.teams.some((x) => x.name === name && x.id !== id)) fail(`Det finns redan ett team som heter ${name}.`, 409)
   const slug = clean(b.slug)?.toLowerCase() ?? t.slug
@@ -1213,9 +1223,10 @@ on('PUT', '/api/teams/:id/page', (_, b, id) => {
   if ((t.about ?? null) !== about) texts.push('Om oss')
   if ((t.orderInfo ?? null) !== orderInfo) texts.push('Så beställer du')
   if (JSON.stringify(t.links ?? []) !== JSON.stringify(links)) texts.push(`länkar (${links.length})`)
+  if (JSON.stringify(t.pageLayout ?? null) !== JSON.stringify(layout)) texts.push('upplägg och egna rutor')
   const summary = [d, texts.length ? `ändrat: ${texts.join(', ')}` : ''].filter(Boolean).join(', ')
   changeSlug('team', t, slug)
-  Object.assign(t, { name, lead: clean(b.lead), description: clean(b.description), color: b.color || t.color, about, orderInfo, links, hiddenSections: hidden })
+  Object.assign(t, { name, lead: clean(b.lead), description: clean(b.description), color: b.color || t.color, about, orderInfo, links, hiddenSections: hidden, pageLayout: layout })
   log('Teamsida', t.id, 'Ändrad', `Teamsidan för ${t.name} ändrades${summary ? `: ${summary}` : ''}`)
   return { id: t.id, slug: t.slug }
 })
@@ -5339,6 +5350,14 @@ function seed(year) {
   ]
   // Teammedlem som får redigera sin egen sida.
   d.users.push({ id: id('users'), userName: 'kalle', displayName: 'Kalle Anka', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'kalle', createdAt: t, lastLoginAt: null, resourceId: kalle.id })
+  // Teamledaren anna (v1.40): ser sitt team på Översikt och kan anpassa startsidan.
+  const annaRes = d.resources.find((r) => r.name === 'Anna Svensson')
+  if (annaRes) {
+    const u = { id: id('users'), userName: 'anna', displayName: 'Anna Svensson', role: 'Teammedlem', isActive: true, mustChangePassword: false, password: 'anna', createdAt: t, lastLoginAt: null, resourceId: annaRes.id }
+    d.users.push(u)
+    const lead = d.teams.find((x) => x.lead === 'Anna Svensson')
+    if (lead) lead.leadUserId = u.id
+  }
   const asg = (name, o, estimate, status, requester = null) => {
     const x = { id: id('assignments'), name, objectId: o.id, estimatedHours: estimate, status, priority: d.assignments.length + 1, startDate: null, endDate: null, requester, responsible: null, description: null, createdAt: t }
     d.assignments.push(x)
