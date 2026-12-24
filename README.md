@@ -266,8 +266,9 @@ finns kvar.
 
 Två saker till:
 
-- Första installationen startades med demodata. Kontona `admin`/`admin` och `planerare`/`planerare` kan därför finnas
-  kvar. Byt deras lösenord under *Admin → Användare*, eller inaktivera `planerare`.
+- Första installationen startades med demodata. Kontona `admin`/`admin` och `planerare`/`planerare` (och från v1.41.1
+  `chef`, `anna`, `sara` och `kalle`) kan därför finnas kvar. Byt deras lösenord under *Admin → Användare*, eller
+  inaktivera dem.
 - Med Podman behövs följande för att appen ska starta igen när servern startas om:
 
   ```bash
@@ -536,7 +537,9 @@ Starta frontenden i en annan terminal:
 cd frontend && npm install && npm run dev
 ```
 
-Öppna http://localhost:5173. Med demodata finns kontona `admin`/`admin` och `planerare`/`planerare`.
+Öppna http://localhost:5173. Med demodata finns kontona `admin`/`admin` och `planerare`/`planerare`, och för att prova
+frånvaro, godkännanden och info från chefen även `chef`/`chef` (funktionschef för alla), `anna`/`anna` och `sara`/`sara`
+(teamledare i Team 1 och 2) och `kalle`/`kalle` (teammedlem). Demodatan skapas bara när databasen är tom.
 
 Tester:
 

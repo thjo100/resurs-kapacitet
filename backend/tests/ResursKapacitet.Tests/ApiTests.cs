@@ -18,6 +18,8 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("DATA_DIR", DataDir);
         builder.UseSetting("SEED_DEMO", "true");
+        // Testerna bygger på grunddemon. Frånvaron och kontona för chef och teamledare testas i DemoSeedTests.
+        builder.UseSetting("SEED_DEMO_EXTRA", "false");
         builder.UseSetting("ADMIN_PASSWORD", "hemligt1");
         // Samma nyckel i alla tester: nyckeln är global i appen (ConversationCrypto.Current).
         builder.UseSetting("Samtal:Nyckel", TestKey);
