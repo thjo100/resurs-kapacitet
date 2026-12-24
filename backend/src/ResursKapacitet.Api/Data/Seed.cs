@@ -3,7 +3,7 @@ using ResursKapacitet.Api.Services;
 
 namespace ResursKapacitet.Api.Data;
 
-public static class Seed
+public static partial class Seed
 {
     public static async Task RunAsync(AppDbContext db, IConfiguration config, ILogger logger)
     {
@@ -34,6 +34,8 @@ public static class Seed
         if (seedDemo && string.IsNullOrWhiteSpace(config["SEED_FILE"]) && !await db.Teams.AnyAsync() && !await db.Resources.AnyAsync())
         {
             await SeedDemoAsync(db, DateTime.Now.Year);
+            // Frånvaro, chefer och teamledare (v1.41.1). Testerna stänger av det med SEED_DEMO_EXTRA=false.
+            if (config.GetValue("SEED_DEMO_EXTRA", true)) await SeedExtraDemoAsync(db, DateTime.Now.Year);
             logger.LogInformation("Demodata skapad.");
         }
 

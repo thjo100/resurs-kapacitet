@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.41.1",
+    "date": "2026-12-24",
+    "title": "Mer demodata",
+    "items": [
+      { "type": "improved", "text": "Demodatan har nu frånvaro av alla typer: semester, föräldraledig, tjänstledig, utbildning, kompledig och annan frånvaro. Den finns som godkänd, godkänd direkt, väntar på teamledaren, väntar på chefen och inte godkänd, med halvdagar och avstämda uppdrag." },
+      { "type": "improved", "text": "Demon har också Borta i dag, frånvarovyerna Julledigt och Sommar, klämdagar och förkortade dagar, info från chefen och checklistor för en som börjar och en som slutar." },
+      { "type": "improved", "text": "Nya demokonton: chef/chef (funktionschef för alla), anna/anna och sara/sara (teamledare). Demodatan skapas bara när databasen är tom." }
+    ]
+  },
+  {
     "version": "1.41.0",
     "date": "2026-12-24",
     "title": "Frånvaro i dag",
