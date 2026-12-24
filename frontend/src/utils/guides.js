@@ -191,7 +191,7 @@ export const GUIDES = [
       {
         title: 'Gör Översikt till din egen',
         who: ['alla'],
-        text: 'Välj team i listan bredvid Anpassa, så visar nyckeltal, diagram, heatmap, Att hålla koll på och backloggen bara det teamet. Är du teamledare visas ditt team från början. Under Anpassa väljer du vilka rutor som syns och flyttar dem upp eller ner. Valen sparas på ditt konto och följer med till andra datorer. Info från chefen, säkerhetslarm och sådant du behöver göra står alltid överst.',
+        text: 'När du är inloggad väljer du team i listan bredvid Anpassa, så visar nyckeltal, diagram, heatmap, Att hålla koll på och backloggen bara det teamet. Är du teamledare visas ditt team från början. Under Anpassa väljer du vilka rutor som syns och flyttar dem upp eller ner. Valen sparas på ditt konto och följer med till andra datorer. Info från chefen, säkerhetslarm och sådant du behöver göra står alltid överst.',
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
