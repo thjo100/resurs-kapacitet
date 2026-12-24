@@ -53,7 +53,8 @@ const allActive = computed(() => (p.value?.resources ?? []).filter((r) => r.isAc
 // ---------- Anpassad startsida (v1.40): rutor, ordning och team ----------
 // Valen sparas som visningsval. Standard sparas inte, så att nya rutor och ändrad standard når alla.
 const layoutPref = usePref('oversikt.rutor', null, isLayout)
-const layout = computed(() => normalizeLayout(layoutPref.value))
+// Utan inloggning visas standard och inget går att anpassa (v1.40.1).
+const layout = computed(() => normalizeLayout(store.me ? layoutPref.value : null))
 const setLayout = (l) => (layoutPref.value = isDefaultLayout(l) ? null : l)
 const editing = ref(false)
 // Frånvaro och checklistor finns bara när de används (inloggad, inte i demoläget). Annars syns de inte i listan.
@@ -65,7 +66,7 @@ const sectionList = computed(() =>
 )
 // Teamet som rutorna visar. Teamledaren ser sitt team tills hen väljer något annat; 0 = alla team.
 const teamPref = usePref('oversikt.team', null, (v) => Number.isInteger(v) && v >= 0)
-const focus = computed(() => focusTeam(teamPref.value, p.value?.teams, store.me?.id))
+const focus = computed(() => (store.me ? focusTeam(teamPref.value, p.value?.teams, store.me.id) : 0))
 const focusTeamObj = computed(() => (focus.value ? index.value?.teams.get(focus.value) : null))
 const leads = computed(() => leadTeamIds(p.value?.teams, store.me?.id))
 const activeResources = computed(() => (focus.value ? allActive.value.filter((r) => r.teamId === focus.value) : allActive.value))
@@ -299,7 +300,7 @@ const available = (id) =>
     kurser: courses.value.length > 0,
   })[id] ?? true
 const rows = computed(() => overviewRows(layout.value, available).map((r) => ({ ...r, half: r.ids.some((id) => HALF.has(id)) })))
-const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när du är inloggad' : sec.hint)
+const sectionHint = (sec) => sec.hint
 </script>
 
 <template>
@@ -311,21 +312,21 @@ const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när 
         <p v-else class="sub">{{ p?.settings.organizationName }} · {{ activeResources.length }} resurser i {{ p?.teams.length ?? 0 }} team</p>
       </div>
       <span class="spacer" />
-      <label v-if="p?.teams.length > 1" class="focus-pick">
+      <label v-if="store.me && p?.teams.length > 1" class="focus-pick">
         <span class="sr-only">Visa team</span>
         <select class="input" :value="focus" @change="teamPref = Number($event.target.value)">
           <option :value="0">Alla team</option>
           <option v-for="t in p.teams" :key="t.id" :value="t.id">{{ t.name }}{{ leads.includes(t.id) ? ' (ditt team)' : '' }}</option>
         </select>
       </label>
-      <button type="button" class="btn" :aria-expanded="editing" aria-controls="ov-customize" @click="editing = !editing">
+      <button v-if="store.me" type="button" class="btn" :aria-expanded="editing" aria-controls="ov-customize" @click="editing = !editing">
         <Icon name="settings" :size="16" /> Anpassa
       </button>
       <RouterLink to="/planering" class="btn primary"><Icon name="table" :size="16" /> Öppna planeringen</RouterLink>
     </div>
 
     <!-- Anpassa startsidan (v1.40): visa, dölj och flytta rutor. Valen sparas på kontot. -->
-    <Expander :open="editing">
+    <Expander :open="editing && !!store.me">
       <section id="ov-customize" class="card customize" aria-labelledby="ov-customize-title">
         <header class="card-head">
           <Icon name="settings" :size="16" />
@@ -336,7 +337,7 @@ const sectionHint = (sec) => (sec.id === 'andringar' && !store.me ? 'Visas när 
         </header>
         <p class="card-body muted small cz-intro">
           Välj vilka rutor du vill se och i vilken ordning. Teamet väljer du i listan bredvid Anpassa. Info från chefen, säkerhetslarm och
-          sådant du behöver göra visas alltid överst.<template v-if="!store.me"> Logga in för att valen ska följa med till andra datorer.</template>
+          sådant du behöver göra visas alltid överst. Valen sparas på ditt konto.
         </p>
         <ol class="cz-list">
           <li v-for="(sec, i) in sectionList" :key="sec.id" :class="{ off: !sec.visible }">
