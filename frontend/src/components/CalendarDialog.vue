@@ -17,6 +17,8 @@ const props = defineProps({
   data: { type: Object, required: true },
   // Förvalt datum för en ny post.
   date: { type: String, default: '' },
+  // Förvald sista dag när man har dragit över flera dagar (v1.44.4).
+  endDate: { type: String, default: '' },
 })
 const emit = defineEmits(['close', 'saved'])
 
@@ -32,7 +34,7 @@ const form = reactive({
   resourceId: props.item?.resourceId ?? (people.value.find((p) => p.self) ?? people.value[0])?.id ?? null,
   place: props.item?.place ?? '',
   startDate: start,
-  endDate: props.item?.endDate ?? start,
+  endDate: props.item?.endDate ?? (props.endDate && props.endDate >= start ? props.endDate : start),
   comment: props.item?.comment ?? '',
   title: props.item?.title ?? '',
   url: props.item?.url ?? '',

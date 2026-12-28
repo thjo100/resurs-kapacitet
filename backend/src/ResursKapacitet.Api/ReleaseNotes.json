@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.44.4",
+    "date": "2026-12-28",
+    "title": "Markera flera dagar i kalendern",
+    "items": [
+      { "type": "improved", "text": "Håll ner musknappen på en dag i Kalender och dra till en annan, så öppnas Lägg till med alla dagarna ifyllda. Escape avbryter." }
+    ]
+  },
+  {
     "version": "1.44.3",
     "date": "2026-12-28",
     "title": "Klicka på en dag och visa frånvaro i kalendern",

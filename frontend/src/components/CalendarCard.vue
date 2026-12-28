@@ -52,7 +52,7 @@ const toToday = () => (start.value = monday(data.value.today))
       <button v-if="canAdd" type="button" class="btn primary sm" @click="dialog = { item: null }"><Icon name="plus" :size="14" /> Lägg till</button>
     </header>
     <div v-if="data" class="card-body">
-      <CalendarWeek :days="days" :events="data.events" :locations="locations" :today="data.today" :can-add="canAdd" @open="(item) => (dialog = { item })" @add="(d) => (dialog = { item: null, date: d })" />
+      <CalendarWeek :days="days" :events="data.events" :locations="locations" :today="data.today" :can-add="canAdd" @open="(item) => (dialog = { item })" @add="(d, e) => (dialog = { item: null, date: d, endDate: e })" />
       <div class="foot">
         <span class="legend">
           <span><span class="dot ev" aria-hidden="true" />Händelse för gruppen</span>
@@ -62,7 +62,7 @@ const toToday = () => (start.value = monday(data.value.today))
         <RouterLink to="/kalender" class="small">Öppna kalendern →</RouterLink>
       </div>
     </div>
-    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || (thisWeek ? data.today : start)" @close="dialog = null" @saved="load" />
+    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || (thisWeek ? data.today : start)" :end-date="dialog.endDate || ''" @close="dialog = null" @saved="load" />
   </section>
 </template>
 

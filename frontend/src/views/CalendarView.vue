@@ -8,6 +8,7 @@ import { api } from '../api.js'
 import { store, usePref } from '../store.js'
 import { addDays, isWorkday, monday, offDayName, parseIso, weekNumber } from '../utils/holidays.js'
 import { MONTHS_LONG, WEEKDAYS_SHORT, absenceCounts, dayLabel, listDays, locationsInTeam, monthWeeks, onDay, periodText, weekDays } from '../utils/calendar.js'
+import { inRange, useDayDrag } from '../utils/dayDrag.js'
 import CalendarWeek from '../components/CalendarWeek.vue'
 import CalendarDialog from '../components/CalendarDialog.vue'
 import Icon from '../components/Icon.vue'
@@ -110,7 +111,12 @@ function move(n) {
   anchor.value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`
 }
 const toToday = () => (anchor.value = today.value)
-const add = (date = '') => (dialog.value = { item: null, date })
+const add = (date = '', endDate = '') => (dialog.value = { item: null, date, endDate })
+// Dra över flera dagar i månaden (v1.44.4). Veckan har samma sak i CalendarWeek.
+const drag = useDayDrag((from, to) => add(from, to))
+const sel = drag.sel
+const clickDay = (d) => canAdd.value && drag.clickOk() && add(d)
+const downDay = (e, d) => canAdd.value && drag.down(e, d)
 </script>
 
 <template>
@@ -161,12 +167,15 @@ const add = (date = '') => (dialog.value = { item: null, date })
               v-for="(d, i) in wk"
               :key="d"
               class="day"
-              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today, add: canAdd }"
+              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today, add: canAdd, sel: inRange(sel, d), dragging: !!sel }"
               role="gridcell"
-              @click="canAdd && add(d)"
+              :aria-selected="inRange(sel, d) || undefined"
+              @click="clickDay(d)"
+              @pointerdown="downDay($event, d)"
+              @pointerenter="drag.over(d)"
             >
               <div class="dn">
-                <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click.stop="add(d)">{{ parseIso(d).getDate() }}</button>
+                <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click.stop="clickDay(d)">{{ parseIso(d).getDate() }}</button>
                 <span v-else class="n">{{ parseIso(d).getDate() }}</span>
                 <span v-if="offDayName(d)" class="faint offn">{{ offDayName(d) }}</span>
               </div>
@@ -213,7 +222,7 @@ const add = (date = '') => (dialog.value = { item: null, date })
       </div>
     </section>
 
-    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || ''" @close="dialog = null" @saved="load" />
+    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || ''" :end-date="dialog.endDate || ''" @close="dialog = null" @saved="load" />
   </div>
 </template>
 
@@ -356,10 +365,15 @@ const add = (date = '') => (dialog.value = { item: null, date })
 .day.add {
   cursor: pointer;
 }
-.day.add:hover,
-.day.add:focus-within {
+.day.add:not(.dragging):hover,
+.day.add:not(.dragging):focus-within {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+.day.sel {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  user-select: none;
 }
 .day.today {
   outline: 2px solid var(--accent);
