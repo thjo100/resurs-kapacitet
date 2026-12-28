@@ -29,7 +29,7 @@ const audienceLabels = (s) => (s.who ?? ['alla']).map((k) => AUDIENCES[k])
     <header class="page-head">
       <div>
         <h1>Kom igång</h1>
-        <p class="sub">Korta guider till de stora delarna av PULS. Det som gäller din roll är markerat.</p>
+        <p class="sub">Börja med Börja här. Flikarna efter visar mer om varje del, och det som gäller din roll är markerat.</p>
       </div>
     </header>
 
@@ -175,8 +175,8 @@ const audienceLabels = (s) => (s.who ?? ['alla']).map((k) => AUDIENCES[k])
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
-  overflow-x: auto;
   margin-bottom: var(--sp-3);
   border-bottom: 1px solid var(--border);
 }
