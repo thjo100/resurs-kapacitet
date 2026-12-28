@@ -162,7 +162,7 @@ export const GUIDES = [
       {
         title: 'Borta i dag',
         who: ['sjalv', 'chef', 'planerare'],
-        text: 'Är du sjuk, hemma med barn eller borta av annat skäl samma dag väljer du Borta i dag på Översikt eller i menyn under ditt namn. Välj hela dagen, förmiddag eller eftermiddag och när du är tillbaka. Skriv aldrig varför: appen sparar ingen orsak, och sjukanmälan gör du som vanligt i HR-systemet. Alla inloggade ser vem som är borta i rutan Frånvaro i dag, med orange för Borta i dag och lila för planerad frånvaro. Chefen och teamledaren får en notis och kan också anmäla någon som har ringt. Anmälningarna raderas 30 dagar efter att personen kom tillbaka.',
+        text: 'Är du sjuk, hemma med barn eller borta av annat skäl samma dag väljer du Borta i dag på Översikt eller i menyn under ditt namn. Välj hela dagen, förmiddag eller eftermiddag och när du är tillbaka. Skriv aldrig varför: appen sparar ingen orsak. Sjukfrånvaro mejlar du enligt instruktionerna på intranätet, vård av barn räcker det att anmäla här. Alla inloggade ser vem som är borta i rutan Frånvaro i dag, med orange för Borta i dag och lila för planerad frånvaro. Chefen och teamledaren får en notis och kan också anmäla någon som har ringt. Anmälningarna raderas 30 dagar efter att personen kom tillbaka.',
         link: { to: '/?borta=1', label: 'Anmäl Borta i dag' },
       },
       {

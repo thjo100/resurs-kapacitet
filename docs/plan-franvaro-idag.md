@@ -39,7 +39,7 @@ I projektfilerna under `franvaro-idag/skisser/` (PNG, skärmdumpar av det byggda
 | Kapacitet | Dras av på Planering | Dras inte av (se nedan) |
 | Sjukdom | Medvetet utanför | Får täckas, just för att ingen orsak sparas |
 
-Att ingen orsak sparas är det viktiga. Sjukdom och vård av barn är känsliga uppgifter (hälsa och familj). Sparar appen bara "borta", som mejlet gör i dag, hanterar appen inga sådana uppgifter. Det formella (sjukanmälan, VAB, löneavdrag) ligger kvar i HR- och lönesystemet.
+Att ingen orsak sparas är det viktiga. Sjukdom och vård av barn är känsliga uppgifter (hälsa och familj). Sparar appen bara "borta", som mejlet gör i dag, hanterar appen inga sådana uppgifter. Sjukfrånvaro mejlas som förut enligt instruktionerna på intranätet. För vård av barn räcker det att anmäla Borta i dag, men orsaken skrivs inte (Thomas, 28 dec).
 
 ## Så fungerar det
 
@@ -110,7 +110,7 @@ Källor: [Homerun: Who's out](https://intercom.help/homerun-hr/en/articles/10265
 | Utloggade läsare | Ingenting, även när Kräv inloggning är av. Servern lämnar inte ut listan. |
 
 - **Historiken** (hur ofta någon har varit borta) är det känsligaste, eftersom ett mönster av korta frånvarotillfällen säger något om hälsan. Den lämnas bara ut till personen och chefen, aldrig till teamledaren eller planerare.
-- **Gallring:** anmälningar raderas automatiskt 30 dagar efter att personen kom tillbaka. Att följa upp upprepad sjukfrånvaro hör till HR-systemet.
+- **Gallring:** anmälningar raderas automatiskt 30 dagar efter att personen kom tillbaka.
 - **Ändringsloggen:** "Ny anmälan: Borta idag för Anna" utan orsak och utan meddelandet, synlig enligt samma regel som frånvaro i `ChangeLogAccess.VisibleAsync`.
 - Meddelandet till teamet sparas och visas som ren text.
 
