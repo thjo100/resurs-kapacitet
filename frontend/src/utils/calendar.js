@@ -108,3 +108,39 @@ export function dayLabel(s) {
   const d = parseIso(s)
   return `${WEEKDAYS_SHORT[weekdayIndex(s)]} ${d.getDate()} ${MONTHS_LONG[d.getMonth()].slice(0, 3)}`
 }
+
+/**
+ * Visa frånvaro (v1.44.3): antalet som är borta per vardag, utan namn och utan orsak. Planerad frånvaro (inte
+ * avslagen) och Borta i dag (bara i dag, servern lämnar inte ut något annat) räknas ihop. En halv dag räknas som
+ * borta, som På plats i rutan Frånvaro. Med ett team valt räknas bara teamet och På plats visas. low = något team har
+ * färre på plats än gränsen i en frånvaroperiod. Helger och helgdagar får inget.
+ * Returnerar en Map dag → { count, present, total, low }.
+ */
+export function absenceCounts(days, { absences = [], dayAbsences = [], today = '', resources = [], teamId = 0, views = [], workday }) {
+  const active = resources.filter((r) => r.isActive !== false && (!teamId || r.teamId === teamId))
+  const ids = new Set(active.map((r) => r.id))
+  const teamOf = new Map(active.map((r) => [r.id, r.teamId ?? 0]))
+  const out = new Map()
+  for (const d of days) {
+    if (workday && !workday(d)) continue
+    const away = new Set()
+    for (const a of absences) if (a.status !== 'InteGodkand' && a.startDate <= d && a.endDate >= d && ids.has(a.resourceId)) away.add(a.resourceId)
+    if (d === today)
+      for (const x of dayAbsences) if (x.startDate <= d && (!x.returnDate || x.returnDate > d) && ids.has(x.resourceId)) away.add(x.resourceId)
+    // Gränsen per team: den lägsta bland perioderna som gäller dagen och tar med teamet.
+    let low = false
+    const teamIds = teamId ? [teamId] : [...new Set(active.map((r) => r.teamId ?? 0))]
+    for (const t of teamIds) {
+      const limits = views
+        .filter((v) => !v.isArchived && v.minPresent && v.startDate <= d && v.endDate >= d && (!v.teamIds?.length || v.teamIds.includes(t)))
+        .map((v) => v.minPresent)
+      if (!limits.length) continue
+      const people = active.filter((r) => (r.teamId ?? 0) === t)
+      const present = people.filter((r) => !away.has(r.id)).length
+      if (present < Math.min(...limits)) low = true
+    }
+    const total = active.length
+    out.set(d, { count: [...away].filter((id) => teamOf.has(id)).length, total, present: total - away.size, low })
+  }
+  return out
+}

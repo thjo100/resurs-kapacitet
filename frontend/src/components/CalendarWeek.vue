@@ -12,13 +12,16 @@ const props = defineProps({
   today: { type: String, default: '' },
   // Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3).
   canAdd: { type: Boolean, default: false },
+  // Visa frånvaro (v1.44.3): Map dag → { count, present, low }, eller null när det är av.
+  absences: { type: Object, default: null },
+  absenceText: { type: Function, default: (c) => `${c.count} borta` },
 })
 const addOn = (d) => props.canAdd && emit('add', d)
 // Hela dagens kolumn markeras när musen är över någon del av den.
 const hover = ref(null)
 const enter = (d) => props.canAdd && (hover.value = d)
 const leave = () => (hover.value = null)
-const emit = defineEmits(['open', 'add'])
+const emit = defineEmits(['open', 'add', 'absence'])
 
 const lanes = computed(() => eventLanes(props.days, props.events))
 const eventRows = computed(() => Math.max(1, lanes.value.length))
@@ -26,7 +29,8 @@ const cols = computed(() => `minmax(96px, 120px) repeat(${props.days.length}, mi
 const perDay = computed(() =>
   props.days.map((d) => ({ day: d, off: offDayName(d), events: onDay(props.events, d, 'title'), locations: onDay(props.locations, d) })),
 )
-const empty = computed(() => !props.events.length && !props.locations.length)
+const empty = computed(() => !props.events.length && !props.locations.length && !props.absences)
+const absOf = (d) => props.absences?.get(d) ?? null
 </script>
 
 <template>
@@ -69,6 +73,15 @@ const empty = computed(() => !props.events.length && !props.locations.length)
         <b>{{ l.resourceName }}</b> · {{ l.place }}
       </button>
     </div>
+
+    <template v-if="absences">
+      <div class="rl" :style="{ gridRow: eventRows + 3, gridColumn: 1 }"><span class="dot abs" aria-hidden="true" />Frånvaro</div>
+      <div v-for="(x, i) in perDay" :key="`abs-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hover === x.day }" :style="{ gridColumn: i + 2, gridRow: eventRows + 3 }" @click="addOn(x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+        <button v-if="absOf(x.day)?.count" type="button" class="abs-b" :class="{ low: absOf(x.day).low }" :title="`Öppna Frånvaro för ${dayLabel(x.day).toLowerCase()}`" @click.stop="emit('absence', x.day)">
+          {{ absenceText(absOf(x.day)) }}
+        </button>
+      </div>
+    </template>
   </div>
 
   <!-- Mobil: en lista per dag. -->
@@ -86,6 +99,9 @@ const empty = computed(() => !props.events.length && !props.locations.length)
         </button>
         <span v-if="!x.off && !x.events.length && !x.locations.length" class="faint small">–</span>
       </div>
+      <button v-if="absOf(x.day)?.count" type="button" class="abs-b mabs" :class="{ low: absOf(x.day).low }" @click.stop="emit('absence', x.day)">
+        {{ absOf(x.day).count }} borta
+      </button>
     </li>
   </ul>
   <p v-if="empty" class="faint small empty">Inget i kalendern den här veckan.</p>
@@ -229,6 +245,36 @@ const empty = computed(() => !props.events.length && !props.locations.length)
 }
 .dot.ev {
   background: var(--event);
+}
+.abs-b {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--abs);
+  background: var(--abs-soft);
+  color: var(--abs);
+  border-radius: var(--r-full);
+  padding: 0 8px;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.abs-b.low {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+  border-color: var(--occ-near-bar);
+}
+.abs-b:hover,
+.abs-b:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.mabs {
+  margin-left: auto;
+  align-self: center;
+}
+.dot.abs {
+  background: var(--abs);
 }
 .mlist {
   display: none;

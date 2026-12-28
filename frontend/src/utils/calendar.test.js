@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventLanes, listDays, locationsInTeam, monthWeeks, periodText, upcomingFor, weekDays, dayLabel } from './calendar.js'
+import { absenceCounts, eventLanes, listDays, locationsInTeam, monthWeeks, periodText, upcomingFor, weekDays, dayLabel } from './calendar.js'
 
 const ev = (id, title, startDate, endDate = startDate) => ({ id, title, startDate, endDate })
 
@@ -56,5 +56,37 @@ describe('kalendern', () => {
     expect(list.map((d) => d.day)).toEqual(['2027-01-11', '2027-01-12', '2027-01-13'])
     expect(list[0].locations.map((l) => l.resourceName)).toEqual(['Kalle', 'Sara'])
     expect(list[2].events[0].title).toBe('Release')
+  })
+})
+
+describe('Visa frånvaro', () => {
+  const resources = [
+    { id: 1, teamId: 1 },
+    { id: 2, teamId: 1 },
+    { id: 3, teamId: 2 },
+    { id: 4, teamId: 2, isActive: false },
+  ]
+  const absences = [
+    { resourceId: 1, startDate: '2027-01-11', endDate: '2027-01-12', status: 'Godkand' },
+    { resourceId: 3, startDate: '2027-01-12', endDate: '2027-01-12', status: 'Vantar' },
+    { resourceId: 2, startDate: '2027-01-12', endDate: '2027-01-12', status: 'InteGodkand' },
+    { resourceId: 4, startDate: '2027-01-12', endDate: '2027-01-12', status: 'Godkand' },
+  ]
+  const days = ['2027-01-11', '2027-01-12', '2027-01-16']
+  const workday = (d) => d !== '2027-01-16'
+
+  it('räknar planerad frånvaro och Borta i dag, men inte avslagen, inaktiva eller helger', () => {
+    const c = absenceCounts(days, { absences, dayAbsences: [{ resourceId: 2, startDate: '2027-01-11', returnDate: null }], today: '2027-01-11', resources, workday })
+    expect(c.get('2027-01-11').count).toBe(2)
+    expect(c.get('2027-01-12').count).toBe(2)
+    expect(c.has('2027-01-16')).toBe(false)
+  })
+
+  it('följer teamvalet och varnar under gränsen', () => {
+    const views = [{ startDate: '2027-01-01', endDate: '2027-01-31', minPresent: 2, teamIds: [1] }]
+    const c = absenceCounts(days, { absences, resources, teamId: 1, views, workday })
+    expect(c.get('2027-01-12')).toMatchObject({ count: 1, total: 2, present: 1, low: true })
+    const all = absenceCounts(days, { absences, resources, teamId: 2, views, workday })
+    expect(all.get('2027-01-12')).toMatchObject({ count: 1, low: false })
   })
 })

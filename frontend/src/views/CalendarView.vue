@@ -3,10 +3,11 @@
 // inloggade. Team filtrerar bara annan ort, händelser visas alltid. Frånvaro visas inte här utan på sidan Frånvaro,
 // så att samma sak inte finns på två ställen. Se docs/plan-kalender.md.
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, usePref } from '../store.js'
-import { addDays, monday, offDayName, parseIso, weekNumber } from '../utils/holidays.js'
-import { MONTHS_LONG, WEEKDAYS_SHORT, dayLabel, listDays, locationsInTeam, monthWeeks, onDay, periodText, weekDays } from '../utils/calendar.js'
+import { addDays, isWorkday, monday, offDayName, parseIso, weekNumber } from '../utils/holidays.js'
+import { MONTHS_LONG, WEEKDAYS_SHORT, absenceCounts, dayLabel, listDays, locationsInTeam, monthWeeks, onDay, periodText, weekDays } from '../utils/calendar.js'
 import CalendarWeek from '../components/CalendarWeek.vue'
 import CalendarDialog from '../components/CalendarDialog.vue'
 import Icon from '../components/Icon.vue'
@@ -19,6 +20,11 @@ const MODES = [
 const mode = usePref('kalender.vy', 'manad', (v) => MODES.some((m) => m.id === v))
 const team = ref(0)
 const show = ref({ events: true, locations: true })
+// Visa frånvaro (v1.44.3): av från början. Bara ett antal per vardag, utan namn och orsak. Inget sparas här:
+// allt hämtas från Frånvaro, som redan lämnar ut Ledig till alla inloggade (och Borta i dag bara för i dag).
+const showAbsence = usePref('kalender.franvaro', false, (v) => typeof v === 'boolean')
+const absenceData = ref({ absences: [], dayAbsences: [], views: [] })
+const router = useRouter()
 
 const data = ref(null)
 const anchor = ref(null) // en dag i perioden som visas
@@ -53,6 +59,36 @@ const list = computed(() => {
   const last = weeks.value.at(-1).filter(inMonth).at(-1)
   return listDays(first, last, events.value, locations.value)
 })
+
+async function loadAbsences() {
+  if (!showAbsence.value || !range.value) return
+  const { from, to } = range.value
+  try {
+    const [absences, day, views] = await Promise.all([
+      api.get(`/api/absences?from=${from}&to=${to}`),
+      api.get('/api/day-absences').catch(() => ({ items: [] })),
+      api.get('/api/absence-views').catch(() => []),
+    ])
+    absenceData.value = { absences: absences ?? [], dayAbsences: day?.items ?? [], views: views ?? [] }
+  } catch {
+    absenceData.value = { absences: [], dayAbsences: [], views: [] }
+  }
+}
+watch(() => [showAbsence.value, range.value?.from, range.value?.to], loadAbsences, { immediate: true })
+const counts = computed(() => {
+  if (!showAbsence.value || !range.value) return null
+  const days = []
+  for (let d = range.value.from; d <= range.value.to; d = addDays(d, 1)) days.push(d)
+  return absenceCounts(days, {
+    ...absenceData.value,
+    today: today.value,
+    resources: store.planning?.resources ?? [],
+    teamId: team.value,
+    workday: isWorkday,
+  })
+})
+const countText = (c) => `${c.count} borta${team.value ? ` · ${c.present} på plats` : ''}`
+const openAbsence = (d) => router.push({ path: '/franvaro', query: { datum: d } })
 
 async function load() {
   const q = range.value ? `?from=${range.value.from}&to=${range.value.to}` : ''
@@ -110,6 +146,9 @@ const add = (date = '') => (dialog.value = { item: null, date })
         <button type="button" :aria-pressed="show.events" @click="show.events = !show.events"><span class="dot ev" aria-hidden="true" />Händelser</button>
         <button type="button" :aria-pressed="show.locations" @click="show.locations = !show.locations"><span class="dot loc" aria-hidden="true" />Annan ort</button>
       </div>
+      <button type="button" class="abs-toggle" :class="{ on: showAbsence }" role="switch" :aria-checked="showAbsence" @click="showAbsence = !showAbsence">
+        <span class="sw" aria-hidden="true" />Visa frånvaro
+      </button>
     </div>
 
     <section v-if="data" class="card">
@@ -137,12 +176,22 @@ const add = (date = '') => (dialog.value = { item: null, date })
               <button v-for="l in onDay(locations, d)" :key="`l${l.id}`" type="button" class="loc-b" @click.stop="dialog = { item: { kind: 'location', ...l } }">
                 <b>{{ l.resourceName }}</b> · {{ l.place }}
               </button>
+              <button
+                v-if="counts?.get(d)?.count"
+                type="button"
+                class="abs-b"
+                :class="{ low: counts.get(d).low }"
+                :title="`Öppna Frånvaro för ${dayLabel(d).toLowerCase()}`"
+                @click.stop="openAbsence(d)"
+              >
+                <span class="dot abs" aria-hidden="true" />{{ countText(counts.get(d)) }}
+              </button>
             </div>
           </template>
         </div>
 
         <!-- Vecka -->
-        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" :can-add="canAdd" @open="(item) => (dialog = { item })" @add="add" />
+        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" :can-add="canAdd" :absences="counts" :absence-text="countText" @open="(item) => (dialog = { item })" @add="add" @absence="openAbsence" />
 
         <!-- Lista -->
         <template v-else>
@@ -195,6 +244,80 @@ const add = (date = '') => (dialog.value = { item: null, date })
 }
 .dot.ev {
   background: var(--event);
+}
+.abs-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.abs-toggle.on {
+  background: var(--abs-soft);
+  border-color: var(--abs);
+  color: var(--abs);
+  font-weight: 600;
+}
+.sw {
+  width: 26px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--border-strong);
+  position: relative;
+  display: inline-block;
+  transition: background 0.15s var(--ease-out);
+}
+.sw::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left 0.15s var(--ease-out);
+}
+.on .sw {
+  background: var(--abs);
+}
+.on .sw::after {
+  left: 14px;
+}
+.abs-b {
+  margin-top: auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--abs);
+  background: var(--abs-soft);
+  color: var(--abs);
+  border-radius: var(--r-full);
+  padding: 0 8px;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.abs-b.low {
+  background: var(--occ-near-bg);
+  color: var(--occ-near-fg);
+  border-color: var(--occ-near-bar);
+}
+.abs-b:hover,
+.abs-b:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+.dot.abs {
+  background: currentColor;
 }
 .month {
   display: grid;

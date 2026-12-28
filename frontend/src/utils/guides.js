@@ -208,7 +208,7 @@ export const GUIDES = [
       {
         title: 'Annan ort, tjänsteresor och händelser',
         who: ['sjalv', 'chef', 'planerare'],
-        text: 'Under Kalender lägger du in dagar då du jobbar från en annan ort eller är på tjänsteresa. Under Händelse för gruppen lägger du in sådant alla ska känna till, till exempel en konferens eller en releasedag. Veckan syns också i rutan Kalender på Översikt.',
+        text: 'Under Kalender lägger du in annan ort, tjänsteresor och händelser för gruppen, som en konferens. Klicka på en dag för att lägga till något just då. Visa frånvaro visar hur många som är borta varje vardag, och ett klick på antalet öppnar Frånvaro.',
         link: { to: '/kalender', label: 'Öppna Kalender' },
       },
       {

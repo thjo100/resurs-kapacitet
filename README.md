@@ -71,7 +71,9 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   konferens. Annan ort räknas aldrig som frånvaro och påverkar inte kapaciteten. Chefen, teamledaren, planerare och admin
   kan lägga in annan ort åt andra, och den som skapade en händelse, planerare och admin kan ändra den. Händelser visas
   alltid för alla, teamvalet filtrerar bara annan ort. Bara inloggade ser kalendern, och annan ort raderas 90 dagar efter
-  sista dagen (`Services/Calendar.cs`).
+  sista dagen (`Services/Calendar.cs`). Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3). *Visa frånvaro*
+  (av från början) visar antalet som är borta per vardag, utan namn, räknat ur Frånvaro. Klick på antalet öppnar
+  Frånvaro för dagen.
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
   (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
   sänkts används det lägsta, så att inget dras av två gånger. Svenska helgdagar räknas fram automatiskt.
