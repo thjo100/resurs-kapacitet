@@ -74,6 +74,8 @@ const nav = computed(() =>
       dot: (store.absenceInbox?.count ?? 0) > 0,
       dotLabel: 'Frånvaro att hantera',
     },
+    // Kalendern (v1.43), för inloggade: annan ort, tjänsteresor och händelser för gruppen.
+    absencesEnabled.value && { group: 'Planering', to: '/kalender', name: 'calendar', label: 'Kalender', icon: 'calendar' },
     { group: 'Organisation', to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
     { group: 'Organisation', to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit', 'competency-plan'] },
     {

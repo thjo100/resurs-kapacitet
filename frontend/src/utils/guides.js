@@ -166,6 +166,12 @@ export const GUIDES = [
         link: { to: '/?borta=1', label: 'Anmäl Borta i dag' },
       },
       {
+        title: 'Kalendern: annan ort, tjänsteresor och händelser',
+        who: ['sjalv', 'chef', 'planerare'],
+        text: 'Jobbar du från en annan ort eller är på tjänsteresa lägger du in det under Kalender i menyn, eller med Lägg till i rutan Kalender på Översikt. Skriv orten och dagarna, och en kort kommentar om du vill. Det räknas inte som frånvaro och påverkar inte kapaciteten. Chefen, teamledaren, planerare och admin kan lägga in det åt någon annan. Under Händelse för gruppen lägger du in sådant alla ska känna till, till exempel en konferens eller en releasedag, med plats, länk och beskrivning. Alla med rollen Teammedlem eller högre kan lägga till händelser, och den som lade till en händelse kan ändra den. Bara inloggade ser kalendern, och annan ort tas bort 90 dagar efter sista dagen.',
+        link: { to: '/kalender', label: 'Öppna Kalender' },
+      },
+      {
         title: 'Godkänn frånvaro',
         who: ['chef', 'planerare'],
         text: 'Teamledaren godkänner först och chefen sedan, under Att hantera på Översikt. Teamledarens konto hittas via namnet, eller väljs under Redigera teamsidan, och en varning visas om det saknas. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',
