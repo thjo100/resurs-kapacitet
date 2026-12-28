@@ -137,4 +137,29 @@ ul li {
   background: var(--accent-soft);
   color: var(--accent);
 }
+@media (max-width: 640px) {
+  .head {
+    flex-wrap: nowrap;
+    gap: var(--sp-2);
+  }
+  .head h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-base);
+  }
+  .head .spacer {
+    display: none;
+  }
+  .head time {
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+  }
+  .releases ul li {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .badge {
+    min-width: 0;
+  }
+}
 </style>
