@@ -1,6 +1,6 @@
-# Plan: gemensam kalender för annan ort och händelser
+# Plan: gemensam kalender för annan ort, tjänsteresor och händelser
 
-Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
+Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
 
 ## Önskemålet
 
@@ -8,15 +8,15 @@ Thomas 28 dec: I dag skriver vi i en gemensam kalender (utanför appen) när en 
 
 ## Två sorters poster
 
-| | Jobbar från annan ort | Händelse för gruppen |
+| | Annan ort / tjänsteresa | Händelse för gruppen |
 |---|---|---|
-| Exempel | Oskar jobbar från Göteborg mån–tis | DevDagarna, releasedag, teamdag, sista dag för tidrapport |
+| Exempel | Oskar jobbar från Göteborg mån–tis, Lena på tjänsteresa till kund i Luleå | DevDagarna, releasedag, teamdag, sista dag för tidrapport |
 | Gäller | En person | Gruppen, eventuellt vissa team |
 | Fält | Person, ort, från, till och med, kommentar (frivillig, högst 200 tecken) | Rubrik, från, till och med, plats eller länk, beskrivning (frivillig), visa för |
 | Upprepning | Varje vecka samma veckodagar till ett slutdatum | Nej |
 | Kapacitet | Påverkar inte (personen är i tjänst) | Påverkar inte |
 
-Båda gäller hela dagar. Tider på dagen tas inte med i första versionen (se Senare).
+I texten nedan står *annan ort* kort för båda. Båda sorterna gäller hela dagar. Tider på dagen tas inte med i första versionen (se Senare).
 
 ## Hur det hänger ihop med det som finns
 
