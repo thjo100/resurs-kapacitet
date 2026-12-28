@@ -91,6 +91,17 @@ const canPlan = computed(() => canEdit.value || !!store.me?.resourceId || isMana
 function openNew(resourceId = store.me?.resourceId ?? null, start = '') {
   dialog.value = { resourceId, start: start || iso(new Date()), end: start || iso(new Date()) }
 }
+// /franvaro?datum=2027-01-14 visar veckan med dagen (från Visa frånvaro i kalendern, v1.44.3).
+watch(
+  () => route.query.datum,
+  (v) => {
+    if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return
+    anchor.value = String(v)
+    mode.value = 'week'
+    router.replace({ query: { ...route.query, datum: undefined } })
+  },
+  { immediate: true },
+)
 // /franvaro?ny=1 öppnar dialogen (från användarmenyn).
 watch(
   () => route.query.ny,

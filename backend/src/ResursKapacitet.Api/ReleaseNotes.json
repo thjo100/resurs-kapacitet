@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.44.3",
+    "date": "2026-12-28",
+    "title": "Klicka på en dag och visa frånvaro i kalendern",
+    "items": [
+      { "type": "improved", "text": "Klicka på en dag i Kalender för att lägga till något just den dagen." },
+      { "type": "new", "text": "Visa frånvaro i Kalender visar hur många som är borta varje vardag, utan namn. Klicka på antalet för att öppna Frånvaro." }
+    ]
+  },
+  {
     "version": "1.44.2",
     "date": "2026-12-28",
     "title": "Kom igång börjar med det viktigaste",

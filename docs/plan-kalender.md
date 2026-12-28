@@ -79,6 +79,10 @@ Logiken i `Services/Calendar.cs` (vem som får ändra och gallring) och visninge
 2. **Fas 2:** rutan Kalender på teamsidan, och import av den gamla gemensamma kalendern från en .ics-fil (admin, en gång).
 3. **Senare, om det behövs:** prenumerera i Outlook (.ics-länk per person med hemlig nyckel, kräver egen säkerhetsöversyn), tider på dagen, notis i Att hantera när en händelse läggs till för ditt team.
 
+## Visa frånvaro och klick på en dag (v1.44.3)
+
+Thomas 28 dec: klick på en dag öppnar Lägg till med dagen ifylld, och dagen markeras under musen. Sidan säger att frånvaro läggs in under Frånvaro. Knappen *Visa frånvaro* (av från början, sparas som `kalender.franvaro`) visar antalet borta per vardag utan namn, enligt skisserna i `kalender/skisser-visa-franvaro/`. Antalet räknas i webbläsaren (`absenceCounts` i `utils/calendar.js`) ur det som `/api/absences`, `/api/day-absences` och `/api/absence-views` redan lämnar ut till inloggade, så servern lämnar inte ut något nytt. Klick på antalet öppnar `/franvaro?datum=…`. Rutan på Översikt har ingen knapp, eftersom rutan Frånvaro ligger ovanför.
+
 ## Beslut (28 dec)
 
 1. En egen ruta Kalender på Översikt, direkt under Frånvaro.
