@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.44.5",
+    "date": "2026-12-28",
+    "title": "Kompetensmatrisen använder hela skärmen",
+    "items": [
+      { "type": "improved", "text": "Kartan i Kompetensmatris använder hela bredden och räcker ner till fönstrets kant, så den bara får egna rullningslister när trädet inte får plats." },
+      { "type": "new", "text": "Anpassa bredvid zoomen zoomar ut så att hela trädets bredd syns på skärmen." }
+    ]
+  },
+  {
     "version": "1.44.4",
     "date": "2026-12-28",
     "title": "Staplar, +N till och Lägg till i Outlook i kalendern",
