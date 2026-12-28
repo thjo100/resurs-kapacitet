@@ -53,11 +53,12 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
 - **Planerad frånvaro** under *Frånvaro* i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla. Upp till 3
   arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
-  också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*. Godkänd frånvaro drar ner kapaciteten. *Frånvarovyer* på Översikt (t.ex. Julledigt)
-  visar vilka som är lediga dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
+  också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*. Godkänd frånvaro drar ner kapaciteten. Frånvaroperioder (t.ex. Julledigt) är flikar i rutan
+  *Frånvaro* på Översikt (v1.42): en kommande period per vecka med hur många som har planerat och knappen *Påminn de som inte
+  planerat*, en pågående dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
 - **Borta i dag** (v1.41): den som är borta samma dag anmäler det på Översikt eller i menyn under sitt namn, med del av
-  dagen och när hen är tillbaka, men aldrig orsaken. Chefen, teamledaren, planerare och admin kan anmäla andra. Rutan
-  *Frånvaro i dag* överst på Översikt visar alla som saknas i dag i en tabell med kolumnen Team (orange = Borta i dag,
+  dagen och när hen är tillbaka, men aldrig orsaken. Chefen, teamledaren, planerare och admin kan anmäla andra. Fliken
+  *I dag* i rutan *Frånvaro* överst på Översikt visar alla som saknas i dag i en tabell med kolumnen Team (orange = Borta i dag,
   lila = planerad frånvaro) och På plats per team. Chefen och teamledaren får en notis under *Att hantera*. Bara inloggade
   ser listan och bara för i dag. Anmälningarna raderas 30 dagar efter återkomsten (`Services/DayAbsences.cs`).
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar

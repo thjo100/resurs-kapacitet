@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.42.0",
+    "date": "2026-12-28",
+    "title": "En ruta för frånvaro",
+    "items": [
+      { "type": "improved", "text": "Frånvaro i dag och Frånvarovyerna på Översikt är nu en ruta, Frånvaro, med flikar. I dag är förvald och visar vem som är borta eller ledig i dag. Rutan kommer ihåg vilken flik du valde senast." },
+      { "type": "new", "text": "Varje frånvaroperiod, till exempel Julledigt eller Sommarsemester, är en flik. En pågående period visas dag för dag med Borta i dag inräknat, och fliken varnar när ett team har för få på plats. När perioden är slut försvinner fliken." },
+      { "type": "new", "text": "En kommande period visas per vecka med hur många som har planerat sin frånvaro. Planerare och admin kan trycka Påminn de som inte planerat, så får de en notis under Att hantera." },
+      { "type": "improved", "text": "Planerare skapar, ändrar, arkiverar och tar bort perioder direkt i rutan med Ny period. I mobilen blir flikarna knappar som går att svepa." }
+    ]
+  },
+  {
+    "version": "1.41.2",
+    "date": "2026-12-28",
+    "title": "Rätt instruktion om sjukfrånvaro",
+    "items": [
+      { "type": "fix", "text": "Dialogen Borta i dag och Kom igång säger nu att sjukfrånvaro mejlas enligt instruktionerna på intranätet, och att det räcker att anmäla vård av barn i Borta i dag. Förut stod det felaktigt att sjukanmälan och vård av barn görs i HR-systemet." }
+    ]
+  },
+  {
     "version": "1.41.1",
     "date": "2026-12-24",
     "title": "Mer demodata",
@@ -14,7 +33,7 @@
     "date": "2026-12-24",
     "title": "Frånvaro i dag",
     "items": [
-      { "type": "new", "text": "Borta i dag: anmäl att du är borta samma dag, hela dagen, förmiddag eller eftermiddag, och när du är tillbaka. Knappen finns på Översikt och i menyn under ditt namn. Ingen orsak sparas, så skriv aldrig varför. Sjukanmälan gör du som vanligt i HR-systemet." },
+      { "type": "new", "text": "Borta i dag: anmäl att du är borta samma dag, hela dagen, förmiddag eller eftermiddag, och när du är tillbaka. Knappen finns på Översikt och i menyn under ditt namn. Ingen orsak sparas, så skriv aldrig varför. Sjukfrånvaro mejlar du enligt instruktionerna på intranätet, vård av barn räcker det att anmäla här." },
       { "type": "new", "text": "Ny ruta Frånvaro i dag överst på Översikt: alla som saknas i dag i en tabell med kolumnen Team, och hur många som är på plats per team. Orange är Borta i dag, lila är planerad frånvaro. I mobilen blir tabellen en lista." },
       { "type": "new", "text": "Chefen och teamledaren får en notis under Att hantera när någon anmäler sig, med personens uppdrag den här månaden. De kan också anmäla någon som har ringt, och trycka Tillbaka." },
       { "type": "improved", "text": "Frånvarovyerna, till exempel Julledigt, räknar med Borta i dag: dagens kolumn får orange markering och På plats stämmer med rutan Frånvaro i dag." },

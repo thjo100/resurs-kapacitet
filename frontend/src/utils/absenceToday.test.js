@@ -5,6 +5,11 @@ import {
   leavePart,
   leaveReturnLabel,
   minPresentFor,
+  periodSub,
+  periodTabs,
+  plannedCount,
+  weekCell,
+  weeksOf,
   nextWorkday,
   presentByTeam,
   presentLevel,
@@ -98,5 +103,39 @@ describe('Frånvaro i dag', () => {
     )
     expect(list[0]).toMatchObject({ away: true, startDate: today, endDate: today, status: 'Borta' })
     expect(list[1]).toMatchObject({ startDate: today, endDate: '2027-01-06', halfDayStart: true })
+  })
+
+  it('visar pågående perioder före kommande och döljer avslutade och arkiverade', () => {
+    const views = [
+      { id: 1, name: 'Sommar', startDate: '2027-06-14', endDate: '2027-08-20', isArchived: false },
+      { id: 2, name: 'Jul', startDate: '2026-12-21', endDate: '2027-01-08', isArchived: false },
+      { id: 3, name: 'Höstlov', startDate: '2026-10-26', endDate: '2026-10-30', isArchived: false },
+      { id: 4, name: 'Sportlov', startDate: '2027-02-15', endDate: '2027-02-19', isArchived: true },
+    ]
+    const tabs = periodTabs(views, today)
+    expect(tabs.map((t) => [t.id, t.state])).toEqual([
+      [2, 'pagar'],
+      [1, 'kommer'],
+    ])
+    expect(periodSub(tabs[0], today)).toBe('pågår till 8 jan')
+    expect(periodSub(tabs[1], today)).toBe('från 14 juni 2027')
+  })
+
+  it('delar en kommande period i veckor och visar vem som har planerat', () => {
+    const weeks = weeksOf('2027-06-14', '2027-07-02')
+    expect(weeks.map((w) => w.label)).toEqual(['v 24', 'v 25', 'v 26'])
+    // Midsommarafton 25 juni är ledig dag.
+    expect(weeks[1].days).toEqual(['2027-06-21', '2027-06-22', '2027-06-23', '2027-06-24'])
+    const absences = [
+      { resourceId: 1, status: 'Godkand', startDate: '2027-06-21', endDate: '2027-06-22' },
+      { resourceId: 2, status: 'Vantar', startDate: '2027-06-14', endDate: '2027-06-25' },
+      { resourceId: 3, status: 'InteGodkand', startDate: '2027-06-14', endDate: '2027-06-25' },
+    ]
+    expect(weekCell(absences, 1, weeks[0])).toBeNull()
+    expect(weekCell(absences, 1, weeks[1])).toBe('ok')
+    expect(weekCell(absences, 2, weeks[1])).toBe('wait')
+    expect(weekCell(absences, 3, weeks[1])).toBeNull()
+    const people = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]
+    expect(plannedCount(people, absences, '2027-06-14', '2027-08-20')).toEqual({ planned: 2, total: 4 })
   })
 })

@@ -12,6 +12,15 @@ Status 2026-12-24: **byggt i v1.41** med de rekommenderade svaren på följdfrå
 - Rutan finns på Översikt men ännu inte som ruta på teamsidan (`TeamLayout`).
 - En halv dag räknas som borta i På plats, som i frånvarovyerna.
 
+**En ruta i v1.42 (Thomas, 28 dec: "blir inte detta tårta på tårta?").** Frånvaro i dag och Frånvarovyerna är nu en ruta, Frånvaro, enligt skisserna i `franvaro-idag/skisser-en-ruta/`:
+
+- Flikar: I dag (förvald) och en per pågående eller kommande period. Avslutade och arkiverade perioder syns inte. Vald flik sparas som visningsvalet `oversikt.franvaroflik`.
+- Pågående period: `AbsenceCalendar` dag för dag med Borta i dag inräknat. Fliken visar en varning när ett team är under gränsen från i dag och framåt.
+- Kommande period: `components/AbsenceWeeks.vue` per vecka (godkänd eller väntar) med På plats (lägst) per vecka, och "X av N har planerat".
+- Påminn de som inte planerat: `POST /api/absence-views/{id}/remind` (bara planerare och admin). En notis i Att hantera till aktiva konton vars person inte har någon frånvaro (som inte är avslagen) i perioden. Den som redan har en oläst likadan notis får ingen till. Skrivs i ändringsloggen med antalet, utan namn.
+- Rutan Frånvarovyer och `AbsenceViews.vue` är borttagna. Ny period, Ändra, Arkivera och Ta bort finns i rutan. Fältet Öppen från början används inte längre.
+- I mobilen blir flikarna knappar som går att svepa i sidled.
+
 ## Önskemål (Thomas, 24 dec)
 
 I dag mejlar chefen hela funktionen när någon anmäler frånvaro för dagen (sjuk, vård av barn, föräldraledig med mera), utan att skriva orsaken. Det ska i stället gå att visa i appen för chefen och eventuellt teamledaren, gärna högst upp på startsidan.
@@ -39,7 +48,7 @@ I projektfilerna under `franvaro-idag/skisser/` (PNG, skärmdumpar av det byggda
 | Kapacitet | Dras av på Planering | Dras inte av (se nedan) |
 | Sjukdom | Medvetet utanför | Får täckas, just för att ingen orsak sparas |
 
-Att ingen orsak sparas är det viktiga. Sjukdom och vård av barn är känsliga uppgifter (hälsa och familj). Sparar appen bara "borta", som mejlet gör i dag, hanterar appen inga sådana uppgifter. Det formella (sjukanmälan, VAB, löneavdrag) ligger kvar i HR- och lönesystemet.
+Att ingen orsak sparas är det viktiga. Sjukdom och vård av barn är känsliga uppgifter (hälsa och familj). Sparar appen bara "borta", som mejlet gör i dag, hanterar appen inga sådana uppgifter. Sjukfrånvaro mejlas som förut enligt instruktionerna på intranätet. För vård av barn räcker det att anmäla Borta i dag, men orsaken skrivs inte (Thomas, 28 dec).
 
 ## Så fungerar det
 
@@ -110,7 +119,7 @@ Källor: [Homerun: Who's out](https://intercom.help/homerun-hr/en/articles/10265
 | Utloggade läsare | Ingenting, även när Kräv inloggning är av. Servern lämnar inte ut listan. |
 
 - **Historiken** (hur ofta någon har varit borta) är det känsligaste, eftersom ett mönster av korta frånvarotillfällen säger något om hälsan. Den lämnas bara ut till personen och chefen, aldrig till teamledaren eller planerare.
-- **Gallring:** anmälningar raderas automatiskt 30 dagar efter att personen kom tillbaka. Att följa upp upprepad sjukfrånvaro hör till HR-systemet.
+- **Gallring:** anmälningar raderas automatiskt 30 dagar efter att personen kom tillbaka.
 - **Ändringsloggen:** "Ny anmälan: Borta idag för Anna" utan orsak och utan meddelandet, synlig enligt samma regel som frånvaro i `ChangeLogAccess.VisibleAsync`.
 - Meddelandet till teamet sparas och visas som ren text.
 

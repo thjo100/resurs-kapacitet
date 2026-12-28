@@ -101,7 +101,7 @@ async function save() {
       </label>
       <p class="note warn small">Skriv inte varför du är borta. Alla inloggade ser meddelandet.</p>
       <p class="note small">
-        Chefen och teamledaren får en notis. Sjukanmälan och vård av barn gör du som vanligt i HR-systemet.
+        Chefen och teamledaren får en notis. Sjukfrånvaro mejlar du enligt instruktionerna på intranätet. Vård av barn räcker det att anmäla här.
       </p>
     </div>
     <template #footer>

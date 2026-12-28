@@ -1,6 +1,7 @@
 // Frånvaro i dag på Översikt (v1.41): Borta i dag (anmält samma dag, orange) och Ledig (planerad frånvaro, lila) i en
 // tabell med kolumnen Team. Ingen typ och ingen orsak visas. Se docs/plan-franvaro-idag.md.
-import { addDays, isWorkday } from './holidays.js'
+import { addDays, days, isWorkday, parseIso, weekNumber } from './holidays.js'
+import { absenceOn, shortDate } from './absence.js'
 
 const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december']
 
@@ -140,4 +141,55 @@ export function awayAsAbsences(items, today) {
     status: 'Borta',
     period: 'i dag',
   }))
+}
+
+// ---------- Frånvaroperioder som flikar i rutan Frånvaro (v1.42) ----------
+
+/**
+ * Flikarna efter I dag: pågående perioder först, sedan kommande, båda i datumordning. Arkiverade och avslutade
+ * perioder visas inte. state = 'pagar' eller 'kommer'.
+ */
+export function periodTabs(views, today) {
+  return (views ?? [])
+    .filter((v) => !v.isArchived && v.endDate >= today)
+    .map((v) => ({ ...v, state: v.startDate <= today ? 'pagar' : 'kommer' }))
+    .sort((a, b) => (a.state === b.state ? a.startDate.localeCompare(b.startDate) : a.state === 'pagar' ? -1 : 1))
+}
+
+/** Text bredvid fliken: 'pågår till 8 jan' eller 'från 14 juni'. */
+export function periodSub(tab, today) {
+  return tab.state === 'pagar' ? `pågår till ${shortDate(tab.endDate)}` : `från ${longDate(tab.startDate, today)}`
+}
+
+/** Veckor (måndag–fredag) som berör perioden, med arbetsdagarna inom perioden: [{ start, label, days }]. */
+export function weeksOf(from, to, workday = isWorkday) {
+  const out = []
+  let monday = addDays(from, -((parseIso(from).getDay() + 6) % 7))
+  while (monday <= to) {
+    const inside = days(monday, addDays(monday, 6)).filter((d) => d >= from && d <= to && workday(d))
+    out.push({ start: monday, label: `v ${weekNumber(monday)}`, days: inside })
+    monday = addDays(monday, 7)
+  }
+  return out
+}
+
+/** Cellen för en person en vecka: 'ok' (godkänd), 'wait' (väntar) eller null. Godkänd går före väntande. */
+export function weekCell(absences, resourceId, week) {
+  let found = null
+  for (const d of week.days) {
+    const a = absenceOn(absences, resourceId, d)
+    if (!a) continue
+    if (a.status !== 'Vantar') return 'ok'
+    found = 'wait'
+  }
+  return found
+}
+
+/** Hur många i perioden som har lagt in någon frånvaro (även väntande) under perioden. */
+export function plannedCount(resources, absences, from, to) {
+  const ids = new Set(
+    (absences ?? []).filter((a) => a.status !== 'InteGodkand' && a.startDate <= to && a.endDate >= from).map((a) => a.resourceId),
+  )
+  const people = resources ?? []
+  return { planned: people.filter((r) => ids.has(r.id)).length, total: people.length }
 }

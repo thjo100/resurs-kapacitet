@@ -162,7 +162,7 @@ export const GUIDES = [
       {
         title: 'Borta i dag',
         who: ['sjalv', 'chef', 'planerare'],
-        text: 'Är du sjuk, hemma med barn eller borta av annat skäl samma dag väljer du Borta i dag på Översikt eller i menyn under ditt namn. Välj hela dagen, förmiddag eller eftermiddag och när du är tillbaka. Skriv aldrig varför: appen sparar ingen orsak, och sjukanmälan gör du som vanligt i HR-systemet. Alla inloggade ser vem som är borta i rutan Frånvaro i dag, med orange för Borta i dag och lila för planerad frånvaro. Chefen och teamledaren får en notis och kan också anmäla någon som har ringt. Anmälningarna raderas 30 dagar efter att personen kom tillbaka.',
+        text: 'Är du sjuk, hemma med barn eller borta av annat skäl samma dag väljer du Borta i dag på Översikt eller i menyn under ditt namn. Välj hela dagen, förmiddag eller eftermiddag och när du är tillbaka. Skriv aldrig varför: appen sparar ingen orsak. Sjukfrånvaro mejlar du enligt instruktionerna på intranätet, vård av barn räcker det att anmäla här. Alla inloggade ser vem som är borta i rutan Frånvaro i dag, med orange för Borta i dag och lila för planerad frånvaro. Chefen och teamledaren får en notis och kan också anmäla någon som har ringt. Anmälningarna raderas 30 dagar efter att personen kom tillbaka.',
         link: { to: '/?borta=1', label: 'Anmäl Borta i dag' },
       },
       {
@@ -172,9 +172,9 @@ export const GUIDES = [
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
-        title: 'Frånvarovyer på Översikt',
+        title: 'Frånvaroperioder på Översikt',
         who: ['planerare'],
-        text: 'Välj Ny frånvarovy på Översikt och ge den ett namn, till exempel Julledigt 2026, en period och team. Vyn visar vilka som är lediga dag för dag och varnar när för få är på plats. Alla fäller ihop eller öppnar vyerna själva.',
+        text: 'Välj Ny period i rutan Frånvaro på Översikt och ge den ett namn, till exempel Sommarsemester 2027, datum och team. Perioden blir en flik bredvid I dag. Innan den börjar visas den per vecka med hur många som har planerat, och Påminn de som inte planerat skickar en notis. Under perioden visas den dag för dag och varnar när för få är på plats.',
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
