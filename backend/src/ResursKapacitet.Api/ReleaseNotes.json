@@ -1,13 +1,19 @@
 [
   {
+    "version": "1.44.1",
+    "date": "2026-12-28",
+    "title": "Kortare nyheter",
+    "items": [
+      { "type": "improved", "text": "Nyheterna är kortare, och äldre versioner visas hopfällda. Senaste ändringar på Översikt visar en rad per ändring." }
+    ]
+  },
+  {
     "version": "1.42.0",
     "date": "2026-12-28",
     "title": "En ruta för frånvaro",
     "items": [
-      { "type": "improved", "text": "Frånvaro i dag och Frånvarovyerna på Översikt är nu en ruta, Frånvaro, med flikar. I dag är förvald och visar vem som är borta eller ledig i dag. Rutan kommer ihåg vilken flik du valde senast." },
-      { "type": "new", "text": "Varje frånvaroperiod, till exempel Julledigt eller Sommarsemester, är en flik. En pågående period visas dag för dag med Borta i dag inräknat, och fliken varnar när ett team har för få på plats. När perioden är slut försvinner fliken." },
-      { "type": "new", "text": "En kommande period visas per vecka med hur många som har planerat sin frånvaro. Planerare och admin kan trycka Påminn de som inte planerat, så får de en notis under Att hantera." },
-      { "type": "improved", "text": "Planerare skapar, ändrar, arkiverar och tar bort perioder direkt i rutan med Ny period. I mobilen blir flikarna knappar som går att svepa." }
+      { "type": "improved", "text": "Frånvaro på Översikt är nu en ruta med flikar: I dag och en flik per frånvaroperiod." },
+      { "type": "new", "text": "Planerare kan påminna de som inte har planerat sin frånvaro." }
     ]
   },
   {
@@ -15,37 +21,32 @@
     "date": "2026-12-28",
     "title": "Rätt instruktion om sjukfrånvaro",
     "items": [
-      { "type": "fix", "text": "Dialogen Borta i dag och Kom igång säger nu att sjukfrånvaro mejlas enligt instruktionerna på intranätet, och att det räcker att anmäla vård av barn i Borta i dag. Förut stod det felaktigt att sjukanmälan och vård av barn görs i HR-systemet." }
+      { "type": "fix", "text": "Rätt instruktion om sjukfrånvaro och vård av barn i Borta i dag och Kom igång." }
     ]
   },
   {
     "version": "1.41.1",
-    "date": "2026-12-24",
+    "date": "2026-12-23",
     "title": "Mer demodata",
     "items": [
-      { "type": "improved", "text": "Demodatan har nu frånvaro av alla typer: semester, föräldraledig, tjänstledig, utbildning, kompledig och annan frånvaro. Den finns som godkänd, godkänd direkt, väntar på teamledaren, väntar på chefen och inte godkänd, med halvdagar och avstämda uppdrag." },
-      { "type": "improved", "text": "Demon har också Borta i dag, frånvarovyerna Julledigt och Sommar, klämdagar och förkortade dagar, info från chefen och checklistor för en som börjar och en som slutar." },
-      { "type": "improved", "text": "Nya demokonton: chef/chef (funktionschef för alla), anna/anna och sara/sara (teamledare). Demodatan skapas bara när databasen är tom." }
+      { "type": "improved", "text": "Demodatan visar alla sorters frånvaro och har nya demokonton för chef och teamledare." }
     ]
   },
   {
     "version": "1.41.0",
-    "date": "2026-12-24",
+    "date": "2026-12-23",
     "title": "Frånvaro i dag",
     "items": [
-      { "type": "new", "text": "Borta i dag: anmäl att du är borta samma dag, hela dagen, förmiddag eller eftermiddag, och när du är tillbaka. Knappen finns på Översikt och i menyn under ditt namn. Ingen orsak sparas, så skriv aldrig varför. Sjukfrånvaro mejlar du enligt instruktionerna på intranätet, vård av barn räcker det att anmäla här." },
-      { "type": "new", "text": "Ny ruta Frånvaro i dag överst på Översikt: alla som saknas i dag i en tabell med kolumnen Team, och hur många som är på plats per team. Orange är Borta i dag, lila är planerad frånvaro. I mobilen blir tabellen en lista." },
-      { "type": "new", "text": "Chefen och teamledaren får en notis under Att hantera när någon anmäler sig, med personens uppdrag den här månaden. De kan också anmäla någon som har ringt, och trycka Tillbaka." },
-      { "type": "improved", "text": "Frånvarovyerna, till exempel Julledigt, räknar med Borta i dag: dagens kolumn får orange markering och På plats stämmer med rutan Frånvaro i dag." },
-      { "type": "improved", "text": "Bara inloggade ser vem som är borta, och bara för i dag. Tidigare anmälningar visas aldrig och raderas 30 dagar efter att personen kom tillbaka. I Ändringsloggen ser bara personen, chefen och admin raderna. Efter fem arbetsdagar utan återdatum får chefen en påminnelse." }
+      { "type": "new", "text": "Borta i dag: anmäl att du är borta i dag, och se vem som saknas överst på Översikt." },
+      { "type": "new", "text": "Chefen och teamledaren får en notis när någon anmäler sig." }
     ]
   },
   {
     "version": "1.40.1",
-    "date": "2026-12-24",
+    "date": "2026-12-23",
     "title": "Anpassa bara för inloggade",
     "items": [
-      { "type": "improved", "text": "Anpassa och teamvalet på Översikt visas bara för den som är inloggad. Utan inloggning visas Översikt som standard för alla team." }
+      { "type": "improved", "text": "Anpassa på Översikt visas bara för inloggade." }
     ]
   },
   {
@@ -53,12 +54,8 @@
     "date": "2026-12-23",
     "title": "Startsidor som du formar själv",
     "items": [
-      { "type": "new", "text": "Välj team på Översikt. Nyckeltalen, Kapacitet och planerat per månad, Beläggning per team, Att hålla koll på, teknik och backloggen visar då bara det teamet. Är du teamledare visas ditt team från början." },
-      { "type": "new", "text": "Anpassa på Översikt: välj vilka rutor som syns och flytta dem upp eller ner. Valen sparas på ditt konto och följer med till andra datorer, och Återställ tar tillbaka standard." },
-      { "type": "improved", "text": "Info från chefen, säkerhetslarm, dina uppgifter och Att hantera står alltid överst och går inte att dölja." },
-      { "type": "new", "text": "Teamledaren kan redigera sitt teams sida, inte bara planerare och admin. Namn, teamledare och adress ändras fortfarande av planerare och admin." },
-      { "type": "new", "text": "Sidans upplägg på teamsidan: välj vad som visas, flytta rutor upp och ner och mellan huvudspalten och sidospalten. Upplägget gäller för alla som öppnar sidan." },
-      { "type": "new", "text": "Egna rutor på teamsidan, till exempel Veckans fokus eller Våra rutiner, med text där webbadresser blir länkar." }
+      { "type": "new", "text": "Översikt kan visas för ett team, och du väljer själv vilka rutor som syns." },
+      { "type": "new", "text": "Teamledaren kan forma teamsidan med egna rutor." }
     ]
   },
   {
@@ -66,10 +63,7 @@
     "date": "2026-12-23",
     "title": "Servern lämnar bara ut det du får se",
     "items": [
-      { "type": "improved", "text": "Orsaken till avvikande kapacitet en månad, till exempel sjukdom eller föräldraledighet, syns bara för personen, teamledaren, chefen, planerare och admin. Andra ser timmarna och Avvikande kapacitet, i Planering, på personsidan och i Ändringsloggen. Det är samma regel som för frånvaro." },
-      { "type": "improved", "text": "Kommentaren på en resurs under Admin › Resurser lämnas bara ut till planerare och admin." },
-      { "type": "improved", "text": "Byte av chef syns i Ändringsloggen bara för planerare, admin, personen och chefen." },
-      { "type": "improved", "text": "Den som inte är inloggad får bara veta att något har ändrats, inte vilken sorts ändring. Numret på senaste säkerhetslarmet lämnas bara ut till funktionschefer och admin." }
+      { "type": "improved", "text": "Känsliga uppgifter visas bara för de som behöver dem." }
     ]
   },
   {
@@ -77,8 +71,7 @@
     "date": "2026-12-23",
     "title": "Ändringar bara om det du får se",
     "items": [
-      { "type": "improved", "text": "Senaste ändringar, Ändringslogg och Ändrades senast av visar bara ändringar om sådant du har behörighet till. Konton, inställningar och checklistmallar syns bara för admin, förslag bara för admin och den som lämnade dem, och info från chefen bara för chefen som skrev den." },
-      { "type": "improved", "text": "Ändringar om någons frånvaro syns bara för personen, teamledaren, chefen, planerare och admin. Har någon dolt Ändringar på sin personsida syns ändringarna om personen inte heller i Ändringsloggen för andra än personen, planerare och admin." }
+      { "type": "improved", "text": "Ändringsloggen visar bara ändringar om sådant du får se." }
     ]
   },
   {
@@ -86,10 +79,7 @@
     "date": "2026-12-23",
     "title": "Säkrare säkerhetskopior",
     "items": [
-      { "type": "improved", "text": "Säkerhetskopian på servern (docker-compose run --rm backup) blir hel även om appen kör, så att den kan tas varje natt. Databasen kontrolleras innan kopian sparas." },
-      { "type": "improved", "text": "Säkerhetskopian av databasen under Admin › Import & export kontrolleras innan den laddas ner, och kortet berättar hur den läses tillbaka och att JSON-exporten inte är en säkerhetskopia." },
-      { "type": "improved", "text": "README beskriver hur man återställer efter en olycka, även på en ny server och från en nedladdad databasfil, och vad som måste sparas utanför kopian." },
-      { "type": "improved", "text": "Kom igång › Planering och resurser har ett steg för admin om säkerhetskopior." }
+      { "type": "improved", "text": "Säkrare säkerhetskopior och tydligare beskrivning av hur man återställer." }
     ]
   },
   {
@@ -97,7 +87,7 @@
     "date": "2026-12-23",
     "title": "Senaste ändringar bara för inloggade",
     "items": [
-      { "type": "improved", "text": "Senaste ändringar på Översikt, personsidor, uppdrag och applikationer, Ändringslogg i menyn och raden Ändrades senast av visas bara när du är inloggad. Den som inte är inloggad ser inte vem som ändrat vad." }
+      { "type": "improved", "text": "Senaste ändringar och Ändringslogg visas bara för inloggade." }
     ]
   },
   {
@@ -105,10 +95,8 @@
     "date": "2026-12-22",
     "title": "Lättare att välja rätt chef",
     "items": [
-      { "type": "improved", "text": "Chef-listan på personsidan visar användarnamnet när två konton heter likadant, till exempel ett adminkonto och ett chefskonto. Ändringsloggen skriver också användarnamnet när chefen byts." },
-      { "type": "improved", "text": "Ny info visar vilka medarbetare infon går till, och vilka som saknar konto och därför inte ser den." },
-      { "type": "fix", "text": "När admin kopplar ihop ett konto med ett SSO-konto flyttar chefsvalet på personsidorna, teamledarkontot och infon från chefen med till det kopplade kontot." },
-      { "type": "fix", "text": "Pekar chefen på ett inaktivt konto står det på personsidan, så att chefen kan väljas igen." }
+      { "type": "improved", "text": "Lättare att välja rätt chef på personsidan." },
+      { "type": "fix", "text": "Chefsval och info följer med när ett konto kopplas till SSO." }
     ]
   },
   {
@@ -116,13 +104,8 @@
     "date": "2026-12-22",
     "title": "Checklistor när någon börjar eller slutar",
     "items": [
-      { "type": "new", "text": "Starta en checklista när någon börjar: Någon börjar på Utvecklare och teamsidan, eller Starta checklista på personsidan. Välj en person som finns, så är det som redan är angivet låst, eller lägg upp en ny (admin). Varje uppgift får ansvarig och datum." },
-      { "type": "new", "text": "Den som börjar får rutan Dina uppgifter på Översikt och bockar av själv. Uppgifter som PULS kan se är klara, t.ex. ifyllda kompetenser, bockas av automatiskt." },
-      { "type": "new", "text": "När någon slutar listar PULS det som ska lämnas över: timmar efter sista dagen, objekt, fokusområden, uppdrag, applikationer, team, medarbetare och kurser. Planerare och admin lämnar över direkt i listan." },
-      { "type": "new", "text": "Sista dagen sätts av chefen eller admin och syns inte för teamet förrän någon av dem väljer Berätta för teamet. Kontot i PULS stängs av dagen efter sista dagen." },
-      { "type": "new", "text": "Lägg till egna kryssrutor i en checklista för det som görs i andra system. Admin ändrar mallarna under Admin › Checklistor, en per anställningstyp." },
-      { "type": "improved", "text": "Att hantera på Översikt visar också dina uppgifter i andras checklistor, och rutan Börjar och slutar visar de närmaste 60 dagarna för chef, teamledare, planerare och admin." },
-      { "type": "improved", "text": "Personsidan, teamsidan och Utvecklare visar Börjar, Ny i teamet, Slutar och Har slutat efter namnet. Den som har slutat räknas inte längre som medarbetare hos chefen." }
+      { "type": "new", "text": "Checklistor när någon börjar eller slutar, med uppgifter, ansvariga och datum." },
+      { "type": "new", "text": "Den som slutar får en lista över vad som ska lämnas över." }
     ]
   },
   {
@@ -130,11 +113,7 @@
     "date": "2026-12-22",
     "title": "Info från chefen på Översikt",
     "items": [
-      { "type": "new", "text": "Funktionschefen kan skriva info som visas överst på Översikt för sina medarbetare, med formatering, länkar och bilder. Bilder laddas upp med Bild eller klistras in." },
-      { "type": "new", "text": "Infon har en nivå: Kritiskt står överst med röd kant, sedan Viktigt och sist Info. Visas från och till styr när den syns, och chefen kan välja team." },
-      { "type": "new", "text": "Chefen kan be om bekräftelse. Medarbetarna får då knappen Jag har läst, och chefen ser hur många som bekräftat och vilka som inte gjort det än." },
-      { "type": "new", "text": "Info vars slutdatum passerat ligger kvar under Tidigare info, som är hopfälld och går att söka i." },
-      { "type": "improved", "text": "Teknik som behöver uppgraderas på Översikt är hopfälld från början. Klicka på rubriken eller pilen för att fälla ut den. Appen minns ditt val." }
+      { "type": "new", "text": "Funktionschefen kan skriva info som visas överst på Översikt, och be om bekräftelse." }
     ]
   },
   {
@@ -142,10 +121,8 @@
     "date": "2026-12-22",
     "title": "Fyra förslag från användarna",
     "items": [
-      { "type": "improved", "text": "Menyn är grupperad med rubriker: Planering, Organisation, Kompetens och Övrigt. Frånvaro ligger nu under Planering. I den indragna menyn blir rubrikerna tunna linjer." },
-      { "type": "improved", "text": "Lägg till uppdrag på Planering visar uppdragen i bokstavsordning." },
-      { "type": "new", "text": "En kontaktperson kan ha flera roller, till exempel Systemutvecklare och Mjukvaruarkitekt. Rollerna skrivs in under Admin › Kontaktpersoner, och på applikationen föreslås personens roller först så att du kan välja den som gäller där." },
-      { "type": "new", "text": "Föregående och Nästa högst upp på uppdrags- och applikationssidan. De bläddrar i samma ordning som listan visades, med din sökning, dina filter och din sortering." }
+      { "type": "improved", "text": "Menyn är grupperad med rubriker." },
+      { "type": "new", "text": "Kontaktpersoner kan ha flera roller, och Föregående och Nästa på uppdrag och applikationer." }
     ]
   },
   {
@@ -153,10 +130,7 @@
     "date": "2026-12-22",
     "title": "Teamledaren godkänner frånvaro först",
     "items": [
-      { "type": "improved", "text": "Frånvaro som behöver godkännas går först till teamledaren och sedan till chefen. Chefen får en notis när teamledaren har godkänt." },
-      { "type": "improved", "text": "Teamledarens konto hittas automatiskt via teamledarens namn när inget konto är valt på teamsidan. Det gäller också frånvaro som redan väntar." },
-      { "type": "improved", "text": "Varning i Att hantera, när du planerar frånvaro och på teamsidan när teamledaren saknar konto. Då godkänner bara chefen." },
-      { "type": "fix", "text": "Att hantera på Översikt hämtas på nytt när du öppnar sidan, så nya frånvaroförfrågningar syns utan att du loggar in igen." }
+      { "type": "improved", "text": "Frånvaro godkänns först av teamledaren och sedan av chefen." }
     ]
   },
   {
@@ -164,7 +138,7 @@
     "date": "2026-12-21",
     "title": "Kom igång om kompetensbehov",
     "items": [
-      { "type": "improved", "text": "Kom igång beskriver nu hur du anger kompetensbehov på uppdrag, hur Förslag på personer och Tilldela matchar, och att önskemålen syns där men aldrig nivåerna i kompetensplanerna." }
+      { "type": "improved", "text": "Kom igång beskriver kompetensbehov på uppdrag." }
     ]
   },
   {
@@ -172,10 +146,8 @@
     "date": "2026-12-21",
     "title": "Kompetensbehov på uppdrag",
     "items": [
-      { "type": "new", "text": "Uppdragssidan: kortet Kompetensbehov med Måste och Bra att ha ur kompetenskatalogen. Planerare och admin ändrar, och får förslag från de kopplade applikationernas teknik och uppdragets namn." },
-      { "type": "new", "text": "Uppdragssidan: kortet Förslag på personer visar vem som har behoven, med ledig tid i uppdragets period och varför: Jobbat med appen, fokusområde och önskemål. Bara katalogen räknas, aldrig nivåerna i kompetensplanerna." },
-      { "type": "improved", "text": "Tilldela: resurserna visas i en tabell som sorteras på Bäst matchning, Mest ledig tid eller Namn, med filtret Bara de som har alla Måste. Ledig tid räknas för månaderna du fördelar på." },
-      { "type": "improved", "text": "Backlogg: korten visar antal Måste och Bra att ha. Behoven följer med i JSON-exporten och importen, och flyttas med när två kompetenser slås ihop." }
+      { "type": "new", "text": "Uppdrag kan ha kompetensbehov, med förslag på personer som passar." },
+      { "type": "improved", "text": "Tilldela sorterar på bäst matchning." }
     ]
   },
   {
@@ -183,7 +155,7 @@
     "date": "2026-12-21",
     "title": "Kom igång uppdaterad",
     "items": [
-      { "type": "improved", "text": "Kom igång beskriver nu ansvarigt team eller resurs på objekten, med ett nytt steg för admin, och att klämdagar, förkortade arbetsdagar och godkänd frånvaro drar ner kapaciteten." }
+      { "type": "improved", "text": "Kom igång är uppdaterad." }
     ]
   },
   {
@@ -191,18 +163,15 @@
     "date": "2026-12-21",
     "title": "Ansvarigt team eller resurs på objekt",
     "items": [
-      { "type": "new", "text": "Ett förvaltningsobjekt eller projekt kan ha ett ansvarigt team eller en ansvarig resurs, aldrig båda. Admin väljer i en lista under Admin › Objekt, där team och resurser står i var sin grupp." },
-      { "type": "new", "text": "Den ansvariga syns på varje uppdrag i objektet: överst och under Om uppdraget på uppdragssidan, och bredvid objektet i listan Uppdrag. Du kan också söka på namnet i listan." }
+      { "type": "new", "text": "Objekt och projekt kan ha ett ansvarigt team eller en ansvarig resurs." }
     ]
   },
   {
     "version": "1.35.0",
     "date": "2026-12-21",
-    "title": "Avvikande arbetsdagar: klämdagar och förkortade dagar",
+    "title": "Klämdagar och förkortade dagar",
     "items": [
-      { "type": "new", "text": "Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar › Avvikande arbetsdagar. En klämdag betyder att alla är lediga, en förkortad dag har färre timmar, till exempel 4 av 8. Föreslå för året fyller i vanliga dagar som du behåller eller tar bort." },
-      { "type": "new", "text": "Dagarna syns under Frånvaro och i frånvarovyerna på Översikt. En klämdag räknas inte som arbetsdag när du planerar frånvaro, så en semester över Kristi himmelsfärd tar en dag mindre." },
-      { "type": "improved", "text": "Kapaciteten på Planering räknar med de avvikande dagarna. Har månadsfaktorn redan sänkts samma månad används det lägsta, så att inget dras av två gånger, och månaden markeras gul i Inställningar och i cellen på Planering." }
+      { "type": "new", "text": "Admin lägger in klämdagar och förkortade arbetsdagar, och kapaciteten räknar med dem." }
     ]
   },
   {
@@ -210,7 +179,7 @@
     "date": "2026-12-18",
     "title": "Öppna en inlämnad kompetensplan igen",
     "items": [
-      { "type": "new", "text": "En inlämnad kompetensplan kan öppnas igen, så att du kan ändra den och lämna in på nytt. Nyckelkompetenser som har tillkommit sedan du lämnade in märks med Ny, så att du snabbt ser vad som behöver fyllas i." }
+      { "type": "new", "text": "En inlämnad kompetensplan kan öppnas och ändras igen." }
     ]
   },
   {
@@ -218,7 +187,7 @@
     "date": "2026-12-18",
     "title": "Samma tidkod på flera uppdrag",
     "items": [
-      { "type": "improved", "text": "Samma tidkod kan nu användas på flera uppdrag, med eller utan SpecKod. Det gäller överallt där tidkoder skrivs in, även vid import." }
+      { "type": "improved", "text": "Samma tidkod kan användas på flera uppdrag." }
     ]
   },
   {
@@ -226,9 +195,8 @@
     "date": "2026-12-18",
     "title": "Planerad frånvaro",
     "items": [
-      { "type": "new", "text": "Planera din egen semester och annan frånvaro under Frånvaro i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla team. Dialogen visar dina uppdrag under perioden, så att du kan stämma av med de ansvariga." },
-      { "type": "new", "text": "Kortare frånvaro godkänns direkt. Längre frånvaro, över 3 arbetsdagar, godkänns av teamledaren och chefen under Att hantera på Översikt, där de också kan planera om uppdragen." },
-      { "type": "new", "text": "Godkänd frånvaro drar ner kapaciteten på Planering och syns i cellen. Planerare kan lägga till frånvarovyer på Översikt, till exempel Julledigt, som visar hur många som är på plats varje dag." }
+      { "type": "new", "text": "Planera semester och annan frånvaro under Frånvaro, med godkännande för längre frånvaro." },
+      { "type": "new", "text": "Godkänd frånvaro drar ner kapaciteten på Planering." }
     ]
   },
   {
@@ -236,7 +204,7 @@
     "date": "2026-12-18",
     "title": "Flera ramverk per applikation",
     "items": [
-      { "type": "new", "text": "En applikation kan ha flera ramverk, till exempel ett NuGet-paket som byggs för .NET 8, 9 och 10. Varje version visas med sin egen livscykel, och varningen utgår från den version som först når slutdatum. Admin kan slå på flera värden för andra listfält under Admin › Applikationsfält." }
+      { "type": "new", "text": "En applikation kan ha flera ramverk, var och en med sin livscykel." }
     ]
   },
   {
@@ -244,7 +212,7 @@
     "date": "2026-12-18",
     "title": "Kortare nyheter",
     "items": [
-      { "type": "improved", "text": "Nyheterna är kortare och beskriver vad som är nytt på en mer övergripande nivå." }
+      { "type": "improved", "text": "Nyheterna är kortare." }
     ]
   },
   {
@@ -285,10 +253,9 @@
     "date": "2026-12-16",
     "title": "Medarbetarsamtal",
     "items": [
-      { "type": "new", "text": "Medarbetarsamtal: medarbetaren och chefen förbereder sig var för sig, går igenom underlaget tillsammans och skriver överenskommelser som följs upp." },
-      { "type": "new", "text": "Mina medarbetare ger funktionschefen en överblick över samtalen i funktionen. Ett samtal kan exporteras." },
-      { "type": "new", "text": "Ny tilläggsroll Funktionschef. Chefen sätts på personsidan." },
-      { "type": "new", "text": "Samtalen är skyddade och når bara medarbetaren och chefen. Ovanliga händelser visas som larm på Översikt för de som berörs." }
+      { "type": "new", "text": "Medarbetarsamtal: medarbetaren och chefen förbereder sig, möts och skriver överenskommelser." },
+      { "type": "new", "text": "Mina medarbetare och tilläggsrollen Funktionschef." },
+      { "type": "new", "text": "Samtalen når bara medarbetaren och chefen." }
     ]
   },
   {
@@ -340,8 +307,7 @@
     "date": "2026-12-14",
     "title": "Önskemål i planeringen",
     "items": [
-      { "type": "new", "text": "Önskemålen från kompetensplanerna syns när uppdrag tilldelas, så att den som vill göra mer av något kommer först." },
-      { "type": "new", "text": "Teamsidan visar teamets önskemål, och Utvecklare kan filtreras på vad man vill göra mer av." }
+      { "type": "new", "text": "Önskemålen från kompetensplanerna syns när uppdrag tilldelas och på teamsidan." }
     ]
   },
   {
@@ -349,9 +315,8 @@
     "date": "2026-12-14",
     "title": "Uppföljning och översikt för utbildningssamordnaren",
     "items": [
-      { "type": "new", "text": "Sidan Kompetensplaner har fått överblick för utbildningssamordnaren: status per person och team, uppföljningar, områden där flera vill höja sig och sårbarheter." },
-      { "type": "new", "text": "Matrisvy med export till Excel, och linser i kompetensmatrisen för behov och nivåer." },
-      { "type": "new", "text": "Intresseanmälan på kurser, och tips i kompetensplanen när en kurs passar." }
+      { "type": "new", "text": "Kompetensplaner har fått överblick för utbildningssamordnaren, med uppföljningar och sårbarheter." },
+      { "type": "new", "text": "Matrisvy med export till Excel, och intresseanmälan på kurser." }
     ]
   },
   {
@@ -359,9 +324,8 @@
     "date": "2026-12-14",
     "title": "Min kompetensplan",
     "items": [
-      { "type": "new", "text": "Min kompetensplan: varje utvecklare sätter nuläge och mål mot kompetensmatrisen, planerar hur målen nås och skriver önskemål." },
-      { "type": "new", "text": "Utbildningssamordnaren följer alla planer och planperioder på sidan Kompetensplaner." },
-      { "type": "new", "text": "Planen kan exporteras till Excel och skrivas ut." }
+      { "type": "new", "text": "Min kompetensplan: sätt nuläge och mål mot kompetensmatrisen och skriv önskemål." },
+      { "type": "new", "text": "Utbildningssamordnaren följer planerna, och planen kan exporteras till Excel." }
     ]
   },
   {
@@ -369,9 +333,7 @@
     "date": "2026-12-14",
     "title": "Kompetensmatrisen flyttar in",
     "items": [
-      { "type": "new", "text": "Kompetensmatrisen finns nu i appen, som karta eller lista, med beskrivning, prioritet och kurser för varje område." },
-      { "type": "new", "text": "Utbildningssamordnare och admin redigerar matrisen direkt i trädet eller som text." },
-      { "type": "new", "text": "Kompetensmatrisen kan importeras från den tidigare lösningen." }
+      { "type": "new", "text": "Kompetensmatrisen finns i appen, som karta eller lista, och redigeras direkt i trädet." }
     ]
   },
   {
@@ -481,8 +443,7 @@
     "date": "2026-12-08",
     "title": "Projektkod på applikationer och grund-tidkod på objekt och projekt",
     "items": [
-      { "type": "new", "text": "Applikationer kan ha en projektkod, och objekt och projekt en grund-tidkod som gäller för uppdrag utan egen tidkod." },
-      { "type": "improved", "text": "Sökningen och exporten tar med de nya koderna." },
+      { "type": "new", "text": "Projektkod på applikationer och grund-tidkod på objekt och projekt." },
       { "type": "fix", "text": "ProjKod får innehålla bokstäver." }
     ]
   },
@@ -585,7 +546,7 @@
     "date": "2026-11-27",
     "title": "Första versionen av Resurs & Kapacitet",
     "items": [
-      { "type": "new", "text": "Planering av resurser per månad, beläggning per resurs och team, backlogg, uppdragssammanställning och ändringslogg." }
+      { "type": "new", "text": "Planering per månad, beläggning, backlogg, uppdrag och ändringslogg." }
     ]
   }
 ]
