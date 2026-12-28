@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.44.0",
+    "date": "2026-12-28",
+    "title": "Chefens godkännanden",
+    "items": [
+      { "type": "new", "text": "Funktionschefen kan lägga in och ändra frånvaro åt sina egna medarbetare under Frånvaro › Planera frånvaro. Chefens godkännande räknas direkt, medarbetaren får en notis och teamledaren får alltid veta. Är frånvaron längre än grundregeln godkänner teamledaren också." },
+      { "type": "new", "text": "Mina godkännanderegler under Frånvaro: chefen väljer per frånvarotyp vad som kräver chefens godkännande. Som grundregeln, automatiskt upp till ett antal dagar eller timmar, eller alltid automatiskt med bara en notis. 0 dagar betyder att chefen godkänner allt, även en halvdag." },
+      { "type": "improved", "text": "Dialogen Planera frånvaro visar stegen för just den frånvaron, och under Att hantera står vilken av chefens regler som gör att chefen behöver godkänna." }
+    ]
+  },
+  {
     "version": "1.43.0",
     "date": "2026-12-28",
     "title": "Gemensam kalender",
@@ -8,6 +18,14 @@
       { "type": "new", "text": "Ny ruta Kalender på Översikt, direkt under Frånvaro, med den här veckan. Teamvalet filtrerar annan ort och tjänsteresor. Händelser visas alltid för alla. Rutan går att dölja och flytta under Anpassa." },
       { "type": "new", "text": "Personsidan visar kommande annan ort och tjänsteresor." },
       { "type": "improved", "text": "Annan ort och tjänsteresor räknas inte som frånvaro och påverkar inte kapaciteten. Bara inloggade ser kalendern, och annan ort och tjänsteresor tas bort 90 dagar efter sista dagen." }
+    ]
+  },
+  {
+    "version": "1.42.1",
+    "date": "2026-12-28",
+    "title": "Färre frånvarotyper",
+    "items": [
+      { "type": "improved", "text": "Frånvarotyperna Kompledig, Tjänstledig och Utbildning / kurs är borttagna, så kvar finns Semester, Föräldraledig och Annan frånvaro. Använd Annan frånvaro och skriv gärna en benämning. Frånvaro som redan är inlagd finns kvar som Annan frånvaro med samma datum och godkännande, och får typens namn som benämning om den saknade benämning." }
     ]
   },
   {

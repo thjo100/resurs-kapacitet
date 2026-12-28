@@ -60,7 +60,7 @@ Källor:
 | Begrepp | Betyder |
 |---|---|
 | **Frånvaro** | En period då personen är ledig: typ, från, till, halvdagar, benämning i fritext. |
-| **Typ** | Semester, Föräldraledig, Tjänstledig, Utbildning / kurs, Kompledig, Annan frånvaro. Admin kan ändra listan. Ingen typ för sjukdom. |
+| **Typ** | Semester, Föräldraledig, Annan frånvaro (Kompledig, Tjänstledig och Utbildning / kurs togs bort i v1.42.1 och blev Annan frånvaro). Admin kan ändra listan. Ingen typ för sjukdom. |
 | **Godkänd direkt** | Frånvaro upp till gränsen, standard 3 arbetsdagar. Admin ställer in gränsen per typ. |
 | **Godkännare** | Teamledaren (konto kopplat till teamet) och funktionschefen (chefen på personsidan, finns sedan v1.28). Båda ska godkänna, teamledaren först och chefen sedan (v1.37.2). Är det samma person räcker ett godkännande. Är inget konto valt på teamet används kontot som hör till personen med teamledarens namn (`Absences.LeadUsersAsync`). Hittas inget visas en varning. |
 | **Avstämt** | Personen bockar för varje uppdrag under perioden att det är avstämt med den ansvariga, med en kort kommentar. |

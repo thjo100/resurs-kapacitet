@@ -3,7 +3,7 @@
 // uppdragen under perioden, där personen bockar Avstämt. Godkännarna godkänner här eller under Att hantera.
 import { computed, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
-import { canEdit, loadAbsenceInbox, loadPlanning, store, toast, toastError } from '../store.js'
+import { loadAbsenceInbox, loadPlanning, store, toast, toastError } from '../store.js'
 import { MONTH_NAMES } from '../utils/calc.js'
 import { fmtDays, statusClass, statusLabel } from '../utils/absence.js'
 import { confirmDialog } from './dialogs.js'
@@ -19,7 +19,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'replan'])
 
 let kindsCache = null
-const kinds = ref(['Semester', 'Föräldraledig', 'Tjänstledig', 'Utbildning / kurs', 'Kompledig', 'Annan frånvaro'])
+const kinds = ref(['Semester', 'Föräldraledig', 'Annan frånvaro'])
 const full = ref(null) // hela frånvaron med avstämningar och godkännare
 const preview = ref(null)
 const busy = ref(false)
@@ -37,9 +37,8 @@ const form = reactive({
 
 const isNew = computed(() => !props.absence)
 const editable = computed(() => isNew.value || !!full.value?.canEdit)
-const people = computed(() =>
-  (store.planning?.resources ?? []).filter((r) => r.isActive).sort((a, b) => a.name.localeCompare(b.name, 'sv')),
-)
+// Personerna man får lägga in frånvaro för (v1.44): sig själv, sina medarbetare som chef, alla som planerare.
+const people = ref([])
 const personName = computed(() => people.value.find((r) => r.id === form.resourceId)?.name ?? props.absence?.resourceName ?? '')
 
 async function init() {
@@ -48,6 +47,14 @@ async function init() {
     kinds.value = (await kindsCache).kinds
   } catch {
     /* standardlistan används */
+  }
+  if (isNew.value) {
+    try {
+      people.value = await api.get('/api/absences/people')
+      if (!form.resourceId && people.value.length) form.resourceId = people.value[0].id
+    } catch {
+      /* bara sig själv */
+    }
   }
   if (props.absence) {
     try {
@@ -74,7 +81,7 @@ init()
 const validDates = computed(() => form.startDate && form.endDate && form.endDate >= form.startDate)
 let timer = null
 watch(
-  () => [form.resourceId, form.startDate, form.endDate, form.halfDayStart, form.halfDayEnd],
+  () => [form.resourceId, form.kind, form.startDate, form.endDate, form.halfDayStart, form.halfDayEnd],
   () => {
     clearTimeout(timer)
     if (!validDates.value || !form.resourceId || !editable.value) return (preview.value = null)
@@ -86,6 +93,7 @@ async function loadPreview() {
   try {
     const q = new URLSearchParams({
       resourceId: form.resourceId,
+      kind: form.kind,
       start: form.startDate,
       end: form.endDate,
       halfDayStart: form.halfDayStart,
@@ -101,14 +109,26 @@ async function loadPreview() {
 
 const assignments = computed(() => preview.value?.assignments ?? full.value?.checks ?? [])
 const doneCount = computed(() => assignments.value.filter((c) => form.checks[c.assignmentId]?.done).length)
-const approverText = computed(() => {
-  const a = preview.value?.approvers ?? full.value?.approvers
-  if (!a) return ''
-  const names = [a.lead && `teamledaren ${a.lead}`, a.manager && `chefen ${a.manager}`].filter(Boolean)
-  if (a.plannerFallback) return names.length ? `${names.join(' och ')} är lediga, så en planerare godkänner` : 'en planerare godkänner (teamet saknar teamledare och personen chef)'
-  // Teamledaren godkänner först, chefen sedan (v1.37.2).
-  const req = [a.leadRequired && `teamledaren ${a.lead}`, a.managerRequired && `chefen ${a.manager}`].filter(Boolean)
-  return req.join(' och sedan ')
+// Stegen för den här frånvaron (v1.44): teamledaren över grundregeln, chefen enligt chefens egen regel.
+const steps = computed(() => {
+  const p = preview.value
+  if (!p || p.error) return []
+  const a = p.approvers ?? {}
+  if (a.plannerFallback && (p.needsLead || p.needsManager)) return [{ who: 'Planerare', text: 'godkänner, eftersom teamledaren och chefen saknas eller är lediga', wait: true }]
+  const out = []
+  if (a.lead || a.leadMissing) {
+    out.push(
+      p.needsLead && a.lead
+        ? { who: `Teamledaren ${a.lead}`, text: 'godkänner först', wait: true }
+        : { who: `Teamledaren ${a.lead ?? a.leadMissing}`, text: a.lead ? 'får en notis' : 'har inget konto kopplat', wait: false },
+    )
+  }
+  if (a.manager) {
+    if (p.needsManager && p.byManager) out.push({ who: 'Du som chef', text: 'godkänd när du sparar', wait: false })
+    else if (p.needsManager) out.push({ who: `Chefen ${a.manager}`, text: out.some((s) => s.wait) ? 'godkänner sedan' : 'godkänner', wait: true })
+    else out.push({ who: `Chefen ${a.manager}`, text: p.managerRule ? `får en notis (din regel: ${p.managerRule})` : 'får en notis', wait: false })
+  }
+  return out
 })
 const monthsText = computed(() =>
   (preview.value?.months ?? []).map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} ${fmtNum(m.days)} av ${m.workdays} dagar`).join(', '),
@@ -191,7 +211,8 @@ async function decide(approve) {
 const title = computed(() => (isNew.value ? 'Planera frånvaro' : editable.value ? 'Ändra frånvaro' : 'Frånvaro'))
 const subtitle = computed(() => [personName.value, full.value && !editable.value ? full.value.period : ''].filter(Boolean).join(' · '))
 const saveText = computed(() => {
-  if (!preview.value?.needsApproval) return 'Spara'
+  // Skickas bara för godkännande när någon behöver godkänna efter att man sparat (v1.44).
+  if (!steps.value.some((s) => s.wait)) return 'Spara'
   return full.value?.status === 'Godkand' ? 'Spara' : 'Skicka för godkännande'
 })
 </script>
@@ -206,10 +227,10 @@ const saveText = computed(() => {
       </div>
 
       <template v-if="editable">
-        <label v-if="canEdit && isNew" class="field">
+        <label v-if="isNew && people.length > 1" class="field">
           <span>Person</span>
           <select v-model.number="form.resourceId" class="input">
-            <option v-for="r in people" :key="r.id" :value="r.id">{{ r.name }}</option>
+            <option v-for="r in people" :key="r.id" :value="r.id">{{ r.self ? `${r.name} (du)` : r.team ? `${r.name}, ${r.team}` : r.name }}</option>
           </select>
         </label>
         <div class="field">
@@ -299,13 +320,12 @@ const saveText = computed(() => {
         </p>
       </section>
 
-      <p v-if="editable && preview && !preview.error" class="notice small">
-        <template v-if="preview.needsApproval">Längre än {{ preview.approvalDays }} arbetsdagar: {{ approverText }} godkänner.</template>
-        <template v-if="preview.needsApproval && preview.approvers?.leadMissing">
-          Teamledaren {{ preview.approvers.leadMissing }} har inget konto kopplat, så bara chefen godkänner.
-        </template>
-        <template v-else>Upp till {{ preview.approvalDays }} arbetsdagar godkänns direkt. Teamledaren och din chef får en notis.</template>
-      </p>
+      <div v-if="editable && preview && !preview.error" class="notice small steps">
+        <p v-if="!steps.some((s) => s.wait)">Godkänns direkt när du sparar.</p>
+        <ol>
+          <li v-for="s in steps" :key="s.who" :class="s.wait ? 'wait' : 'ok'"><strong>{{ s.who }}</strong> {{ s.text }}</li>
+        </ol>
+      </div>
 
       <section v-if="full?.canApproveAs" class="decide stack">
         <strong>Godkänn som {{ full.canApproveAs.toLowerCase() }}</strong>
@@ -329,6 +349,16 @@ const saveText = computed(() => {
 </template>
 
 <style scoped>
+.steps ol {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+.steps li.wait::marker {
+  color: var(--warning);
+}
+.steps li.ok::marker {
+  color: var(--success);
+}
 .abs-dialog {
   gap: var(--sp-4);
 }

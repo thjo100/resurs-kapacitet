@@ -37,6 +37,13 @@ const routes = [
     component: () => import('./views/CompetencyPlansView.vue'),
     meta: { title: 'Kompetensplaner', requiresLogin: true, requiresCoordinator: true },
   },
+  // Mina godkännanderegler (v1.44), för funktionschefer.
+  {
+    path: '/franvaro/regler',
+    name: 'absence-rules',
+    component: () => import('./views/AbsenceRulesView.vue'),
+    meta: { title: 'Mina godkännanderegler', requiresLogin: true },
+  },
   // Medarbetarsamtal (v1.28). Bara medarbetaren och chefen når ett samtal: servern svarar 404 för alla andra.
   {
     path: '/medarbetarsamtal',

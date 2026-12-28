@@ -53,7 +53,9 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
 - **Planerad frånvaro** under *Frånvaro* i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla. Upp till 3
   arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
-  också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*. Godkänd frånvaro drar ner kapaciteten. Frånvaroperioder (t.ex. Julledigt) är flikar i rutan
+  också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*.
+  Funktionschefen lägger in frånvaro åt sina medarbetare och väljer under *Mina godkännanderegler* per typ vad som kräver
+  chefens godkännande, i dagar eller timmar (v1.44). Teamledaren får alltid en notis och godkänner det som är längre än grundregeln. Godkänd frånvaro drar ner kapaciteten. Frånvaroperioder (t.ex. Julledigt) är flikar i rutan
   *Frånvaro* på Översikt (v1.42): en kommande period per vecka med hur många som har planerat och knappen *Påminn de som inte
   planerat*, en pågående dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
 - **Borta i dag** (v1.41): den som är borta samma dag anmäler det på Översikt eller i menyn under sitt namn, med del av
