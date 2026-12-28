@@ -41,6 +41,9 @@ public static class ChangeLogAccess
         query = query.Where(c => c.EntityType != ManagerNotes.EntityType || (c.EntityId != null &&
             (mine.Contains(c.EntityId.Value) || (!existing.Contains(c.EntityId.Value) && c.User == name))));
 
+        // Chefens godkännanderegler (v1.44): bara chefen själv och admin. EntityId är chefens konto.
+        query = query.Where(c => c.EntityType != Absences.RuleEntityType || (c.EntityId != null && c.EntityId == uid));
+
         if (user.IsInRole(nameof(UserRole.Admin))) return query;
 
         var own = uid is { } id

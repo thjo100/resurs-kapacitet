@@ -24,7 +24,8 @@ public record PlannedAbsenceDto(
     AbsenceStatus Status, bool AutoApproved, bool Details, string? Kind, string? Label,
     string? DecidedBy, string? DecisionComment, DateTime CreatedAt,
     List<AbsenceApprovalDto>? Approvals = null, List<AbsenceCheckDto>? Checks = null, AbsenceApproversDto? Approvers = null,
-    bool CanEdit = false, string? CanApproveAs = null, bool CanReplan = false);
+    bool CanEdit = false, string? CanApproveAs = null, bool CanReplan = false, string? ManagerReason = null,
+    string? CreatedBy = null);
 
 /// <summary>Frånvaron i en månad på Planering: godkända och väntande arbetsdagar, andelen och texten för verktygstipset.</summary>
 public record PlannedMonthDto(int Month, double Days, double PendingDays, double Share, string? Text, double PendingShare = 0);
@@ -144,13 +145,22 @@ public static class Absences
     // ---------------- Vem ser och vem godkänner ----------------
 
     /// <summary>Den inloggade: kontot, personen kontot hör till och om kontot är planerare eller admin.</summary>
-    public record Viewer(int? UserId, int? ResourceId, bool Planner, string Name);
+    /// <summary>Reports (v1.44): personerna där den inloggade är chef, om kontot har tilläggsrollen Funktionschef.</summary>
+    /// <summary>Ändringsloggens typ för chefens godkännanderegler (v1.44), syns bara för chefen och admin.</summary>
+    public const string RuleEntityType = "Godkännanderegel";
+
+    public record Viewer(int? UserId, int? ResourceId, bool Planner, string Name, bool Manager = false, IReadOnlySet<int>? Reports = null);
 
     public static async Task<Viewer> ViewerAsync(AppDbContext db, ClaimsPrincipal user)
     {
         var uid = user.UserId();
         var rid = uid is { } id ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.ResourceId).FirstOrDefaultAsync() : null;
-        return new Viewer(uid, rid, PageEndpoints.IsPlanner(user), user.DisplayName());
+        var manager = uid is not null && user.IsInRole(Roles.Funktionschef);
+        var reports = manager
+            ? (await db.Resources.AsNoTracking().Where(r => r.ManagerUserId == uid && r.IsActive).Select(r => r.Id).ToListAsync()).ToHashSet()
+            : null;
+        if (reports is not null && rid is { } own) reports.Remove(own);
+        return new Viewer(uid, rid, PageEndpoints.IsPlanner(user), user.DisplayName(), manager, reports);
     }
 
     /// <summary>
@@ -227,7 +237,15 @@ public static class Absences
     /// Teamledaren och chefen godkänner, men aldrig sin egen frånvaro. Är en av dem själv ledig i dag räcker den
     /// andras godkännande (ersättare). Saknas båda, eller är båda lediga, godkänner planerare eller admin.
     /// </summary>
-    public static async Task<ApproverSet> ApproversAsync(AppDbContext db, Resource r, CancellationToken ct = default)
+    public static Task<ApproverSet> ApproversAsync(AppDbContext db, Resource r, Absence a, CancellationToken ct = default) =>
+        ApproversAsync(db, r, ct, a.NeedsLead ?? true, a.NeedsManager ?? true);
+
+    /// <summary>
+    /// needsLead och needsManager (v1.44) säger vilka steg frånvaron behöver. Saknas den som behövs, eller är hen ledig
+    /// i dag, tar den andra över steget. Finns ingen av dem godkänner planerare eller admin.
+    /// </summary>
+    public static async Task<ApproverSet> ApproversAsync(AppDbContext db, Resource r, CancellationToken ct = default,
+        bool needsLead = true, bool needsManager = true)
     {
         var lead = await LeadUserAsync(db, r.TeamId, ct);
         var leadName = r.TeamId is { } tid ? await db.Teams.AsNoTracking().Where(t => t.Id == tid).Select(t => t.Lead).FirstOrDefaultAsync(ct) : null;
@@ -241,19 +259,15 @@ public static class Absences
         var today = DateOnly.FromDateTime(DateTime.Now);
         async Task<bool> AwayToday(User? u) => u?.ResourceId is { } rid && await db.Absences.AsNoTracking()
             .AnyAsync(a => a.ResourceId == rid && a.Status == AbsenceStatus.Godkand && a.StartDate <= today && a.EndDate >= today, ct);
-        var leadRequired = leadUser is not null;
-        var managerRequired = managerUser is not null;
         var leadAway = await AwayToday(leadUser);
         var managerAway = await AwayToday(managerUser);
-        // Ersättare: den som är ledig behövs inte om den andra finns och är på plats.
-        if (leadRequired && managerRequired)
-        {
-            if (leadAway && !managerAway) leadRequired = false;
-            else if (managerAway && !leadAway) managerRequired = false;
-            else if (leadAway && managerAway) leadRequired = managerRequired = false;
-        }
-        else if (leadRequired && leadAway) leadRequired = false;
-        else if (managerRequired && managerAway) managerRequired = false;
+        var leadHere = leadUser is not null && !leadAway;
+        var managerHere = managerUser is not null && !managerAway;
+        var leadRequired = needsLead && leadHere;
+        var managerRequired = needsManager && managerHere;
+        // Ersättare: saknas den som behövs, eller är hen ledig i dag, tar den andra över steget.
+        if (needsLead && !leadHere && managerHere) managerRequired = true;
+        if (needsManager && !managerHere && leadHere) leadRequired = true;
 
         // Varning när teamledaren finns som namn men saknar konto (och inte är personen själv).
         var missing = lead is null && !string.IsNullOrWhiteSpace(leadName)
@@ -262,12 +276,70 @@ public static class Absences
             missing);
     }
 
+    // ---------------- Chefens regler (v1.44) ----------------
+
+    /// <summary>Vilka steg frånvaron behöver: teamledaren enligt grundregeln, chefen enligt chefens regel för typen.</summary>
+    public record StepNeeds(bool Lead, bool Manager)
+    {
+        public bool Any => Lead || Manager;
+    }
+
+    /// <summary>Behöver chefen godkänna, enligt chefens regel? Utan regel gäller grundregeln.</summary>
+    public static bool ManagerNeeds(AbsenceApprovalRule? rule, double workdays, double hoursPerDay, int approvalDays) =>
+        rule?.Mode switch
+        {
+            AbsenceRuleMode.Automatiskt => false,
+            AbsenceRuleMode.Grans when rule.Unit == AbsenceRuleUnit.Timmar => workdays * hoursPerDay > rule.Amount,
+            AbsenceRuleMode.Grans => workdays > rule.Amount,
+            _ => workdays > approvalDays,
+        };
+
+    /// <summary>Regeln i ord, t.ex. "automatiskt upp till 5 dagar".</summary>
+    public static string RuleText(AbsenceApprovalRule? rule, int approvalDays) => rule?.Mode switch
+    {
+        AbsenceRuleMode.Automatiskt => "bara notis",
+        AbsenceRuleMode.Grans when rule.Amount <= 0 => "alltid ditt godkännande",
+        AbsenceRuleMode.Grans => $"automatiskt upp till {Num(rule.Amount)} {(rule.Unit == AbsenceRuleUnit.Timmar ? "timmar" : rule.Amount == 1 ? "dag" : "dagar")}",
+        _ => $"som grundregeln ({approvalDays} arbetsdagar)",
+    };
+
+    private static string Num(double d) => d.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"));
+
+    /// <summary>Personens arbetsdag i timmar första dagen: 8 h på heltid, 6,4 h på 80 %.</summary>
+    public static async Task<double> HoursPerDayAsync(AppDbContext db, Resource r, DateOnly day, CancellationToken ct = default)
+    {
+        var periods = await db.EmploymentPeriods.AsNoTracking().Where(p => p.ResourceId == r.Id).ToListAsync(ct);
+        return 8.0 * Employment.PercentOn(r.EmploymentPercent, periods, day) / 100.0;
+    }
+
+    public static async Task<AbsenceApprovalRule?> RuleAsync(AppDbContext db, Resource r, string kind, CancellationToken ct = default) =>
+        r.ManagerUserId is { } m
+            ? await db.AbsenceApprovalRules.AsNoTracking().FirstOrDefaultAsync(x => x.ManagerUserId == m && x.Kind == kind, ct)
+            : null;
+
+    public static async Task<StepNeeds> NeedsAsync(AppDbContext db, Resource r, string kind, double workdays, DateOnly start,
+        int approvalDays, CancellationToken ct = default)
+    {
+        var rule = await RuleAsync(db, r, kind, ct);
+        var hours = rule is { Mode: AbsenceRuleMode.Grans, Unit: AbsenceRuleUnit.Timmar } ? await HoursPerDayAsync(db, r, start, ct) : 8;
+        return new StepNeeds(workdays > approvalDays, ManagerNeeds(rule, workdays, hours, approvalDays));
+    }
+
+    /// <summary>Kontot som hör till personen, för notiser till hen.</summary>
+    public static Task<int?> PersonUserAsync(AppDbContext db, int resourceId, CancellationToken ct = default) =>
+        db.Users.AsNoTracking().Where(u => u.ResourceId == resourceId && u.IsActive).Select(u => (int?)u.Id).FirstOrDefaultAsync(ct);
+
+    /// <summary>Den inloggade är personens chef (tilläggsrollen Funktionschef och satt som chef på personsidan).</summary>
+    public static bool IsManagerOf(Viewer v, Resource r) =>
+        v.Manager && v.UserId is { } uid && r.ManagerUserId == uid && v.ResourceId != r.Id;
+
     /// <summary>Rollen som den inloggade godkänner i, eller null.</summary>
     public static string? ApproveRole(Viewer v, ApproverSet ap, Absence a)
     {
         if (v.UserId is null || v.ResourceId == a.ResourceId) return null;
-        if (v.UserId == ap.LeadUserId) return "Teamledare";
-        if (v.UserId == ap.ManagerUserId) return "Chef";
+        // Bara steg som behövs (v1.44): säger chefens regel bara notis får chefen inte upp den att godkänna.
+        if (v.UserId == ap.LeadUserId && ap.LeadRequired) return "Teamledare";
+        if (v.UserId == ap.ManagerUserId && ap.ManagerRequired) return "Chef";
         return ap.PlannerFallback && v.Planner ? "Planerare" : null;
     }
 
@@ -284,7 +356,9 @@ public static class Absences
         v.Planner || (v.ResourceId is { } rid && rid == r.Id) ||
         (v.UserId is { } uid && (uid == teamLeadUserId || uid == r.ManagerUserId));
 
-    public static bool CanEdit(Viewer v, int resourceId) => v.Planner || (v.ResourceId is { } rid && rid == resourceId);
+    /// <summary>Personen själv, planerare och admin, och chefen för sina medarbetare (v1.44).</summary>
+    public static bool CanEdit(Viewer v, int resourceId) =>
+        v.Planner || (v.ResourceId is { } rid && rid == resourceId) || (v.Reports?.Contains(resourceId) ?? false);
 
     /// <summary>Planera om: planerare, admin och teamledaren för personens team.</summary>
     public static bool CanReplan(Viewer v, int? teamLeadUserId) =>
@@ -328,12 +402,22 @@ public static class Absences
         if (!details || !full)
             return Basic(a, r, workdays, details);
 
-        var ap = await ApproversAsync(db, r, ct);
+        var ap = await ApproversAsync(db, r, a, ct);
         var checks = await AffectedAsync(db, r.Id, a.StartDate, a.EndDate, a.Checks, ct);
         var role = a.Status == AbsenceStatus.Vantar ? ApproveRole(v, ap, a) : null;
         if (role == "Chef" && WaitsForLead(a, ap)) role = null;
+        // Varför chefen behöver godkänna (v1.44), med chefens regel för typen.
+        string? reason = null;
+        if (role == "Chef")
+        {
+            var days = await db.Settings.AsNoTracking().Select(s => (int?)s.AbsenceApprovalDays).FirstOrDefaultAsync(ct) ?? 3;
+            var rule = await RuleAsync(db, r, a.Kind, ct);
+            reason = $"Kräver ditt godkännande: din regel för {a.Kind.ToLowerInvariant()} är {RuleText(rule, days)}.";
+        }
         return Basic(a, r, workdays, true) with
         {
+            ManagerReason = reason,
+            CreatedBy = a.CreatedBy,
             Approvals = a.Approvals.OrderBy(x => x.At).Select(x => new AbsenceApprovalDto(x.Role, x.UserName, x.At)).ToList(),
             Checks = checks,
             Approvers = ap.ToDto(),
@@ -350,9 +434,9 @@ public static class Absences
         details ? a.DecidedBy : null, details ? a.DecisionComment : null, a.CreatedAt);
 
     /// <summary>Notis till ett konto (sparas vid nästa SaveChanges). Inget om kontot saknas.</summary>
-    public static void Notify(AppDbContext db, int? userId, Absence a, string text)
+    public static void Notify(AppDbContext db, int? userId, Absence a, string text, int? exceptUserId = null)
     {
-        if (userId is not { } uid) return;
+        if (userId is not { } uid || uid == exceptUserId) return;
         db.AbsenceNotices.Add(new AbsenceNotice { UserId = uid, AbsenceId = a.Id == 0 ? null : a.Id, Text = text.Length > 400 ? text[..400] : text });
     }
 }

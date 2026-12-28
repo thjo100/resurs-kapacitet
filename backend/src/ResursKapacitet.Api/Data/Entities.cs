@@ -1132,8 +1132,46 @@ public class Absence
     public string? DecidedBy { get; set; }
     public DateTime? DecidedAt { get; set; }
     public string? DecisionComment { get; set; }
+    /// <summary>
+    /// Vilka steg som behövs (v1.44), räknat när frånvaron lades in eller ändrades: teamledaren enligt grundregeln och
+    /// chefen enligt chefens regel för typen. Null = frånvaro från före v1.44, där båda behövs när den behöver godkännas.
+    /// </summary>
+    public bool? NeedsLead { get; set; }
+    public bool? NeedsManager { get; set; }
+    /// <summary>Kontot som lade in frånvaron (v1.44), t.ex. chefen åt en medarbetare.</summary>
+    public int? CreatedByUserId { get; set; }
     public List<AbsenceApproval> Approvals { get; set; } = [];
     public List<AbsenceCheck> Checks { get; set; } = [];
+}
+
+/// <summary>Hur chefens regel för en frånvarotyp fungerar (v1.44).</summary>
+public enum AbsenceRuleMode
+{
+    /// <summary>Som grundregeln: chefen godkänner när frånvaron är längre än admins gräns.</summary>
+    Grundregel,
+    /// <summary>Godkänns automatiskt upp till Amount (Unit). Längre kräver chefens godkännande. 0 = alltid chefen.</summary>
+    Grans,
+    /// <summary>Chefen godkänner aldrig själv, får bara en notis.</summary>
+    Automatiskt,
+}
+
+public enum AbsenceRuleUnit { Dagar, Timmar }
+
+/// <summary>
+/// Funktionschefens egen regel (v1.44) för en frånvarotyp: vad som godkänns automatiskt och vad som kräver chefens
+/// godkännande, för personerna där kontot är chef. Teamledarens steg följer alltid grundregeln.
+/// </summary>
+public class AbsenceApprovalRule
+{
+    public int Id { get; set; }
+    public int ManagerUserId { get; set; }
+    /// <summary>En av Absences.Kinds.</summary>
+    public string Kind { get; set; } = "Semester";
+    public AbsenceRuleMode Mode { get; set; } = AbsenceRuleMode.Grundregel;
+    /// <summary>Gränsen i Unit, i hela eller halva dagar och hela timmar.</summary>
+    public double Amount { get; set; }
+    public AbsenceRuleUnit Unit { get; set; } = AbsenceRuleUnit.Dagar;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>Ett godkännande: av teamledaren, chefen eller (när ingen av dem finns) en planerare.</summary>

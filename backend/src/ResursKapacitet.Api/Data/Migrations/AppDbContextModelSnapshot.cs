@@ -33,6 +33,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("DecidedAt")
                         .HasColumnType("TEXT");
 
@@ -61,6 +64,12 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<string>("Label")
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("NeedsLead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("NeedsManager")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("ResourceId")
                         .HasColumnType("INTEGER");
@@ -113,6 +122,44 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.HasIndex("AbsenceId");
 
                     b.ToTable("AbsenceApprovals");
+                });
+
+            modelBuilder.Entity("ResursKapacitet.Api.Data.AbsenceApprovalRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Amount")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ManagerUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ManagerUserId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("AbsenceApprovalRules");
                 });
 
             modelBuilder.Entity("ResursKapacitet.Api.Data.AbsenceCheck", b =>

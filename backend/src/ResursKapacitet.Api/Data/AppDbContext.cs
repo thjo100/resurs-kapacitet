@@ -68,6 +68,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AbsenceCheck> AbsenceChecks => Set<AbsenceCheck>();
     public DbSet<AbsenceNotice> AbsenceNotices => Set<AbsenceNotice>();
     public DbSet<AbsenceView> AbsenceViews => Set<AbsenceView>();
+    public DbSet<AbsenceApprovalRule> AbsenceApprovalRules => Set<AbsenceApprovalRule>();
     public DbSet<DayAbsence> DayAbsences => Set<DayAbsence>();
     public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
     public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
@@ -177,6 +178,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.DecisionComment).HasMaxLength(500);
             e.HasIndex(x => new { x.ResourceId, x.StartDate });
             e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<AbsenceApprovalRule>(e =>
+        {
+            e.Property(x => x.Kind).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Mode).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(10);
+            e.HasIndex(x => new { x.ManagerUserId, x.Kind }).IsUnique();
         });
 
         b.Entity<AbsenceApproval>(e =>

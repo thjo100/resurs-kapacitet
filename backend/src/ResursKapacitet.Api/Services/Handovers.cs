@@ -72,7 +72,7 @@ public static class Handovers
         var approve = 0;
         foreach (var a in waiting)
         {
-            var ap = await Absences.ApproversAsync(db, a.Resource!, ct);
+            var ap = await Absences.ApproversAsync(db, a.Resource!, a, ct);
             if ((ap.LeadRequired && ap.LeadUserId is { } l && userIds.Contains(l)) || (ap.ManagerRequired && ap.ManagerUserId is { } m && userIds.Contains(m))) approve++;
         }
         if (approve > 0)

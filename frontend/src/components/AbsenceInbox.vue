@@ -171,7 +171,10 @@ function stepState(a, role) {
           <PersonPhoto :name="a.resourceName" :id="a.resourceId" :size="36" />
           <div class="who">
             <strong>{{ a.resourceName }}</strong> · {{ absenceTitle(a) }} · <strong>{{ a.period }}</strong> · {{ fmtDays(a.workdays) }}
-            <div class="muted small">{{ a.kind }} · inlagd {{ shortDate(a.createdAt.slice(0, 10)) }}</div>
+            <div class="muted small">{{ a.kind }} · inlagd {{ shortDate(a.createdAt.slice(0, 10)) }}<template v-if="a.createdBy && a.createdBy !== a.resourceName"> av {{ a.createdBy }}</template></div>
+            <div v-if="a.managerReason" class="small reason">
+              {{ a.managerReason }} <RouterLink to="/franvaro/regler">Ändra regeln</RouterLink>
+            </div>
           </div>
           <span class="spacer" />
           <div class="steps small">

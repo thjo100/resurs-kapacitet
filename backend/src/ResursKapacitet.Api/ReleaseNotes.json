@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.44.0",
+    "date": "2026-12-28",
+    "title": "Chefens godkännanden",
+    "items": [
+      { "type": "new", "text": "Funktionschefen kan lägga in och ändra frånvaro åt sina egna medarbetare under Frånvaro › Planera frånvaro. Chefens godkännande räknas direkt, medarbetaren får en notis och teamledaren får alltid veta. Är frånvaron längre än grundregeln godkänner teamledaren också." },
+      { "type": "new", "text": "Mina godkännanderegler under Frånvaro: chefen väljer per frånvarotyp vad som kräver chefens godkännande. Som grundregeln, automatiskt upp till ett antal dagar eller timmar, eller alltid automatiskt med bara en notis. 0 dagar betyder att chefen godkänner allt, även en halvdag." },
+      { "type": "improved", "text": "Dialogen Planera frånvaro visar stegen för just den frånvaron, och under Att hantera står vilken av chefens regler som gör att chefen behöver godkänna." }
+    ]
+  },
+  {
     "version": "1.42.1",
     "date": "2026-12-28",
     "title": "Färre frånvarotyper",
