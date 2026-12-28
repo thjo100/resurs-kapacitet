@@ -1,6 +1,6 @@
 # Plan: gemensam kalender för annan ort, tjänsteresor och händelser
 
-Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Valet Visa för är borttaget: händelser visas alltid för alla inloggade. Upprepning är borttagen: varje post gäller en period och läggs in för sig. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
+Status 2026-12-28: **fas 1 byggd i v1.43.0.** Koden: `Services/Calendar.cs`, `Endpoints/CalendarEndpoints.cs`, `components/CalendarCard.vue`, `CalendarWeek.vue`, `CalendarDialog.vue`, `views/CalendarView.vue` och `utils/calendar.js`. Tester: `CalendarTests.cs` och `calendar.test.js`. Migreringen `Kalender` lägger bara till tabellerna `WorkLocations` och `CalendarEvents`. Thomas beslutade 28 dec att Teammedlem och högre får lägga till händelser. Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Valet Visa för är borttaget: händelser visas alltid för alla inloggade. Upprepning är borttagen: varje post gäller en period och läggs in för sig. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
 
 ## Önskemålet
 
@@ -79,10 +79,10 @@ Logiken i `Services/Calendar.cs` (vem som får ändra och gallring) och visninge
 2. **Fas 2:** rutan Kalender på teamsidan, och import av den gamla gemensamma kalendern från en .ics-fil (admin, en gång).
 3. **Senare, om det behövs:** prenumerera i Outlook (.ics-länk per person med hemlig nyckel, kräver egen säkerhetsöversyn), tider på dagen, notis i Att hantera när en händelse läggs till för ditt team.
 
-## Frågor till Thomas (rekommendationen först)
+## Beslut (28 dec)
 
-1. **En egen ruta Kalender** under Frånvaro (rekommenderas), eller annan ort som en rad i Frånvaros flik I dag?
-2. **Vem lägger till händelser:** Teammedlem och högre (rekommenderas), eller bara planerare, admin och funktionschef?
-3. **Gallring av annan ort:** 90 dagar efter slutdatum (rekommenderas), 30 dagar som Borta i dag, eller aldrig?
-4. **Orter:** fri text med förslag från tidigare orter (rekommenderas), eller en lista med kontor som admin håller?
-5. Behövs **Outlook-prenumeration** redan i första versionen, eller räcker det att kalendern finns i appen?
+1. En egen ruta Kalender på Översikt, direkt under Frånvaro.
+2. Teammedlem och högre lägger till händelser (Thomas: "Ja, låter bra!").
+3. Annan ort gallras 90 dagar efter slutdatum.
+4. Orten är fri text med förslag från tidigare orter.
+5. Outlook-prenumeration väntar till senare.

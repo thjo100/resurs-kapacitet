@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.43.0",
+    "date": "2026-12-28",
+    "title": "Gemensam kalender",
+    "items": [
+      { "type": "new", "text": "Ny sida Kalender i menyn, med månad, vecka eller lista. Där lägger du in när du jobbar från en annan ort eller är på tjänsteresa, och händelser för hela gruppen, till exempel en konferens eller en releasedag. Den ersätter den gemensamma kalendern utanför appen." },
+      { "type": "new", "text": "Ny ruta Kalender på Översikt, direkt under Frånvaro, med den här veckan. Teamvalet filtrerar annan ort och tjänsteresor. Händelser visas alltid för alla. Rutan går att dölja och flytta under Anpassa." },
+      { "type": "new", "text": "Personsidan visar kommande annan ort och tjänsteresor." },
+      { "type": "improved", "text": "Annan ort och tjänsteresor räknas inte som frånvaro och påverkar inte kapaciteten. Bara inloggade ser kalendern, och annan ort och tjänsteresor tas bort 90 dagar efter sista dagen." }
+    ]
+  },
+  {
     "version": "1.42.0",
     "date": "2026-12-28",
     "title": "En ruta för frånvaro",

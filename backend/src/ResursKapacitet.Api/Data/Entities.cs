@@ -1364,3 +1364,39 @@ public class ChecklistTask
     public bool IsCustom { get; set; }
     public int SortOrder { get; set; }
 }
+
+/// <summary>
+/// Kalendern (v1.43): en person jobbar från en annan ort eller är på tjänsteresa. Personen är i tjänst, så det räknas
+/// aldrig som frånvaro och påverkar inte kapaciteten. Gallras 90 dagar efter slutdatumet. Se docs/plan-kalender.md.
+/// </summary>
+public class WorkLocation
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Bara orten, aldrig en adress.</summary>
+    public string Place { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    /// <summary>Frivillig kommentar i ren text.</summary>
+    public string? Comment { get; set; }
+    public int? CreatedByUserId { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Kalendern (v1.43): en händelse för hela gruppen, t.ex. en konferens. Visas alltid för alla inloggade.</summary>
+public class CalendarEvent
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public string? Place { get; set; }
+    public string? Url { get; set; }
+    /// <summary>Frivillig beskrivning i ren text.</summary>
+    public string? Description { get; set; }
+    public int? CreatedByUserId { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

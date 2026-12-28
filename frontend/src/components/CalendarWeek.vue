@@ -1,0 +1,249 @@
+<script setup>
+// Kalendern (v1.43): en vecka med en rad för händelser och en för annan ort / tjänsteresa. Används på Översikt och
+// på sidan Kalender. I mobilen blir veckan en lista per dag.
+import { computed } from 'vue'
+import { dayLabel, eventLanes, onDay } from '../utils/calendar.js'
+import { offDayName } from '../utils/holidays.js'
+
+const props = defineProps({
+  days: { type: Array, required: true },
+  events: { type: Array, default: () => [] },
+  locations: { type: Array, default: () => [] },
+  today: { type: String, default: '' },
+})
+const emit = defineEmits(['open', 'add'])
+
+const lanes = computed(() => eventLanes(props.days, props.events))
+const eventRows = computed(() => Math.max(1, lanes.value.length))
+const cols = computed(() => `minmax(96px, 120px) repeat(${props.days.length}, minmax(0, 1fr))`)
+const perDay = computed(() =>
+  props.days.map((d) => ({ day: d, off: offDayName(d), events: onDay(props.events, d, 'title'), locations: onDay(props.locations, d) })),
+)
+const empty = computed(() => !props.events.length && !props.locations.length)
+</script>
+
+<template>
+  <div class="week" :style="{ gridTemplateColumns: cols }" role="table" aria-label="Kalendern, veckan">
+    <div class="h corner" role="columnheader" />
+    <div
+      v-for="(d, i) in days"
+      :key="d"
+      class="h"
+      :class="{ today: d === today, off: perDay[i].off }"
+      role="columnheader"
+      :style="{ gridColumn: i + 2, gridRow: 1 }"
+    >
+      {{ dayLabel(d) }}<span v-if="perDay[i].off" class="offname">{{ perDay[i].off }}</span>
+    </div>
+
+    <div class="rl" :style="{ gridRow: `2 / span ${eventRows}`, gridColumn: 1 }"><span class="dot ev" aria-hidden="true" />Händelser</div>
+    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off }" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
+    <template v-for="(lane, li) in lanes" :key="`lane-${li}`">
+      <button
+        v-for="x in lane"
+        :key="x.event.id"
+        type="button"
+        class="ev-b"
+        :style="{ gridColumn: `${x.start + 2} / span ${x.span}`, gridRow: li + 2 }"
+        :title="x.event.place ? `${x.event.title} · ${x.event.place}` : x.event.title"
+        @click="emit('open', { kind: 'event', ...x.event })"
+      >
+        {{ x.event.title }}<span v-if="x.event.place && x.span > 1" class="pl"> · {{ x.event.place }}</span>
+      </button>
+    </template>
+
+    <div class="rl" :style="{ gridRow: eventRows + 2, gridColumn: 1 }"><span class="dot loc" aria-hidden="true" />Annan ort / tjänsteresa</div>
+    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }">
+      <button v-for="l in x.locations" :key="l.id" type="button" class="loc-b" @click="emit('open', { kind: 'location', ...l })">
+        <b>{{ l.resourceName }}</b> · {{ l.place }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobil: en lista per dag. -->
+  <ul class="mlist">
+    <li v-for="x in perDay" :key="`m-${x.day}`" :class="{ today: x.day === today }">
+      <div class="md">
+        <b>{{ dayLabel(x.day).split(' ')[0] }}</b>
+        <span class="faint small">{{ dayLabel(x.day).split(' ').slice(1).join(' ') }}</span>
+      </div>
+      <div class="mi">
+        <span v-if="x.off" class="faint small">{{ x.off }}</span>
+        <button v-for="e in x.events" :key="`e${e.id}`" type="button" class="ev-chip" @click="emit('open', { kind: 'event', ...e })">{{ e.title }}</button>
+        <button v-for="l in x.locations" :key="`l${l.id}`" type="button" class="loc-b" @click="emit('open', { kind: 'location', ...l })">
+          <b>{{ l.resourceName }}</b> · {{ l.place }}
+        </button>
+        <span v-if="!x.off && !x.events.length && !x.locations.length" class="faint small">–</span>
+      </div>
+    </li>
+  </ul>
+  <p v-if="empty" class="faint small empty">Inget i kalendern den här veckan.</p>
+</template>
+
+<style scoped>
+.week {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  grid-auto-rows: minmax(30px, auto);
+}
+.h {
+  background: var(--surface-2, var(--bg));
+  color: var(--text-muted);
+  font-weight: 600;
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.h.corner {
+  border-left: 0;
+}
+.h.today {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.offname {
+  font-weight: 400;
+  font-size: var(--fs-xs);
+}
+.rl {
+  background: var(--surface-2, var(--bg));
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.rl .dot {
+  margin-top: 4px;
+}
+.bg,
+.cell {
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.bg.off,
+.cell.off {
+  background: var(--holiday-bg);
+}
+.cell {
+  padding: var(--sp-1) var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.ev-b {
+  margin: 4px 6px;
+  text-align: left;
+  background: var(--event-soft);
+  color: var(--event);
+  border: 0;
+  border-left: 3px solid var(--event);
+  border-radius: var(--r-sm);
+  padding: 2px 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  align-self: start;
+  z-index: 1;
+}
+.ev-b .pl {
+  font-weight: 400;
+}
+.loc-b {
+  border: 0;
+  background: none;
+  padding: 1px 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+.loc-b b {
+  color: var(--text);
+  font-weight: 600;
+}
+.ev-b:hover,
+.loc-b:hover,
+.ev-chip:hover {
+  text-decoration: underline;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+.dot.loc {
+  background: var(--accent);
+}
+.dot.ev {
+  background: var(--event);
+}
+.mlist {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mlist li {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.mlist li:first-child {
+  border-top: 0;
+}
+.mlist li.today .md b {
+  color: var(--accent);
+}
+.md {
+  width: 52px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+.mi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ev-chip {
+  border: 0;
+  background: var(--event-soft);
+  color: var(--event);
+  border-radius: var(--r-full);
+  padding: 1px 8px;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.empty {
+  margin: var(--sp-2) 0 0;
+}
+@media (max-width: 767px) {
+  .week {
+    display: none;
+  }
+  .mlist {
+    display: block;
+  }
+}
+</style>
