@@ -44,7 +44,7 @@ public class DemoSeedTests(ExtraDemoFactory factory) : IClassFixture<ExtraDemoFa
         var today = DateOnly.FromDateTime(DateTime.Today);
         var all = await Get(admin, $"/api/absences?from={today.AddDays(-400):yyyy-MM-dd}&to={today.AddDays(390):yyyy-MM-dd}");
         var kinds = all.EnumerateArray().Select(a => a.GetProperty("kind").GetString()).ToHashSet();
-        foreach (var kind in new[] { "Semester", "Föräldraledig", "Tjänstledig", "Utbildning / kurs", "Annan frånvaro" })
+        foreach (var kind in new[] { "Semester", "Föräldraledig", "Utbildning / kurs", "Annan frånvaro" })
             Assert.Contains(kind, kinds);
         var statuses = all.EnumerateArray().Select(a => a.GetProperty("status").GetString()).ToHashSet();
         Assert.Contains("Godkand", statuses);

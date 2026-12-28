@@ -198,9 +198,9 @@ public static partial class Seed
         Add("Sara Nilsson", "Annan frånvaro", Weekday(t.AddDays(-20)), Weekday(t.AddDays(-20)), AbsenceStatus.Godkand,
             "Tandläkare", halfEnd: true, auto: true);
 
-        // Tjänstledig: teamledaren Sara söker, så det väntar bara på chefen.
+        // Annan frånvaro, lång: teamledaren Sara söker, så det väntar bara på chefen.
         var studier = Weekday(new DateOnly(t.Year, t.Month, 1).AddMonths(3));
-        Add("Sara Nilsson", "Tjänstledig", studier, studier.AddMonths(2).AddDays(-1), AbsenceStatus.Vantar, "Studier på halvfart");
+        Add("Sara Nilsson", "Annan frånvaro", studier, studier.AddMonths(2).AddDays(-1), AbsenceStatus.Vantar, "Studier på halvfart");
 
         // Föräldraledig: godkänd av teamledaren och chefen.
         Add("Mohammed Ali", "Föräldraledig", Weekday(t.AddDays(60)), Weekday(t.AddDays(60)).AddDays(32), AbsenceStatus.Godkand,

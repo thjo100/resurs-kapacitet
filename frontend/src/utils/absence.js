@@ -18,7 +18,7 @@ export const absenceTitle = (a) => (a.away ? 'Borta' : a.details ? a.label || a.
 /** Förkortning i cellen på Planering: S för semester, F föräldraledig osv. */
 export function kindLetter(kind) {
   if (!kind) return 'L'
-  return { Semester: 'S', Föräldraledig: 'F', Tjänstledig: 'T', 'Utbildning / kurs': 'U' }[kind] ?? 'L'
+  return { Semester: 'S', Föräldraledig: 'F', 'Utbildning / kurs': 'U' }[kind] ?? 'L'
 }
 
 export const fmtDays = (d) => (d === 1 ? '1 arbetsdag' : `${String(d).replace('.', ',')} arbetsdagar`)

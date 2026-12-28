@@ -210,14 +210,14 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     {
         await Setup();
         var kalle = await Kalle();
-        var a = await Create(kalle, "Tjänstledig", "2027-09-06", "2027-09-17");
+        var a = await Create(kalle, "Annan frånvaro", "2027-09-06", "2027-09-17");
         var id = Id(a);
         var no = await Read(await (await Anna()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = false, comment = "Releasen är då." }));
         Assert.Equal("InteGodkand", no.GetProperty("status").GetString());
         Assert.Equal("Releasen är då.", no.GetProperty("decisionComment").GetString());
         var again = await Read(await kalle.PutAsJsonAsync($"/api/absences/{id}", new
         {
-            resourceId = await ResourceId("kalle-anka"), kind = "Tjänstledig", startDate = "2027-09-20", endDate = "2027-10-01",
+            resourceId = await ResourceId("kalle-anka"), kind = "Annan frånvaro", startDate = "2027-09-20", endDate = "2027-10-01",
         }));
         Assert.Equal("Vantar", again.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, again.GetProperty("decisionComment").ValueKind);

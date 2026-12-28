@@ -6,7 +6,7 @@ using ResursKapacitet.Api.Data;
 
 namespace ResursKapacitet.Tests;
 
-/// <summary>Kompledig tas bort (v1.42.1): inlagd kompledighet blir Annan frånvaro och inget försvinner.</summary>
+/// <summary>Kompledig och Tjänstledig tas bort (v1.42.1): inlagd frånvaro blir Annan frånvaro och inget försvinner.</summary>
 public class KompledigMigrationTests
 {
     [Fact]
@@ -23,13 +23,14 @@ public class KompledigMigrationTests
             INSERT INTO "Absences" ("Id","ResourceId","Kind","StartDate","EndDate","HalfDayStart","HalfDayEnd","Label","Status","AutoApproved","CreatedAt","UpdatedAt")
             VALUES (1, 1, 'Kompledig', '2027-02-11', '2027-02-12', 0, 1, NULL, 'Godkand', 1, '2026-12-01', '2026-12-01'),
                    (2, 1, 'Kompledig', '2027-03-01', '2027-03-05', 0, 0, 'Efter releasen', 'Vantar', 0, '2026-12-01', '2026-12-01'),
-                   (3, 1, 'Semester', '2027-07-05', '2027-07-30', 0, 0, NULL, 'Godkand', 0, '2026-12-01', '2026-12-01');
+                   (3, 1, 'Semester', '2027-07-05', '2027-07-30', 0, 0, NULL, 'Godkand', 0, '2026-12-01', '2026-12-01'),
+                   (4, 1, 'Tjänstledig', '2027-09-01', '2027-10-29', 0, 0, NULL, 'Godkand', 0, '2026-12-01', '2026-12-01');
             """);
         await migrator.MigrateAsync();
 
         var rows = await db.Absences.AsNoTracking().OrderBy(a => a.Id).ToListAsync();
-        Assert.Equal(["Annan frånvaro", "Annan frånvaro", "Semester"], rows.Select(r => r.Kind));
-        Assert.Equal(["Kompledig", "Efter releasen", null], rows.Select(r => r.Label));
+        Assert.Equal(["Annan frånvaro", "Annan frånvaro", "Semester", "Annan frånvaro"], rows.Select(r => r.Kind));
+        Assert.Equal(["Kompledig", "Efter releasen", null, "Tjänstledig"], rows.Select(r => r.Label));
         Assert.Equal(AbsenceStatus.Godkand, rows[0].Status);
         Assert.True(rows[0].HalfDayEnd);
         Assert.Equal(AbsenceStatus.Vantar, rows[1].Status);

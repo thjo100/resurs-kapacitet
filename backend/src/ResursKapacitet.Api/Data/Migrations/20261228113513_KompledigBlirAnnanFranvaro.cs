@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ResursKapacitet.Api.Data.Migrations
 {
     /// <summary>
-    /// Typen Kompledig tas bort (v1.42.1). Inlagd kompledighet blir Annan frånvaro med datum, status och godkännanden kvar.
-    /// Saknar den benämning får den benämningen Kompledig, så att det syns vad den var. Förra versionen känner också
+    /// Typerna Kompledig och Tjänstledig tas bort (v1.42.1). Inlagd frånvaro av de typerna blir Annan frånvaro med datum,
+    /// status och godkännanden kvar. Saknar den benämning får den typens namn som benämning, så att det syns vad den var. Förra versionen känner också
     /// till Annan frånvaro, så det går att gå tillbaka.
     /// </summary>
     public partial class KompledigBlirAnnanFranvaro : Migration
@@ -16,9 +16,9 @@ namespace ResursKapacitet.Api.Data.Migrations
         {
             migrationBuilder.Sql("""
                 UPDATE "Absences"
-                SET "Label" = CASE WHEN "Label" IS NULL OR trim("Label") = '' THEN 'Kompledig' ELSE "Label" END,
+                SET "Label" = CASE WHEN "Label" IS NULL OR trim("Label") = '' THEN "Kind" ELSE "Label" END,
                     "Kind" = 'Annan frånvaro'
-                WHERE "Kind" = 'Kompledig';
+                WHERE "Kind" IN ('Kompledig', 'Tjänstledig');
                 """);
         }
 
