@@ -1,6 +1,6 @@
 # Plan: gemensam kalender för annan ort, tjänsteresor och händelser
 
-Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Valet Visa för är borttaget: händelser visas alltid för alla inloggade. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
+Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Valet Visa för är borttaget: händelser visas alltid för alla inloggade. Upprepning är borttagen: varje post gäller en period och läggs in för sig. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
 
 ## Önskemålet
 
@@ -13,7 +13,6 @@ Thomas 28 dec: I dag skriver vi i en gemensam kalender (utanför appen) när en 
 | Exempel | Oskar jobbar från Göteborg mån–tis, Lena på tjänsteresa till kund i Luleå | DevDagarna, releasedag, teamdag, sista dag för tidrapport |
 | Gäller | En person | Alla |
 | Fält | Person, ort, från, till och med, kommentar (frivillig, högst 200 tecken) | Rubrik, från, till och med, plats eller länk, beskrivning (frivillig) |
-| Upprepning | Varje vecka samma veckodagar till ett slutdatum | Nej |
 | Kapacitet | Påverkar inte (personen är i tjänst) | Påverkar inte |
 
 I texten nedan står *annan ort* kort för båda. Båda sorterna gäller hela dagar. Tider på dagen tas inte med i första versionen (se Senare).
@@ -41,7 +40,7 @@ Thomas reagerade 28 dec på att två rutor om frånvaro blev "tårta på tårta"
 - **Översikt:** rutan `kalender` läggs i `OVERVIEW_SECTIONS` direkt efter `franvaro-idag`. Den visar den här veckan med pilar bakåt och framåt. Teamvalet på Översikt filtrerar annan ort på personens team. Händelser visas alltid. Går att dölja och flytta som andra rutor.
 - **Sidan Kalender** (`/kalender`), nytt menyval under Frånvaro. Helgdagar och avvikande arbetsdagar visas från arbetskalendern (`WorkCalendar`, `utils/holidays.js`).
 - **Teamsidan:** Kalender blir en ruta som teamledaren kan lägga till i upplägget (`TeamLayout`), med teamets annan ort och alla händelser.
-- **Personsidan:** en rad om kommande annan ort, t.ex. "Jobbar från Göteborg mån–tis varje vecka till 31 mars".
+- **Personsidan:** en rad om kommande annan ort, t.ex. "Jobbar från Göteborg 11–12 januari".
 - **Mobil:** veckan blir en lista per dag.
 
 ## Behörigheter (minsta behörighet)
@@ -63,16 +62,16 @@ Thomas reagerade 28 dec på att två rutor om frånvaro blev "tårta på tårta"
 
 Nya tabeller, bara tillägg (bakåtkompatibelt). Migreringen `Kalender`.
 
-- `WorkLocations`: Id, ResourceId, Place, StartDate, EndDate, RepeatWeekly (bool), RepeatUntil (datum, null utan upprepning), Comment, CreatedByUserId, CreatedAt.
+- `WorkLocations`: Id, ResourceId, Place, StartDate, EndDate, Comment, CreatedByUserId, CreatedAt.
 - `CalendarEvents`: Id, Title, StartDate, EndDate, Place, Url, Description (ren text), CreatedByUserId, CreatedAt.
 
 | Anrop | Vem | Vad |
 |---|---|---|
-| `GET /api/calendar?from=&to=&team=` (team filtrerar bara annan ort) | inloggad | Händelser och annan ort i perioden, högst 93 dagar per anrop. Upprepningar räknas ut till dagar på servern |
+| `GET /api/calendar?from=&to=&team=` (team filtrerar bara annan ort) | inloggad | Händelser och annan ort i perioden, högst 93 dagar per anrop |
 | `POST/PUT/DELETE /api/calendar/locations[/{id}]` | se Behörigheter | Annan ort |
 | `POST/PUT/DELETE /api/calendar/events[/{id}]` | se Behörigheter | Händelse |
 
-Logiken i `Services/Calendar.cs` (vem som får ändra, upprepning till dagar, gallring) och samma upprepningsregel i `frontend/src/utils/calendar.js`. Tester i `CalendarTests.cs` och `calendar.test.js`, särskilt för behörigheterna och att utloggade inte får något.
+Logiken i `Services/Calendar.cs` (vem som får ändra och gallring) och visningen per dag i `frontend/src/utils/calendar.js`. Tester i `CalendarTests.cs` och `calendar.test.js`, särskilt för behörigheterna och att utloggade inte får något.
 
 ## Faser
 
