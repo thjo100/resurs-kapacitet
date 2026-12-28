@@ -10,7 +10,9 @@ och dokument:
 - **Lärande:** kompetensmatrisen, kurser och varje persons kompetensplan.
 - **Samtal:** medarbetarsamtal mellan medarbetaren och funktionschefen, krypterade och bara för de två.
 
-Inloggade användare hittar korta guider för varje del, och vad varje roll får göra, under **Kom igång** i menyn.
+Inloggade användare hittar **Kom igång** i menyn. Fliken *Börja här* har det varje ny användare behöver, och flikarna efter
+har korta guider för planering, frånvaro, kompetens, medarbetarsamtal, info från chefen, börjar och slutar, admin och roller.
+Nyheterna började om från noll i v1.44.1, så Kom igång är stället att lära sig appen.
 
 - **Backend:** .NET 10 (ASP.NET Core minimal API), EF Core och SQLite.
 - **Frontend:** Vue 3 och Vite, i JavaScript.
@@ -691,6 +693,7 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
 | [docs/plan-franvaro-idag.md](docs/plan-franvaro-idag.md) | Borta i dag och rutan Frånvaro i dag på Översikt (v1.41) |
 | [docs/plan-kalender.md](docs/plan-kalender.md) | Gemensam kalender: annan ort, tjänsteresor och händelser (v1.43) |
+| [docs/plan-chefens-godkannanderegler.md](docs/plan-chefens-godkannanderegler.md) | Chefens godkännanden och godkännanderegler (v1.44) |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
