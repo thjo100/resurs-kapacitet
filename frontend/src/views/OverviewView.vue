@@ -649,10 +649,8 @@ const sectionHint = (sec) => sec.hint
             <ul v-if="changes.length" class="list changes">
               <li v-for="c in changes" :key="c.id">
                 <span class="avatar">{{ c.user.slice(0, 1) }}</span>
-                <span class="grow">
-                  <span class="c-sum">{{ c.summary }}</span>
-                  <span class="faint xs">{{ c.user }} · {{ fmtRelative(c.timestamp) }}</span>
-                </span>
+                <span class="c-sum grow" :title="`${c.summary}\n${c.user} · ${fmtRelative(c.timestamp)}`">{{ c.summary }}</span>
+                <span class="faint xs c-when">{{ fmtRelative(c.timestamp) }}</span>
               </li>
             </ul>
             <p v-else class="card-body muted">Inga ändringar ännu.</p>
@@ -983,17 +981,16 @@ const sectionHint = (sec) => sec.hint
   font-weight: 700;
   color: var(--text-muted);
 }
-.changes .grow {
-  display: flex;
-  flex-direction: column;
-}
 .c-sum {
+  min-width: 0;
   font-size: var(--fs-table);
   overflow: hidden;
   text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
+}
+.c-when {
+  flex: none;
+  white-space: nowrap;
 }
 .avatar {
   flex: none;

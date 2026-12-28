@@ -1,10 +1,19 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { store, markReleasesSeen } from '../store.js'
 import { fmtDate } from '../utils/format.js'
 import Icon from '../components/Icon.vue'
+import Expander from '../components/Expander.vue'
 
 const typeLabel = { new: 'Nytt', improved: 'Förbättrat', fix: 'Rättat' }
+// Senaste versionen är utfälld, äldre visar bara rubriken tills man klickar.
+const open = ref(new Set())
+const isOpen = (r, i) => (i === 0) !== open.value.has(r.version)
+function toggle(r) {
+  const s = new Set(open.value)
+  s.has(r.version) ? s.delete(r.version) : s.add(r.version)
+  open.value = s
+}
 onMounted(markReleasesSeen)
 </script>
 
@@ -21,19 +30,22 @@ onMounted(markReleasesSeen)
     </div>
     <div v-if="!store.releases.length" class="empty"><Icon name="sparkles" :size="36" class="icon" /><p>Inga release notes.</p></div>
     <ol class="releases">
-      <li v-for="(r, i) in store.releases" :key="r.version" class="card">
-        <header>
+      <li v-for="(r, i) in store.releases" :key="r.version" class="card" :class="{ closed: !isOpen(r, i) }">
+        <button type="button" class="head" :aria-expanded="isOpen(r, i)" :aria-controls="`rel-${r.version}`" @click="toggle(r)">
+          <Icon name="chevron-right" :size="16" class="chev" />
           <span class="ver" :class="{ latest: i === 0 }">v{{ r.version }}</span>
           <h2>{{ r.title }}</h2>
           <span class="spacer" />
           <time class="muted small">{{ fmtDate(r.date) }}</time>
-        </header>
-        <ul>
-          <li v-for="(it, j) in r.items" :key="j">
-            <span class="badge" :class="`nt-${it.type}`">{{ typeLabel[it.type] || it.type }}</span>
-            <span>{{ it.text }}</span>
-          </li>
-        </ul>
+        </button>
+        <Expander :id="`rel-${r.version}`" :open="isOpen(r, i)">
+          <ul>
+            <li v-for="(it, j) in r.items" :key="j">
+              <span class="badge" :class="`nt-${it.type}`">{{ typeLabel[it.type] || it.type }}</span>
+              <span>{{ it.text }}</span>
+            </li>
+          </ul>
+        </Expander>
       </li>
     </ol>
   </div>
@@ -49,20 +61,38 @@ onMounted(markReleasesSeen)
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-2);
 }
 .releases > li {
-  padding: var(--sp-4) var(--sp-5);
+  padding: var(--sp-3) var(--sp-5);
 }
-header {
+.head {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   flex-wrap: wrap;
-  margin-bottom: var(--sp-3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-header h2 {
+.head h2 {
   font-size: var(--fs-lg);
+}
+.chev {
+  color: var(--text-muted);
+  transition: transform var(--dur-2) ease;
+  transform: rotate(90deg);
+}
+.closed .chev {
+  transform: rotate(0deg);
+}
+.releases ul {
+  padding-top: var(--sp-3);
 }
 .ver {
   font-family: var(--mono);
@@ -106,5 +136,30 @@ ul li {
 .badge.nt-improved {
   background: var(--accent-soft);
   color: var(--accent);
+}
+@media (max-width: 640px) {
+  .head {
+    flex-wrap: nowrap;
+    gap: var(--sp-2);
+  }
+  .head h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-base);
+  }
+  .head .spacer {
+    display: none;
+  }
+  .head time {
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+  }
+  .releases ul li {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .badge {
+    min-width: 0;
+  }
 }
 </style>
