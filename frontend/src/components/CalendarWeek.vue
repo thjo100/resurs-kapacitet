@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 import { dayLabel, eventLanes, onDay } from '../utils/calendar.js'
 import { offDayName } from '../utils/holidays.js'
+import { inRange, useDayDrag } from '../utils/dayDrag.js'
 
 const props = defineProps({
   days: { type: Array, required: true },
@@ -16,12 +17,21 @@ const props = defineProps({
   absences: { type: Object, default: null },
   absenceText: { type: Function, default: (c) => `${c.count} borta` },
 })
-const addOn = (d) => props.canAdd && emit('add', d)
-// Hela dagens kolumn markeras när musen är över någon del av den.
-const hover = ref(null)
-const enter = (d) => props.canAdd && (hover.value = d)
-const leave = () => (hover.value = null)
 const emit = defineEmits(['open', 'add', 'absence'])
+// Dra över flera dagar (v1.44.4): add skickas då med första och sista dagen.
+const drag = useDayDrag((from, to) => emit('add', from, to))
+const sel = drag.sel
+const addOn = (d) => props.canAdd && drag.clickOk() && emit('add', d)
+// Hela dagens kolumn markeras när musen är över någon del av den, och under en dragning hela intervallet.
+const hover = ref(null)
+const enter = (d) => {
+  if (!props.canAdd) return
+  hover.value = d
+  drag.over(d)
+}
+const leave = () => (hover.value = null)
+const down = (e, d) => props.canAdd && drag.down(e, d)
+const hi = (d) => (sel.value ? inRange(sel.value, d) : hover.value === d)
 
 const lanes = computed(() => eventLanes(props.days, props.events))
 const eventRows = computed(() => Math.max(1, lanes.value.length))
@@ -40,10 +50,11 @@ const absOf = (d) => props.absences?.get(d) ?? null
       v-for="(d, i) in days"
       :key="d"
       class="h"
-      :class="{ today: d === today, off: perDay[i].off, add: canAdd, hov: hover === d }"
+      :class="{ today: d === today, off: perDay[i].off, add: canAdd, hov: hi(d) }"
       role="columnheader"
       @mouseenter="enter(d)"
       @mouseleave="leave"
+      @pointerdown="down($event, d)"
       :style="{ gridColumn: i + 2, gridRow: 1 }"
       @click="addOn(d)"
     >
@@ -52,7 +63,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
     </div>
 
     <div class="rl" :style="{ gridRow: `2 / span ${eventRows}`, gridColumn: 1 }"><span class="dot ev" aria-hidden="true" />Händelser</div>
-    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off, add: canAdd, hov: hover === d }" @click="addOn(d)" @mouseenter="enter(d)" @mouseleave="leave" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
+    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off, add: canAdd, hov: hi(d) }" @click="addOn(d)" @pointerdown="down($event, d)" @mouseenter="enter(d)" @mouseleave="leave" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
     <template v-for="(lane, li) in lanes" :key="`lane-${li}`">
       <button
         v-for="x in lane"
@@ -68,7 +79,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
     </template>
 
     <div class="rl" :style="{ gridRow: eventRows + 2, gridColumn: 1 }"><span class="dot loc" aria-hidden="true" />Annan ort / tjänsteresa</div>
-    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hover === x.day }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }" @click="addOn(x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hi(x.day) }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }" @click="addOn(x.day)" @pointerdown="down($event, x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
       <button v-for="l in x.locations" :key="l.id" type="button" class="loc-b" @click.stop="emit('open', { kind: 'location', ...l })">
         <b>{{ l.resourceName }}</b> · {{ l.place }}
       </button>
@@ -76,7 +87,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
 
     <template v-if="absences">
       <div class="rl" :style="{ gridRow: eventRows + 3, gridColumn: 1 }"><span class="dot abs" aria-hidden="true" />Frånvaro</div>
-      <div v-for="(x, i) in perDay" :key="`abs-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hover === x.day }" :style="{ gridColumn: i + 2, gridRow: eventRows + 3 }" @click="addOn(x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+      <div v-for="(x, i) in perDay" :key="`abs-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hi(x.day) }" :style="{ gridColumn: i + 2, gridRow: eventRows + 3 }" @click="addOn(x.day)" @pointerdown="down($event, x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
         <button v-if="absOf(x.day)?.count" type="button" class="abs-b" :class="{ low: absOf(x.day).low }" :title="`Öppna Frånvaro för ${dayLabel(x.day).toLowerCase()}`" @click.stop="emit('absence', x.day)">
           {{ absenceText(absOf(x.day)) }}
         </button>
@@ -128,6 +139,9 @@ const absOf = (d) => props.absences?.get(d) ?? null
 }
 .add {
   cursor: pointer;
+}
+.week {
+  user-select: none;
 }
 .week .bg.hov,
 .week .cell.hov,

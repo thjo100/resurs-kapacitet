@@ -88,6 +88,98 @@ export function eventLanes(days, events) {
   return lanes
 }
 
+/**
+ * Månadsvyn för en vecka (v1.44.4): händelser över flera dagar blir staplar i egna rader, annan ort fyller resten av
+ * dagen, och det som inte får plats i rows rader räknas i more per dag ("+N till"). I mobilen visas händelserna i
+ * mobileRows rader, annan ort som prickar (dots) och mobileMore är de händelser som inte får plats.
+ */
+export function monthWeekLayout(week, events, locations, { rows = 3, mobileRows = 2 } = {}) {
+  const lanes = eventLanes(week, events)
+  const bars = []
+  const top = week.map(() => 0)
+  const hidden = week.map(() => 0)
+  const mobileMore = week.map(() => 0)
+  lanes.forEach((lane, li) => {
+    for (const x of lane) {
+      for (let c = x.start; c < x.start + x.span; c++) {
+        top[c] = Math.max(top[c], li + 1)
+        if (li >= rows) hidden[c]++
+        if (li >= mobileRows) mobileMore[c]++
+      }
+      bars.push({
+        event: x.event,
+        start: x.start,
+        span: x.span,
+        row: li,
+        cont: x.event.startDate < week[0],
+        goes: x.event.endDate > week[week.length - 1],
+        mobile: li < mobileRows,
+        visible: li < rows,
+      })
+    }
+  })
+  const locs = []
+  const dots = week.map(() => 0)
+  week.forEach((d, c) => {
+    onDay(locations, d).forEach((l, i) => {
+      const row = Math.min(top[c], rows) + i
+      dots[c]++
+      if (row < rows) locs.push({ loc: l, col: c, row })
+      else hidden[c]++
+    })
+  })
+  return { bars: bars.filter((b) => b.visible || b.mobile), locs, more: hidden, mobileMore, dots }
+}
+
+/** En händelse som .ics-fil (heldag), för Lägg till i Outlook (v1.44.4). Inget skickas och inget sparas. */
+export function eventIcs(e, now = new Date(), host = 'puls') {
+  const esc = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+  const date = (s) => s.replaceAll('-', '')
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
+  const desc = [e.description, e.url].filter(Boolean).join('\n\n')
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//PULS//Kalender//SV',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:puls-handelse-${e.id}@${host}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${date(e.startDate)}`,
+    `DTEND;VALUE=DATE:${date(addDays(e.endDate, 1))}`,
+    `SUMMARY:${esc(e.title)}`,
+    e.place ? `LOCATION:${esc(e.place)}` : null,
+    desc ? `DESCRIPTION:${esc(desc)}` : null,
+    e.url ? `URL:${String(e.url).replace(/[\r\n]/g, '')}` : null,
+    'TRANSP:TRANSPARENT',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].filter(Boolean)
+  return lines.map(fold).join('\r\n') + '\r\n'
+}
+
+// Rader längre än 75 byte delas enligt RFC 5545, utan att dela ett tecken.
+function fold(line) {
+  const enc = new TextEncoder()
+  if (enc.encode(line).length <= 75) return line
+  const out = []
+  let cur = ''
+  for (const ch of line) {
+    const limit = out.length ? 74 : 75
+    if (enc.encode(cur + ch).length > limit) {
+      out.push(cur)
+      cur = ''
+    }
+    cur += ch
+  }
+  out.push(cur)
+  return out.join('\r\n ')
+}
+
+/** Ett filnamn utan tecken som inte får finnas i filnamn. */
+export const icsFileName = (title) => `${String(title || 'Händelse').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 80) || 'Händelse'}.ics`
+
 /** Kommande och pågående annan ort för en person, från och med today. */
 export const upcomingFor = (locations, resourceId, today) =>
   (locations ?? []).filter((l) => l.resourceId === resourceId && l.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))
