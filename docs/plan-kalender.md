@@ -91,6 +91,10 @@ Håll ner musknappen på en dag, dra och släpp, så öppnas Lägg till med Frå
 
 Skisserna finns i projektets filer under `kalender/skisser-v1.44.4/`. Månaden lägger händelser som staplar per vecka (`monthWeekLayout` i `utils/calendar.js`), annan ort fyller resten av de tre raderna och det som inte får plats blir "+N till", som öppnar `components/CalendarDayPopover.vue`. Med Visa frånvaro får brickan en egen rad. I mobilen blir annan ort prickar och ett tryck på en dag öppnar dagen underifrån. Lägg till i Outlook bygger en .ics-fil i webbläsaren (`eventIcs`) av det som redan visas: ingen ny endpoint, inget sparas och filen uppdateras inte om händelsen ändras. Bara händelser, inte annan ort.
 
+## Raden väljer typ i veckan (v1.44.6)
+
+I veckan markeras bara cellen under muspekaren. Raden Händelser öppnar Lägg till med Händelse för gruppen, raden Annan ort med Annan ort (om man får lägga in den typen, annars den andra). Dra över flera dagar markerar bara i raden där man började. Dagens rubrik markeras med en linje i stället för fylld bakgrund, så att den inte ser ut som ett val. Månaden har inga rader per typ och fungerar som förut.
+
 ## Beslut (28 dec)
 
 1. En egen ruta Kalender på Översikt, direkt under Frånvaro.

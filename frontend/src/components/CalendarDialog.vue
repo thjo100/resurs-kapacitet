@@ -20,6 +20,8 @@ const props = defineProps({
   date: { type: String, default: '' },
   // Förvald sista dag när man har dragit över flera dagar (v1.44.4).
   endDate: { type: String, default: '' },
+  // Förvald typ för en ny post, från raden man klickade på i veckan (v1.44.6): 'event' eller 'location'.
+  kind: { type: String, default: '' },
 })
 const emit = defineEmits(['close', 'saved'])
 
@@ -31,7 +33,7 @@ const kinds = computed(() => KINDS.filter((k) => (k.id === 'location' ? canLocat
 const editing = ref(!props.item)
 const start = props.item?.startDate ?? (props.date || props.data.today)
 const form = reactive({
-  kind: props.item?.kind ?? kinds.value[0]?.id ?? 'location',
+  kind: props.item?.kind ?? (kinds.value.find((k) => k.id === props.kind) ?? kinds.value[0])?.id ?? 'location',
   resourceId: props.item?.resourceId ?? (people.value.find((p) => p.self) ?? people.value[0])?.id ?? null,
   place: props.item?.place ?? '',
   startDate: start,

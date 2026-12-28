@@ -13,25 +13,36 @@ const props = defineProps({
   today: { type: String, default: '' },
   // Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3).
   canAdd: { type: Boolean, default: false },
+  // Vilka typer man får lägga till (v1.44.6). En rad vars typ man inte får lägga till går inte att klicka på.
+  kinds: { type: Array, default: () => ['event', 'location'] },
   // Visa frånvaro (v1.44.3): Map dag → { count, present, low }, eller null när det är av.
   absences: { type: Object, default: null },
   absenceText: { type: Function, default: (c) => `${c.count} borta` },
 })
 const emit = defineEmits(['open', 'add', 'absence'])
-// Dra över flera dagar (v1.44.4): add skickas då med första och sista dagen.
-const drag = useDayDrag((from, to) => emit('add', from, to))
+// Bara cellen man pekar på markeras, och raden avgör vad Lägg till öppnar med (v1.44.6): raden Händelser ger
+// Händelse för gruppen, raden Annan ort ger Annan ort. Dagens rubrik och frånvaroraden har ingen typ.
+const ROW_KIND = { event: 'event', location: 'location' }
+// Dra över flera dagar (v1.44.4) håller sig till raden där man började.
+let dragRow = null
+const drag = useDayDrag((from, to) => emit('add', from, to, ROW_KIND[dragRow] ?? ''))
 const sel = drag.sel
-const addOn = (d) => props.canAdd && drag.clickOk() && emit('add', d)
-// Hela dagens kolumn markeras när musen är över någon del av den, och under en dragning hela intervallet.
-const hover = ref(null)
-const enter = (d) => {
-  if (!props.canAdd) return
-  hover.value = d
+// Raden går att klicka på om man får lägga till något alls, och för typrader bara om man får lägga till den typen.
+const rowOk = (row) => props.canAdd && (!ROW_KIND[row] || props.kinds.includes(ROW_KIND[row]))
+const addOn = (d, row) => rowOk(row) && drag.clickOk() && emit('add', d, '', ROW_KIND[row] ?? '')
+const hover = ref(null) // { day, row }
+const enter = (d, row) => {
+  if (!rowOk(row)) return
+  hover.value = { day: d, row }
   drag.over(d)
 }
 const leave = () => (hover.value = null)
-const down = (e, d) => props.canAdd && drag.down(e, d)
-const hi = (d) => (sel.value ? inRange(sel.value, d) : hover.value === d)
+const down = (e, d, row) => {
+  if (!rowOk(row)) return
+  dragRow = row
+  drag.down(e, d)
+}
+const hi = (d, row) => (sel.value ? dragRow === row && inRange(sel.value, d) : hover.value?.day === d && hover.value?.row === row)
 
 const lanes = computed(() => eventLanes(props.days, props.events))
 const eventRows = computed(() => Math.max(1, lanes.value.length))
@@ -50,20 +61,20 @@ const absOf = (d) => props.absences?.get(d) ?? null
       v-for="(d, i) in days"
       :key="d"
       class="h"
-      :class="{ today: d === today, off: perDay[i].off, add: canAdd, hov: hi(d) }"
+      :class="{ today: d === today, off: perDay[i].off, add: canAdd, hov: hi(d, 'head') }"
       role="columnheader"
-      @mouseenter="enter(d)"
+      @mouseenter="enter(d, 'head')"
       @mouseleave="leave"
-      @pointerdown="down($event, d)"
+      @pointerdown="down($event, d, 'head')"
       :style="{ gridColumn: i + 2, gridRow: 1 }"
-      @click="addOn(d)"
+      @click="addOn(d, 'head')"
     >
-      <button v-if="canAdd" type="button" class="dl" :title="`Lägg till ${dayLabel(d)}`" @click.stop="addOn(d)">{{ dayLabel(d) }}</button
+      <button v-if="canAdd" type="button" class="dl" :title="`Lägg till ${dayLabel(d)}`" @click.stop="addOn(d, 'head')">{{ dayLabel(d) }}</button
       ><template v-else>{{ dayLabel(d) }}</template><span v-if="perDay[i].off" class="offname">{{ perDay[i].off }}</span>
     </div>
 
     <div class="rl" :style="{ gridRow: `2 / span ${eventRows}`, gridColumn: 1 }"><span class="dot ev" aria-hidden="true" />Händelser</div>
-    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off, add: canAdd, hov: hi(d) }" @click="addOn(d)" @pointerdown="down($event, d)" @mouseenter="enter(d)" @mouseleave="leave" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
+    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off, add: rowOk('event'), hov: hi(d, 'event') }" @click="addOn(d, 'event')" @pointerdown="down($event, d, 'event')" @mouseenter="enter(d, 'event')" @mouseleave="leave" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
     <template v-for="(lane, li) in lanes" :key="`lane-${li}`">
       <button
         v-for="x in lane"
@@ -79,7 +90,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
     </template>
 
     <div class="rl" :style="{ gridRow: eventRows + 2, gridColumn: 1 }"><span class="dot loc" aria-hidden="true" />Annan ort / tjänsteresa</div>
-    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hi(x.day) }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }" @click="addOn(x.day)" @pointerdown="down($event, x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off, add: rowOk('location'), hov: hi(x.day, 'location') }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }" @click="addOn(x.day, 'location')" @pointerdown="down($event, x.day, 'location')" @mouseenter="enter(x.day, 'location')" @mouseleave="leave">
       <button v-for="l in x.locations" :key="l.id" type="button" class="loc-b" @click.stop="emit('open', { kind: 'location', ...l })">
         <b>{{ l.resourceName }}</b> · {{ l.place }}
       </button>
@@ -87,7 +98,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
 
     <template v-if="absences">
       <div class="rl" :style="{ gridRow: eventRows + 3, gridColumn: 1 }"><span class="dot abs" aria-hidden="true" />Frånvaro</div>
-      <div v-for="(x, i) in perDay" :key="`abs-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hi(x.day) }" :style="{ gridColumn: i + 2, gridRow: eventRows + 3 }" @click="addOn(x.day)" @pointerdown="down($event, x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+      <div v-for="(x, i) in perDay" :key="`abs-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hi(x.day, 'absence') }" :style="{ gridColumn: i + 2, gridRow: eventRows + 3 }" @click="addOn(x.day, 'absence')" @pointerdown="down($event, x.day, 'absence')" @mouseenter="enter(x.day, 'absence')" @mouseleave="leave">
         <button v-if="absOf(x.day)?.count" type="button" class="abs-b" :class="{ low: absOf(x.day).low }" :title="`Öppna Frånvaro för ${dayLabel(x.day).toLowerCase()}`" @click.stop="emit('absence', x.day)">
           {{ absenceText(absOf(x.day)) }}
         </button>
@@ -162,7 +173,7 @@ const absOf = (d) => props.absences?.get(d) ?? null
 .dl:hover {
   text-decoration: underline;
 }
-.h.hov:not(.today) {
+.h.hov {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -170,8 +181,8 @@ const absOf = (d) => props.absences?.get(d) ?? null
   border-left: 0;
 }
 .h.today {
-  background: var(--accent);
-  color: var(--on-accent);
+  color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 .offname {
   font-weight: 400;

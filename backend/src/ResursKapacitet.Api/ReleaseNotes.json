@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.44.6",
+    "date": "2026-12-28",
+    "title": "Raden i veckan väljer typ",
+    "items": [
+      { "type": "improved", "text": "I veckan i Kalender och på Översikt markeras bara cellen du pekar på. Klick på raden Händelser öppnar Lägg till med Händelse för gruppen vald, och raden Annan ort med Annan ort vald. Dra över flera dagar håller sig till raden." }
+    ]
+  },
+  {
     "version": "1.44.4",
     "date": "2026-12-28",
     "title": "Staplar, +N till och Lägg till i Outlook i kalendern",
