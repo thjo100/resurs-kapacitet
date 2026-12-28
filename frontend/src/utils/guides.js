@@ -157,7 +157,7 @@ export const GUIDES = [
       {
         title: 'Prioritera backloggen och tilldela',
         who: ['planerare'],
-        text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela. Resurserna sorteras på Bäst matchning, med ledig tid och varför: kompetens, fokusområde och önskemål.',
+        text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela. Resurserna sorteras på Bäst matchning, med ledig tid och varför: kompetens, fokusområde och önskemål. Knapparna Inget fördelat, Delvis fördelat, Fördelat och Överfördelat filtrerar listorna.',
         link: { to: '/backlogg', label: 'Öppna Backlogg' },
       },
       {
@@ -208,7 +208,7 @@ export const GUIDES = [
       {
         title: 'Annan ort, tjänsteresor och händelser',
         who: ['sjalv', 'chef', 'planerare'],
-        text: 'Under Kalender lägger du in annan ort, tjänsteresor och händelser för gruppen, som en konferens. Klicka på en dag, eller dra över flera, för att lägga till något just då. Lägg till i Outlook på en händelse lägger in den i din egen kalender. Visa frånvaro visar hur många som är borta varje vardag.',
+        text: 'Under Kalender lägger du in annan ort, tjänsteresor och händelser för gruppen. Klicka på en dag, eller dra över flera. I veckan avgör raden om det blir Händelse eller Annan ort. Lägg till i Outlook lägger in en händelse i din kalender. Visa frånvaro visar hur många som är borta.',
         link: { to: '/kalender', label: 'Öppna Kalender' },
       },
       {
@@ -250,7 +250,7 @@ export const GUIDES = [
       {
         title: 'Bläddra i kompetensmatrisen',
         who: ['alla'],
-        text: 'Välj Karta eller Lista och sök på ett område. Klicka på en ruta för att se beskrivning, förväntad nivå, kompetenserna som hör dit och kommande kurser. Linsen Behov och täckning visar var funktionen är sårbar.',
+        text: 'Välj Karta eller Lista och sök på ett område. Anpassa bredvid zoomen visar hela kartans bredd. Klicka på en ruta för att se beskrivning, förväntad nivå, kompetenserna som hör dit och kommande kurser. Linsen Behov och täckning visar var funktionen är sårbar.',
         link: { to: '/kompetensmatris', label: 'Öppna Kompetensmatris' },
       },
       {
