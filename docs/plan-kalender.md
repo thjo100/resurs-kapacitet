@@ -1,6 +1,6 @@
 # Plan: gemensam kalender för annan ort och händelser
 
-Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"). Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
+Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
 
 ## Önskemålet
 
