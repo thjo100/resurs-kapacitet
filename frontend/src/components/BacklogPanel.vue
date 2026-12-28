@@ -2,10 +2,11 @@
 // Backlogg: prioritera med drag-n-drop och dra uppdrag till resurser i planeringen.
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { store, canEdit, reorderBacklog, assignmentRemaining, toastError, toast } from '../store.js'
+import { store, canEdit, reorderBacklog, assignmentRemaining, assignmentAllocatedTotal, toastError, toast } from '../store.js'
 import { vSortableList } from '../utils/dnd.js'
 import { fmt, STATUS } from '../utils/format.js'
 import { sum } from '../utils/calc.js'
+import { ALLOCATION_STATES, allocationState, countByState } from '../utils/allocation.js'
 import BacklogCard from './BacklogCard.vue'
 import Expander from './Expander.vue'
 import Icon from './Icon.vue'
@@ -35,7 +36,6 @@ const match = (a) =>
 const backlog = computed(() =>
   (store.planning?.assignments ?? []).filter((a) => a.status === 'Backlogg').sort((x, y) => x.priority - y.priority),
 )
-const visibleBacklog = computed(() => backlog.value.filter(match))
 // Filter för övriga uppdrag: välj vilka statusar som visas (Pausad ska gå att hitta) och om fullt fördelade ska med.
 const otherStatuses = ['Planerad', 'Pagaende', 'Pausad', 'Klar']
 const shownStatuses = ref(new Set(['Planerad', 'Pagaende', 'Pausad']))
@@ -45,12 +45,28 @@ function toggleStatus(st) {
   s.has(st) ? s.delete(st) : s.add(st)
   shownStatuses.value = s
 }
-const other = computed(() =>
+// Filtrera på fördelning (v1.44.7): inget, delvis, fullt eller överfördelat. Gäller både backloggen och
+// övriga uppdrag. Siffrorna räknas på det som matchar sökning, applikation och statusar, så att de
+// stämmer med det man ser. Med ett val ersätter filtret "Visa även fullt fördelade".
+const allocFilter = ref('')
+const stateOf = (a) => allocationState(a.estimatedHours, assignmentAllocatedTotal(a))
+const byAlloc = (a) => !allocFilter.value || stateOf(a) === allocFilter.value
+const matchedBacklog = computed(() => backlog.value.filter(match))
+const matchedOther = computed(() =>
   (store.planning?.assignments ?? [])
     .filter((a) => a.status !== 'Backlogg' && shownStatuses.value.has(a.status))
-    .filter((a) => showFull.value || a.status === 'Klar' || assignmentRemaining(a) > 0)
     .filter(match)
     .sort((x, y) => x.priority - y.priority),
+)
+const allocCounts = computed(() => countByState([...matchedBacklog.value, ...matchedOther.value].map(stateOf)))
+const allocTotal = computed(() => matchedBacklog.value.length + matchedOther.value.length)
+const allocLabel = computed(() => ALLOCATION_STATES.find((s) => s.key === allocFilter.value)?.label.toLowerCase())
+const visibleBacklog = computed(() => matchedBacklog.value.filter(byAlloc))
+const filtered = computed(() => !!(q.value || appId.value || allocFilter.value))
+const other = computed(() =>
+  allocFilter.value
+    ? matchedOther.value.filter(byAlloc)
+    : matchedOther.value.filter((a) => showFull.value || a.status === 'Klar' || assignmentRemaining(a) > 0),
 )
 const backlogHours = computed(() => sum(backlog.value.map((a) => Math.max(0, assignmentRemaining(a)))))
 
@@ -89,19 +105,40 @@ async function onReorder(visibleIds) {
       <option v-for="a in appOptions" :key="a.id" :value="a.id">{{ a.name }}</option>
     </select>
 
+    <div v-if="allocTotal || allocFilter" class="filters alloc" role="group" aria-label="Filtrera på fördelning">
+      <button class="fchip" :class="{ on: !allocFilter }" :aria-pressed="!allocFilter" @click="allocFilter = ''">
+        Alla <span class="n">{{ allocTotal }}</span>
+      </button>
+      <button
+        v-for="s in ALLOCATION_STATES"
+        :key="s.key"
+        class="fchip"
+        :class="{ on: allocFilter === s.key, zero: !allocCounts[s.key] }"
+        :aria-pressed="allocFilter === s.key"
+        @click="allocFilter = allocFilter === s.key ? '' : s.key"
+      >
+        {{ s.label }} <span class="n">{{ allocCounts[s.key] }}</span>
+      </button>
+    </div>
+
     <p v-if="canEdit && backlog.length" class="hint faint xs">
       Dra i <Icon name="grip" :size="12" /> för att prioritera, eller släpp på en resurs för att tilldela.
     </p>
 
-    <div v-if="!visibleBacklog.length" class="empty small">
+    <p v-if="!visibleBacklog.length && allocFilter && backlog.length" class="faint small" style="padding: 4px 2px">
+      Inga uppdrag i backloggen är {{ allocLabel }}{{ q || appId ? ' med den sökningen' : '' }}.
+    </p>
+    <div v-else-if="!visibleBacklog.length" class="empty small">
       <Icon name="inbox" :size="32" class="icon" />
-      <strong>{{ appId && !q ? 'Inga uppdrag i backloggen' : q || appId ? 'Inga träffar' : 'Backloggen är tom' }}</strong>
+      <strong>{{ appId && !q && !allocFilter ? 'Inga uppdrag i backloggen' : filtered ? 'Inga träffar' : 'Backloggen är tom' }}</strong>
       <span>{{
-        appId && !q
+        appId && !q && !allocFilter
           ? `Inga uppdrag i backloggen är kopplade till ${appName ?? 'applikationen'}.`
-          : q || appId
-            ? 'Prova ett annat sökord eller en annan applikation.'
-            : 'Alla uppdrag är tilldelade. Skapa ett nytt med “Nytt”.'
+          : allocFilter && !q && !appId
+            ? `Inga uppdrag i backloggen är ${allocLabel}.`
+            : filtered
+              ? 'Prova ett annat sökord, en annan applikation eller Alla.'
+              : 'Alla uppdrag är tilldelade. Skapa ett nytt med “Nytt”.'
       }}</span>
     </div>
     <div
@@ -136,7 +173,7 @@ async function onReorder(visibleIds) {
         >
           {{ STATUS[st] }}
         </button>
-        <label class="checkbox xs"><input v-model="showFull" type="checkbox" /> Visa även fullt fördelade</label>
+        <label v-if="!allocFilter" class="checkbox xs"><input v-model="showFull" type="checkbox" /> Visa även fullt fördelade</label>
       </div>
       <div v-if="other.length" v-sortable-list="{ sort: false, disabled: !canEdit }" class="list">
         <BacklogCard
@@ -149,7 +186,11 @@ async function onReorder(visibleIds) {
         />
       </div>
       <p v-else class="faint small" style="padding: 4px 2px 8px">
-        Inga uppdrag matchar filtret. Slå på fler statusar eller “Visa även fullt fördelade”.
+        {{
+          allocFilter
+            ? `Inga övriga uppdrag är ${allocLabel}. Slå på fler statusar eller välj Alla.`
+            : 'Inga uppdrag matchar filtret. Slå på fler statusar eller “Visa även fullt fördelade”.'
+        }}
       </p>
     </Expander>
   </section>
@@ -176,6 +217,17 @@ async function onReorder(visibleIds) {
 }
 .fchip:hover {
   background: var(--surface-2);
+}
+.fchip .n {
+  font-weight: 500;
+  opacity: 0.75;
+  margin-left: 2px;
+}
+.fchip.zero:not(.on) {
+  opacity: 0.6;
+}
+.filters.alloc {
+  padding: 4px 0 0;
 }
 .fchip.on {
   background: var(--accent-soft);

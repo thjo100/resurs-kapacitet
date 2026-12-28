@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.44.7",
+    "date": "2026-12-28",
+    "title": "Filtrera backloggen på fördelning",
+    "items": [
+      { "type": "improved", "text": "Backlogg kan filtreras på Inget fördelat, Delvis fördelat, Fördelat och Överfördelat, med antalet på varje knapp. Filtret gäller både backloggen och övriga uppdrag och fungerar ihop med sökfältet, applikationerna och statusarna." }
+    ]
+  },
+  {
     "version": "1.44.4",
     "date": "2026-12-28",
     "title": "Staplar, +N till och Lägg till i Outlook i kalendern",
