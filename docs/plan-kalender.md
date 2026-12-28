@@ -1,6 +1,6 @@
 # Plan: gemensam kalender för annan ort, tjänsteresor och händelser
 
-Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
+Status 2026-12-28: **förslag, inget är byggt.** Ändrat samma dag: deltagare och Jag är med är borttagna (Thomas: "overkill"), och dialogen förklarar inte längre att man är i tjänst, eftersom det är underförstått. Valet heter Annan ort / tjänsteresa, och tjänsteresor läggs in som samma sorts post. Valet Visa för är borttaget: händelser visas alltid för alla inloggade. Skisserna finns i projektets filer under `kalender/skisser/` (PNG `1-…` till `5-…`, källan i `kalender.html`). Alla namn och händelser i skisserna är påhittade.
 
 ## Önskemålet
 
@@ -11,8 +11,8 @@ Thomas 28 dec: I dag skriver vi i en gemensam kalender (utanför appen) när en 
 | | Annan ort / tjänsteresa | Händelse för gruppen |
 |---|---|---|
 | Exempel | Oskar jobbar från Göteborg mån–tis, Lena på tjänsteresa till kund i Luleå | DevDagarna, releasedag, teamdag, sista dag för tidrapport |
-| Gäller | En person | Gruppen, eventuellt vissa team |
-| Fält | Person, ort, från, till och med, kommentar (frivillig, högst 200 tecken) | Rubrik, från, till och med, plats eller länk, beskrivning (frivillig), visa för |
+| Gäller | En person | Alla |
+| Fält | Person, ort, från, till och med, kommentar (frivillig, högst 200 tecken) | Rubrik, från, till och med, plats eller länk, beskrivning (frivillig) |
 | Upprepning | Varje vecka samma veckodagar till ett slutdatum | Nej |
 | Kapacitet | Påverkar inte (personen är i tjänst) | Påverkar inte |
 
@@ -38,9 +38,9 @@ Thomas reagerade 28 dec på att två rutor om frånvaro blev "tårta på tårta"
 | 4 | En händelse öppnad |
 | 5 | Mobil: veckan som lista per dag, och raden på personsidan |
 
-- **Översikt:** rutan `kalender` läggs i `OVERVIEW_SECTIONS` direkt efter `franvaro-idag`. Den visar den här veckan med pilar bakåt och framåt. Teamvalet på Översikt filtrerar annan ort på personens team och händelser på Visa för. Går att dölja och flytta som andra rutor.
+- **Översikt:** rutan `kalender` läggs i `OVERVIEW_SECTIONS` direkt efter `franvaro-idag`. Den visar den här veckan med pilar bakåt och framåt. Teamvalet på Översikt filtrerar annan ort på personens team. Händelser visas alltid. Går att dölja och flytta som andra rutor.
 - **Sidan Kalender** (`/kalender`), nytt menyval under Frånvaro. Helgdagar och avvikande arbetsdagar visas från arbetskalendern (`WorkCalendar`, `utils/holidays.js`).
-- **Teamsidan:** Kalender blir en ruta som teamledaren kan lägga till i upplägget (`TeamLayout`), med teamets annan ort och händelser för teamet eller alla.
+- **Teamsidan:** Kalender blir en ruta som teamledaren kan lägga till i upplägget (`TeamLayout`), med teamets annan ort och alla händelser.
 - **Personsidan:** en rad om kommande annan ort, t.ex. "Jobbar från Göteborg mån–tis varje vecka till 31 mars".
 - **Mobil:** veckan blir en lista per dag.
 
@@ -51,7 +51,7 @@ Thomas reagerade 28 dec på att två rutor om frånvaro blev "tårta på tårta"
 - **Händelse, lägga till:** konton med grundrollen Teammedlem eller högre. Läsare kan bara läsa.
 - **Händelse, ändra och ta bort:** den som skapade händelsen, planerare och admin.
 - Deltagare och Jag är med finns inte (beslut 28 dec). Vill man berätta att man åker skriver man det i beskrivningen eller i teamets egna kanaler.
-- **Visa för** styr bara var en händelse dyker upp (Översikt och teamsidan). Händelser är inte hemliga, så alla inloggade ser alla på sidan Kalender. Det håller regeln enkel. Behövs dolda händelser senare får de en egen regel i `ChangeLogAccess`.
+- Händelser visas alltid för alla inloggade (beslut 28 dec). Det finns inget val för vilka team som ser dem.
 - Ingen adress sparas, bara ort. Kommentaren är ren text och visas som text.
 
 ## Loggning och gallring
@@ -64,11 +64,11 @@ Thomas reagerade 28 dec på att två rutor om frånvaro blev "tårta på tårta"
 Nya tabeller, bara tillägg (bakåtkompatibelt). Migreringen `Kalender`.
 
 - `WorkLocations`: Id, ResourceId, Place, StartDate, EndDate, RepeatWeekly (bool), RepeatUntil (datum, null utan upprepning), Comment, CreatedByUserId, CreatedAt.
-- `CalendarEvents`: Id, Title, StartDate, EndDate, Place, Url, Description (ren text), TeamIds (tomt = alla), CreatedByUserId, CreatedAt.
+- `CalendarEvents`: Id, Title, StartDate, EndDate, Place, Url, Description (ren text), CreatedByUserId, CreatedAt.
 
 | Anrop | Vem | Vad |
 |---|---|---|
-| `GET /api/calendar?from=&to=&team=` | inloggad | Händelser och annan ort i perioden, högst 93 dagar per anrop. Upprepningar räknas ut till dagar på servern |
+| `GET /api/calendar?from=&to=&team=` (team filtrerar bara annan ort) | inloggad | Händelser och annan ort i perioden, högst 93 dagar per anrop. Upprepningar räknas ut till dagar på servern |
 | `POST/PUT/DELETE /api/calendar/locations[/{id}]` | se Behörigheter | Annan ort |
 | `POST/PUT/DELETE /api/calendar/events[/{id}]` | se Behörigheter | Händelse |
 
