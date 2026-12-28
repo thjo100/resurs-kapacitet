@@ -1,7 +1,7 @@
 <script setup>
 // Kalendern (v1.43): en vecka med en rad för händelser och en för annan ort / tjänsteresa. Används på Översikt och
 // på sidan Kalender. I mobilen blir veckan en lista per dag.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { dayLabel, eventLanes, onDay } from '../utils/calendar.js'
 import { offDayName } from '../utils/holidays.js'
 
@@ -10,7 +10,14 @@ const props = defineProps({
   events: { type: Array, default: () => [] },
   locations: { type: Array, default: () => [] },
   today: { type: String, default: '' },
+  // Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3).
+  canAdd: { type: Boolean, default: false },
 })
+const addOn = (d) => props.canAdd && emit('add', d)
+// Hela dagens kolumn markeras när musen är över någon del av den.
+const hover = ref(null)
+const enter = (d) => props.canAdd && (hover.value = d)
+const leave = () => (hover.value = null)
 const emit = defineEmits(['open', 'add'])
 
 const lanes = computed(() => eventLanes(props.days, props.events))
@@ -29,15 +36,19 @@ const empty = computed(() => !props.events.length && !props.locations.length)
       v-for="(d, i) in days"
       :key="d"
       class="h"
-      :class="{ today: d === today, off: perDay[i].off }"
+      :class="{ today: d === today, off: perDay[i].off, add: canAdd, hov: hover === d }"
       role="columnheader"
+      @mouseenter="enter(d)"
+      @mouseleave="leave"
       :style="{ gridColumn: i + 2, gridRow: 1 }"
+      @click="addOn(d)"
     >
-      {{ dayLabel(d) }}<span v-if="perDay[i].off" class="offname">{{ perDay[i].off }}</span>
+      <button v-if="canAdd" type="button" class="dl" :title="`Lägg till ${dayLabel(d)}`" @click.stop="addOn(d)">{{ dayLabel(d) }}</button
+      ><template v-else>{{ dayLabel(d) }}</template><span v-if="perDay[i].off" class="offname">{{ perDay[i].off }}</span>
     </div>
 
     <div class="rl" :style="{ gridRow: `2 / span ${eventRows}`, gridColumn: 1 }"><span class="dot ev" aria-hidden="true" />Händelser</div>
-    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off }" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
+    <div v-for="(d, i) in days" :key="`bg-${d}`" class="bg" :class="{ off: perDay[i].off, add: canAdd, hov: hover === d }" @click="addOn(d)" @mouseenter="enter(d)" @mouseleave="leave" :style="{ gridColumn: i + 2, gridRow: `2 / span ${eventRows}` }" />
     <template v-for="(lane, li) in lanes" :key="`lane-${li}`">
       <button
         v-for="x in lane"
@@ -46,15 +57,15 @@ const empty = computed(() => !props.events.length && !props.locations.length)
         class="ev-b"
         :style="{ gridColumn: `${x.start + 2} / span ${x.span}`, gridRow: li + 2 }"
         :title="x.event.place ? `${x.event.title} · ${x.event.place}` : x.event.title"
-        @click="emit('open', { kind: 'event', ...x.event })"
+        @click.stop="emit('open', { kind: 'event', ...x.event })"
       >
         {{ x.event.title }}<span v-if="x.event.place && x.span > 1" class="pl"> · {{ x.event.place }}</span>
       </button>
     </template>
 
     <div class="rl" :style="{ gridRow: eventRows + 2, gridColumn: 1 }"><span class="dot loc" aria-hidden="true" />Annan ort / tjänsteresa</div>
-    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }">
-      <button v-for="l in x.locations" :key="l.id" type="button" class="loc-b" @click="emit('open', { kind: 'location', ...l })">
+    <div v-for="(x, i) in perDay" :key="`loc-${x.day}`" class="cell" :class="{ off: x.off, add: canAdd, hov: hover === x.day }" :style="{ gridColumn: i + 2, gridRow: eventRows + 2 }" @click="addOn(x.day)" @mouseenter="enter(x.day)" @mouseleave="leave">
+      <button v-for="l in x.locations" :key="l.id" type="button" class="loc-b" @click.stop="emit('open', { kind: 'location', ...l })">
         <b>{{ l.resourceName }}</b> · {{ l.place }}
       </button>
     </div>
@@ -62,15 +73,15 @@ const empty = computed(() => !props.events.length && !props.locations.length)
 
   <!-- Mobil: en lista per dag. -->
   <ul class="mlist">
-    <li v-for="x in perDay" :key="`m-${x.day}`" :class="{ today: x.day === today }">
+    <li v-for="x in perDay" :key="`m-${x.day}`" :class="{ today: x.day === today, add: canAdd }" @click="addOn(x.day)">
       <div class="md">
         <b>{{ dayLabel(x.day).split(' ')[0] }}</b>
         <span class="faint small">{{ dayLabel(x.day).split(' ').slice(1).join(' ') }}</span>
       </div>
       <div class="mi">
         <span v-if="x.off" class="faint small">{{ x.off }}</span>
-        <button v-for="e in x.events" :key="`e${e.id}`" type="button" class="ev-chip" @click="emit('open', { kind: 'event', ...e })">{{ e.title }}</button>
-        <button v-for="l in x.locations" :key="`l${l.id}`" type="button" class="loc-b" @click="emit('open', { kind: 'location', ...l })">
+        <button v-for="e in x.events" :key="`e${e.id}`" type="button" class="ev-chip" @click.stop="emit('open', { kind: 'event', ...e })">{{ e.title }}</button>
+        <button v-for="l in x.locations" :key="`l${l.id}`" type="button" class="loc-b" @click.stop="emit('open', { kind: 'location', ...l })">
           <b>{{ l.resourceName }}</b> · {{ l.place }}
         </button>
         <span v-if="!x.off && !x.events.length && !x.locations.length" class="faint small">–</span>
@@ -98,6 +109,32 @@ const empty = computed(() => !props.events.length && !props.locations.length)
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+}
+.add {
+  cursor: pointer;
+}
+.week .bg.hov,
+.week .cell.hov,
+.week .cell.add:focus-within,
+.mlist li.add:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dl {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dl:hover {
+  text-decoration: underline;
+}
+.h.hov:not(.today) {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .h.corner {
   border-left: 0;

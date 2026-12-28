@@ -82,7 +82,7 @@ const add = (date = '') => (dialog.value = { item: null, date })
     <div class="page-head">
       <div>
         <h1>Kalender</h1>
-        <p class="sub">Annan ort, tjänsteresor och händelser för gruppen</p>
+        <p class="sub">Annan ort, tjänsteresor och händelser för gruppen. Frånvaro läggs in under <RouterLink to="/franvaro">Frånvaro</RouterLink>.</p>
       </div>
       <span class="spacer" />
       <div class="segmented" role="group" aria-label="Visa">
@@ -122,18 +122,19 @@ const add = (date = '') => (dialog.value = { item: null, date })
               v-for="(d, i) in wk"
               :key="d"
               class="day"
-              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today }"
+              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today, add: canAdd }"
               role="gridcell"
+              @click="canAdd && add(d)"
             >
               <div class="dn">
-                <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click="add(d)">{{ parseIso(d).getDate() }}</button>
+                <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click.stop="add(d)">{{ parseIso(d).getDate() }}</button>
                 <span v-else class="n">{{ parseIso(d).getDate() }}</span>
                 <span v-if="offDayName(d)" class="faint offn">{{ offDayName(d) }}</span>
               </div>
-              <button v-for="e in onDay(events, d, 'title')" :key="`e${e.id}`" type="button" class="ev-b" :title="e.title" @click="dialog = { item: { kind: 'event', ...e } }">
+              <button v-for="e in onDay(events, d, 'title')" :key="`e${e.id}`" type="button" class="ev-b" :title="e.title" @click.stop="dialog = { item: { kind: 'event', ...e } }">
                 {{ e.title }}
               </button>
-              <button v-for="l in onDay(locations, d)" :key="`l${l.id}`" type="button" class="loc-b" @click="dialog = { item: { kind: 'location', ...l } }">
+              <button v-for="l in onDay(locations, d)" :key="`l${l.id}`" type="button" class="loc-b" @click.stop="dialog = { item: { kind: 'location', ...l } }">
                 <b>{{ l.resourceName }}</b> · {{ l.place }}
               </button>
             </div>
@@ -141,7 +142,7 @@ const add = (date = '') => (dialog.value = { item: null, date })
         </div>
 
         <!-- Vecka -->
-        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" @open="(item) => (dialog = { item })" />
+        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" :can-add="canAdd" @open="(item) => (dialog = { item })" @add="add" />
 
         <!-- Lista -->
         <template v-else>
@@ -228,6 +229,14 @@ const add = (date = '') => (dialog.value = { item: null, date })
 }
 .day.out {
   opacity: 0.55;
+}
+.day.add {
+  cursor: pointer;
+}
+.day.add:hover,
+.day.add:focus-within {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .day.today {
   outline: 2px solid var(--accent);
