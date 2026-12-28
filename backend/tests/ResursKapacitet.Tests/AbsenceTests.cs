@@ -95,11 +95,11 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     public async Task Kort_franvaro_godkanns_direkt_och_teamledaren_far_en_notis()
     {
         await Setup();
-        var a = await Create(await Kalle(), "Kompledig", "2027-02-11", "2027-02-12");
+        var a = await Create(await Kalle(), "Annan frånvaro", "2027-02-11", "2027-02-12");
         Assert.Equal("Godkand", a.GetProperty("status").GetString());
         Assert.True(a.GetProperty("autoApproved").GetBoolean());
         var notices = (await Inbox(await Anna())).GetProperty("notices").EnumerateArray().Select(n => n.GetProperty("text").GetString()!).ToList();
-        Assert.Contains(notices, t => t.Contains("Kalle Anka lade in kompledig 11–12 februari 2027") && t.Contains("godkänd direkt"));
+        Assert.Contains(notices, t => t.Contains("Kalle Anka lade in annan frånvaro 11–12 februari 2027") && t.Contains("godkänd direkt"));
     }
 
     [Fact]

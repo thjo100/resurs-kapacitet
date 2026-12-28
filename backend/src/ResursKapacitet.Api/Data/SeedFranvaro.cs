@@ -192,9 +192,11 @@ public static partial class Seed
         Add("Lisa Berg", "Utbildning / kurs", Monday(t.AddDays(-45)).AddDays(1), Monday(t.AddDays(-45)).AddDays(2), AbsenceStatus.Godkand,
             "Kurs i tillgänglighet", auto: true);
 
-        // Kompledig: kort, så den godkändes direkt. Teamledaren och chefen fick en notis.
-        var komp = Add("Joe Doe", "Kompledig", Weekday(t.AddDays(7)), Weekday(t.AddDays(7)), AbsenceStatus.Godkand, auto: true);
-        Add("Sara Nilsson", "Kompledig", Weekday(t.AddDays(-20)), Weekday(t.AddDays(-20)), AbsenceStatus.Godkand, halfEnd: true, auto: true);
+        // Annan frånvaro, kort: godkändes direkt. Teamledaren och chefen fick en notis.
+        var komp = Add("Joe Doe", "Annan frånvaro", Weekday(t.AddDays(7)), Weekday(t.AddDays(7)), AbsenceStatus.Godkand,
+            "Ledig efter jourvecka", auto: true);
+        Add("Sara Nilsson", "Annan frånvaro", Weekday(t.AddDays(-20)), Weekday(t.AddDays(-20)), AbsenceStatus.Godkand,
+            "Tandläkare", halfEnd: true, auto: true);
 
         // Tjänstledig: teamledaren Sara söker, så det väntar bara på chefen.
         var studier = Weekday(new DateOnly(t.Year, t.Month, 1).AddMonths(3));
@@ -218,7 +220,7 @@ public static partial class Seed
         // Notiser i Att hantera.
         if (komp is not null)
         {
-            var text = $"Joe Doe lade in kompledig {Absences.Period(komp.StartDate, komp.EndDate)} (1 arbetsdag), godkänd direkt.";
+            var text = $"Joe Doe lade in annan frånvaro {Absences.Period(komp.StartDate, komp.EndDate)} (1 arbetsdag), godkänd direkt.";
             Absences.Notify(db, users.GetValueOrDefault("sara")?.Id, komp, text);
             Absences.Notify(db, users.GetValueOrDefault("chef")?.Id, komp, text);
         }

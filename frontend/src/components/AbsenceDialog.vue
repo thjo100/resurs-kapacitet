@@ -19,7 +19,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'replan'])
 
 let kindsCache = null
-const kinds = ref(['Semester', 'Föräldraledig', 'Tjänstledig', 'Utbildning / kurs', 'Kompledig', 'Annan frånvaro'])
+const kinds = ref(['Semester', 'Föräldraledig', 'Tjänstledig', 'Utbildning / kurs', 'Annan frånvaro'])
 const full = ref(null) // hela frånvaron med avstämningar och godkännare
 const preview = ref(null)
 const busy = ref(false)

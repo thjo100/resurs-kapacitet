@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.42.1",
+    "date": "2026-12-28",
+    "title": "Kompledig blir Annan frånvaro",
+    "items": [
+      { "type": "improved", "text": "Frånvarotypen Kompledig är borttagen. Använd Annan frånvaro och skriv gärna en benämning. Kompledighet som redan är inlagd finns kvar som Annan frånvaro med samma datum och godkännande, och har benämningen Kompledig om den saknade benämning." }
+    ]
+  },
+  {
     "version": "1.42.0",
     "date": "2026-12-28",
     "title": "En ruta för frånvaro",
