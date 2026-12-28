@@ -253,6 +253,43 @@ watch(catsEl, (el) => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 
+// ---------- Kartans höjd ----------
+// Kartan fyller fönstret nedanför sig i stället för en fast höjd, så att den
+// bara får egen rullning när trädet inte får plats (v1.44.5).
+const canvasEl = ref(null)
+const canvasTop = ref(0)
+function measureCanvas() {
+  const el = canvasEl.value
+  if (el) canvasTop.value = Math.round(el.getBoundingClientRect().top + window.scrollY)
+}
+// Anpassa: zooma ut så att hela trädets bredd syns, men aldrig över 100 %.
+function fitZoom() {
+  const el = canvasEl.value
+  const cats = catsEl.value
+  if (!el || !cats) return
+  // Kategoriraden är det bredaste i kartan; mät den utan nuvarande zoom.
+  const pad = 2 * parseFloat(getComputedStyle(cats.parentElement).paddingLeft || 0)
+  const natural = cats.getBoundingClientRect().width / zoom.value + pad
+  const fit = Math.floor(Math.min(1, el.clientWidth / natural) * 10) / 10
+  setZoom(fit)
+}
+let pageRo = null
+watch(canvasEl, (el) => {
+  pageRo?.disconnect()
+  if (!el) return
+  measureCanvas()
+  // Det som står ovanför (lins, kursremsa, verktygsrad) kan ändra höjd.
+  if (window.ResizeObserver && el.parentElement) {
+    pageRo = new ResizeObserver(measureCanvas)
+    for (const c of el.parentElement.children) if (c !== el) pageRo.observe(c)
+  }
+})
+onMounted(() => window.addEventListener('resize', measureCanvas))
+onBeforeUnmount(() => {
+  pageRo?.disconnect()
+  window.removeEventListener('resize', measureCanvas)
+})
+
 // ---------- Panel och dialoger ----------
 
 const selectedId = ref(null)
@@ -440,7 +477,7 @@ async function onCodeSaved(m) {
 </script>
 
 <template>
-  <div class="page cm-page">
+  <div class="page cm-page" :class="{ wide: mode === 'karta' }">
     <div class="page-head">
       <div>
         <h1>Kompetensmatris</h1>
@@ -466,7 +503,7 @@ async function onCodeSaved(m) {
       <h3>Kompetensmatrisen gick inte att läsa</h3>
       <p>{{ loadError }}</p>
     </div>
-    <div v-else-if="!model" class="skeleton" style="height: 420px; border-radius: 10px" />
+    <div v-else-if="!model" class="skeleton" style="height: 50dvh; border-radius: 10px" />
 
     <template v-else>
       <div class="toolbar">
@@ -507,6 +544,7 @@ async function onCodeSaved(m) {
             <button type="button" class="btn ghost icon sm" aria-label="Zooma ut" @click="setZoom(zoom - 0.1)">−</button>
             <button type="button" class="btn ghost sm" title="Återställ zoom" @click="setZoom(1)">{{ Math.round(zoom * 100) }}%</button>
             <button type="button" class="btn ghost icon sm" aria-label="Zooma in" @click="setZoom(zoom + 0.1)">+</button>
+            <button type="button" class="btn ghost sm" title="Anpassa trädet till skärmens bredd" @click="fitZoom">Anpassa</button>
           </div>
         </template>
       </div>
@@ -544,7 +582,7 @@ async function onCodeSaved(m) {
       </div>
 
       <template v-else-if="mode === 'karta'">
-        <div class="canvas card">
+        <div ref="canvasEl" class="canvas card" :style="{ '--canvas-top': canvasTop + 'px' }">
           <div class="tree chart" :style="{ zoom }">
             <div ref="rootRow" class="root-row" :class="{ 'has-kids': index.kidsOf(root.id).length || addingTo === root.id }">
               <CompetencyBox :node="root" :depth="0" />
@@ -707,7 +745,7 @@ async function onCodeSaved(m) {
 }
 .search .input {
   padding-left: 28px;
-  width: 220px;
+  width: clamp(12rem, 20vw, 18rem);
 }
 .zoom {
   display: inline-flex;
@@ -755,15 +793,15 @@ async function onCodeSaved(m) {
 /* ---------- Kartan ---------- */
 .canvas {
   overflow: auto;
-  max-height: calc(100vh - 260px);
-  min-height: 360px;
+  /* Ned till fönstrets kant, men aldrig lägre än halva fönstret. */
+  max-height: max(50dvh, calc(100dvh - var(--canvas-top, 0px) - var(--sp-5)));
 }
 .tree.chart {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   min-width: 100%;
-  padding: var(--sp-5) var(--sp-5) 80px;
+  padding: var(--sp-5);
 }
 .root-row {
   position: relative;
