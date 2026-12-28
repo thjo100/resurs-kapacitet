@@ -8,12 +8,14 @@ const chef = { role: 'Teammedlem', extraRoles: ['Funktionschef'], resourceSlug: 
 const admin = { role: 'Admin', extraRoles: [] }
 
 describe('Kom igång', () => {
-  it('har guiderna med unika adresser och kända målgrupper', () => {
-    expect(GUIDES.map((g) => g.slug)).toEqual(['planering', 'kapacitet', 'kompetens', 'medarbetarsamtal', 'info', 'checklistor'])
+  it('har guiderna med unika adresser och kända målgrupper, Börja här först', () => {
+    expect(GUIDES.map((g) => g.slug)).toEqual(['start', 'planering', 'franvaro', 'kompetens', 'medarbetarsamtal', 'info', 'checklistor', 'admin'])
     for (const g of GUIDES) {
       expect(g.steps.length).toBeGreaterThan(3)
       for (const s of g.steps) for (const k of s.who ?? []) expect(AUDIENCES[k], `${g.slug}: ${s.title}`).toBeDefined()
       expect(new Set(g.steps.map((s) => s.title)).size).toBe(g.steps.length)
+      // Korta steg: en ny användare ska kunna läsa guiden snabbt.
+      for (const s of g.steps) expect(s.text.length, `${g.slug}: ${s.title}`).toBeLessThanOrEqual(300)
     }
   })
 
@@ -32,9 +34,13 @@ describe('Kom igång', () => {
     const samtal = findGuide('medarbetarsamtal')
     expect(countFor(samtal, chef)).toBeGreaterThan(countFor(samtal, lasare))
     // Admin ser allt utom steget för funktionschefer (Frånvaro som chef, v1.44).
-    const kap = findGuide('kapacitet').steps
-    expect(countFor(findGuide('kapacitet'), admin)).toBe(kap.filter((s) => s.who?.join() !== 'chef').length)
-    expect(findGuide('finns-inte').slug).toBe('planering')
+    const fr = findGuide('franvaro').steps
+    expect(countFor(findGuide('franvaro'), admin)).toBe(fr.filter((s) => s.who?.join() !== 'chef').length)
+    expect(countFor(findGuide('admin'), admin)).toBe(findGuide('admin').steps.length)
+    // Börja här gäller alla nya användare: inget steg är bara för en viss roll.
+    expect(countFor(findGuide('start'), kalle)).toBe(findGuide('start').steps.length)
+    expect(findGuide('kapacitet').slug).toBe('planering')
+    expect(findGuide('finns-inte').slug).toBe('start')
   })
 
   it('beskriver grundrollen och tilläggsrollerna', () => {

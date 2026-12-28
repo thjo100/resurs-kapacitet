@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.44.2",
+    "date": "2026-12-28",
+    "title": "Kom igång börjar med det viktigaste",
+    "items": [
+      { "type": "improved", "text": "Kom igång börjar med en ny flik, Börja här, med det varje ny användare behöver. Frånvaro och kalender har en egen flik, det admin sätter upp är samlat under Admin, och stegen är kortare." }
+    ]
+  },
+  {
     "version": "1.44.1",
     "date": "2026-12-28",
     "title": "Nyheterna börjar om",
