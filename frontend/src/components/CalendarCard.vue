@@ -19,6 +19,7 @@ const days = computed(() => (start.value ? weekDays(start.value) : []))
 const thisWeek = computed(() => data.value && start.value === monday(data.value.today))
 const locations = computed(() => locationsInTeam(data.value?.locations, props.focus))
 const canAdd = computed(() => !!data.value && (data.value.canAddEvent || data.value.people.length > 0))
+const addKinds = computed(() => [data.value?.canAddEvent && 'event', data.value?.people?.length && 'location'].filter(Boolean))
 
 async function load() {
   const q = start.value ? `?from=${start.value}&to=${addDays(start.value, 6)}` : ''
@@ -52,7 +53,7 @@ const toToday = () => (start.value = monday(data.value.today))
       <button v-if="canAdd" type="button" class="btn primary sm" @click="dialog = { item: null }"><Icon name="plus" :size="14" /> Lägg till</button>
     </header>
     <div v-if="data" class="card-body">
-      <CalendarWeek :days="days" :events="data.events" :locations="locations" :today="data.today" :can-add="canAdd" @open="(item) => (dialog = { item })" @add="(d, e) => (dialog = { item: null, date: d, endDate: e })" />
+      <CalendarWeek :days="days" :events="data.events" :locations="locations" :today="data.today" :can-add="canAdd" :kinds="addKinds" @open="(item) => (dialog = { item })" @add="(d, e, k) => (dialog = { item: null, date: d, endDate: e, kind: k })" />
       <div class="foot">
         <span class="legend">
           <span><span class="dot ev" aria-hidden="true" />Händelse för gruppen</span>
@@ -62,7 +63,7 @@ const toToday = () => (start.value = monday(data.value.today))
         <RouterLink to="/kalender" class="small">Öppna kalendern →</RouterLink>
       </div>
     </div>
-    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || (thisWeek ? data.today : start)" :end-date="dialog.endDate || ''" @close="dialog = null" @saved="load" />
+    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || (thisWeek ? data.today : start)" :end-date="dialog.endDate || ''" :kind="dialog.kind || ''" @close="dialog = null" @saved="load" />
   </section>
 </template>
 

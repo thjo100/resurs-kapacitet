@@ -71,7 +71,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   konferens. Annan ort räknas aldrig som frånvaro och påverkar inte kapaciteten. Chefen, teamledaren, planerare och admin
   kan lägga in annan ort åt andra, och den som skapade en händelse, planerare och admin kan ändra den. Händelser visas
   alltid för alla, teamvalet filtrerar bara annan ort. Bara inloggade ser kalendern, och annan ort raderas 90 dagar efter
-  sista dagen (`Services/Calendar.cs`). Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3), och dra med musen över flera dagar fyller i hela perioden (v1.44.4). I månaden blir händelser över flera dagar staplar, en dag visar högst tre rader och "+N till" öppnar hela dagen, och Lägg till i Outlook laddar ner händelsen som .ics-fil (v1.44.4). *Visa frånvaro*
+  sista dagen (`Services/Calendar.cs`). Klick på en dag öppnar Lägg till med dagen ifylld (v1.44.3), och dra med musen över flera dagar fyller i hela perioden (v1.44.4). I månaden blir händelser över flera dagar staplar, en dag visar högst tre rader och "+N till" öppnar hela dagen, och Lägg till i Outlook laddar ner händelsen som .ics-fil (v1.44.4). I veckan markeras bara cellen man pekar på, och raden avgör om Lägg till öppnar med Händelse eller Annan ort (v1.44.6). *Visa frånvaro*
   (av från början) visar antalet som är borta per vardag, utan namn, räknat ur Frånvaro. Klick på antalet öppnar
   Frånvaro för dagen.
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
@@ -80,7 +80,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Backlogg.** Prioritera genom att dra korten, och dra ett uppdrag till en resurs för att tilldela det. Korten visar
   antal kompetensbehov. *Tilldela* visar resurserna i en tabell som sorteras på *Bäst matchning* mot behoven, *Mest
   ledig tid* eller *Namn*, med ledig tid i perioden och varför (Jobbat med appen, fokusområde, önskemål från
-  kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team.
+  kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team. Knapparna *Inget fördelat*,
+  *Delvis fördelat*, *Fördelat* och *Överfördelat* filtrerar backloggen och övriga uppdrag, med antal på varje (v1.44.7).
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
   kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna (bara för inloggade).
   Den som är inloggad anpassar sin Översikt: välj team (teamledaren ser sitt team från början), vilka rutor som syns och i vilken
@@ -118,6 +119,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 
 - **Kompetensmatrisen** som karta eller lista: områden med prioritet, förväntad nivå, nyckelkompetenser, kopplade
   kompetenser, fokusområden och kurser. Linserna *Behov och täckning* och *Nivåer*. Kod-vyn (F7) ändrar trädet som text.
+  Kartan fyller skärmen, och *Anpassa* zoomar ut så att hela bredden syns (v1.44.5).
 - **Kurser** med *Jag är intresserad*, Teams-länk och kalenderfil.
 - **Min kompetensplan** per planperiod: Nu och Mål 0–5 per nyckelkompetens, förflyttningar med Hur, uppföljningsdatum,
   status och hinder, önskemål, privata anteckningar och export till Excel. En inlämnad plan kan öppnas igen, och

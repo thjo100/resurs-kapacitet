@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.44.7",
+    "date": "2026-12-28",
+    "title": "Filtrera backloggen på fördelning",
+    "items": [
+      { "type": "improved", "text": "Backlogg kan filtreras på Inget fördelat, Delvis fördelat, Fördelat och Överfördelat, med antalet på varje knapp. Filtret gäller både backloggen och övriga uppdrag och fungerar ihop med sökfältet, applikationerna och statusarna." }
+    ]
+  },
+  {
+    "version": "1.44.6",
+    "date": "2026-12-28",
+    "title": "Raden i veckan väljer typ",
+    "items": [
+      { "type": "improved", "text": "I veckan i Kalender och på Översikt markeras bara cellen du pekar på. Klick på raden Händelser öppnar Lägg till med Händelse för gruppen vald, och raden Annan ort med Annan ort vald. Dra över flera dagar håller sig till raden." }
+    ]
+  },
+  {
     "version": "1.44.5",
     "date": "2026-12-28",
     "title": "Kompetensmatrisen använder hela skärmen",

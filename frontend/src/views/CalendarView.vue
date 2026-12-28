@@ -53,6 +53,7 @@ const teams = computed(() => store.planning?.teams ?? [])
 const events = computed(() => (show.value.events ? (data.value?.events ?? []) : []))
 const locations = computed(() => (show.value.locations ? locationsInTeam(data.value?.locations, team.value) : []))
 const canAdd = computed(() => !!data.value && (data.value.canAddEvent || data.value.people.length > 0))
+const addKinds = computed(() => [data.value?.canAddEvent && 'event', data.value?.people?.length && 'location'].filter(Boolean))
 const list = computed(() => {
   if (!range.value || !anchorDate.value) return []
   const y = anchorDate.value.getFullYear()
@@ -114,7 +115,7 @@ function move(n) {
   anchor.value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`
 }
 const toToday = () => (anchor.value = today.value)
-const add = (date = '', endDate = '') => (dialog.value = { item: null, date, endDate })
+const add = (date = '', endDate = '', kind = '') => (dialog.value = { item: null, date, endDate, kind })
 // Dra över flera dagar i månaden (v1.44.4). Veckan har samma sak i CalendarWeek.
 const drag = useDayDrag((from, to) => add(from, to))
 const sel = drag.sel
@@ -253,7 +254,7 @@ function fromDay(fn) {
         </div>
 
         <!-- Vecka -->
-        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" :can-add="canAdd" :absences="counts" :absence-text="countText" @open="(item) => (dialog = { item })" @add="add" @absence="openAbsence" />
+        <CalendarWeek v-else-if="mode === 'vecka'" :days="weekDays(anchor)" :events="events" :locations="locations" :today="today" :can-add="canAdd" :kinds="addKinds" :absences="counts" :absence-text="countText" @open="(item) => (dialog = { item })" @add="add" @absence="openAbsence" />
 
         <!-- Lista -->
         <template v-else>
@@ -289,7 +290,7 @@ function fromDay(fn) {
       @add="(d) => fromDay(() => add(d))"
       @absence="(d) => fromDay(() => openAbsence(d))"
     />
-    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || ''" :end-date="dialog.endDate || ''" @close="dialog = null" @saved="load" />
+    <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || ''" :end-date="dialog.endDate || ''" :kind="dialog.kind || ''" @close="dialog = null" @saved="load" />
   </div>
 </template>
 
