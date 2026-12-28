@@ -185,11 +185,11 @@ public static partial class Seed
         Add("Anna Svensson", "Semester", Monday(t.AddDays(40)), Monday(t.AddDays(40)).AddDays(4), AbsenceStatus.Godkand,
             "Skidresa", halfStart: true, approvals: [Chef]);
 
-        // Utbildning / kurs: väntar på teamledaren Anna, och en kurs som Lisa redan har gått.
-        var erik = Add("Erik Lindqvist", "Utbildning / kurs", Monday(t.AddDays(21)), Monday(t.AddDays(21)).AddDays(3),
+        // Annan frånvaro för kurser: väntar på teamledaren Anna, och en kurs som Lisa redan har gått.
+        var erik = Add("Erik Lindqvist", "Annan frånvaro", Monday(t.AddDays(21)), Monday(t.AddDays(21)).AddDays(3),
             AbsenceStatus.Vantar, "Angular-konferens");
         Check(erik, "Kundportal 2.0", false);
-        Add("Lisa Berg", "Utbildning / kurs", Monday(t.AddDays(-45)).AddDays(1), Monday(t.AddDays(-45)).AddDays(2), AbsenceStatus.Godkand,
+        Add("Lisa Berg", "Annan frånvaro", Monday(t.AddDays(-45)).AddDays(1), Monday(t.AddDays(-45)).AddDays(2), AbsenceStatus.Godkand,
             "Kurs i tillgänglighet", auto: true);
 
         // Annan frånvaro, kort: godkändes direkt. Teamledaren och chefen fick en notis.

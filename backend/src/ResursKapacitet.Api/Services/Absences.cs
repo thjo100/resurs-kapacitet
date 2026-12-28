@@ -35,7 +35,7 @@ public static class Absences
 
     /// <summary>Typerna. Ingen typ för sjukdom: sjukfrånvaro är hälsouppgifter och planeras inte här.</summary>
     public static readonly string[] Kinds =
-        ["Semester", "Föräldraledig", "Utbildning / kurs", "Annan frånvaro"];
+        ["Semester", "Föräldraledig", "Annan frånvaro"];
 
     /// <summary>Längsta period som går att lägga in på en gång.</summary>
     public const int MaxDays = 366;

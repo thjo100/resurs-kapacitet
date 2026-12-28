@@ -196,7 +196,7 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     {
         await Setup();
         var kalle = await Kalle();
-        await Create(kalle, "Utbildning / kurs", "2027-11-15", "2027-11-16");
+        await Create(kalle, "Annan frånvaro", "2027-11-15", "2027-11-16");
         var res = await kalle.PostAsJsonAsync("/api/absences", new { resourceId = await ResourceId("kalle-anka"), kind = "Semester", startDate = "2027-11-16", endDate = "2027-11-17" });
         Assert.Contains("Det finns redan frånvaro", await Error(res));
         var other = await kalle.PostAsJsonAsync("/api/absences", new { resourceId = await ResourceId("erik-lindqvist"), kind = "Semester", startDate = "2027-11-16", endDate = "2027-11-17" });

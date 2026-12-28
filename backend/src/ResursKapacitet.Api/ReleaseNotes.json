@@ -2,9 +2,9 @@
   {
     "version": "1.42.1",
     "date": "2026-12-28",
-    "title": "Kompledig och Tjänstledig blir Annan frånvaro",
+    "title": "Färre frånvarotyper",
     "items": [
-      { "type": "improved", "text": "Frånvarotyperna Kompledig och Tjänstledig är borttagna. Använd Annan frånvaro och skriv gärna en benämning. Frånvaro som redan är inlagd finns kvar som Annan frånvaro med samma datum och godkännande, och får typens namn som benämning om den saknade benämning." }
+      { "type": "improved", "text": "Frånvarotyperna Kompledig, Tjänstledig och Utbildning / kurs är borttagna, så kvar finns Semester, Föräldraledig och Annan frånvaro. Använd Annan frånvaro och skriv gärna en benämning. Frånvaro som redan är inlagd finns kvar som Annan frånvaro med samma datum och godkännande, och får typens namn som benämning om den saknade benämning." }
     ]
   },
   {
