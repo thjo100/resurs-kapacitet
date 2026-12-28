@@ -70,6 +70,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AbsenceView> AbsenceViews => Set<AbsenceView>();
     public DbSet<AbsenceApprovalRule> AbsenceApprovalRules => Set<AbsenceApprovalRule>();
     public DbSet<DayAbsence> DayAbsences => Set<DayAbsence>();
+    public DbSet<WorkLocation> WorkLocations => Set<WorkLocation>();
+    public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
     public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
     public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
     public DbSet<ManagerNoteImage> ManagerNoteImages => Set<ManagerNoteImage>();
@@ -222,6 +224,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Part).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.ResourceId, x.StartDate });
             e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Kalendern (v1.43): annan ort eller tjänsteresa, och händelser för gruppen.
+        b.Entity<WorkLocation>(e =>
+        {
+            e.Property(x => x.Place).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => new { x.StartDate, x.EndDate });
+            e.HasIndex(x => x.ResourceId);
+            e.HasOne(x => x.Resource).WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<CalendarEvent>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Place).HasMaxLength(120);
+            e.Property(x => x.Url).HasMaxLength(500);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.CreatedBy).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => new { x.StartDate, x.EndDate });
         });
 
         // Info från funktionschefen (v1.38).

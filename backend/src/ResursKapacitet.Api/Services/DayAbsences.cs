@@ -156,7 +156,7 @@ public static class DayAbsences
     }
 }
 
-/// <summary>Gallring och påminnelser för Borta i dag, vid start och varje timme.</summary>
+/// <summary>Gallring och påminnelser för Borta i dag, och gallring av annan ort i kalendern, vid start och varje timme.</summary>
 public class DayAbsenceMonitor(IServiceScopeFactory scopes, ILogger<DayAbsenceMonitor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -169,6 +169,8 @@ public class DayAbsenceMonitor(IServiceScopeFactory scopes, ILogger<DayAbsenceMo
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 await DayAbsences.PurgeAsync(db, DayAbsences.Today, stoppingToken);
                 await DayAbsences.RemindAsync(db, DayAbsences.Today, stoppingToken);
+                // Kalendern (v1.43): annan ort och tjänsteresor gallras 90 dagar efter slutdatumet.
+                await Calendar.PurgeAsync(db, DayAbsences.Today, stoppingToken);
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { logger.LogWarning(ex, "Kunde inte gallra Borta i dag"); }

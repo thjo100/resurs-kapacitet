@@ -89,6 +89,8 @@ const routes = [
     component: () => import('./views/CompetencyMatrixView.vue'),
     meta: { title: 'Kompetensmatris' },
   },
+  // Kalendern (v1.43): annan ort, tjänsteresor och händelser. Bara för inloggade.
+  { path: '/kalender', name: 'calendar', component: () => import('./views/CalendarView.vue'), meta: { title: 'Kalender', requiresLogin: true } },
   { path: '/franvaro', name: 'absences', component: () => import('./views/AbsencesView.vue'), meta: { title: 'Frånvaro' } },
   { path: '/sok', name: 'search', component: () => import('./views/SearchView.vue'), meta: { title: 'Sök' } },
   { path: '/andringar', name: 'changes', component: () => import('./views/ChangesView.vue'), meta: { title: 'Ändringslogg', requiresLogin: true } },

@@ -6,6 +6,7 @@
 /** Rutorna i standardordning. half: kan stå två och två bredvid varandra. */
 export const OVERVIEW_SECTIONS = [
   { id: 'franvaro-idag', label: 'Frånvaro', hint: 'Vilka som är borta i dag, och perioder som Julledigt och Sommarsemester' },
+  { id: 'kalender', label: 'Kalender', hint: 'Annan ort, tjänsteresor och händelser för gruppen den här veckan' },
   { id: 'nyckeltal', label: 'Nyckeltal', hint: 'Beläggning, ledig kapacitet och att fördela' },
   { id: 'borjar-slutar', label: 'Börjar och slutar', hint: 'Checklistor för den som börjar eller slutar' },
   { id: 'teknik', label: 'Teknik som behöver uppgraderas' },

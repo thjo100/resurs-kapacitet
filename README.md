@@ -63,6 +63,13 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   *I dag* i rutan *Frånvaro* överst på Översikt visar alla som saknas i dag i en tabell med kolumnen Team (orange = Borta i dag,
   lila = planerad frånvaro) och På plats per team. Chefen och teamledaren får en notis under *Att hantera*. Bara inloggade
   ser listan och bara för i dag. Anmälningarna raderas 30 dagar efter återkomsten (`Services/DayAbsences.cs`).
+- **Kalender** (v1.43): ersätter den gemensamma kalendern utanför appen. Under *Kalender* i menyn (månad, vecka eller
+  lista) och i rutan *Kalender* på Översikt lägger var och en in när hen jobbar från **annan ort eller är på tjänsteresa**
+  (ort, dagar och en kort kommentar), och Teammedlem och högre lägger till **händelser för gruppen**, till exempel en
+  konferens. Annan ort räknas aldrig som frånvaro och påverkar inte kapaciteten. Chefen, teamledaren, planerare och admin
+  kan lägga in annan ort åt andra, och den som skapade en händelse, planerare och admin kan ändra den. Händelser visas
+  alltid för alla, teamvalet filtrerar bara annan ort. Bara inloggade ser kalendern, och annan ort raderas 90 dagar efter
+  sista dagen (`Services/Calendar.cs`).
 - **Avvikande arbetsdagar.** Admin lägger in årets klämdagar och förkortade arbetsdagar under Admin › Inställningar
   (*Föreslå för året* fyller i de vanliga). De syns under Frånvaro och drar ner kapaciteten. Har månadsfaktorn redan
   sänkts används det lägsta, så att inget dras av två gånger. Svenska helgdagar räknas fram automatiskt.
@@ -683,6 +690,7 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-medarbetarsamtal.md](docs/plan-medarbetarsamtal.md) | Medarbetarsamtal, skyddslagren och säkerhetslarm |
 | [docs/plan-franvaro.md](docs/plan-franvaro.md) | Planerad frånvaro med godkännande, notiser och frånvarovyer |
 | [docs/plan-franvaro-idag.md](docs/plan-franvaro-idag.md) | Borta i dag och rutan Frånvaro i dag på Översikt (v1.41) |
+| [docs/plan-kalender.md](docs/plan-kalender.md) | Gemensam kalender: annan ort, tjänsteresor och händelser (v1.43) |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |

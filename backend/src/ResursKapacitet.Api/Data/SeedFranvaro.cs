@@ -15,6 +15,54 @@ public static partial class Seed
     {
         await SeedPeopleDemoAsync(db);
         await SeedAbsenceDemoAsync(db, year);
+        await SeedCalendarDemoAsync(db);
+    }
+
+    /// <summary>
+    /// Kalendern (v1.43): annan ort och tjänsteresor den här och nästa vecka, och några händelser för gruppen.
+    /// Alla händelser är påhittade.
+    /// </summary>
+    private static async Task SeedCalendarDemoAsync(AppDbContext db)
+    {
+        if (await db.WorkLocations.AnyAsync() || await db.CalendarEvents.AnyAsync()) return;
+        var people = await db.Resources.ToDictionaryAsync(r => r.Name);
+        // Helgdagar hoppas över, så att ingen post ligger på t.ex. nyårsafton.
+        var mon = Monday(Today);
+        DateOnly Start(int from, int length)
+        {
+            var d = Weekday(mon.AddDays(from));
+            while (Enumerable.Range(0, length + 1).Any(i => !Holidays.IsWorkday(d.AddDays(i)))) d = Weekday(d.AddDays(1));
+            return d;
+        }
+        void Loc(string name, string place, int from, int to, string? comment = null)
+        {
+            if (people.TryGetValue(name, out var r))
+                db.WorkLocations.Add(new WorkLocation
+                {
+                    Resource = r, Place = place, StartDate = Start(from, to - from), EndDate = Start(from, to - from).AddDays(to - from),
+                    Comment = comment, CreatedBy = name,
+                });
+        }
+        Loc("Kalle Anka", "Göteborg", 0, 1, "Kontoret på Lindholmen");
+        Loc("Sara Nilsson", "Luleå", 1, 2, "Tjänsteresa till kund");
+        Loc("Joe Doe", "Göteborg", 3, 4);
+        Loc("Anna Svensson", "Malmö", 3, 3, "Workshop med förvaltningen");
+        Loc("Kalle Anka", "Göteborg", 7, 8, "Kontoret på Lindholmen");
+        Loc("Joe Doe", "Stockholm", 9, 9);
+
+        void Event(string title, int from, int to, string? place = null, string? url = null, string? description = null) =>
+            db.CalendarEvents.Add(new CalendarEvent
+            {
+                Title = title, StartDate = Start(from, to - from), EndDate = Start(from, to - from).AddDays(to - from), Place = place, Url = url,
+                Description = description, CreatedBy = "Anna Svensson",
+            });
+        Event("Releasedag UppdragY", 0, 0, description: "Driftsättning efter lunch. Undvik större ändringar i testmiljön.");
+        Event("DevDagarna", 2, 3, "Göteborg", "https://devdagarna.example",
+            "Två dagar om .NET och moln. Säg till om du vill åka med.");
+        Event("Frukostseminarium: AI i förvaltning", 4, 4, "Konferensrummet Ugglan");
+        Event("Arkitekturforum", 10, 10, "Teams");
+        Event("Teamdag Team 2", 15, 15, "Stockholm");
+        await db.SaveChangesAsync();
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
