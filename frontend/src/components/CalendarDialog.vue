@@ -5,10 +5,11 @@ import { computed, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
 import { confirmDialog } from './dialogs.js'
-import { KINDS, periodText } from '../utils/calendar.js'
+import { KINDS, eventIcs, icsFileName, periodText } from '../utils/calendar.js'
 import { addDays } from '../utils/holidays.js'
 import Modal from './Modal.vue'
 import LinkText from './LinkText.vue'
+import Icon from './Icon.vue'
 
 const props = defineProps({
   // Befintlig post: { kind: 'location' | 'event', ...dto }. Null = ny.
@@ -95,6 +96,22 @@ async function save() {
   } finally {
     busy.value = false
   }
+}
+
+// Lägg till i Outlook (v1.44.4): en .ics-fil byggs här i webbläsaren av det som redan visas. Inget skickas och inget
+// sparas, och filen uppdateras inte om händelsen ändras senare.
+function toOutlook() {
+  const it = props.item
+  const blob = new Blob([eventIcs(it, new Date(), location.hostname || 'puls')], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = icsFileName(it.title)
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  toast(`Filen ${a.download} är nedladdad. Öppna den för att lägga in händelsen i din kalender.`)
 }
 
 async function remove() {
@@ -206,8 +223,9 @@ async function remove() {
 
     <template #footer>
       <template v-if="item && !editing">
-        <button v-if="item.canEdit" class="btn danger ghost" :disabled="busy" @click="remove">Ta bort</button>
+        <button v-if="item.kind === 'event'" class="btn" type="button" @click="toOutlook"><Icon name="calendar" :size="14" /> Lägg till i Outlook</button>
         <span class="spacer" />
+        <button v-if="item.canEdit" class="btn danger ghost" :disabled="busy" @click="remove">Ta bort</button>
         <button class="btn" @click="emit('close')">Stäng</button>
         <button v-if="item.canEdit" class="btn primary" @click="editing = true">Ändra</button>
       </template>

@@ -7,10 +7,11 @@ import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, usePref } from '../store.js'
 import { addDays, isWorkday, monday, offDayName, parseIso, weekNumber } from '../utils/holidays.js'
-import { MONTHS_LONG, WEEKDAYS_SHORT, absenceCounts, dayLabel, listDays, locationsInTeam, monthWeeks, onDay, periodText, weekDays } from '../utils/calendar.js'
+import { MONTHS_LONG, WEEKDAYS_SHORT, absenceCounts, dayLabel, listDays, locationsInTeam, monthWeekLayout, monthWeeks, periodText, weekDays, weekdayIndex } from '../utils/calendar.js'
 import { inRange, useDayDrag } from '../utils/dayDrag.js'
 import CalendarWeek from '../components/CalendarWeek.vue'
 import CalendarDialog from '../components/CalendarDialog.vue'
+import CalendarDayPopover from '../components/CalendarDayPopover.vue'
 import Icon from '../components/Icon.vue'
 
 const MODES = [
@@ -117,8 +118,30 @@ const add = (date = '', endDate = '') => (dialog.value = { item: null, date, end
 // Dra över flera dagar i månaden (v1.44.4). Veckan har samma sak i CalendarWeek.
 const drag = useDayDrag((from, to) => add(from, to))
 const sel = drag.sel
-const clickDay = (d) => canAdd.value && drag.clickOk() && add(d)
 const downDay = (e, d) => canAdd.value && drag.down(e, d)
+const hover = ref(null)
+const overDay = (d) => {
+  hover.value = d
+  drag.over(d)
+}
+const monthLayout = computed(() => weeks.value.map((days) => ({ days, ...monthWeekLayout(days, events.value, locations.value) })))
+// Dagsrutan (v1.44.4): "+N till" i månaden, och i mobilen ett tryck på en dag.
+const dayPop = ref(null)
+const isPhone = () => window.matchMedia?.('(max-width: 767px)').matches
+function openDay(d, e) {
+  const cell = e?.target?.closest?.('.wk')?.querySelectorAll('.day')[weekdayIndex(d)]
+  const r = cell?.getBoundingClientRect()
+  dayPop.value = { day: d, rect: r ? { left: r.left, top: r.top } : null }
+}
+function clickDay(d, e) {
+  if (!drag.clickOk()) return
+  if (isPhone()) return openDay(d, e)
+  if (canAdd.value) add(d)
+}
+function fromDay(fn) {
+  dayPop.value = null
+  fn()
+}
 </script>
 
 <template>
@@ -161,44 +184,72 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
 
     <section v-if="data" class="card">
       <div class="card-body">
-        <!-- Månad -->
-        <div v-if="mode === 'manad'" class="month" role="grid" :aria-label="title">
-          <div v-for="w in WEEKDAYS_SHORT" :key="w" class="dh" role="columnheader">{{ w }}</div>
-          <template v-for="wk in weeks" :key="wk[0]">
+        <!-- Månad: händelser som staplar, högst tre rader per dag och "+N till" (v1.44.4) -->
+        <div v-if="mode === 'manad'" class="month" :class="{ abs: !!counts }" role="grid" :aria-label="title">
+          <div class="dhs" role="row">
+            <div v-for="w in WEEKDAYS_SHORT" :key="w" class="dh" role="columnheader">{{ w }}</div>
+          </div>
+          <div v-for="wk in monthLayout" :key="wk.days[0]" class="wk" role="row">
             <div
-              v-for="(d, i) in wk"
+              v-for="(d, i) in wk.days"
               :key="d"
               class="day"
-              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today, add: canAdd, sel: inRange(sel, d), dragging: !!sel }"
+              :class="{ out: !inMonth(d), we: i >= 5, off: offDayName(d), today: d === today, add: canAdd, sel: inRange(sel, d), dragging: !!sel, hov: hover === d }"
+              :style="{ gridColumn: i + 1 }"
               role="gridcell"
               :aria-selected="inRange(sel, d) || undefined"
-              @click="clickDay(d)"
+              @click="clickDay(d, $event)"
               @pointerdown="downDay($event, d)"
-              @pointerenter="drag.over(d)"
+              @pointerenter="overDay(d)"
+              @pointerleave="hover = null"
+            />
+            <div v-for="(d, i) in wk.days" :key="`n${d}`" class="dn" :class="{ out: !inMonth(d) }" :style="{ gridColumn: i + 1 }" @pointerenter="overDay(d)">
+              <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click.stop="clickDay(d, $event)">{{ parseIso(d).getDate() }}</button>
+              <span v-else class="n">{{ parseIso(d).getDate() }}</span>
+              <span v-if="offDayName(d)" class="faint offn">{{ offDayName(d) }}</span>
+            </div>
+            <button
+              v-for="x in wk.bars"
+              :key="`e${x.event.id}`"
+              type="button"
+              class="ev-b"
+              :class="{ cont: x.cont, goes: x.goes, desk: !x.mobile, mob: !x.visible }"
+              :style="{ gridColumn: `${x.start + 1} / span ${x.span}`, gridRow: x.row + 2 }"
+              :title="x.event.place ? `${x.event.title} · ${x.event.place}` : x.event.title"
+              @click.stop="dialog = { item: { kind: 'event', ...x.event } }"
+              @pointerenter="overDay(wk.days[x.start])"
             >
-              <div class="dn">
-                <button v-if="canAdd" type="button" class="n" :title="`Lägg till ${dayLabel(d)}`" @click.stop="clickDay(d)">{{ parseIso(d).getDate() }}</button>
-                <span v-else class="n">{{ parseIso(d).getDate() }}</span>
-                <span v-if="offDayName(d)" class="faint offn">{{ offDayName(d) }}</span>
-              </div>
-              <button v-for="e in onDay(events, d, 'title')" :key="`e${e.id}`" type="button" class="ev-b" :title="e.title" @click.stop="dialog = { item: { kind: 'event', ...e } }">
-                {{ e.title }}
-              </button>
-              <button v-for="l in onDay(locations, d)" :key="`l${l.id}`" type="button" class="loc-b" @click.stop="dialog = { item: { kind: 'location', ...l } }">
-                <b>{{ l.resourceName }}</b> · {{ l.place }}
-              </button>
+              {{ x.event.title }}<span v-if="x.event.place && x.span > 1" class="pl"> · {{ x.event.place }}</span>
+            </button>
+            <button
+              v-for="x in wk.locs"
+              :key="`l${x.loc.id}-${x.col}`"
+              type="button"
+              class="loc-b desk"
+              :style="{ gridColumn: x.col + 1, gridRow: x.row + 2 }"
+              @click.stop="dialog = { item: { kind: 'location', ...x.loc } }"
+              @pointerenter="overDay(wk.days[x.col])"
+            >
+              <b>{{ x.loc.resourceName }}</b> · {{ x.loc.place }}
+            </button>
+            <template v-for="(d, i) in wk.days" :key="`f${d}`">
+              <span v-if="wk.dots[i]" class="dots mob" :style="{ gridColumn: i + 1 }" aria-hidden="true"><i v-for="k in Math.min(wk.dots[i], 4)" :key="k" /></span>
+              <button v-if="wk.more[i]" type="button" class="more desk" :style="{ gridColumn: i + 1 }" @click.stop="openDay(d, $event)" @pointerenter="overDay(d)">+{{ wk.more[i] }} till</button>
+              <button v-if="wk.mobileMore[i]" type="button" class="more mob" :style="{ gridColumn: i + 1 }" @click.stop="openDay(d, $event)">+{{ wk.mobileMore[i] }}</button>
               <button
                 v-if="counts?.get(d)?.count"
                 type="button"
                 class="abs-b"
                 :class="{ low: counts.get(d).low }"
+                :style="{ gridColumn: i + 1 }"
                 :title="`Öppna Frånvaro för ${dayLabel(d).toLowerCase()}`"
                 @click.stop="openAbsence(d)"
+                @pointerenter="overDay(d)"
               >
-                <span class="dot abs" aria-hidden="true" />{{ countText(counts.get(d)) }}
+                <span class="dot abs" aria-hidden="true" /><span class="desk-i">{{ countText(counts.get(d)) }}</span><span class="mob-i">{{ counts.get(d).count }}</span>
               </button>
-            </div>
-          </template>
+            </template>
+          </div>
         </div>
 
         <!-- Vecka -->
@@ -224,6 +275,20 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
       </div>
     </section>
 
+    <CalendarDayPopover
+      v-if="dayPop && data"
+      :day="dayPop.day"
+      :rect="dayPop.rect"
+      :events="events"
+      :locations="locations"
+      :absence="counts?.get(dayPop.day) ?? null"
+      :absence-text="countText"
+      :can-add="canAdd"
+      @close="dayPop = null"
+      @open="(item) => fromDay(() => (dialog = { item }))"
+      @add="(d) => fromDay(() => add(d))"
+      @absence="(d) => fromDay(() => openAbsence(d))"
+    />
     <CalendarDialog v-if="dialog && data" :item="dialog.item" :data="data" :date="dialog.date || ''" :end-date="dialog.endDate || ''" @close="dialog = null" @saved="load" />
   </div>
 </template>
@@ -302,8 +367,6 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
   left: 14px;
 }
 .abs-b {
-  margin-top: auto;
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -331,11 +394,14 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
   background: currentColor;
 }
 .month {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   font-size: var(--fs-sm);
+}
+.dhs,
+.wk {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .dh {
   background: var(--surface-2, var(--bg));
@@ -346,15 +412,18 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+/* Dagnummer, tre rader, "+N till" och, med Visa frånvaro, en egen rad för brickan. Alla veckor blir lika höga. */
+.wk {
+  grid-template-rows: 24px repeat(3, 22px) 20px 6px;
+  row-gap: 2px;
+}
+.month.abs .wk {
+  grid-template-rows: 24px repeat(3, 22px) 20px 22px 4px;
+}
 .day {
-  min-height: 96px;
-  padding: var(--sp-1) var(--sp-2);
+  grid-row: 1 / -1;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
   min-width: 0;
 }
 .day.we,
@@ -364,11 +433,13 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
 .day.out {
   opacity: 0.55;
 }
+.dn.out {
+  opacity: 0.55;
+}
 .day.add {
   cursor: pointer;
 }
-.day.add:not(.dragging):hover,
-.day.add:not(.dragging):focus-within {
+.day.add.hov:not(.dragging) {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
@@ -382,10 +453,86 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
   outline-offset: -2px;
 }
 .dn {
+  grid-row: 1;
   display: flex;
   gap: var(--sp-1);
   align-items: baseline;
   min-width: 0;
+  padding: var(--sp-1) var(--sp-2) 0;
+  pointer-events: none;
+}
+.dn .n {
+  pointer-events: auto;
+}
+.wk .ev-b,
+.wk .loc-b,
+.wk .more,
+.wk .abs-b,
+.wk .dots {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+.wk .ev-b {
+  margin: 0 var(--sp-1);
+  align-self: stretch;
+  display: block;
+}
+.wk .ev-b.cont {
+  margin-left: 0;
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.wk .ev-b.goes {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ev-b .pl {
+  font-weight: 400;
+}
+.wk .loc-b {
+  padding: 0 var(--sp-2);
+  align-self: center;
+}
+.more {
+  grid-row: 5;
+  justify-self: start;
+  align-self: center;
+  border: 0;
+  background: none;
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wk .abs-b {
+  grid-row: 6;
+  justify-self: start;
+  align-self: center;
+  margin: 0 var(--sp-2);
+}
+.dots {
+  grid-row: 4;
+  align-self: center;
+  display: flex;
+  gap: 2px;
+  padding: 0 var(--sp-1);
+  pointer-events: none;
+}
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.mob,
+.mob-i {
+  display: none !important;
 }
 .n {
   font-weight: 600;
@@ -493,16 +640,47 @@ button.n:hover {
   font-weight: 400;
 }
 @media (max-width: 767px) {
-  .day {
-    min-height: 64px;
-    padding: 2px;
+  .wk,
+  .month.abs .wk {
+    grid-template-rows: 20px repeat(2, 16px) 12px 16px 2px;
+  }
+  .dn {
+    padding: 2px 4px 0;
   }
   .offn {
     display: none;
   }
-  .ev-b {
+  .wk .ev-b {
     font-size: 10px;
     padding: 0 3px;
+    margin: 0 2px;
+    border-left-width: 2px;
+  }
+  .desk,
+  .desk-i {
+    display: none !important;
+  }
+  .mob {
+    display: flex !important;
+  }
+  .mob-i {
+    display: inline !important;
+  }
+  .wk .ev-b.mob {
+    display: block !important;
+  }
+  .more {
+    padding: 0 4px;
+  }
+  .wk .abs-b {
+    grid-row: 5;
+    justify-self: end;
+    margin: 0 2px;
+    padding: 0 4px;
+    gap: 2px;
+  }
+  .wk .abs-b .dot {
+    display: none;
   }
 }
 </style>

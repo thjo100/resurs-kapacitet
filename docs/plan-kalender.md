@@ -87,6 +87,10 @@ Thomas 28 dec: klick på en dag öppnar Lägg till med dagen ifylld, och dagen m
 
 Håll ner musknappen på en dag, dra och släpp, så öppnas Lägg till med Från och Till och med ifyllda. Fungerar framåt och bakåt och över veckor i månaden. Startar inte på en post eller frånvarobrickan, och bara med mus, så att man kan rulla i mobilen. Escape avbryter. Logiken i `utils/dayDrag.js`. Länkarna till Frånvaro (rubriken och brickan) öppnar samma vy som kalendern med `?datum=…&vy=month|week`.
 
+## Staplar, +N till och Lägg till i Outlook (v1.44.4)
+
+Skisserna finns i projektets filer under `kalender/skisser-v1.44.4/`. Månaden lägger händelser som staplar per vecka (`monthWeekLayout` i `utils/calendar.js`), annan ort fyller resten av de tre raderna och det som inte får plats blir "+N till", som öppnar `components/CalendarDayPopover.vue`. Med Visa frånvaro får brickan en egen rad. I mobilen blir annan ort prickar och ett tryck på en dag öppnar dagen underifrån. Lägg till i Outlook bygger en .ics-fil i webbläsaren (`eventIcs`) av det som redan visas: ingen ny endpoint, inget sparas och filen uppdateras inte om händelsen ändras. Bara händelser, inte annan ort.
+
 ## Beslut (28 dec)
 
 1. En egen ruta Kalender på Översikt, direkt under Frånvaro.

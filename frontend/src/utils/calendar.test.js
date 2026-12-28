@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absenceCounts, eventLanes, listDays, locationsInTeam, monthWeeks, periodText, upcomingFor, weekDays, dayLabel } from './calendar.js'
+import { absenceCounts, eventIcs, icsFileName, monthWeekLayout, eventLanes, listDays, locationsInTeam, monthWeeks, periodText, upcomingFor, weekDays, dayLabel } from './calendar.js'
 
 const ev = (id, title, startDate, endDate = startDate) => ({ id, title, startDate, endDate })
 
@@ -88,5 +88,49 @@ describe('Visa frånvaro', () => {
     expect(c.get('2027-01-12')).toMatchObject({ count: 1, total: 2, present: 1, low: true })
     const all = absenceCounts(days, { absences, resources, teamId: 2, views, workday })
     expect(all.get('2027-01-12')).toMatchObject({ count: 1, low: false })
+  })
+})
+
+describe('Månadsvyn med staplar och +N till (v1.44.4)', () => {
+  const week = ['2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14']
+  const ev = (id, s, e) => ({ id, title: `H${id}`, startDate: s, endDate: e })
+  const loc = (id, name, s, e = s) => ({ id, resourceName: name, startDate: s, endDate: e })
+
+  it('lägger händelser över flera dagar som en stapel och annan ort under', () => {
+    const l = monthWeekLayout(week, [ev(1, '2027-03-01', '2027-03-09')], [loc(1, 'Maja', '2027-03-08'), loc(2, 'Oskar', '2027-03-11')])
+    expect(l.bars).toHaveLength(1)
+    expect(l.bars[0]).toMatchObject({ start: 0, span: 2, row: 0, cont: true, goes: false })
+    expect(l.locs.find((x) => x.loc.id === 1)).toMatchObject({ col: 0, row: 1 })
+    expect(l.locs.find((x) => x.loc.id === 2)).toMatchObject({ col: 3, row: 0 })
+    expect(l.more.every((n) => n === 0)).toBe(true)
+  })
+
+  it('räknar det som inte får plats i tre rader', () => {
+    const events = [ev(1, '2027-03-10', '2027-03-10'), ev(2, '2027-03-10', '2027-03-10')]
+    const locs = ['A', 'B', 'C', 'D'].map((n, i) => loc(i + 1, n, '2027-03-10'))
+    const l = monthWeekLayout(week, events, locs)
+    expect(l.locs.filter((x) => x.col === 2)).toHaveLength(1)
+    expect(l.more[2]).toBe(3)
+    expect(l.dots[2]).toBe(4)
+    expect(l.mobileMore[2]).toBe(0)
+  })
+})
+
+describe('Lägg till i Outlook (v1.44.4)', () => {
+  it('blir en heldagshändelse med slutdagen efter sista dagen', () => {
+    const ics = eventIcs({ id: 7, title: 'Konf, dag 1; två', place: 'Göteborg', startDate: '2027-03-18', endDate: '2027-03-19', url: 'https://ex.se', description: 'Rad 1\nRad 2' }, new Date('2027-01-01T10:00:00Z'))
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270318\r\n')
+    expect(ics).toContain('DTEND;VALUE=DATE:20270320\r\n')
+    expect(ics).toContain('SUMMARY:Konf\\, dag 1\\; två\r\n')
+    expect(ics).toContain('UID:puls-handelse-7@puls')
+    expect(ics).toContain('DTSTAMP:20270101T100000Z')
+    expect(ics).toContain('DESCRIPTION:Rad 1\\nRad 2\\n\\nhttps://ex.se')
+    expect(ics.split('\r\n').every((r) => new TextEncoder().encode(r).length <= 75)).toBe(true)
+  })
+  it('viker långa rader och ger ett säkert filnamn', () => {
+    const ics = eventIcs({ id: 1, title: 'Å'.repeat(60), startDate: '2027-01-01', endDate: '2027-01-01' })
+    expect(ics).toContain('\r\n ')
+    expect(icsFileName('a/b:c?')).toBe('a b c.ics')
+    expect(icsFileName('')).toBe('Händelse.ics')
   })
 })
