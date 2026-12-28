@@ -85,7 +85,7 @@ Thomas 28 dec: klick på en dag öppnar Lägg till med dagen ifylld, och dagen m
 
 ## Dra över flera dagar (v1.44.4)
 
-Håll ner musknappen på en dag, dra och släpp, så öppnas Lägg till med Från och Till och med ifyllda. Fungerar framåt och bakåt och över veckor i månaden. Startar inte på en post eller frånvarobrickan, och bara med mus, så att man kan rulla i mobilen. Escape avbryter. Logiken i `utils/dayDrag.js`.
+Håll ner musknappen på en dag, dra och släpp, så öppnas Lägg till med Från och Till och med ifyllda. Fungerar framåt och bakåt och över veckor i månaden. Startar inte på en post eller frånvarobrickan, och bara med mus, så att man kan rulla i mobilen. Escape avbryter. Logiken i `utils/dayDrag.js`. Länkarna till Frånvaro (rubriken och brickan) öppnar samma vy som kalendern med `?datum=…&vy=month|week`.
 
 ## Beslut (28 dec)
 

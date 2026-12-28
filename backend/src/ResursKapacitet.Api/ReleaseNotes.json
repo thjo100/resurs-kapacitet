@@ -4,7 +4,8 @@
     "date": "2026-12-28",
     "title": "Markera flera dagar i kalendern",
     "items": [
-      { "type": "improved", "text": "Håll ner musknappen på en dag i Kalender och dra till en annan, så öppnas Lägg till med alla dagarna ifyllda. Escape avbryter." }
+      { "type": "improved", "text": "Håll ner musknappen på en dag i Kalender och dra till en annan, så öppnas Lägg till med alla dagarna ifyllda. Escape avbryter." },
+      { "type": "improved", "text": "Länkarna från Kalender till Frånvaro öppnar samma vy, alltså månaden när kalendern visar månad och veckan när den visar vecka." }
     ]
   },
   {

@@ -89,7 +89,9 @@ const counts = computed(() => {
   })
 })
 const countText = (c) => `${c.count} borta${team.value ? ` · ${c.present} på plats` : ''}`
-const openAbsence = (d) => router.push({ path: '/franvaro', query: { datum: d } })
+// Frånvaro öppnas i samma vy som kalendern: veckan i Vecka, annars månaden (v1.44.4).
+const absenceLink = (d) => ({ path: '/franvaro', query: { datum: d, vy: mode.value === 'vecka' ? 'week' : 'month' } })
+const openAbsence = (d) => router.push(absenceLink(d))
 
 async function load() {
   const q = range.value ? `?from=${range.value.from}&to=${range.value.to}` : ''
@@ -124,7 +126,7 @@ const downDay = (e, d) => canAdd.value && drag.down(e, d)
     <div class="page-head">
       <div>
         <h1>Kalender</h1>
-        <p class="sub">Annan ort, tjänsteresor och händelser för gruppen. Frånvaro läggs in under <RouterLink to="/franvaro">Frånvaro</RouterLink>.</p>
+        <p class="sub">Annan ort, tjänsteresor och händelser för gruppen. Frånvaro läggs in under <RouterLink :to="anchor ? absenceLink(anchor) : '/franvaro'">Frånvaro</RouterLink>.</p>
       </div>
       <span class="spacer" />
       <div class="segmented" role="group" aria-label="Visa">
