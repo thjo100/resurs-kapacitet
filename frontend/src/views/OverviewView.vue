@@ -28,6 +28,7 @@ import AbsenceInbox from '../components/AbsenceInbox.vue'
 import MyTasks from '../components/MyTasks.vue'
 import ChecklistUpcoming from '../components/ChecklistUpcoming.vue'
 import AbsenceToday from '../components/AbsenceToday.vue'
+import CalendarCard from '../components/CalendarCard.vue'
 import DayAbsenceDialog from '../components/DayAbsenceDialog.vue'
 import { dayAbsences, loadDayAbsences } from '../dayAbsences.js'
 import LifecycleChip from '../components/LifecycleChip.vue'
@@ -61,7 +62,7 @@ const layout = computed(() => normalizeLayout(store.me ? layoutPref.value : null
 const setLayout = (l) => (layoutPref.value = isDefaultLayout(l) ? null : l)
 const editing = ref(false)
 // Frånvaro och checklistor finns bara när de används (inloggad, inte i demoläget). Annars syns de inte i listan.
-const NEEDS_ABSENCES = new Set(['franvaro-idag', 'borjar-slutar'])
+const NEEDS_ABSENCES = new Set(['franvaro-idag', 'kalender', 'borjar-slutar'])
 const sectionList = computed(() =>
   layout.value.order
     .filter((id) => absencesEnabled.value || !NEEDS_ABSENCES.has(id))
@@ -316,6 +317,7 @@ const available = (id) =>
   ({
     'franvaro-idag': absencesEnabled.value,
     'borjar-slutar': absencesEnabled.value,
+    kalender: absencesEnabled.value,
     teknik: techAvailable.value,
     andringar: !!store.me,
     kurser: courses.value.length > 0,
@@ -443,6 +445,8 @@ const sectionHint = (sec) => sec.hint
           </section>
           <!-- Frånvaro (v1.41, v1.42): I dag med Borta i dag och Ledig, och frånvaroperioderna som flikar. -->
           <AbsenceToday v-else-if="id === 'franvaro-idag'" :focus="focus" />
+          <!-- Kalendern (v1.43): annan ort, tjänsteresor och händelser den här veckan. -->
+          <CalendarCard v-else-if="id === 'kalender'" :focus="focus" />
           <ChecklistUpcoming v-else-if="id === 'borjar-slutar'" />
           <section v-else-if="id === 'teknik'" class="card tech" aria-labelledby="tech-title">
             <header class="card-head" :class="{ closed: !techOpen }">

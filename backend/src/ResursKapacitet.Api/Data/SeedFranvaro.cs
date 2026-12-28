@@ -15,6 +15,54 @@ public static partial class Seed
     {
         await SeedPeopleDemoAsync(db);
         await SeedAbsenceDemoAsync(db, year);
+        await SeedCalendarDemoAsync(db);
+    }
+
+    /// <summary>
+    /// Kalendern (v1.43): annan ort och tjänsteresor den här och nästa vecka, och några händelser för gruppen.
+    /// Alla händelser är påhittade.
+    /// </summary>
+    private static async Task SeedCalendarDemoAsync(AppDbContext db)
+    {
+        if (await db.WorkLocations.AnyAsync() || await db.CalendarEvents.AnyAsync()) return;
+        var people = await db.Resources.ToDictionaryAsync(r => r.Name);
+        // Helgdagar hoppas över, så att ingen post ligger på t.ex. nyårsafton.
+        var mon = Monday(Today);
+        DateOnly Start(int from, int length)
+        {
+            var d = Weekday(mon.AddDays(from));
+            while (Enumerable.Range(0, length + 1).Any(i => !Holidays.IsWorkday(d.AddDays(i)))) d = Weekday(d.AddDays(1));
+            return d;
+        }
+        void Loc(string name, string place, int from, int to, string? comment = null)
+        {
+            if (people.TryGetValue(name, out var r))
+                db.WorkLocations.Add(new WorkLocation
+                {
+                    Resource = r, Place = place, StartDate = Start(from, to - from), EndDate = Start(from, to - from).AddDays(to - from),
+                    Comment = comment, CreatedBy = name,
+                });
+        }
+        Loc("Kalle Anka", "Göteborg", 0, 1, "Kontoret på Lindholmen");
+        Loc("Sara Nilsson", "Luleå", 1, 2, "Tjänsteresa till kund");
+        Loc("Joe Doe", "Göteborg", 3, 4);
+        Loc("Anna Svensson", "Malmö", 3, 3, "Workshop med förvaltningen");
+        Loc("Kalle Anka", "Göteborg", 7, 8, "Kontoret på Lindholmen");
+        Loc("Joe Doe", "Stockholm", 9, 9);
+
+        void Event(string title, int from, int to, string? place = null, string? url = null, string? description = null) =>
+            db.CalendarEvents.Add(new CalendarEvent
+            {
+                Title = title, StartDate = Start(from, to - from), EndDate = Start(from, to - from).AddDays(to - from), Place = place, Url = url,
+                Description = description, CreatedBy = "Anna Svensson",
+            });
+        Event("Releasedag UppdragY", 0, 0, description: "Driftsättning efter lunch. Undvik större ändringar i testmiljön.");
+        Event("DevDagarna", 2, 3, "Göteborg", "https://devdagarna.example",
+            "Två dagar om .NET och moln. Säg till om du vill åka med.");
+        Event("Frukostseminarium: AI i förvaltning", 4, 4, "Konferensrummet Ugglan");
+        Event("Arkitekturforum", 10, 10, "Teams");
+        Event("Teamdag Team 2", 15, 15, "Stockholm");
+        await db.SaveChangesAsync();
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
@@ -185,20 +233,22 @@ public static partial class Seed
         Add("Anna Svensson", "Semester", Monday(t.AddDays(40)), Monday(t.AddDays(40)).AddDays(4), AbsenceStatus.Godkand,
             "Skidresa", halfStart: true, approvals: [Chef]);
 
-        // Utbildning / kurs: väntar på teamledaren Anna, och en kurs som Lisa redan har gått.
-        var erik = Add("Erik Lindqvist", "Utbildning / kurs", Monday(t.AddDays(21)), Monday(t.AddDays(21)).AddDays(3),
+        // Annan frånvaro för kurser: väntar på teamledaren Anna, och en kurs som Lisa redan har gått.
+        var erik = Add("Erik Lindqvist", "Annan frånvaro", Monday(t.AddDays(21)), Monday(t.AddDays(21)).AddDays(3),
             AbsenceStatus.Vantar, "Angular-konferens");
         Check(erik, "Kundportal 2.0", false);
-        Add("Lisa Berg", "Utbildning / kurs", Monday(t.AddDays(-45)).AddDays(1), Monday(t.AddDays(-45)).AddDays(2), AbsenceStatus.Godkand,
+        Add("Lisa Berg", "Annan frånvaro", Monday(t.AddDays(-45)).AddDays(1), Monday(t.AddDays(-45)).AddDays(2), AbsenceStatus.Godkand,
             "Kurs i tillgänglighet", auto: true);
 
-        // Kompledig: kort, så den godkändes direkt. Teamledaren och chefen fick en notis.
-        var komp = Add("Joe Doe", "Kompledig", Weekday(t.AddDays(7)), Weekday(t.AddDays(7)), AbsenceStatus.Godkand, auto: true);
-        Add("Sara Nilsson", "Kompledig", Weekday(t.AddDays(-20)), Weekday(t.AddDays(-20)), AbsenceStatus.Godkand, halfEnd: true, auto: true);
+        // Annan frånvaro, kort: godkändes direkt. Teamledaren och chefen fick en notis.
+        var komp = Add("Joe Doe", "Annan frånvaro", Weekday(t.AddDays(7)), Weekday(t.AddDays(7)), AbsenceStatus.Godkand,
+            "Ledig efter jourvecka", auto: true);
+        Add("Sara Nilsson", "Annan frånvaro", Weekday(t.AddDays(-20)), Weekday(t.AddDays(-20)), AbsenceStatus.Godkand,
+            "Tandläkare", halfEnd: true, auto: true);
 
-        // Tjänstledig: teamledaren Sara söker, så det väntar bara på chefen.
+        // Annan frånvaro, lång: teamledaren Sara söker, så det väntar bara på chefen.
         var studier = Weekday(new DateOnly(t.Year, t.Month, 1).AddMonths(3));
-        Add("Sara Nilsson", "Tjänstledig", studier, studier.AddMonths(2).AddDays(-1), AbsenceStatus.Vantar, "Studier på halvfart");
+        Add("Sara Nilsson", "Annan frånvaro", studier, studier.AddMonths(2).AddDays(-1), AbsenceStatus.Vantar, "Studier på halvfart");
 
         // Föräldraledig: godkänd av teamledaren och chefen.
         Add("Mohammed Ali", "Föräldraledig", Weekday(t.AddDays(60)), Weekday(t.AddDays(60)).AddDays(32), AbsenceStatus.Godkand,
@@ -218,7 +268,7 @@ public static partial class Seed
         // Notiser i Att hantera.
         if (komp is not null)
         {
-            var text = $"Joe Doe lade in kompledig {Absences.Period(komp.StartDate, komp.EndDate)} (1 arbetsdag), godkänd direkt.";
+            var text = $"Joe Doe lade in annan frånvaro {Absences.Period(komp.StartDate, komp.EndDate)} (1 arbetsdag), godkänd direkt.";
             Absences.Notify(db, users.GetValueOrDefault("sara")?.Id, komp, text);
             Absences.Notify(db, users.GetValueOrDefault("chef")?.Id, komp, text);
         }

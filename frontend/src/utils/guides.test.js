@@ -31,7 +31,9 @@ describe('Kom igång', () => {
   it('räknar stegen som gäller kontot', () => {
     const samtal = findGuide('medarbetarsamtal')
     expect(countFor(samtal, chef)).toBeGreaterThan(countFor(samtal, lasare))
-    expect(countFor(findGuide('kapacitet'), admin)).toBe(findGuide('kapacitet').steps.length)
+    // Admin ser allt utom steget för funktionschefer (Frånvaro som chef, v1.44).
+    const kap = findGuide('kapacitet').steps
+    expect(countFor(findGuide('kapacitet'), admin)).toBe(kap.filter((s) => s.who?.join() !== 'chef').length)
     expect(findGuide('finns-inte').slug).toBe('planering')
   })
 

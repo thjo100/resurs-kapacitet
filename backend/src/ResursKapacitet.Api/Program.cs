@@ -258,6 +258,7 @@ app.MapConversationEndpoints();
 app.MapSecurityAlertEndpoints();
 app.MapAbsenceEndpoints();
 app.MapDayAbsenceEndpoints();
+app.MapCalendarEndpoints();
 app.MapWorkdayEndpoints();
 app.MapManagerNoteEndpoints();
 app.MapChecklistEndpoints();

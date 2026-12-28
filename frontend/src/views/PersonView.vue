@@ -4,6 +4,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
+import { periodText as calendarPeriod, upcomingFor } from '../utils/calendar.js'
+import { addDays } from '../utils/holidays.js'
 import { store, absencesEnabled, canEdit as canPlan, toast, toastError } from '../store.js'
 import { ACTION_STATUS } from '../utils/conversation.js'
 import { MONTHS, MONTH_NAMES, pct } from '../utils/calc.js'
@@ -143,6 +145,22 @@ watch(
     const key = encodeURIComponent(slug)
     api.get(`/api/people/${key}/conversation-actions`).then((r) => (conversationActions.value = r)).catch(() => {})
     if (canPlan.value) api.get(`/api/people/${key}/manager`).then((r) => (manager.value = r)).catch(() => {})
+  },
+  { immediate: true },
+)
+// Kalendern (v1.43): kommande annan ort eller tjänsteresa, de närmaste tre månaderna. Bara för inloggade.
+const travels = ref([])
+watch(
+  () => [person.value?.id, absencesEnabled.value],
+  async ([id, on]) => {
+    travels.value = []
+    if (!id || !on) return
+    try {
+      const res = await api.get('/api/calendar?from=' + todayIso() + '&to=' + addDays(todayIso(), 92))
+      if (person.value?.id === id) travels.value = upcomingFor(res.locations, id, res.today)
+    } catch {
+      travels.value = []
+    }
   },
   { immediate: true },
 )
@@ -436,6 +454,15 @@ const planWishes = computed(() => {
                 <dt>Sysselsättning</dt>
                 <dd>
                   <span v-for="x in periods" :key="x.id" class="abs">{{ periodText(x) }}{{ x.note ? ` (${x.note})` : '' }}</span>
+                </dd>
+              </template>
+              <template v-if="travels.length">
+                <dt>Annan ort</dt>
+                <dd>
+                  <span v-for="l in travels.slice(0, 4)" :key="l.id" class="abs">
+                    {{ l.place }} {{ calendarPeriod(l.startDate, l.endDate, new Date().getFullYear()) }}{{ l.comment ? ` (${l.comment})` : '' }}
+                  </span>
+                  <RouterLink to="/kalender" class="small">Kalendern</RouterLink>
                 </dd>
               </template>
               <template v-if="shows('belaggning') && person.absences.length">

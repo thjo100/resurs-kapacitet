@@ -31,10 +31,23 @@ public record AbsenceInboxDto(List<PlannedAbsenceDto> ToApprove, List<AbsenceNot
 
 public record AbsencePreviewMonth(int Year, int Month, double Days, int Workdays);
 
+/// <summary>
+/// NeedsLead och NeedsManager (v1.44): vilka steg som behövs. ByManager = den inloggade är personens chef, och chefens
+/// steg räknas då direkt. ManagerRule = chefens regel för typen i ord, bara för chefen själv.
+/// </summary>
 public record AbsencePreviewDto(double Workdays, bool NeedsApproval, int ApprovalDays, AbsenceApproversDto Approvers,
-    List<AbsencePreviewMonth> Months, List<AbsenceCheckDto> Assignments, string Period, string? Overlap);
+    List<AbsencePreviewMonth> Months, List<AbsenceCheckDto> Assignments, string Period, string? Overlap,
+    bool NeedsLead = false, bool NeedsManager = false, bool ByManager = false, string? ManagerRule = null);
 
 public record TeamLeadUserRequest(int? UserId);
+
+/// <summary>Chefens regel för en typ (v1.44). Mode: Grundregel, Grans eller Automatiskt. Unit: Dagar eller Timmar.</summary>
+public record AbsenceRuleDto(string Kind, AbsenceRuleMode Mode, double Amount, AbsenceRuleUnit Unit);
+
+public record AbsenceRulesDto(int ApprovalDays, int Employees, List<AbsenceRuleDto> Rules);
+
+/// <summary>En person som den inloggade får lägga in frånvaro för (v1.44).</summary>
+public record AbsencePersonDto(int Id, string Name, string? Team, bool Self);
 
 /// <summary>UserId = valt konto. AutoUserId = kontot som hittas via teamledarens namn när inget är valt (v1.37.2).</summary>
 public record TeamLeadUserDto(int? UserId, string? UserName, List<TeamLeadCandidateDto> Candidates, int? AutoUserId = null);
@@ -106,9 +119,81 @@ public static class AbsenceEndpoints
             return Results.Ok(dto);
         });
 
+        // Personerna den inloggade får lägga in frånvaro för (v1.44): sig själv, chefens medarbetare, alla för planerare.
+        g.MapGet("/people", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var v = await Absences.ViewerAsync(db, user);
+            var q = db.Resources.AsNoTracking().Where(r => r.IsActive);
+            if (!v.Planner)
+            {
+                var ids = (v.Reports ?? new HashSet<int>()).ToList();
+                if (v.ResourceId is { } own) ids.Add(own);
+                q = q.Where(r => ids.Contains(r.Id));
+            }
+            var teams = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+            var list = await q.Select(r => new { r.Id, r.Name, r.TeamId }).ToListAsync(ct);
+            return Results.Ok(list.OrderBy(r => r.Id != v.ResourceId).ThenBy(r => r.Name, ApplicationViews.Swedish)
+                .Select(r => new AbsencePersonDto(r.Id, r.Name, r.TeamId is { } t ? teams.GetValueOrDefault(t) : null, r.Id == v.ResourceId))
+                .ToList());
+        });
+
+        // Mina godkännanderegler (v1.44): funktionschefen bestämmer per typ vad som kräver chefens godkännande.
+        g.MapGet("/rules", async (AppDbContext db, SettingsStore store, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var uid = user.UserId()!.Value;
+            var settings = await store.GetAsync(ct);
+            var rules = await db.AbsenceApprovalRules.AsNoTracking().Where(x => x.ManagerUserId == uid).ToListAsync(ct);
+            var employees = await db.Resources.AsNoTracking().CountAsync(r => r.ManagerUserId == uid && r.IsActive, ct);
+            return Results.Ok(new AbsenceRulesDto(settings.AbsenceApprovalDays, employees, Absences.Kinds.Select(k =>
+                rules.FirstOrDefault(x => x.Kind == k) is { } x
+                    ? new AbsenceRuleDto(k, x.Mode, x.Amount, x.Unit)
+                    : new AbsenceRuleDto(k, AbsenceRuleMode.Grundregel, 0, AbsenceRuleUnit.Dagar)).ToList()));
+        }).RequireAuthorization("Funktionschef");
+
+        g.MapPut("/rules", async (List<AbsenceRuleDto> req, AppDbContext db, SettingsStore store, ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var uid = user.UserId()!.Value;
+            foreach (var x in req)
+            {
+                if (!Absences.Kinds.Contains(x.Kind)) return Problem($"Okänd frånvarotyp: {x.Kind}.");
+                if (x.Mode != AbsenceRuleMode.Grans) continue;
+                if (x.Unit == AbsenceRuleUnit.Dagar && (x.Amount < 0 || x.Amount > Absences.MaxDays || x.Amount * 2 != Math.Floor(x.Amount * 2)))
+                    return Problem("Ange dagar som hela eller halva dagar, högst 366.");
+                if (x.Unit == AbsenceRuleUnit.Timmar && (x.Amount < 0 || x.Amount > 2928 || x.Amount != Math.Floor(x.Amount)))
+                    return Problem("Ange hela timmar, högst 2928.");
+            }
+            if (req.Select(x => x.Kind).Distinct().Count() != req.Count) return Problem("Varje typ får bara finnas en gång.");
+            var settings = await store.GetAsync(ct);
+            var existing = await db.AbsenceApprovalRules.Where(x => x.ManagerUserId == uid).ToListAsync(ct);
+            foreach (var x in req)
+            {
+                var old = existing.FirstOrDefault(e => e.Kind == x.Kind);
+                var before = Absences.RuleText(old, settings.AbsenceApprovalDays);
+                if (x.Mode == AbsenceRuleMode.Grundregel)
+                {
+                    if (old is not null) db.AbsenceApprovalRules.Remove(old);
+                }
+                else
+                {
+                    old ??= db.AbsenceApprovalRules.Add(new AbsenceApprovalRule { ManagerUserId = uid, Kind = x.Kind }).Entity;
+                    old.Mode = x.Mode;
+                    old.Amount = x.Mode == AbsenceRuleMode.Grans ? x.Amount : 0;
+                    old.Unit = x.Unit;
+                    old.UpdatedAt = DateTime.UtcNow;
+                }
+                var after = Absences.RuleText(x.Mode == AbsenceRuleMode.Grundregel ? null : old, settings.AbsenceApprovalDays);
+                if (after != before)
+                    db.Log(user, Absences.RuleEntityType, uid, "Ändrad",
+                        $"{user.DisplayName()}: godkännanderegel för {x.Kind.ToLowerInvariant()} {after.Replace("ditt", "chefens")} (förut {before.Replace("ditt", "chefens")})");
+            }
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequireAuthorization("Funktionschef");
+
         // Förhandsvisning i dialogen: arbetsdagar, om det behöver godkännas, av vem, och uppdragen under perioden.
         g.MapGet("/preview", async (int resourceId, DateOnly start, DateOnly end, bool? halfDayStart, bool? halfDayEnd,
-            int? excludeId, AppDbContext db, SettingsStore store, ClaimsPrincipal user, CancellationToken ct) =>
+            int? excludeId, string? kind, AppDbContext db, SettingsStore store, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var v = await Absences.ViewerAsync(db, user);
             if (!Absences.CanEdit(v, resourceId)) return Results.Forbid();
@@ -123,12 +208,17 @@ public static class AbsenceEndpoints
             var settings = await store.GetAsync(ct);
             var checks = excludeId is { } ex ? await db.AbsenceChecks.AsNoTracking().Where(c => c.AbsenceId == ex).ToListAsync(ct) : null;
             var overlap = await Overlap(db, resourceId, start, end, excludeId, ct);
-            return Results.Ok(new AbsencePreviewDto(workdays, workdays > settings.AbsenceApprovalDays, settings.AbsenceApprovalDays,
-                (await Absences.ApproversAsync(db, r, ct)).ToDto(),
+            var k = kind is not null && Absences.Kinds.Contains(kind) ? kind : "Semester";
+            var steps = await Absences.NeedsAsync(db, r, k, workdays, start, settings.AbsenceApprovalDays, ct);
+            var byManager = Absences.IsManagerOf(v, r);
+            var rule = byManager ? Absences.RuleText(await Absences.RuleAsync(db, r, k, ct), settings.AbsenceApprovalDays) : null;
+            return Results.Ok(new AbsencePreviewDto(workdays, steps.Any, settings.AbsenceApprovalDays,
+                (await Absences.ApproversAsync(db, r, ct, steps.Lead, steps.Manager)).ToDto(),
                 byMonth.OrderBy(x => x.Key).Select(x => new AbsencePreviewMonth(x.Key.Year, x.Key.Month, x.Value,
                     cal.WorkdaysInMonth(x.Key.Year, x.Key.Month))).ToList(),
                 await Absences.AffectedAsync(db, resourceId, start, end, checks, ct), Absences.Period(start, end),
-                overlap is null ? null : $"Det finns redan frånvaro {Absences.Period(overlap.StartDate, overlap.EndDate)}."));
+                overlap is null ? null : $"Det finns redan frånvaro {Absences.Period(overlap.StartDate, overlap.EndDate)}.",
+                steps.Lead, steps.Manager, byManager, rule));
         });
 
         g.MapPost("/", async (PlannedAbsenceRequest req, AppDbContext db, SettingsStore store, ClaimsPrincipal user, CancellationToken ct) =>
@@ -139,29 +229,51 @@ public static class AbsenceEndpoints
             if (r is null) return Results.NotFound();
             if (await Validate(db, req, null, ct) is { } err) return Problem(err);
 
-            var a = new Absence { ResourceId = r.Id, CreatedBy = v.Name };
+            var a = new Absence { ResourceId = r.Id, CreatedBy = v.Name, CreatedByUserId = v.UserId };
             Apply(a, req);
             var workdays = Absences.Workdays(a, await WorkCalendar.LoadAsync(db, ct));
             var settings = await store.GetAsync(ct);
-            var needs = workdays > settings.AbsenceApprovalDays;
+            // Teamledaren enligt grundregeln, chefen enligt sin regel för typen (v1.44).
+            var steps = await Absences.NeedsAsync(db, r, a.Kind, workdays, a.StartDate, settings.AbsenceApprovalDays, ct);
+            a.NeedsLead = steps.Lead;
+            a.NeedsManager = steps.Manager;
+            var byManager = Absences.IsManagerOf(v, r);
+            var ap = await Absences.ApproversAsync(db, r, ct, steps.Lead, steps.Manager);
+            // Chefen som lägger in frånvaro åt en medarbetare godkänner samtidigt, när chefens steg behövs.
+            if (byManager && ap.ManagerRequired) a.Approvals.Add(new AbsenceApproval { Role = "Chef", UserId = v.UserId, UserName = v.Name });
+            var needs = steps.Any && !Absences.FullyApproved(a, ap);
             a.Status = needs ? AbsenceStatus.Vantar : AbsenceStatus.Godkand;
-            a.AutoApproved = !needs;
+            a.AutoApproved = !steps.Any;
+            if (!needs && steps.Any)
+            {
+                a.DecidedBy = v.Name;
+                a.DecidedAt = DateTime.UtcNow;
+            }
             db.Absences.Add(a);
             SetChecks(a, req.Checks);
             await db.SaveChangesAsync(ct);
 
             var period = Absences.Period(a.StartDate, a.EndDate);
-            var ap = await Absences.ApproversAsync(db, r, ct);
+            var what = $"{a.Kind.ToLowerInvariant()} {period} ({Absences.Days(workdays)})";
+            var self = v.ResourceId == r.Id;
             if (!needs)
             {
                 var open = await OpenChecksAsync(db, a, ct);
-                var text = $"{r.Name} lade in {a.Kind.ToLowerInvariant()} {period} ({Absences.Days(workdays)}), godkänd direkt." +
+                var text = (self ? $"{r.Name} lade in {what}, godkänd direkt." : $"{v.Name} lade in {what} för {r.Name}, godkänd direkt.") +
                            (open > 0 ? $" {open} uppdrag är inte {(open == 1 ? "avstämt" : "avstämda")}." : "");
-                Absences.Notify(db, ap.LeadUserId, a, text);
-                Absences.Notify(db, ap.ManagerUserId, a, text);
+                Absences.Notify(db, ap.LeadUserId, a, text, v.UserId);
+                Absences.Notify(db, ap.ManagerUserId, a, text, v.UserId);
             }
+            else if (!self && ap.LeadRequired)
+                // Teamledaren får alltid veta när någon annan, t.ex. chefen, lägger in frånvaron.
+                Absences.Notify(db, ap.LeadUserId, a, $"{v.Name} lade in {what} för {r.Name}. Den väntar på ditt godkännande.", v.UserId);
+            if (!self)
+                Absences.Notify(db, await Absences.PersonUserAsync(db, r.Id, ct), a,
+                    $"{v.Name} lade in {what} åt dig" + (needs ? ". Den väntar på godkännande." : ", godkänd."), v.UserId);
             db.Log(user, Absences.EntityType, a.Id, "Skapad",
-                $"{r.Name}: frånvaro {period} ({Absences.Days(workdays)}), {(needs ? "väntar på godkännande" : "godkänd direkt")}",
+                $"{r.Name}: frånvaro {period} ({Absences.Days(workdays)}), " +
+                (needs ? "väntar på godkännande" : steps.Any ? "godkänd av chefen som lade in den" : "godkänd direkt") +
+                (byManager ? ", inlagd av chefen" : ""),
                 resourceId: r.Id);
             await db.SaveChangesAsync(ct);
             return Results.Ok(await Absences.ToDtoAsync(db, (await Load(db, a.Id, ct))!, v, true, ct));
@@ -184,9 +296,12 @@ public static class AbsenceEndpoints
             Apply(a, req);
             var workdays = Absences.Workdays(a, cal);
             var settings = await store.GetAsync(ct);
-            var needs = workdays > settings.AbsenceApprovalDays;
+            var steps = await Absences.NeedsAsync(db, r, a.Kind, workdays, a.StartDate, settings.AbsenceApprovalDays, ct);
+            a.NeedsLead = steps.Lead;
+            a.NeedsManager = steps.Manager;
+            var needs = steps.Any;
             var longer = a.StartDate < before.StartDate || a.EndDate > before.EndDate || workdays > before.Days || a.Kind != before.Kind;
-            var ap = await Absences.ApproversAsync(db, r, ct);
+            var ap = await Absences.ApproversAsync(db, r, ct, steps.Lead, steps.Manager);
             var period = Absences.Period(a.StartDate, a.EndDate);
             string outcome;
             if (!needs)
@@ -204,6 +319,14 @@ public static class AbsenceEndpoints
                 outcome = "väntar på godkännande igen";
             }
             else outcome = a.Status == AbsenceStatus.Godkand ? "fortfarande godkänd" : "väntar på godkännande";
+            // Chefen som ändrar frånvaro åt en medarbetare godkänner samtidigt (v1.44).
+            if (a.Status == AbsenceStatus.Vantar && ap.ManagerRequired && Absences.IsManagerOf(v, r) && !a.Approvals.Any(x => x.Role == "Chef"))
+                a.Approvals.Add(new AbsenceApproval { Role = "Chef", UserId = v.UserId, UserName = v.Name });
+            if (a.Status == AbsenceStatus.Vantar && Absences.FullyApproved(a, ap))
+            {
+                a.Status = AbsenceStatus.Godkand;
+                outcome = "godkänd";
+            }
             if (a.Status != AbsenceStatus.InteGodkand)
             {
                 a.DecidedAt = null;
@@ -213,12 +336,18 @@ public static class AbsenceEndpoints
             a.UpdatedAt = DateTime.UtcNow;
             if (req.Checks is not null) SetChecks(a, req.Checks);
 
-            if (before.Status == AbsenceStatus.Godkand)
+            var self = v.ResourceId == r.Id;
+            if (before.Status == AbsenceStatus.Godkand || !self)
             {
-                var text = $"{r.Name} ändrade sin frånvaro till {period} ({Absences.Days(workdays)}), {outcome}.";
-                Absences.Notify(db, ap.LeadUserId, a, text);
-                Absences.Notify(db, ap.ManagerUserId, a, text);
+                var text = self
+                    ? $"{r.Name} ändrade sin frånvaro till {period} ({Absences.Days(workdays)}), {outcome}."
+                    : $"{v.Name} ändrade frånvaron för {r.Name} till {period} ({Absences.Days(workdays)}), {outcome}.";
+                Absences.Notify(db, ap.LeadUserId, a, text, v.UserId);
+                Absences.Notify(db, ap.ManagerUserId, a, text, v.UserId);
             }
+            if (!self)
+                Absences.Notify(db, await Absences.PersonUserAsync(db, r.Id, ct), a,
+                    $"{v.Name} ändrade din frånvaro till {period} ({Absences.Days(workdays)}), {outcome}.", v.UserId);
             db.Log(user, Absences.EntityType, a.Id, "Ändrad",
                 $"{r.Name}: frånvaro {Absences.Period(before.StartDate, before.EndDate)} → {period} ({Absences.Days(workdays)}), {outcome}",
                 resourceId: r.Id);
@@ -236,10 +365,13 @@ public static class AbsenceEndpoints
             var period = Absences.Period(a.StartDate, a.EndDate);
             if (a.Status != AbsenceStatus.InteGodkand)
             {
-                var ap = await Absences.ApproversAsync(db, r, ct);
-                var text = $"{r.Name} tog bort sin frånvaro {period}.";
-                Absences.Notify(db, ap.LeadUserId, a, text);
-                Absences.Notify(db, ap.ManagerUserId, a, text);
+                var ap = await Absences.ApproversAsync(db, r, a, ct);
+                var self = v.ResourceId == r.Id;
+                var text = self ? $"{r.Name} tog bort sin frånvaro {period}." : $"{v.Name} tog bort frånvaron för {r.Name} {period}.";
+                Absences.Notify(db, ap.LeadUserId, a, text, v.UserId);
+                Absences.Notify(db, ap.ManagerUserId, a, text, v.UserId);
+                if (!self)
+                    Absences.Notify(db, await Absences.PersonUserAsync(db, r.Id, ct), a, $"{v.Name} tog bort din frånvaro {period}.", v.UserId);
             }
             foreach (var n in await db.AbsenceNotices.Where(n => n.AbsenceId == id).ToListAsync(ct)) n.AbsenceId = null;
             db.Absences.Remove(a);
@@ -279,7 +411,7 @@ public static class AbsenceEndpoints
             if (a is null) return Results.NotFound();
             var v = await Absences.ViewerAsync(db, user);
             var r = a.Resource!;
-            var ap = await Absences.ApproversAsync(db, r, ct);
+            var ap = await Absences.ApproversAsync(db, r, a, ct);
             var role = Absences.ApproveRole(v, ap, a);
             if (role is null) return Results.Forbid();
             if (a.Status != AbsenceStatus.Vantar) return Problem("Frånvaron väntar inte på godkännande.", 409);
@@ -331,7 +463,7 @@ public static class AbsenceEndpoints
                 .Where(a => a.Status == AbsenceStatus.Vantar).OrderBy(a => a.StartDate).ToListAsync(ct);
             foreach (var a in pending)
             {
-                var ap = await Absences.ApproversAsync(db, a.Resource!, ct);
+                var ap = await Absences.ApproversAsync(db, a.Resource!, a, ct);
                 var role = Absences.ApproveRole(v, ap, a);
                 if (role is null || a.Approvals.Any(x => x.Role == role)) continue;
                 if (role == "Chef" && Absences.WaitsForLead(a, ap)) continue;

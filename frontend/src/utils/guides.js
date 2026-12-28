@@ -156,7 +156,7 @@ export const GUIDES = [
       {
         title: 'Planera din frånvaro',
         who: ['sjalv', 'planerare'],
-        text: 'Under Frånvaro i menyn, eller Planera frånvaro i menyn under ditt namn, väljer du typ och period. Dialogen visar dina uppdrag under perioden: stäm av med de ansvariga och bocka för Avstämt. Upp till 3 arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av din chef. Godkänd frånvaro drar ner kapaciteten på Planering. Planerare och admin kan lägga in frånvaro för alla.',
+        text: 'Under Frånvaro i menyn, eller Planera frånvaro i menyn under ditt namn, väljer du typ och period. Dialogen visar dina uppdrag under perioden: stäm av med de ansvariga och bocka för Avstämt. Upp till 3 arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av din chef. Godkänd frånvaro drar ner kapaciteten på Planering. Funktionschefen kan lägga in frånvaro för sina medarbetare, och planerare och admin för alla.',
         link: { to: '/franvaro', label: 'Öppna Frånvaro' },
       },
       {
@@ -166,10 +166,22 @@ export const GUIDES = [
         link: { to: '/?borta=1', label: 'Anmäl Borta i dag' },
       },
       {
+        title: 'Kalendern: annan ort, tjänsteresor och händelser',
+        who: ['sjalv', 'chef', 'planerare'],
+        text: 'Jobbar du från en annan ort eller är på tjänsteresa lägger du in det under Kalender i menyn, eller med Lägg till i rutan Kalender på Översikt. Skriv orten och dagarna, och en kort kommentar om du vill. Det räknas inte som frånvaro och påverkar inte kapaciteten. Chefen, teamledaren, planerare och admin kan lägga in det åt någon annan. Under Händelse för gruppen lägger du in sådant alla ska känna till, till exempel en konferens eller en releasedag, med plats, länk och beskrivning. Alla med rollen Teammedlem eller högre kan lägga till händelser, och den som lade till en händelse kan ändra den. Bara inloggade ser kalendern, och annan ort tas bort 90 dagar efter sista dagen.',
+        link: { to: '/kalender', label: 'Öppna Kalender' },
+      },
+      {
         title: 'Godkänn frånvaro',
         who: ['chef', 'planerare'],
         text: 'Teamledaren godkänner först och chefen sedan, under Att hantera på Översikt. Teamledarens konto hittas via namnet, eller väljs under Redigera teamsidan, och en varning visas om det saknas. Där syns uppdragen som inte är avstämda och hur många i teamet som är på plats. Planera om uppdragen… flyttar timmar till en kollega eller en annan månad.',
         link: { to: '/', label: 'Öppna Översikt' },
+      },
+      {
+        title: 'Frånvaro som chef',
+        who: ['chef'],
+        text: 'Som funktionschef lägger du in frånvaro åt dina medarbetare under Frånvaro › Planera frånvaro: välj personen överst. Ditt eget godkännande räknas direkt, och teamledaren får alltid veta. Längre än grundregeln godkänner teamledaren också. Under Mina godkännanderegler väljer du per typ vad som kräver ditt godkännande: som grundregeln, automatiskt upp till ett antal dagar eller timmar (0 betyder att du godkänner allt), eller alltid automatiskt med bara en notis. Under Att hantera står vilken regel som gör att du behöver godkänna.',
+        link: { to: '/franvaro/regler', label: 'Öppna Mina godkännanderegler' },
       },
       {
         title: 'Frånvaroperioder på Översikt',

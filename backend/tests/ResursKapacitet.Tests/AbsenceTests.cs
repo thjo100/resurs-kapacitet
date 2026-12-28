@@ -95,11 +95,11 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     public async Task Kort_franvaro_godkanns_direkt_och_teamledaren_far_en_notis()
     {
         await Setup();
-        var a = await Create(await Kalle(), "Kompledig", "2027-02-11", "2027-02-12");
+        var a = await Create(await Kalle(), "Annan frånvaro", "2027-02-11", "2027-02-12");
         Assert.Equal("Godkand", a.GetProperty("status").GetString());
         Assert.True(a.GetProperty("autoApproved").GetBoolean());
         var notices = (await Inbox(await Anna())).GetProperty("notices").EnumerateArray().Select(n => n.GetProperty("text").GetString()!).ToList();
-        Assert.Contains(notices, t => t.Contains("Kalle Anka lade in kompledig 11–12 februari 2027") && t.Contains("godkänd direkt"));
+        Assert.Contains(notices, t => t.Contains("Kalle Anka lade in annan frånvaro 11–12 februari 2027") && t.Contains("godkänd direkt"));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     {
         await Setup();
         var kalle = await Kalle();
-        await Create(kalle, "Utbildning / kurs", "2027-11-15", "2027-11-16");
+        await Create(kalle, "Annan frånvaro", "2027-11-15", "2027-11-16");
         var res = await kalle.PostAsJsonAsync("/api/absences", new { resourceId = await ResourceId("kalle-anka"), kind = "Semester", startDate = "2027-11-16", endDate = "2027-11-17" });
         Assert.Contains("Det finns redan frånvaro", await Error(res));
         var other = await kalle.PostAsJsonAsync("/api/absences", new { resourceId = await ResourceId("erik-lindqvist"), kind = "Semester", startDate = "2027-11-16", endDate = "2027-11-17" });
@@ -210,14 +210,14 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     {
         await Setup();
         var kalle = await Kalle();
-        var a = await Create(kalle, "Tjänstledig", "2027-09-06", "2027-09-17");
+        var a = await Create(kalle, "Annan frånvaro", "2027-09-06", "2027-09-17");
         var id = Id(a);
         var no = await Read(await (await Anna()).PostAsJsonAsync($"/api/absences/{id}/decision", new { approve = false, comment = "Releasen är då." }));
         Assert.Equal("InteGodkand", no.GetProperty("status").GetString());
         Assert.Equal("Releasen är då.", no.GetProperty("decisionComment").GetString());
         var again = await Read(await kalle.PutAsJsonAsync($"/api/absences/{id}", new
         {
-            resourceId = await ResourceId("kalle-anka"), kind = "Tjänstledig", startDate = "2027-09-20", endDate = "2027-10-01",
+            resourceId = await ResourceId("kalle-anka"), kind = "Annan frånvaro", startDate = "2027-09-20", endDate = "2027-10-01",
         }));
         Assert.Equal("Vantar", again.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, again.GetProperty("decisionComment").ValueKind);

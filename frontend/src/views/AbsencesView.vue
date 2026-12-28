@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
-import { canEdit, isAdmin, loadAbsenceInbox, store, toast, toastError, usePref } from '../store.js'
+import { canEdit, hasRole, isAdmin, loadAbsenceInbox, store, toast, toastError, usePref } from '../store.js'
 import { MONTH_NAMES } from '../utils/calc.js'
 import { addDays, iso, monday, parseIso, weekNumber } from '../utils/holidays.js'
 import { absenceTitle, fmtDays, statusClass, statusLabel } from '../utils/absence.js'
@@ -84,7 +84,9 @@ async function load() {
 watch(() => [range.value.from, range.value.to], load, { immediate: true })
 
 const canCreate = (r) => canEdit.value || r.id === store.me?.resourceId
-const canPlan = computed(() => canEdit.value || !!store.me?.resourceId)
+// Funktionschefen lägger in frånvaro åt sina medarbetare (v1.44).
+const isManager = computed(() => hasRole('Funktionschef'))
+const canPlan = computed(() => canEdit.value || !!store.me?.resourceId || isManager.value)
 
 function openNew(resourceId = store.me?.resourceId ?? null, start = '') {
   dialog.value = { resourceId, start: start || iso(new Date()), end: start || iso(new Date()) }
@@ -150,6 +152,7 @@ async function saveSettings() {
         <p class="sub">Planerad semester och annan frånvaro. Godkänd frånvaro drar ner kapaciteten på Planering.</p>
       </div>
       <span class="spacer" />
+      <RouterLink v-if="isManager" to="/franvaro/regler" class="btn ghost"><Icon name="settings" :size="16" /> Mina godkännanderegler</RouterLink>
       <button v-if="isAdmin" class="btn ghost" @click="openSettings"><Icon name="settings" :size="16" /> Inställningar</button>
       <button v-if="canPlan" class="btn primary" @click="openNew()"><Icon name="plus" :size="16" /> Planera frånvaro</button>
     </header>

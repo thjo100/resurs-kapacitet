@@ -1132,8 +1132,46 @@ public class Absence
     public string? DecidedBy { get; set; }
     public DateTime? DecidedAt { get; set; }
     public string? DecisionComment { get; set; }
+    /// <summary>
+    /// Vilka steg som behövs (v1.44), räknat när frånvaron lades in eller ändrades: teamledaren enligt grundregeln och
+    /// chefen enligt chefens regel för typen. Null = frånvaro från före v1.44, där båda behövs när den behöver godkännas.
+    /// </summary>
+    public bool? NeedsLead { get; set; }
+    public bool? NeedsManager { get; set; }
+    /// <summary>Kontot som lade in frånvaron (v1.44), t.ex. chefen åt en medarbetare.</summary>
+    public int? CreatedByUserId { get; set; }
     public List<AbsenceApproval> Approvals { get; set; } = [];
     public List<AbsenceCheck> Checks { get; set; } = [];
+}
+
+/// <summary>Hur chefens regel för en frånvarotyp fungerar (v1.44).</summary>
+public enum AbsenceRuleMode
+{
+    /// <summary>Som grundregeln: chefen godkänner när frånvaron är längre än admins gräns.</summary>
+    Grundregel,
+    /// <summary>Godkänns automatiskt upp till Amount (Unit). Längre kräver chefens godkännande. 0 = alltid chefen.</summary>
+    Grans,
+    /// <summary>Chefen godkänner aldrig själv, får bara en notis.</summary>
+    Automatiskt,
+}
+
+public enum AbsenceRuleUnit { Dagar, Timmar }
+
+/// <summary>
+/// Funktionschefens egen regel (v1.44) för en frånvarotyp: vad som godkänns automatiskt och vad som kräver chefens
+/// godkännande, för personerna där kontot är chef. Teamledarens steg följer alltid grundregeln.
+/// </summary>
+public class AbsenceApprovalRule
+{
+    public int Id { get; set; }
+    public int ManagerUserId { get; set; }
+    /// <summary>En av Absences.Kinds.</summary>
+    public string Kind { get; set; } = "Semester";
+    public AbsenceRuleMode Mode { get; set; } = AbsenceRuleMode.Grundregel;
+    /// <summary>Gränsen i Unit, i hela eller halva dagar och hela timmar.</summary>
+    public double Amount { get; set; }
+    public AbsenceRuleUnit Unit { get; set; } = AbsenceRuleUnit.Dagar;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>Ett godkännande: av teamledaren, chefen eller (när ingen av dem finns) en planerare.</summary>
@@ -1363,4 +1401,40 @@ public class ChecklistTask
     public bool NotNeeded { get; set; }
     public bool IsCustom { get; set; }
     public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// Kalendern (v1.43): en person jobbar från en annan ort eller är på tjänsteresa. Personen är i tjänst, så det räknas
+/// aldrig som frånvaro och påverkar inte kapaciteten. Gallras 90 dagar efter slutdatumet. Se docs/plan-kalender.md.
+/// </summary>
+public class WorkLocation
+{
+    public int Id { get; set; }
+    public int ResourceId { get; set; }
+    public Resource? Resource { get; set; }
+    /// <summary>Bara orten, aldrig en adress.</summary>
+    public string Place { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    /// <summary>Frivillig kommentar i ren text.</summary>
+    public string? Comment { get; set; }
+    public int? CreatedByUserId { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Kalendern (v1.43): en händelse för hela gruppen, t.ex. en konferens. Visas alltid för alla inloggade.</summary>
+public class CalendarEvent
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public string? Place { get; set; }
+    public string? Url { get; set; }
+    /// <summary>Frivillig beskrivning i ren text.</summary>
+    public string? Description { get; set; }
+    public int? CreatedByUserId { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

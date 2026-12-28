@@ -52,6 +52,7 @@ describe('anpassad översikt', () => {
     const rows = overviewRows(null)
     expect(rows.map((r) => r.ids)).toEqual([
       ['franvaro-idag'],
+      ['kalender'],
       ['nyckeltal'],
       ['borjar-slutar'],
       ['teknik'],
