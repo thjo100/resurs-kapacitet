@@ -237,6 +237,29 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
     }
 
     [Fact]
+    public async Task Paminnelse_om_kommande_period_gar_till_dem_som_inte_planerat()
+    {
+        await Setup();
+        var y = DateTime.Now.Year + 3;
+        var erik = await Erik();
+        var view = await Read(await (await Coordinator()).PostAsJsonAsync("/api/absence-views",
+            new { name = $"Sommar {y}", startDate = $"{y}-06-14", endDate = $"{y}-08-20", teamIds = Array.Empty<int>() }));
+        var url = $"/api/absence-views/{Id(view)}/remind";
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await Kalle()).PostAsync(url, null)).StatusCode);
+        // Kalle har planerat och får ingen påminnelse.
+        await Create(await Kalle(), "Semester", $"{y}-07-05", $"{y}-07-23");
+        var res = await Read(await (await Coordinator()).PostAsync(url, null));
+        Assert.True(res.GetProperty("sent").GetInt32() > 0);
+        Assert.DoesNotContain((await Inbox(await Kalle())).GetProperty("notices").EnumerateArray(),
+            n => n.GetProperty("text").GetString()!.Contains($"Sommar {y}"));
+        Assert.Contains((await Inbox(erik)).GetProperty("notices").EnumerateArray(),
+            n => n.GetProperty("text").GetString()!.Contains($"Sommar {y}"));
+        // En andra påminnelse skickas inte till den som inte har läst den första.
+        var again = await Read(await (await Coordinator()).PostAsync(url, null));
+        Assert.Equal(0, again.GetProperty("sent").GetInt32());
+    }
+
+    [Fact]
     public async Task Teamledaren_planerar_om_timmar_till_en_kollega()
     {
         await Setup();

@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.42.0",
+    "date": "2026-12-28",
+    "title": "En ruta för frånvaro",
+    "items": [
+      { "type": "improved", "text": "Frånvaro i dag och Frånvarovyerna på Översikt är nu en ruta, Frånvaro, med flikar. I dag är förvald och visar vem som är borta eller ledig i dag. Rutan kommer ihåg vilken flik du valde senast." },
+      { "type": "new", "text": "Varje frånvaroperiod, till exempel Julledigt eller Sommarsemester, är en flik. En pågående period visas dag för dag med Borta i dag inräknat, och fliken varnar när ett team har för få på plats. När perioden är slut försvinner fliken." },
+      { "type": "new", "text": "En kommande period visas per vecka med hur många som har planerat sin frånvaro. Planerare och admin kan trycka Påminn de som inte planerat, så får de en notis under Att hantera." },
+      { "type": "improved", "text": "Planerare skapar, ändrar, arkiverar och tar bort perioder direkt i rutan med Ny period. I mobilen blir flikarna knappar som går att svepa." }
+    ]
+  },
+  {
     "version": "1.41.2",
     "date": "2026-12-28",
     "title": "Rätt instruktion om sjukfrånvaro",

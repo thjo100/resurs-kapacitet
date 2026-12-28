@@ -27,7 +27,6 @@ import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
 import AbsenceInbox from '../components/AbsenceInbox.vue'
 import MyTasks from '../components/MyTasks.vue'
 import ChecklistUpcoming from '../components/ChecklistUpcoming.vue'
-import AbsenceViews from '../components/AbsenceViews.vue'
 import AbsenceToday from '../components/AbsenceToday.vue'
 import DayAbsenceDialog from '../components/DayAbsenceDialog.vue'
 import { dayAbsences, loadDayAbsences } from '../dayAbsences.js'
@@ -62,7 +61,7 @@ const layout = computed(() => normalizeLayout(store.me ? layoutPref.value : null
 const setLayout = (l) => (layoutPref.value = isDefaultLayout(l) ? null : l)
 const editing = ref(false)
 // Frånvaro och checklistor finns bara när de används (inloggad, inte i demoläget). Annars syns de inte i listan.
-const NEEDS_ABSENCES = new Set(['franvaro-idag', 'borjar-slutar', 'franvarovyer'])
+const NEEDS_ABSENCES = new Set(['franvaro-idag', 'borjar-slutar'])
 const sectionList = computed(() =>
   layout.value.order
     .filter((id) => absencesEnabled.value || !NEEDS_ABSENCES.has(id))
@@ -317,7 +316,6 @@ const available = (id) =>
   ({
     'franvaro-idag': absencesEnabled.value,
     'borjar-slutar': absencesEnabled.value,
-    franvarovyer: absencesEnabled.value,
     teknik: techAvailable.value,
     andringar: !!store.me,
     kurser: courses.value.length > 0,
@@ -443,11 +441,9 @@ const sectionHint = (sec) => sec.hint
               <span class="k-sub">över {{ thresholds?.thresholdHigh ?? 100 }} % av kapaciteten</span>
             </div>
           </section>
-          <!-- Frånvaro i dag (v1.41): Borta i dag och Ledig i en tabell med kolumnen Team. -->
+          <!-- Frånvaro (v1.41, v1.42): I dag med Borta i dag och Ledig, och frånvaroperioderna som flikar. -->
           <AbsenceToday v-else-if="id === 'franvaro-idag'" :focus="focus" />
           <ChecklistUpcoming v-else-if="id === 'borjar-slutar'" />
-          <!-- Frånvarovyer (v1.32), t.ex. Julledigt och Sommarsemester. -->
-          <AbsenceViews v-else-if="id === 'franvarovyer'" />
           <section v-else-if="id === 'teknik'" class="card tech" aria-labelledby="tech-title">
             <header class="card-head" :class="{ closed: !techOpen }">
               <Icon name="layers" :size="16" />

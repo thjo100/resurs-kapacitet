@@ -469,6 +469,38 @@ public static class AbsenceEndpoints
             return Results.Ok(ToDto(x));
         }).RequireAuthorization("Planner");
 
+        // Påminn dem som inte har lagt in någon frånvaro under en kommande period (v1.42). En notis i Att hantera, inget
+        // mejl. Den som redan har en oläst påminnelse om samma period får ingen till.
+        g.MapPost("/{id:int}/remind", async (int id, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var x = await db.AbsenceViews.FindAsync([id], ct);
+            if (x is null || x.IsArchived) return Results.NotFound();
+            if (x.EndDate < DateOnly.FromDateTime(DateTime.Now)) return Problem("Perioden är redan slut.");
+            var teamIds = ToDto(x).TeamIds;
+            var people = await db.Resources.AsNoTracking().Where(r => r.IsActive).Select(r => new { r.Id, r.TeamId }).ToListAsync(ct);
+            var inView = people.Where(r => teamIds.Count == 0 || (r.TeamId is { } t && teamIds.Contains(t))).Select(r => r.Id).ToList();
+            var planned = await db.Absences.AsNoTracking()
+                .Where(a => a.Status != AbsenceStatus.InteGodkand && a.StartDate <= x.EndDate && a.EndDate >= x.StartDate)
+                .Select(a => a.ResourceId).Distinct().ToListAsync(ct);
+            var missing = inView.Except(planned).ToList();
+            var users = await db.Users.AsNoTracking()
+                .Where(u => u.IsActive && u.MergedIntoUserId == null && u.ResourceId != null && missing.Contains(u.ResourceId.Value))
+                .Select(u => u.Id).ToListAsync(ct);
+            var text = $"Planera din frånvaro för {x.Name} ({Absences.Period(x.StartDate, x.EndDate)}) under Frånvaro i menyn.";
+            var already = await db.AbsenceNotices.AsNoTracking().Where(n => n.SeenAt == null && n.Text == text).Select(n => n.UserId).ToListAsync(ct);
+            var sent = 0;
+            foreach (var uid in users.Except(already))
+            {
+                db.AbsenceNotices.Add(new AbsenceNotice { UserId = uid, Text = text.Length > 400 ? text[..400] : text });
+                sent++;
+            }
+            if (sent > 0)
+                db.Log(user, Absences.EntityType, null, "Påminnelse",
+                    $"Påminnelse om att planera {x.Name} till {sent} {(sent == 1 ? "person" : "personer")}");
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { sent, planned = inView.Count - missing.Count, total = inView.Count });
+        }).RequireAuthorization("Planner");
+
         g.MapDelete("/{id:int}", async (int id, AppDbContext db, ClaimsPrincipal user) =>
         {
             var x = await db.AbsenceViews.FindAsync(id);

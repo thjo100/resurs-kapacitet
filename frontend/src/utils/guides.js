@@ -172,9 +172,9 @@ export const GUIDES = [
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {
-        title: 'Frånvarovyer på Översikt',
+        title: 'Frånvaroperioder på Översikt',
         who: ['planerare'],
-        text: 'Välj Ny frånvarovy på Översikt och ge den ett namn, till exempel Julledigt 2026, en period och team. Vyn visar vilka som är lediga dag för dag och varnar när för få är på plats. Alla fäller ihop eller öppnar vyerna själva.',
+        text: 'Välj Ny period i rutan Frånvaro på Översikt och ge den ett namn, till exempel Sommarsemester 2027, datum och team. Perioden blir en flik bredvid I dag. Innan den börjar visas den per vecka med hur många som har planerat, och Påminn de som inte planerat skickar en notis. Under perioden visas den dag för dag och varnar när för få är på plats.',
         link: { to: '/', label: 'Öppna Översikt' },
       },
       {

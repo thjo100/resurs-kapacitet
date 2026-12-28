@@ -54,7 +54,6 @@ describe('anpassad översikt', () => {
       ['franvaro-idag'],
       ['nyckeltal'],
       ['borjar-slutar'],
-      ['franvarovyer'],
       ['teknik'],
       ['kapacitet', 'koll'],
       ['team'],
