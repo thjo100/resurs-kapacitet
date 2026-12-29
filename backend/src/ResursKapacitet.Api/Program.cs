@@ -262,6 +262,7 @@ app.MapCalendarEndpoints();
 app.MapWorkdayEndpoints();
 app.MapManagerNoteEndpoints();
 app.MapChecklistEndpoints();
+app.MapLeadershipEndpoints();
 
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html", new StaticFileOptions

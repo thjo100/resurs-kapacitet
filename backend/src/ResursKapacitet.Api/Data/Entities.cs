@@ -1438,3 +1438,138 @@ public class CalendarEvent
     public string CreatedBy { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+// ---- Ledningsgruppens veckomöte (v1.45). Se docs/plan-ledningsgrupp.md. ----
+
+/// <summary>
+/// Ledningsgruppen: chefen (ägaren), teamledarna och de chefen lägger till, t.ex. arkitekten. Det finns bara en.
+/// Bara medlemmarna når något om gruppen, inte heller admin (Services/Leadership.cs).
+/// </summary>
+public class LeadershipGroup
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "Ledningsgrupp";
+    /// <summary>Chefen som skapade gruppen (tilläggsrollen Funktionschef). Ändrar inställningar och ordnar agendan.</summary>
+    public int OwnerUserId { get; set; }
+    /// <summary>Veckodag för mötet, som DayOfWeek (1 = måndag … 5 = fredag).</summary>
+    public int MeetingWeekday { get; set; } = (int)DayOfWeek.Tuesday;
+    public string StartTime { get; set; } = "09:00";
+    public string EndTime { get; set; } = "10:00";
+    public string? MeetingUrl { get; set; }
+    /// <summary>Inget möte på helgdagar och klämdagar (följer arbetskalendern).</summary>
+    public bool SkipHolidays { get; set; } = true;
+    /// <summary>Sista dag att skicka in: antal dagar före mötet och klockslag.</summary>
+    public int DeadlineDaysBefore { get; set; } = 1;
+    public string DeadlineTime { get; set; } = "16:00";
+    public bool ReminderEnabled { get; set; } = true;
+    public int ReminderDaysBefore { get; set; } = 1;
+    public string ReminderTime { get; set; } = "09:00";
+    /// <summary>Påminn bara den som inte har skickat in något till mötet.</summary>
+    public bool ReminderOnlyMissing { get; set; } = true;
+    /// <summary>Påminn den som har en åtgärd som inte är klar.</summary>
+    public bool ReminderOpenActions { get; set; } = true;
+    public string ReminderText { get; set; } = "Veckomötet i morgon. Har du något att ta upp?";
+    /// <summary>Förslag från appen: team över så här många procent en kommande månad. 0 = av.</summary>
+    public int SuggestOverPercent { get; set; } = 105;
+    /// <summary>Förslag: uppdrag som saknar timmar kommande kvartal.</summary>
+    public bool SuggestMissingHours { get; set; } = true;
+    /// <summary>Förslag: mer än så här många procent av ett team borta samma vecka. 0 = av.</summary>
+    public int SuggestAbsencePercent { get; set; } = 34;
+    /// <summary>Förslag: teknik som går ur support inom så här många månader. 0 = av.</summary>
+    public int SuggestEolMonths { get; set; } = 9;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class LeadershipMember
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public int UserId { get; set; }
+    public DateTime AddedAt { get; set; } = DateTime.UtcNow;
+}
+
+public enum LeadershipMeetingStatus { Planerat, Pagar, Avslutat }
+
+public class LeadershipMeeting
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public DateOnly Date { get; set; }
+    public string StartTime { get; set; } = "09:00";
+    public string EndTime { get; set; } = "10:00";
+    public LeadershipMeetingStatus Status { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
+    /// <summary>Läget (nyckeltalen) som JSON, fryst när mötet startade.</summary>
+    public string? Snapshot { get; set; }
+    /// <summary>Punkten som mötet är på just nu.</summary>
+    public int? CurrentItemId { get; set; }
+}
+
+public enum LeadershipItemKind { Beslut, Diskussion, Info }
+
+public enum LeadershipItemStatus { Kvar, Behandlad }
+
+/// <summary>En punkt på agendan: inskickad av en medlem eller tagen upp från ett förslag från appen.</summary>
+public class LeadershipItem
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public int MeetingId { get; set; }
+    public string Title { get; set; } = "";
+    public LeadershipItemKind Kind { get; set; } = LeadershipItemKind.Diskussion;
+    public string? Background { get; set; }
+    /// <summary>Fria anteckningar från mötet.</summary>
+    public string? Notes { get; set; }
+    public int? Minutes { get; set; }
+    /// <summary>Kopplat till: Uppdrag, Team, Person eller Applikation (Leadership.LinkTypes).</summary>
+    public string? LinkType { get; set; }
+    public int? LinkId { get; set; }
+    public int SubmittedByUserId { get; set; }
+    /// <summary>Bara chefen (och den som skickade in) ser punkten, tills chefen tar upp den i gruppen.</summary>
+    public bool Private { get; set; }
+    /// <summary>Förslaget från appen som punkten kom från, t.ex. "over:3:2027-02".</summary>
+    public string? SuggestionKey { get; set; }
+    public int SortOrder { get; set; }
+    public LeadershipItemStatus Status { get; set; }
+    /// <summary>Hur många gånger punkten har följt med till nästa möte.</summary>
+    public int CarryCount { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class LeadershipDecision
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public int MeetingId { get; set; }
+    public int? ItemId { get; set; }
+    public string Text { get; set; } = "";
+    public int CreatedByUserId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class LeadershipAction
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public int MeetingId { get; set; }
+    public int? ItemId { get; set; }
+    public string Title { get; set; } = "";
+    /// <summary>Ansvarig, en medlem i ledningsgruppen. Åtgärden syns i Dina uppgifter på Översikt.</summary>
+    public int AssigneeUserId { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public DateTime? DoneAt { get; set; }
+    public int CreatedByUserId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Inte nu på ett förslag från appen. Förslaget visas igen när läget (Fingerprint) ändras.</summary>
+public class LeadershipDismissal
+{
+    public int Id { get; set; }
+    public int GroupId { get; set; }
+    public string Key { get; set; } = "";
+    public string Fingerprint { get; set; } = "";
+    public DateTime DismissedAt { get; set; } = DateTime.UtcNow;
+}

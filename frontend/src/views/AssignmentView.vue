@@ -10,6 +10,7 @@ import { STATUS, OBJECT_TYPES, fmt, fmtDate } from '../utils/format.js'
 import { copyLink } from '../utils/pages.js'
 import { codeText, codesTable, copyText, objectWord } from '../utils/timecode.js'
 import Icon from '../components/Icon.vue'
+import LeadershipButton from '../components/LeadershipButton.vue'
 import BrowseNav from '../components/BrowseNav.vue'
 import TimeCode from '../components/TimeCode.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
@@ -150,6 +151,7 @@ function removed() {
           </div>
           <div class="row wrap hero-actions">
             <button v-if="page.canEdit" class="btn primary" type="button" @click="edit"><Icon name="edit" :size="16" /> Redigera</button>
+            <LeadershipButton type="Uppdrag" :id="page.id" :label="page.name" />
             <button class="btn" type="button" @click="copyLink(`/uppdrag/${page.id}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>

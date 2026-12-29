@@ -75,6 +75,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ManagerNote> ManagerNotes => Set<ManagerNote>();
     public DbSet<ManagerNoteAck> ManagerNoteAcks => Set<ManagerNoteAck>();
     public DbSet<ManagerNoteImage> ManagerNoteImages => Set<ManagerNoteImage>();
+    public DbSet<LeadershipGroup> LeadershipGroups => Set<LeadershipGroup>();
+    public DbSet<LeadershipMember> LeadershipMembers => Set<LeadershipMember>();
+    public DbSet<LeadershipMeeting> LeadershipMeetings => Set<LeadershipMeeting>();
+    public DbSet<LeadershipItem> LeadershipItems => Set<LeadershipItem>();
+    public DbSet<LeadershipDecision> LeadershipDecisions => Set<LeadershipDecision>();
+    public DbSet<LeadershipAction> LeadershipActions => Set<LeadershipAction>();
+    public DbSet<LeadershipDismissal> LeadershipDismissals => Set<LeadershipDismissal>();
     public DbSet<ChecklistTemplate> ChecklistTemplates => Set<ChecklistTemplate>();
     public DbSet<Checklist> Checklists => Set<Checklist>();
     public DbSet<ChecklistTask> ChecklistTasks => Set<ChecklistTask>();
@@ -728,6 +735,50 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasKey(x => x.Product);
             e.Property(x => x.Product).HasMaxLength(80);
+        });
+
+        // Ledningsgruppens veckomöte (v1.45).
+        b.Entity<LeadershipGroup>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.Property(x => x.StartTime).HasMaxLength(5).IsRequired();
+            e.Property(x => x.EndTime).HasMaxLength(5).IsRequired();
+            e.Property(x => x.DeadlineTime).HasMaxLength(5).IsRequired();
+            e.Property(x => x.ReminderTime).HasMaxLength(5).IsRequired();
+            e.Property(x => x.MeetingUrl).HasMaxLength(500);
+            e.Property(x => x.ReminderText).HasMaxLength(200).IsRequired();
+        });
+        b.Entity<LeadershipMember>(e => e.HasIndex(x => new { x.GroupId, x.UserId }).IsUnique());
+        b.Entity<LeadershipMeeting>(e =>
+        {
+            e.Property(x => x.StartTime).HasMaxLength(5).IsRequired();
+            e.Property(x => x.EndTime).HasMaxLength(5).IsRequired();
+            e.HasIndex(x => new { x.GroupId, x.Date });
+        });
+        b.Entity<LeadershipItem>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Background).HasMaxLength(2000);
+            e.Property(x => x.Notes).HasMaxLength(10000);
+            e.Property(x => x.LinkType).HasMaxLength(20);
+            e.Property(x => x.SuggestionKey).HasMaxLength(120);
+            e.HasIndex(x => x.MeetingId);
+        });
+        b.Entity<LeadershipDecision>(e =>
+        {
+            e.Property(x => x.Text).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => x.MeetingId);
+        });
+        b.Entity<LeadershipAction>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.AssigneeUserId);
+        });
+        b.Entity<LeadershipDismissal>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Fingerprint).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => new { x.GroupId, x.Key }).IsUnique();
         });
     }
 }

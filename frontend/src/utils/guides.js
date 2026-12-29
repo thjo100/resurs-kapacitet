@@ -364,6 +364,43 @@ export const GUIDES = [
     ],
   },
   {
+    slug: 'ledningsgrupp',
+    tab: 'Ledningsgrupp',
+    title: 'Ledningsgruppens veckomöte',
+    icon: 'list',
+    intro:
+      'Funktionschefen, teamledarna och arkitekten förbereder och håller veckomötet under Ledningsgrupp. Bara ledningsgruppen ser sidan, inte ens admin kan läsa innehållet.',
+    steps: [
+      {
+        title: 'Skapa ledningsgruppen',
+        who: ['chef'],
+        text: 'Välj Ledningsgrupp i menyn och Skapa ledningsgruppen. Teamledarna läggs till direkt. Under Inställningar väljer du dag och tid, länk till mötet, sista dag för inskick, påminnelsen och fler medlemmar, till exempel arkitekten.',
+        link: { to: '/ledningsgrupp', label: 'Öppna Ledningsgrupp' },
+      },
+      {
+        title: 'Skicka in en punkt',
+        who: ['alla'],
+        text: 'Rutan Från ledningsgruppen på Översikt påminner dig. Lägg till punkt tar rubrik, om det behövs beslut, diskussion eller info, och tid. Ta upp i ledningsgruppen på uppdrag, team, personer och applikationer kopplar punkten. Välj Bara chefen för en punkt mellan dig och chefen.',
+        link: { to: '/ledningsgrupp', label: 'Öppna Ledningsgrupp' },
+      },
+      {
+        title: 'Prioritera agendan',
+        who: ['chef'],
+        text: 'Dra punkterna i Att prioritera så att det viktigaste står överst. Förslag från appen visar överbelagda team, uppdrag utan timmar, veckor med mycket frånvaro och teknik som slutar få stöd. Lägg till tar upp förslaget, Inte nu döljer det tills läget ändras.',
+      },
+      {
+        title: 'Håll mötet',
+        who: ['chef', 'alla'],
+        text: 'Starta mötet visar en punkt i taget med uppföljning av åtgärder först. Skriv fria anteckningar, beslut och åtgärder med ansvarig och datum. Punkter som inte hanns med följer med till nästa möte. Avsluta mötet sparar protokollet under Tidigare möten.',
+      },
+      {
+        title: 'Beslut och åtgärder',
+        who: ['alla'],
+        text: 'Under Beslut söker du bland alla beslut, och under Åtgärder ser du vad som inte är klart. Dina egna åtgärder står också i rutan Från ledningsgruppen på Översikt. Vill chefen berätta ett beslut för teamen blir det en info från chefen.',
+      },
+    ],
+  },
+  {
     slug: 'checklistor',
     tab: 'Börjar och slutar',
     title: 'När någon börjar eller slutar',
