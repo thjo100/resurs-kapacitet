@@ -391,7 +391,7 @@ export const GUIDES = [
       {
         title: 'Håll mötet',
         who: ['chef', 'alla'],
-        text: 'Starta mötet visar en punkt i taget med uppföljning av åtgärder först. Skriv fria anteckningar, beslut och åtgärder med ansvarig och datum. Punkter som inte hanns med följer med till nästa möte. Avsluta mötet sparar protokollet under Tidigare möten.',
+        text: 'Starta mötet visar en punkt i taget med uppföljning av åtgärder först. Ny punkt lägger till något sist på agendan. Skriv fria anteckningar, beslut och åtgärder med ansvarig och datum. Punkter som inte hanns med följer med till nästa möte. Avsluta mötet sparar protokollet under Tidigare möten.',
       },
       {
         title: 'Beslut och åtgärder',

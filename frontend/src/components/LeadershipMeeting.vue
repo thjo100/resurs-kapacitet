@@ -1,7 +1,7 @@
 <script setup>
 // Mötesläget (v1.45): en punkt i taget med fria anteckningar, beslut och åtgärder. Alla i ledningsgruppen kan skriva.
 // Det som inte hinns med följer med till nästa möte när mötet avslutas. Se docs/plan-ledningsgrupp.md.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { toast, toastError } from '../store.js'
 import { confirmDialog } from './dialogs.js'
@@ -20,15 +20,6 @@ const current = computed(() => items.value.find((i) => i.id === meeting.value.cu
 const index = computed(() => items.value.findIndex((i) => i.id === current.value?.id))
 const busy = ref(false)
 
-// Klockan: tid sedan mötet startade.
-const now = ref(Date.now())
-let tick
-onMounted(() => (tick = setInterval(() => (now.value = Date.now()), 1000)))
-onBeforeUnmount(() => clearInterval(tick))
-const elapsed = computed(() => {
-  const s = Math.max(0, Math.floor((now.value - new Date(meeting.value.startedAt).getTime()) / 1000))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-})
 const planned = computed(() => items.value.reduce((s, i) => s + (i.minutes || 0), 0))
 
 async function call(fn) {
@@ -53,6 +44,18 @@ function doneAndNext() {
     await saveNotes()
     await api.put(`/api/leadership/items/${item.id}/status`, { status: 'Behandlad' })
     await api.put(`/api/leadership/meetings/${meeting.value.id}/current`, { itemId: next?.id ?? null })
+  })
+}
+// Ny punkt mitt i mötet: bara en rubrik, hamnar sist på agendan.
+const quick = ref('')
+function addQuick() {
+  const title = quick.value.trim()
+  if (!title || busy.value) return
+  call(async () => {
+    const { id } = await api.post('/api/leadership/items', { title, kind: 'Diskussion' })
+    quick.value = ''
+    toast('Punkten lades till sist på agendan.')
+    if (!current.value) await api.put(`/api/leadership/meetings/${meeting.value.id}/current`, { itemId: id })
   })
 }
 const reopen = (item) => call(() => api.put(`/api/leadership/items/${item.id}/status`, { status: 'Kvar' }))
@@ -139,7 +142,6 @@ const postpone = () => call(() => saveNotes().then(() => api.post(`/api/leadersh
       <span>{{ data.group.name }}</span>
       <span class="spacer" />
       <span class="small dim">{{ current ? `Punkt ${index + 1} av ${items.length}` : `${items.length} punkter` }} · {{ planned }} min planerat</span>
-      <span class="timer" aria-label="Tid sedan start">{{ elapsed }}</span>
       <a v-if="data.group.meetingUrl" class="btn sm" :href="data.group.meetingUrl" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="14" /> Teams</a>
       <button class="btn sm" type="button" :disabled="busy" @click="end">Avsluta mötet</button>
     </div>
@@ -161,6 +163,10 @@ const postpone = () => call(() => saveNotes().then(() => api.post(`/api/leadersh
           <span v-if="i.minutes" class="m">{{ i.minutes }}′</span>
         </button>
         <p v-if="!items.length" class="muted small">Inga punkter på agendan.</p>
+        <form class="quick" @submit.prevent="addQuick">
+          <input v-model="quick" class="input sm" maxlength="160" placeholder="Ny punkt …" aria-label="Ny punkt, skriv en rubrik och tryck Enter" />
+          <button class="btn sm" type="submit" :disabled="!quick.trim() || busy">Lägg till</button>
+        </form>
         <p class="faint small hint">Det som inte hinns med följer med till nästa möte.</p>
       </nav>
 
@@ -257,11 +263,6 @@ const postpone = () => call(() => saveNotes().then(() => api.post(`/api/leadersh
 .live .dim {
   opacity: 0.75;
 }
-.live .timer {
-  font-family: var(--mono);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-}
 .cols {
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -273,6 +274,16 @@ const postpone = () => call(() => saveNotes().then(() => api.post(`/api/leadersh
   flex-direction: column;
   gap: 2px;
   padding: var(--sp-2);
+}
+.quick {
+  display: flex;
+  gap: 6px;
+  margin-top: var(--sp-2);
+  padding: 0 4px;
+}
+.quick .input {
+  flex: 1;
+  min-width: 0;
 }
 .step {
   display: flex;

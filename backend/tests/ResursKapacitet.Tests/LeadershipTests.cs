@@ -135,6 +135,11 @@ public class LeadershipTests(ApiFactory factory) : PlanTestBase(factory), IClass
 
         var erik = await Erik();
         var erikId = await UserId("lg-erik");
+        // En fri punkt mitt i mötet: bara rubrik krävs, och den hamnar sist på det pågående mötet.
+        await Read(await erik.PostAsJsonAsync("/api/leadership/items", new { title = "Möte: ad hoc", kind = "Diskussion" }));
+        var during = await State(maria);
+        Assert.Equal(meetingId, during.GetProperty("meeting").GetProperty("id").GetInt32());
+        Assert.Equal("Möte: ad hoc", Titles(during).Last());
         await Read(await erik.PostAsJsonAsync("/api/leadership/decisions", new { itemId = done, text = "Maja går in i Nova 50 %." }));
         await Read(await erik.PostAsJsonAsync("/api/leadership/actions", new { itemId = done, title = "Planera in Maja", assigneeUserId = erikId, dueDate = "2027-01-08" }));
         // Ansvarig måste vara med i gruppen.
@@ -188,5 +193,38 @@ public class LeadershipTests(ApiFactory factory) : PlanTestBase(factory), IClass
         await Read(await (await Johan()).PostAsJsonAsync("/api/leadership/dismissals", new { key = "eol:java-17", fingerprint = "2027-09" }));
         var state = await State(maria);
         Assert.Contains(state.GetProperty("dismissals").EnumerateArray(), d => d.GetProperty("key").GetString() == "eol:java-17");
+    }
+
+    [Fact]
+    public async Task Realtid_bara_for_medlemmar_och_utan_innehall()
+    {
+        await Setup();
+        // Den som inte är med får ingen kanal.
+        Assert.Equal(HttpStatusCode.NotFound, (await (await Kalle()).GetAsync("/api/leadership/events")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await (await Admin()).GetAsync("/api/leadership/events")).StatusCode);
+
+        var johan = await Johan();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var res = await johan.GetAsync("/api/leadership/events", HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        Assert.Equal("text/event-stream", res.Content.Headers.ContentType?.MediaType);
+        using var reader = new StreamReader(await res.Content.ReadAsStreamAsync(cts.Token));
+        async Task<string> NextEvent()
+        {
+            var lines = new List<string>();
+            while (await reader.ReadLineAsync(cts.Token) is { } line)
+            {
+                if (line.Length == 0) { if (lines.Count > 0) break; continue; }
+                lines.Add(line);
+            }
+            return string.Join("\n", lines);
+        }
+        Assert.Contains("event: hello", await NextEvent());
+
+        // En punkt bara till chefen ger en signal, men signalen bär bara ett nummer och aldrig rubriken.
+        await Submit(await Erik(), "Realtid: hemlig", priv: true);
+        var changed = await NextEvent();
+        Assert.Contains("event: changed", changed);
+        Assert.DoesNotContain("hemlig", changed);
+        Assert.DoesNotContain("Realtid: hemlig", Titles(await State(johan)));
     }
 }

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.45.1",
+    "date": "2026-12-29",
+    "title": "Nya punkter när som helst och realtid i ledningsgruppen",
+    "items": [
+      { "type": "improved", "text": "Alla i ledningsgruppen kan lägga till en punkt när som helst, även efter sista dag för inskick och mitt under mötet. Det räcker med en rubrik: skriv den under agendan och tryck Enter. Fler val öppnar hela dialogen. Under mötet hamnar punkten sist på agendan." },
+      { "type": "improved", "text": "Ledningsgruppens sida uppdateras i realtid hos alla som har den öppen: nya punkter, ordningen, punkten som pågår, anteckningar, beslut och åtgärder. Det du håller på att skriva skrivs inte över." },
+      { "type": "improved", "text": "Klockan som räknade tiden i mötesläget är borttagen. De planerade minuterna per punkt finns kvar." }
+    ]
+  },
+  {
     "version": "1.45.0",
     "date": "2026-12-29",
     "title": "Ledningsgruppens veckomöte",
