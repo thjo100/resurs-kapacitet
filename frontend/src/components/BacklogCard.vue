@@ -157,6 +157,13 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
   white-space: nowrap;
   min-width: 0;
 }
+/* Långa namn kortas med …. När man pekar på kortet bryts namnet i stället, så att hela namnet syns
+   utan att ta över verktygstipset (som visar beskrivningen). */
+.bl-card:hover .name,
+.name:focus-visible {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .name:hover,
 .name:focus-visible {
   color: var(--accent);

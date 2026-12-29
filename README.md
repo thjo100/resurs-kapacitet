@@ -81,7 +81,8 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   antal kompetensbehov. *Tilldela* visar resurserna i en tabell som sorteras på *Bäst matchning* mot behoven, *Mest
   ledig tid* eller *Namn*, med ledig tid i perioden och varför (Jobbat med appen, fokusområde, önskemål från
   kompetensplanen). *Räcker kapaciteten?* jämför det som är kvar med ledig tid per team. Knapparna *Inget fördelat*,
-  *Delvis fördelat*, *Fördelat* och *Överfördelat* filtrerar backloggen och övriga uppdrag, med antal på varje (v1.44.7).
+  *Delvis fördelat*, *Fördelat* och *Överfördelat* filtrerar backloggen och övriga uppdrag, med antal på varje (v1.44.7). Långa namn
+  kortas med … och visas hela när man pekar på kortet (v1.44.8).
 - **Översikt.** Nyckeltal, kapacitet och planerat per månad, heatmap per team, överbelagda månader, *Att hålla koll på*,
   kommande kurser, teknik som behöver uppgraderas (hopfälld från början) och de senaste ändringarna (bara för inloggade).
   Den som är inloggad anpassar sin Översikt: välj team (teamledaren ser sitt team från början), vilka rutor som syns och i vilken
