@@ -98,7 +98,10 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   timmar, veckor med mycket frånvaro och teknik som slutar få stöd. Mötesläget tar en punkt i taget med fria anteckningar,
   beslut och åtgärder, och det som inte hinns följer med. Protokoll och beslut går att söka i, och rutan *Från
   ledningsgruppen* på Översikt påminner och visar ens åtgärder. Bara ledningsgruppen ser innehållet, inte admin eller
-  planerare (`Services/Leadership.cs`).
+  planerare (`Services/Leadership.cs`). En ny punkt med bara en rubrik går att lägga till när som helst, även efter sista
+  dag för inskick och under mötet, och allt uppdateras i realtid hos alla som har sidan öppen (v1.45.1, server-sent
+  events på `/api/leadership/events`). Står servern bakom en proxy ska den inte buffra svaret; appen skickar
+  `X-Accel-Buffering: no` för nginx. Fungerar inte kanalen hämtar sidan i stället var 15:e sekund.
 - **Checklistor när någon börjar eller slutar.** Planerare och admin startar *Börjar*, chefen och admin *Slutar*. Varje
   uppgift har en ansvarig och ett datum. Personen ser sina under *Dina uppgifter* på Översikt, andra ansvariga under
   *Att hantera*. Det PULS själv kan se är klart bockas av automatiskt. När någon slutar listas det som ska lämnas över,

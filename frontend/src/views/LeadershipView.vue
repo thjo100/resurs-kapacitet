@@ -57,16 +57,46 @@ async function load() {
   }
 }
 onMounted(load)
-// Under mötet hämtas det som andra skriver var tionde sekund.
+// Realtid (v1.45.1): servern säger till när något ändrats, och sidan hämtar då det man själv får se.
+// Signalen bär inget innehåll. Fungerar inte kanalen hämtas sidan var 15:e sekund i stället.
+let events
+let refresh
 let poll
-watch(
-  () => data.value?.meeting.status,
-  (s) => {
+function changed() {
+  clearTimeout(refresh)
+  refresh = setTimeout(() => {
+    load()
+    loadTab(tab.value)
+  }, 250)
+}
+function connect() {
+  if (events || typeof EventSource === 'undefined') return
+  events = new EventSource('/api/leadership/events')
+  events.addEventListener('changed', changed)
+  events.addEventListener('hello', () => {
+    // Igen efter ett avbrott: hämta det som kan ha ändrats under tiden.
+    if (!poll) return
     clearInterval(poll)
-    if (s === 'Pagar') poll = setInterval(load, 10000)
-  },
+    poll = null
+    changed()
+  })
+  events.onerror = () => {
+    if (!poll) poll = setInterval(changed, 15000)
+  }
+}
+function disconnect() {
+  events?.close()
+  events = null
+  clearInterval(poll)
+  poll = null
+  clearTimeout(refresh)
+}
+// Kanalen öppnas bara för medlemmar, som har en grupp att se.
+watch(
+  () => !!data.value?.group,
+  (member) => (member ? connect() : disconnect()),
 )
-onBeforeUnmount(() => clearInterval(poll))
+onBeforeUnmount(disconnect)
 
 async function create() {
   busy.value = true
@@ -181,6 +211,16 @@ function move(item, delta) {
   ;[ids[i], ids[j]] = [ids[j], ids[i]]
   reorder(ids)
 }
+// Snabb punkt: bara en rubrik behövs, när som helst före eller under mötet.
+const quick = ref('')
+function addQuick() {
+  const title = quick.value.trim()
+  if (!title || busy.value) return
+  act(async () => {
+    await api.post('/api/leadership/items', { title, kind: 'Diskussion' })
+    quick.value = ''
+  }, 'Punkten finns nu på agendan.')
+}
 async function remove(item) {
   if (!(await confirmDialog({ title: 'Ta bort punkten?', message: item.title, confirmLabel: 'Ta bort', danger: true }))) return
   act(() => api.del(`/api/leadership/items/${item.id}`))
@@ -286,7 +326,7 @@ async function openProtocol(m) {
         </div>
         <span class="spacer" />
         <button v-if="isOwner" class="btn" type="button" @click="settingsOpen = true"><Icon name="settings" :size="14" /> Inställningar</button>
-        <button v-if="meeting.status === 'Planerat'" class="btn" type="button" @click="dialog = { preset: null }"><Icon name="plus" :size="14" /> Lägg till punkt</button>
+        <button v-if="meeting.status !== 'Avslutat'" class="btn" type="button" @click="dialog = { preset: null }"><Icon name="plus" :size="14" /> Lägg till punkt</button>
         <button v-if="meeting.status === 'Planerat'" class="btn primary" type="button" :disabled="busy" @click="start">Starta mötet</button>
       </header>
 
@@ -367,7 +407,11 @@ async function openProtocol(m) {
               </div>
             </div>
             <div class="row foot small muted">
-              <button class="link-btn" type="button" @click="dialog = { preset: null }">+ Lägg till punkt</button>
+              <form class="quick" @submit.prevent="addQuick">
+                <input v-model="quick" class="input sm" maxlength="160" placeholder="Ny punkt, skriv en rubrik och tryck Enter" aria-label="Ny punkt" />
+                <button class="btn sm" type="submit" :disabled="!quick.trim() || busy">Lägg till</button>
+                <button class="link-btn" type="button" @click="dialog = { preset: { title: quick.trim() } }">Fler val …</button>
+              </form>
               <span class="spacer" />
               <span :class="{ 'warning-text': planned > meetingMinutes }">Planerat {{ planned }} av {{ meetingMinutes }} min</span>
             </div>
@@ -417,7 +461,7 @@ async function openProtocol(m) {
             </section>
             <section class="card pad">
               <h2 class="h">Inskickat av ledningsgruppen</h2>
-              <p class="small" :class="deadlinePassed ? 'warning-text' : 'muted'">Sista dag att skicka in: {{ deadlineText }}{{ deadlinePassed ? ' (har passerat)' : '' }}</p>
+              <p class="small" :class="deadlinePassed ? 'warning-text' : 'muted'">Sista dag att skicka in: {{ deadlineText }}{{ deadlinePassed ? '. Det går fortfarande att lägga till punkter.' : '' }}</p>
               <ul class="sub-list">
                 <li v-for="s in submittedRows" :key="s.userId">
                   <span class="av sm">{{ initials(s.member?.name) }}</span>
@@ -548,6 +592,17 @@ async function openProtocol(m) {
 </template>
 
 <style scoped>
+.quick {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 1 0 min(560px, 100%);
+  max-width: 640px;
+}
+.quick .input {
+  flex: 1;
+  min-width: 0;
+}
 .start {
   max-width: 640px;
   margin: var(--sp-6, 48px) auto;

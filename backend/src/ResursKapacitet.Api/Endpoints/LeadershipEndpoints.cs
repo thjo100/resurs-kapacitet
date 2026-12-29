@@ -48,6 +48,53 @@ public static class LeadershipEndpoints
     {
         var g = app.MapGroup("/api/leadership").RequireAuthorization();
 
+        // Realtid: en lyckad skrivning säger till alla som har sidan öppen (Services/LeadershipChanges.cs).
+        g.AddEndpointFilter(async (ctx, next) =>
+        {
+            var http = ctx.HttpContext;
+            if (!HttpMethods.IsGet(http.Request.Method))
+                http.Response.OnCompleted(() =>
+                {
+                    if (http.Response.StatusCode < 400) LeadershipChanges.Bump();
+                    return Task.CompletedTask;
+                });
+            return await next(ctx);
+        });
+
+        // Server-sent events: bara en signal om att något ändrats, aldrig innehåll. Bara medlemmar når den, och
+        // medlemskapet kontrolleras igen vid varje ändring, så att den som tas bort ur gruppen inte får fler signaler.
+        g.MapGet("/events", async (HttpContext http, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (await Leadership.ViewerAsync(db, user, ct) is null) return Results.NotFound();
+            http.Response.ContentType = "text/event-stream";
+            http.Response.Headers.CacheControl = "no-cache, no-transform";
+            // Så att en proxy som nginx inte håller kvar signalerna.
+            http.Response.Headers["X-Accel-Buffering"] = "no";
+            var seen = LeadershipChanges.Version;
+            try
+            {
+                await http.Response.WriteAsync($"retry: 3000\nevent: hello\ndata: {seen}\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+                while (!ct.IsCancellationRequested)
+                {
+                    if (await LeadershipChanges.WaitAsync(seen, TimeSpan.FromSeconds(25), ct))
+                    {
+                        seen = LeadershipChanges.Version;
+                        db.ChangeTracker.Clear();
+                        if (await Leadership.ViewerAsync(db, user, ct) is null) break;
+                        await http.Response.WriteAsync($"event: changed\ndata: {seen}\n\n", ct);
+                    }
+                    else await http.Response.WriteAsync(": ping\n\n", ct);
+                    await http.Response.Body.FlushAsync(ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Webbläsaren stängde sidan.
+            }
+            return Results.Empty;
+        });
+
         // För menyn och Översikt: är den inloggade med, påminnelsen och egna öppna åtgärder.
         // Den som inte är med får bara veta om den kan skapa gruppen (funktionschef och ingen grupp finns).
         g.MapGet("/me", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>

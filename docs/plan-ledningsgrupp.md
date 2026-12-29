@@ -14,6 +14,15 @@ Skisserna finns i projektmappen `ledningsgrupp/skisser/` (1–7).
   slutar få stöd. Inget hamnar på agendan av sig självt: chefen väljer Lägg till eller Inte nu.
 - Mötesbokning, video och transkribering byggs inte (Outlook och Teams gör det). Inställningarna har en länk till mötet.
 
+- **Fria punkter när som helst** (v1.45.1): bara rubrik krävs, även efter sista dag för inskick och mitt under mötet.
+  Sista dag för inskick är en påminnelse, ingen spärr. Mötesläget har ingen räknande klocka.
+
+- **Realtid** (v1.45.1): `GET /api/leadership/events` (server-sent events) säger till när något ändrats under
+  `/api/leadership`, och sidan hämtar då om det den själv får se. Signalen är bara ett nummer, aldrig innehåll, så att
+  punkter till bara chefen aldrig når andra. Bara medlemmar når kanalen, och medlemskapet kontrolleras vid varje
+  ändring. Anteckningar som någon håller på att skriva skrivs inte över. Fungerar inte kanalen hämtas sidan var 15:e
+  sekund. Logiken i `Services/LeadershipChanges.cs` (en server, i minnet).
+
 ## Behörigheter (minsta behörighet)
 
 - Bara ägaren och medlemmarna (aktiva konton) når `/api/leadership`. Alla andra, admin och planerare också, får 404 på
@@ -29,7 +38,7 @@ Skisserna finns i projektmappen `ledningsgrupp/skisser/` (1–7).
 ## Flödet
 
 1. Mötet räknas fram ur inställningarna (`Leadership.NextDate`, hoppar över helgdagar om det är valt).
-2. Medlemmarna skickar in punkter före sista dag för inskick. Rutan *Från ledningsgruppen* på Översikt påminner från
+2. Medlemmarna skickar in punkter, helst före sista dag för inskick. Rutan *Från ledningsgruppen* på Översikt påminner från
    påminnelsetiden och visar ens egna öppna åtgärder.
 3. *Starta mötet* fryser läget (nyckeltalen) i mötet. En punkt i taget, uppföljningen av åtgärder först.
 4. *Avsluta mötet* sätter mötet till Avslutat. Punkter med status Kvar följer med till nästa möte (räknas i `CarryCount`).
