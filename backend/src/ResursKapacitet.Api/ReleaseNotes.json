@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.44.8",
+    "date": "2026-12-29",
+    "title": "Korten i Övriga uppdrag ryms igen",
+    "items": [
+      { "type": "fix", "text": "När Övriga uppdrag fälldes ut i backloggen kunde korten bli bredare än kolumnen, så att högerkanten och Tilldela klipptes av. Nu ryms korten och långa namn kortas med …, som i resten av backloggen." }
+    ]
+  },
+  {
     "version": "1.44.7",
     "date": "2026-12-28",
     "title": "Filtrera backloggen på fördelning",

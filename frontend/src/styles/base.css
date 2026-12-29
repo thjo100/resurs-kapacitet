@@ -496,6 +496,8 @@ table.table {
 /* ---------- Expander (mjuk expand/collapse) ---------- */
 .expander {
   display: grid;
+  /* minmax(0, 1fr): innehållet får aldrig bli bredare än föräldern (långa namn klippte annars av korten). */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--dur-3) var(--ease-out);
 }
