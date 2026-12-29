@@ -25,6 +25,7 @@ public record LeadershipDoneRequest(bool Done);
 public record LeadershipDismissRequest(string? Key, string? Fingerprint);
 
 public record LeadershipLinkDto(string Type, int Id, string Label, string Url);
+public record LeadershipOwnerRequest(int UserId);
 public record LeadershipMemberDto(int UserId, string Name, string? Role, string? ResourceSlug, bool IsOwner);
 public record LeadershipDecisionDto(int Id, string Text, int MeetingId, DateOnly MeetingDate, int? ItemId, string? ItemTitle,
     LeadershipLinkDto? Link, string CreatedBy, DateTime CreatedAt);
@@ -102,8 +103,13 @@ public static class LeadershipEndpoints
             var v = await Leadership.ViewerAsync(db, user, ct);
             if (v is null)
             {
-                var canCreate = user.IsInRole(Roles.Funktionschef) && !await db.LeadershipGroups.AnyAsync(ct);
-                return Results.Ok(new { isMember = false, isOwner = false, canCreate });
+                var isManager = user.IsInRole(Roles.Funktionschef);
+                var existing = isManager ? await Leadership.GroupAsync(db, ct) : null;
+                // En funktionschef som inte är med får veta vem som leder gruppen, så att hen kan be om att få den
+                // (v1.45.2). Inget annat om gruppen lämnas ut, och andra roller får inte ens veta att den finns.
+                var ownerName = existing is null ? null
+                    : await db.Users.Where(u => u.Id == existing.OwnerUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+                return Results.Ok(new { isMember = false, isOwner = false, canCreate = isManager && existing is null, ownerName });
             }
             var meeting = await Leadership.CurrentMeetingAsync(db, v.Group, ct);
             var mine = await ActionsAsync(db, db.LeadershipActions.Where(a => a.GroupId == v.Group.Id && a.AssigneeUserId == v.UserId && a.DoneAt == null), ct);
@@ -127,7 +133,7 @@ public static class LeadershipEndpoints
             var group = new LeadershipGroup { OwnerUserId = uid };
             db.LeadershipGroups.Add(group);
             await db.SaveChangesAsync(ct);
-            var leads = await db.Teams.Where(t => t.IsActive && t.LeadUserId != null).Select(t => t.LeadUserId!.Value).Distinct().ToListAsync(ct);
+            var leads = (await LeadTeamsAsync(db, ct)).Select(l => l.Key).ToList();
             var active = await db.Users.Where(u => u.IsActive && leads.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
             db.LeadershipMembers.AddRange(active.Where(i => i != uid).Select(i => new LeadershipMember { GroupId = group.Id, UserId = i }));
             db.Log(user, Leadership.EntityType, group.Id, "Skapad", $"{user.DisplayName()} skapade ledningsgruppen");
@@ -231,15 +237,37 @@ public static class LeadershipEndpoints
         g.MapGet("/accounts", async (AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (await Leadership.ViewerAsync(db, user, ct) is not { IsOwner: true }) return Results.NotFound();
-            var leads = await db.Teams.AsNoTracking().Where(t => t.IsActive && t.LeadUserId != null)
-                .Select(t => new { t.LeadUserId, t.Name }).ToListAsync(ct);
+            var leads = await LeadTeamsAsync(db, ct);
             var users = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-                .Select(u => new { u.Id, u.DisplayName, u.UserName }).ToListAsync(ct);
+                .Select(u => new { u.Id, u.DisplayName, u.UserName, u.ExtraRoles, Role = u.Resource != null ? u.Resource.Role : null })
+                .ToListAsync(ct);
             return Results.Ok(users.Select(u => new
             {
-                userId = u.Id, name = u.DisplayName, u.UserName,
-                leads = leads.Where(l => l.LeadUserId == u.Id).Select(l => l.Name).ToList(),
+                userId = u.Id, name = u.DisplayName, u.UserName, role = u.Role,
+                leads = leads[u.Id].ToList(),
+                isManager = Roles.ParseExtra(u.ExtraRoles).Contains(Roles.Funktionschef),
             }));
+        });
+
+        // Chefen lämnar över ledningsgruppen till en annan funktionschef (v1.45.2), t.ex. när gruppen skapades från fel
+        // konto. Allt i gruppen är kvar. Den nya chefen ser också punkterna som bara är till chefen, och den förra
+        // chefen blir vanlig medlem.
+        g.MapPost("/owner", async (LeadershipOwnerRequest req, AppDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (await Leadership.ViewerAsync(db, user, ct) is not { } v) return Results.NotFound();
+            if (!v.IsOwner) return Problem("Bara chefen lämnar över ledningsgruppen.", 403);
+            if (req.UserId == v.UserId) return Problem("Du är redan chef för ledningsgruppen.");
+            var target = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == req.UserId && u.IsActive, ct);
+            if (target is null || !Roles.ParseExtra(target.ExtraRoles).Contains(Roles.Funktionschef))
+                return Problem("Välj ett konto med rollen Funktionschef.");
+            var grp = await db.LeadershipGroups.FirstAsync(x => x.Id == v.Group.Id, ct);
+            grp.OwnerUserId = target.Id;
+            db.LeadershipMembers.RemoveRange(db.LeadershipMembers.Where(m => m.GroupId == grp.Id && m.UserId == target.Id));
+            if (!await db.LeadershipMembers.AnyAsync(m => m.GroupId == grp.Id && m.UserId == v.UserId, ct))
+                db.LeadershipMembers.Add(new LeadershipMember { GroupId = grp.Id, UserId = v.UserId });
+            db.Log(user, Leadership.EntityType, grp.Id, "Ändrad", $"{user.DisplayName()} lämnade över ledningsgruppen till {target.DisplayName}");
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
         });
 
         // Chefen flyttar ett planerat möte, t.ex. när veckodagen inte passar en vecka.
@@ -598,17 +626,28 @@ public static class LeadershipEndpoints
             m.Snapshot is { } s ? JsonSerializer.Deserialize<JsonElement>(s) : null,
             Leadership.At(m.Date, g.DeadlineDaysBefore, g.DeadlineTime));
 
+    /// <summary>
+    /// Teamledarna per konto (v1.45.2), med samma regel som frånvaron (<see cref="Absences.LeadUsersAsync"/>): kontot som
+    /// valts på teamsidan, annars kontot som hör till personen med teamledarens namn.
+    /// </summary>
+    private static async Task<ILookup<int, string>> LeadTeamsAsync(AppDbContext db, CancellationToken ct)
+    {
+        var map = await Absences.LeadUsersAsync(db, null, ct);
+        var names = await db.Teams.AsNoTracking().Where(t => t.IsActive).Select(t => new { t.Id, t.Name }).ToListAsync(ct);
+        return names.Where(t => map.GetValueOrDefault(t.Id) is not null).OrderBy(t => t.Name)
+            .ToLookup(t => map[t.Id]!.Value, t => t.Name);
+    }
+
     private static async Task<List<LeadershipMemberDto>> MembersAsync(AppDbContext db, LeadershipGroup g, CancellationToken ct)
     {
         var ids = await Leadership.MemberIdsAsync(db, g, ct);
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
             .Select(u => new { u.Id, u.DisplayName, Slug = u.Resource != null ? u.Resource.Slug : null, Role = u.Resource != null ? u.Resource.Role : null })
             .ToListAsync(ct);
-        var leads = await db.Teams.AsNoTracking().Where(t => t.IsActive && t.LeadUserId != null && ids.Contains(t.LeadUserId.Value))
-            .Select(t => new { t.LeadUserId, t.Name }).ToListAsync(ct);
+        var leads = await LeadTeamsAsync(db, ct);
         return ids.Select(id => users.FirstOrDefault(u => u.Id == id) is { } u
                 ? new LeadershipMemberDto(u.Id, u.DisplayName,
-                    id == g.OwnerUserId ? "Chef" : leads.Where(l => l.LeadUserId == id).Select(l => $"Teamledare {l.Name}").FirstOrDefault() ?? u.Role,
+                    id == g.OwnerUserId ? "Chef" : leads[id].Any() ? $"Teamledare {string.Join(", ", leads[id])}" : u.Role,
                     u.Slug, id == g.OwnerUserId)
                 : null)
             .OfType<LeadershipMemberDto>().ToList();

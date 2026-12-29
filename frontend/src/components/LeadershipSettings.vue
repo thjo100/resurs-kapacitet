@@ -3,7 +3,8 @@
 // Allt har standardvärden, så att man kommer igång utan att ställa in något. Se docs/plan-ledningsgrupp.md.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../api.js'
-import { loadLeadership, toastError } from '../store.js'
+import { loadLeadership, toast, toastError } from '../store.js'
+import { confirmDialog } from './dialogs.js'
 import { WEEKDAYS } from '../utils/leadership.js'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
@@ -38,8 +39,11 @@ const byId = computed(() => new Map(accounts.value.map((a) => [a.userId, a])))
 const owner = computed(() => props.data.members.find((m) => m.isOwner))
 const memberRows = computed(() =>
   members.value.map((id) => {
-    const a = byId.value.get(id) ?? props.data.members.find((m) => m.userId === id)
-    return { id, name: a?.name ?? '', role: a?.leads?.length ? `Teamledare ${a.leads.join(', ')}` : (a?.role ?? '') }
+    // Befattningen från personen, eller Teamledare och teamet. Samma som servern räknar fram för medlemmarna.
+    const a = byId.value.get(id)
+    const m = props.data.members.find((x) => x.userId === id)
+    const role = a?.leads?.length ? `Teamledare ${a.leads.join(', ')}` : (a?.role ?? m?.role ?? '')
+    return { id, name: a?.name ?? m?.name ?? '', role }
   }),
 )
 const candidates = computed(() => accounts.value.filter((a) => a.userId !== g.ownerUserId && !members.value.includes(a.userId)))
@@ -49,6 +53,34 @@ const missingLeads = computed(() => candidates.value.filter((a) => a.leads.lengt
 function add(id) {
   if (id && !members.value.includes(id)) members.value = [...members.value, id]
   pick.value = ''
+}
+// Lämna över till en annan funktionschef (v1.45.2). Allt i gruppen är kvar, och du blir vanlig medlem.
+const managers = computed(() => accounts.value.filter((a) => a.isManager && a.userId !== g.ownerUserId))
+const heir = ref('')
+async function handOver() {
+  const a = byId.value.get(heir.value)
+  if (!a) return
+  const ok = await confirmDialog({
+    title: `Lämna över till ${a.name}?`,
+    message: `${a.name} blir chef för ledningsgruppen och ser också punkterna som bara är till chefen. Du blir vanlig medlem. Allt i gruppen är kvar.`,
+    confirmLabel: 'Lämna över',
+  })
+  if (!ok) {
+    heir.value = ''
+    return
+  }
+  busy.value = true
+  try {
+    await api.post('/api/leadership/owner', { userId: a.userId })
+    toast(`${a.name} är nu chef för ledningsgruppen.`)
+    await loadLeadership()
+    emit('saved')
+    emit('close')
+  } catch (e) {
+    toastError(e)
+  } finally {
+    busy.value = false
+  }
 }
 const remove = (id) => (members.value = members.value.filter((x) => x !== id))
 
@@ -152,7 +184,14 @@ async function save() {
             <span>Lägg till person</span>
             <select v-model.number="pick" class="input" @change="add(pick)">
               <option value="">Välj konto …</option>
-              <option v-for="a in candidates" :key="a.userId" :value="a.userId">{{ a.name }}{{ a.leads.length ? ` (teamledare ${a.leads.join(', ')})` : '' }}</option>
+              <option v-for="a in candidates" :key="a.userId" :value="a.userId">{{ a.name }}{{ a.leads.length ? ` (teamledare ${a.leads.join(', ')})` : a.role ? ` (${a.role})` : '' }}</option>
+            </select>
+          </label>
+          <label v-if="managers.length" class="field">
+            <span>Lämna över till en annan funktionschef</span>
+            <select v-model.number="heir" class="input" :disabled="busy" @change="handOver">
+              <option value="">Välj konto …</option>
+              <option v-for="a in managers" :key="a.userId" :value="a.userId">{{ a.name }}</option>
             </select>
           </label>
           <p v-if="missingLeads.length" class="notice small">

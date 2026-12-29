@@ -56,7 +56,11 @@ async function load() {
     error.value = e.status === 404 ? null : e
   }
 }
-onMounted(load)
+// Hämta också om man är med på nytt, så att en ny roll eller en ny medlem syns utan att sidan laddas om.
+onMounted(() => {
+  load()
+  loadLeadership()
+})
 // Realtid (v1.45.1): servern säger till när något ändrats, och sidan hämtar då det man själv får se.
 // Signalen bär inget innehåll. Fungerar inte kanalen hämtas sidan var 15:e sekund i stället.
 let events
@@ -310,6 +314,15 @@ async function openProtocol(m) {
       <button class="btn primary" type="button" :disabled="busy" @click="create">Skapa ledningsgruppen</button>
     </div>
     <div v-else-if="error" class="card empty pad"><p>{{ error.message }}</p></div>
+    <!-- Gruppen finns men leds från ett annat konto: funktionschefen får veta av vem (v1.45.2). -->
+    <div v-else-if="!data && store.leadership?.ownerName" class="card empty start">
+      <Icon name="lock" :size="28" class="icon" />
+      <h2>Ledningsgruppen leds av {{ store.leadership.ownerName }}</h2>
+      <p class="muted">
+        Du är inte med i den än. Be {{ store.leadership.ownerName }} öppna Inställningar och lämna över ledningsgruppen till dig, eller lägga till dig som
+        medlem. Allt som finns i gruppen är kvar.
+      </p>
+    </div>
     <div v-else-if="!data" class="card empty pad"><p class="muted">{{ store.leadership && !store.leadership.isMember ? 'Sidan är bara för ledningsgruppen.' : 'Laddar…' }}</p></div>
 
     <template v-else>

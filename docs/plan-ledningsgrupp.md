@@ -23,6 +23,11 @@ Skisserna finns i projektmappen `ledningsgrupp/skisser/` (1–7).
   ändring. Anteckningar som någon håller på att skriva skrivs inte över. Fungerar inte kanalen hämtas sidan var 15:e
   sekund. Logiken i `Services/LeadershipChanges.cs` (en server, i minnet).
 
+- **Lämna över** (v1.45.2): chefen kan lämna över gruppen till ett annat aktivt konto med rollen Funktionschef
+  (`POST /api/leadership/owner`). Allt följer med, den nya chefen ser punkterna till chefen och den förra blir medlem.
+  En funktionschef som inte är med får bara `ownerName` från `GET /me`, inget annat. Andra roller får inte veta att
+  gruppen finns.
+
 ## Behörigheter (minsta behörighet)
 
 - Bara ägaren och medlemmarna (aktiva konton) når `/api/leadership`. Alla andra, admin och planerare också, får 404 på

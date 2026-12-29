@@ -374,7 +374,7 @@ export const GUIDES = [
       {
         title: 'Skapa ledningsgruppen',
         who: ['chef'],
-        text: 'Välj Ledningsgrupp i menyn och Skapa ledningsgruppen. Teamledarna läggs till direkt. Under Inställningar väljer du dag och tid, länk till mötet, sista dag för inskick, påminnelsen och fler medlemmar, till exempel arkitekten.',
+        text: 'Välj Ledningsgrupp i menyn och Skapa ledningsgruppen. Teamledarna läggs till direkt. Under Inställningar väljer du dag och tid, länk till mötet, sista dag för inskick, påminnelsen och fler medlemmar. Där lämnar du också över gruppen till en annan funktionschef.',
         link: { to: '/ledningsgrupp', label: 'Öppna Ledningsgrupp' },
       },
       {

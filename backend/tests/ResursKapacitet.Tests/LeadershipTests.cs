@@ -15,6 +15,7 @@ public class LeadershipTests(ApiFactory factory) : PlanTestBase(factory), IClass
 
     private Task<HttpClient> Maria() => User("lg-maria", "Lasare", extra: ["Funktionschef"]);
     private Task<HttpClient> Erik() => User("lg-erik", "Teammedlem", "erik-lindqvist");
+    private Task<HttpClient> Thomas() => User("lg-thomas", "Admin", extra: ["Funktionschef"]);
     private Task<HttpClient> Johan() => User("lg-johan", "Lasare");
 
     private async Task<int> UserId(string userName) =>
@@ -226,5 +227,41 @@ public class LeadershipTests(ApiFactory factory) : PlanTestBase(factory), IClass
         Assert.Contains("event: changed", changed);
         Assert.DoesNotContain("hemlig", changed);
         Assert.DoesNotContain("Realtid: hemlig", Titles(await State(johan)));
+    }
+
+    [Fact]
+    public async Task Funktionschef_fran_annat_konto_far_veta_vem_som_leder_och_kan_fa_gruppen()
+    {
+        await Setup();
+        var maria = await Maria();
+        var thomas = await Thomas();
+        // En funktionschef som inte är med får bara veta vem som leder gruppen, inget innehåll.
+        var me = await Read(await thomas.GetAsync("/api/leadership/me"));
+        Assert.False(me.GetProperty("isMember").GetBoolean());
+        Assert.False(me.GetProperty("canCreate").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(me.GetProperty("ownerName").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await thomas.GetAsync("/api/leadership")).StatusCode);
+        // Andra roller får inte ens veta att gruppen finns.
+        Assert.Equal(JsonValueKind.Null, (await Read(await (await Kalle()).GetAsync("/api/leadership/me"))).GetProperty("ownerName").ValueKind);
+
+        await Submit(await Erik(), "Överlämning: bara till chefen", priv: true);
+        var thomasId = await UserId("lg-thomas");
+        var mariaId = await UserId("lg-maria");
+        // Bara till en funktionschef, och bara chefen lämnar över.
+        Assert.Equal(HttpStatusCode.BadRequest, (await maria.PostAsJsonAsync("/api/leadership/owner", new { userId = await UserId("kalle") })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await Erik()).PostAsJsonAsync("/api/leadership/owner", new { userId = thomasId })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await maria.PostAsJsonAsync("/api/leadership/owner", new { userId = thomasId })).StatusCode);
+        var asThomas = await State(thomas);
+        Assert.True(asThomas.GetProperty("isOwner").GetBoolean());
+        Assert.Contains("Överlämning: bara till chefen", Titles(asThomas, "privateItems"));
+        // Den förra chefen är kvar som medlem men ser inte längre punkterna till chefen.
+        var asMaria = await State(maria);
+        Assert.False(asMaria.GetProperty("isOwner").GetBoolean());
+        Assert.DoesNotContain("Överlämning: bara till chefen", Titles(asMaria, "privateItems"));
+
+        // Tillbaka, så att de andra testerna har Maria som chef.
+        Assert.Equal(HttpStatusCode.NoContent, (await thomas.PostAsJsonAsync("/api/leadership/owner", new { userId = mariaId })).StatusCode);
+        Assert.True((await State(maria)).GetProperty("isOwner").GetBoolean());
     }
 }
