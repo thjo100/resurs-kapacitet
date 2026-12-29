@@ -31,6 +31,8 @@ const progress = computed(() =>
 )
 const state = computed(() => (remaining.value < 0 ? 'over' : remaining.value === 0 ? 'done' : ''))
 const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value === 0 ? 'zero' : 'pos'))
+// Hela namnet syns alltid vid hover (långa namn kortas med …), med beskrivningen under.
+const nameTitle = computed(() => [props.assignment.name, props.assignment.description].filter(Boolean).join('\n\n'))
 </script>
 
 <template>
@@ -47,7 +49,7 @@ const kvarClass = computed(() => (remaining.value < 0 ? 'neg' : remaining.value 
     <div class="body">
       <div class="top">
         <span v-if="rank" class="rank num">{{ rank }}</span>
-        <RouterLink class="name" :to="`/uppdrag/${assignment.id}`" :title="assignment.description || `Visa ${assignment.name}`">
+        <RouterLink class="name" :to="`/uppdrag/${assignment.id}`" :title="nameTitle">
           {{ assignment.name }}
         </RouterLink>
         <button v-if="canEdit" class="btn ghost icon sm edit no-drag" type="button" :aria-label="`Redigera ${assignment.name}`" title="Redigera" @click="emit('edit', assignment)">
