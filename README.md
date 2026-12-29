@@ -92,6 +92,13 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   bekräftat. *Visa vilka* listar mottagarna och vilka som saknar konto. Info vars slutdatum passerat ligger kvar under
   *Tidigare info*.
 
+- **Ledningsgrupp** (v1.45): funktionschefen, teamledarna och arkitekten förbereder veckomötet. Alla skickar in punkter
+  (beslut, diskussion eller info, med tid), även med *Ta upp i ledningsgruppen* från uppdrag, team, personer och
+  applikationer, och chefen drar dem i den ordning de ska tas. *Förslag från appen* visar överbelagda team, uppdrag utan
+  timmar, veckor med mycket frånvaro och teknik som slutar få stöd. Mötesläget tar en punkt i taget med fria anteckningar,
+  beslut och åtgärder, och det som inte hinns följer med. Protokoll och beslut går att söka i, och rutan *Från
+  ledningsgruppen* på Översikt påminner och visar ens åtgärder. Bara ledningsgruppen ser innehållet, inte admin eller
+  planerare (`Services/Leadership.cs`).
 - **Checklistor när någon börjar eller slutar.** Planerare och admin startar *Börjar*, chefen och admin *Slutar*. Varje
   uppgift har en ansvarig och ett datum. Personen ser sina under *Dina uppgifter* på Översikt, andra ansvariga under
   *Att hantera*. Det PULS själv kan se är klart bockas av automatiskt. När någon slutar listas det som ska lämnas över,
@@ -702,5 +709,6 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
+| [docs/plan-ledningsgrupp.md](docs/plan-ledningsgrupp.md) | Ledningsgruppens veckomöte med agenda, beslut och åtgärder |
 | [docs/plan-onboarding.md](docs/plan-onboarding.md) | Checklistor när någon börjar eller slutar, med överlämning |
 | [docs/teamledare/](docs/teamledare/) | Underlag för teamledare (PDF) |

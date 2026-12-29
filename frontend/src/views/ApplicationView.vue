@@ -8,6 +8,7 @@ import { STATUS, fmt, fmtDate } from '../utils/format.js'
 import { initials } from '../utils/calc.js'
 import { copyLink } from '../utils/pages.js'
 import Icon from '../components/Icon.vue'
+import LeadershipButton from '../components/LeadershipButton.vue'
 import BrowseNav from '../components/BrowseNav.vue'
 import TimeCode from '../components/TimeCode.vue'
 import AssignmentDialog from '../components/AssignmentDialog.vue'
@@ -165,6 +166,7 @@ function editAssignment(id) {
           <div class="row wrap hero-actions">
             <a v-if="app.devOpsUrl" class="btn" :href="app.devOpsUrl" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="16" /> Öppna i DevOps</a>
             <RouterLink v-if="app.canEdit" class="btn" :to="`/applikationer/${app.slug}/redigera`"><Icon name="edit" :size="16" /> Redigera</RouterLink>
+            <LeadershipButton type="Applikation" :id="app.id" :label="app.name" />
             <button class="btn" type="button" @click="copyLink(`/applikationer/${app.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>

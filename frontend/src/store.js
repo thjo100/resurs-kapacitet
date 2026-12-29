@@ -51,6 +51,7 @@ export const store = reactive({
   security: { alerts: [], new: 0, chainOk: true, loaded: false },
   conversationsMine: 0, // samtal där den inloggade är medarbetare eller chef (visar Medarbetarsamtal i menyn)
   absenceInbox: null, // planerad frånvaro (v1.32): att godkänna, notiser och egen frånvaro framåt
+  leadership: null, // ledningsgruppen (v1.45): GET /api/leadership/me
   checklistInbox: null, // checklistor (v1.39): egna uppgifter, andras uppgifter att hantera och påminnelser
   workdaysVersion: 0, // avvikande arbetsdagar (v1.35): räknas upp när listan har hämtats, så att kalendrarna ritas om
 })
@@ -184,6 +185,19 @@ export async function loadChecklistInbox() {
     store.checklistInbox = await api.get('/api/checklists/inbox')
   } catch {
     /* ignoreras: hämtas igen när Översikt öppnas */
+  }
+}
+
+/** Ledningsgruppen (v1.45): är den inloggade med, nästa möte, påminnelsen och egna öppna åtgärder. */
+export async function loadLeadership() {
+  if (isDemo || !store.me) {
+    store.leadership = null
+    return
+  }
+  try {
+    store.leadership = await api.get('/api/leadership/me')
+  } catch {
+    store.leadership = null
   }
 }
 

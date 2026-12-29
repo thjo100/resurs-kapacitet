@@ -15,6 +15,7 @@ import { copyLink, monthLabel, sumArr } from '../utils/pages.js'
 import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import Icon from '../components/Icon.vue'
+import LeadershipButton from '../components/LeadershipButton.vue'
 import ChecklistCard from '../components/ChecklistCard.vue'
 import ChecklistStartDialog from '../components/ChecklistStartDialog.vue'
 import PhaseBadge from '../components/PhaseBadge.vue'
@@ -261,6 +262,7 @@ const planWishes = computed(() => {
             <RouterLink v-if="person.canEdit" class="btn primary" :to="`/person/${person.slug}/redigera`"><Icon name="edit" :size="16" /> {{ editLabel }}</RouterLink>
             <RouterLink class="btn" :to="{ path: '/planering', query: { q: person.name } }"><Icon name="table" :size="16" /> Visa i planeringen</RouterLink>
             <button v-if="startKinds.length" class="btn" type="button" @click="starting = true"><Icon name="check" :size="16" /> Starta checklista</button>
+            <LeadershipButton type="Person" :id="person.id" :label="person.name" />
             <button class="btn" type="button" @click="copyLink(`/person/${person.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>

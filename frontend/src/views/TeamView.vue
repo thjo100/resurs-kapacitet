@@ -13,6 +13,7 @@ import OccCell from '../components/OccCell.vue'
 import PersonPhoto from '../components/PersonPhoto.vue'
 import LinkText from '../components/LinkText.vue'
 import Icon from '../components/Icon.vue'
+import LeadershipButton from '../components/LeadershipButton.vue'
 import TimeCode from '../components/TimeCode.vue'
 import LifecycleChip from '../components/LifecycleChip.vue'
 import LinkList from '../components/LinkList.vue'
@@ -146,6 +147,7 @@ const memberPct = (m) => {
             <!-- Någon börjar (v1.39): planerare och admin. -->
             <button v-if="canEdit && absencesEnabled" class="btn" type="button" @click="starting = true"><Icon name="plus" :size="16" /> Någon börjar</button>
             <ChecklistStartDialog v-if="starting" @close="starting = false" @started="(l) => router.push(`/person/${l.slug}#checklista`)" />
+            <LeadershipButton type="Team" :id="team.id" :label="team.name" />
             <button class="btn" type="button" @click="copyLink(`/team/${team.slug}`)"><Icon name="link" :size="16" /> Kopiera länk</button>
           </div>
         </div>

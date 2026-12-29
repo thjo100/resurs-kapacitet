@@ -23,6 +23,7 @@ import {
   hasRole,
   loadSecurityAlerts,
   loadAbsenceInbox,
+  loadLeadership,
   absencesEnabled,
 } from './store.js'
 import { api } from './api.js'
@@ -76,6 +77,16 @@ const nav = computed(() =>
     },
     // Kalendern (v1.43), för inloggade: annan ort, tjänsteresor och händelser för gruppen.
     absencesEnabled.value && { group: 'Planering', to: '/kalender', name: 'calendar', label: 'Kalender', icon: 'calendar' },
+    // Ledningsgruppens veckomöte (v1.45): bara för medlemmarna, och för funktionschefen innan gruppen finns.
+    (store.leadership?.isMember || store.leadership?.canCreate) && {
+      group: 'Organisation',
+      to: '/ledningsgrupp',
+      name: 'leadership',
+      label: store.leadership?.name || 'Ledningsgrupp',
+      icon: 'list',
+      dot: !!store.leadership?.reminder,
+      dotLabel: 'Påminnelse inför mötet',
+    },
     { group: 'Organisation', to: '/team', name: 'teams', label: 'Team', icon: 'users', match: ['teams', 'team', 'team-edit'] },
     { group: 'Organisation', to: '/utvecklare', name: 'people', label: 'Utvecklare', icon: 'user', match: ['people', 'person', 'person-edit', 'competency-plan'] },
     {
@@ -126,6 +137,8 @@ watch(() => store.me?.role, () => loadFeedbackSummary(), { immediate: true })
 watch(() => store.me?.id, () => loadSecurityAlerts(), { immediate: true })
 // Planerad frånvaro (v1.32): att godkänna och notiser.
 watch(() => store.me?.id, () => loadAbsenceInbox(), { immediate: true })
+// Ledningsgruppen (v1.45): bara för medlemmarna, och för chefen som kan skapa den.
+watch(() => store.me?.id, () => loadLeadership(), { immediate: true })
 
 const saveText = computed(() => {
   const s = store.save

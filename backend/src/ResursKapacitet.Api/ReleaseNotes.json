@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.45.0",
+    "date": "2026-12-29",
+    "title": "Ledningsgruppens veckomöte",
+    "items": [
+      { "type": "new", "text": "Ny sida Ledningsgrupp för funktionschefen, teamledarna och arkitekten. Alla skickar in punkter till veckomötet med vad som behövs (beslut, diskussion eller info) och tid, och chefen drar punkterna i den ordning de ska tas. Ta upp i ledningsgruppen finns på uppdrag, team, personer och applikationer, så att punkten blir kopplad." },
+      { "type": "new", "text": "Mötesläget visar en punkt i taget, med uppföljning av förra veckans åtgärder först, fria anteckningar, beslut och åtgärder med ansvarig och datum. Punkter som inte hanns med följer med till nästa möte. Protokollen finns under Tidigare möten och besluten går att söka i." },
+      { "type": "new", "text": "Förslag från appen tar fram överbelagda team, uppdrag som saknar timmar, veckor där många är lediga och teknik som snart slutar få stöd. Chefen ställer in gränserna, mötestiden, sista dag för inskick och påminnelsen under Inställningar." },
+      { "type": "new", "text": "Rutan Från ledningsgruppen på Översikt påminner medlemmarna om att skicka in punkter och visar deras egna åtgärder." },
+      { "type": "improved", "text": "Bara ledningsgruppen ser sidan och det servern lämnar ut. Admin och planerare kan inte läsa innehållet, och en punkt som bara är till chefen syns för chefen och den som skickade in den. Ändringsloggen visar att något ändrats, men aldrig vad." }
+    ]
+  },
+  {
     "version": "1.44.8",
     "date": "2026-12-29",
     "title": "Korten i Övriga uppdrag ryms igen",

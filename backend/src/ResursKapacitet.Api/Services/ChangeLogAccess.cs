@@ -44,6 +44,10 @@ public static class ChangeLogAccess
         // Chefens godkännanderegler (v1.44): bara chefen själv och admin. EntityId är chefens konto.
         query = query.Where(c => c.EntityType != Absences.RuleEntityType || (c.EntityId != null && c.EntityId == uid));
 
+        // Ledningsgruppen (v1.45): bara medlemmarna och admin. Raderna säger bara att något skapats eller ändrats, aldrig innehållet.
+        if (!user.IsInRole(nameof(UserRole.Admin)) && await Leadership.ViewerAsync(db, user) is null)
+            query = query.Where(c => c.EntityType != Leadership.EntityType);
+
         if (user.IsInRole(nameof(UserRole.Admin))) return query;
 
         var own = uid is { } id

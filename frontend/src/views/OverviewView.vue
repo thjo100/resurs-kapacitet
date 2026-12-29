@@ -26,6 +26,7 @@ import Icon from '../components/Icon.vue'
 import SecurityAlertsPanel from '../components/SecurityAlertsPanel.vue'
 import AbsenceInbox from '../components/AbsenceInbox.vue'
 import MyTasks from '../components/MyTasks.vue'
+import LeadershipTasks from '../components/LeadershipTasks.vue'
 import ChecklistUpcoming from '../components/ChecklistUpcoming.vue'
 import AbsenceToday from '../components/AbsenceToday.vue'
 import CalendarCard from '../components/CalendarCard.vue'
@@ -405,6 +406,8 @@ const sectionHint = (sec) => sec.hint
     <SecurityAlertsPanel />
     <!-- Checklistor (v1.39): de egna uppgifterna för den som börjar eller slutar. -->
     <MyTasks v-if="absencesEnabled" />
+    <!-- Ledningsgruppen (v1.45): påminnelsen inför mötet och egna åtgärder, bara för medlemmarna. -->
+    <LeadershipTasks v-if="absencesEnabled" />
     <!-- Planerad frånvaro (v1.32) och andras uppgifter i checklistor (v1.39). -->
     <AbsenceInbox v-if="absencesEnabled" checklists />
 

@@ -16,6 +16,84 @@ public static partial class Seed
         await SeedPeopleDemoAsync(db);
         await SeedAbsenceDemoAsync(db, year);
         await SeedCalendarDemoAsync(db);
+        await SeedLeadershipDemoAsync(db);
+    }
+
+    /// <summary>
+    /// Ledningsgruppen (v1.45): chefen, teamledarna Anna och Sara och Johan som arkitekt. Ett avslutat möte förra veckan
+    /// med beslut och åtgärder, och punkter till nästa möte. Allt är påhittat.
+    /// </summary>
+    private static async Task SeedLeadershipDemoAsync(AppDbContext db)
+    {
+        if (await db.LeadershipGroups.AnyAsync()) return;
+        var chef = await db.Users.FirstOrDefaultAsync(u => u.UserName == "chef");
+        if (chef is null) return;
+        var people = await db.Resources.ToDictionaryAsync(r => r.Name);
+        User Account(string userName, string name)
+        {
+            var u = new User { UserName = userName, DisplayName = name, Role = UserRole.Teammedlem, Resource = people.GetValueOrDefault(name) };
+            u.PasswordHash = Passwords.Hash(u, userName);
+            db.Users.Add(u);
+            return u;
+        }
+        var johan = await db.Users.FirstOrDefaultAsync(u => u.UserName == "johan") ?? Account("johan", "Johan Ek");
+        await db.SaveChangesAsync();
+        // Lisa Berg (Team 3) får inget konto i demon: då blir hon teamledare och Johans frånvaro går till henne i stället för till chefen.
+        var anna = await db.Users.FirstAsync(u => u.UserName == "anna");
+        var sara = await db.Users.FirstAsync(u => u.UserName == "sara");
+
+        var group = new LeadershipGroup { OwnerUserId = chef.Id, MeetingUrl = "https://teams.microsoft.com/l/meetup-join/exempel" };
+        db.LeadershipGroups.Add(group);
+        await db.SaveChangesAsync();
+        db.LeadershipMembers.AddRange(new[] { anna, sara, johan }.Select(u => new LeadershipMember { GroupId = group.Id, UserId = u.Id }));
+
+        var cal = await WorkCalendar.LoadAsync(db);
+        // Nästa möte efter i dag, så att demon alltid har ett möte framför sig.
+        var next = Leadership.NextDate(group, Today.AddDays(1), cal);
+        var last = new LeadershipMeeting
+        {
+            GroupId = group.Id, Date = next.AddDays(-7), Status = LeadershipMeetingStatus.Avslutat,
+            StartedAt = next.AddDays(-7).ToDateTime(new TimeOnly(9, 0)).ToUniversalTime(),
+            EndedAt = next.AddDays(-7).ToDateTime(new TimeOnly(9, 55)).ToUniversalTime(),
+            Snapshot = "{\"month\":\"januari\",\"util\":91,\"worstTeam\":\"Team 1\",\"worstPct\":104,\"unallocated\":1240,\"week\":52,\"away\":6,\"people\":8}",
+        };
+        var upcoming = new LeadershipMeeting { GroupId = group.Id, Date = next };
+        db.LeadershipMeetings.AddRange(last, upcoming);
+        await db.SaveChangesAsync();
+
+        LeadershipItem Item(LeadershipMeeting m, User by, string title, LeadershipItemKind kind, int order, string? background = null,
+            int? minutes = null, bool priv = false, string? linkType = null, int? linkId = null, string? notes = null) => new()
+        {
+            GroupId = group.Id, MeetingId = m.Id, SubmittedByUserId = by.Id, Title = title, Kind = kind, SortOrder = order,
+            Background = background, Minutes = minutes, Private = priv, LinkType = linkType, LinkId = linkId, Notes = notes,
+            Status = m == last ? LeadershipItemStatus.Behandlad : LeadershipItemStatus.Kvar,
+        };
+        var nova = await db.Assignments.Where(a => a.Object != null && a.Object.Name == "Projekt Nova").OrderBy(a => a.Id).FirstOrDefaultAsync();
+        var jour = Item(last, sara, "Jourschema för första kvartalet", LeadershipItemKind.Beslut, 1, minutes: 10,
+            notes: "Team 2 tar januari och februari. Team 1 tar mars.\nSara skickar förslaget till alla teamledare.");
+        var logg = Item(last, johan, "Gemensam loggplattform", LeadershipItemKind.Diskussion, 2, minutes: 15,
+            notes: "Driften har en plattform som räcker för alla tre teamen. Johan bokar en genomgång.");
+        db.LeadershipItems.AddRange(jour, logg,
+            Item(upcoming, anna, "Projekt Nova vill ha två utvecklare från februari", LeadershipItemKind.Beslut, 1,
+                "Ola vill börja integrationsdelen 1 februari. Erik och Maja passar, men Erik är redan fullt belagd i Team 1.", 15,
+                linkType: nova is null ? null : "Uppdrag", linkId: nova?.Id),
+            Item(upcoming, johan, "Gemensam riktlinje för API-versionering", LeadershipItemKind.Diskussion, 2,
+                "Förslag: versionen i adressen (/v1/). Alla nya API:er följer riktlinjen.", 15),
+            Item(upcoming, chef, "Kompetensplanerna ska vara klara 31 januari", LeadershipItemKind.Info, 3, minutes: 5),
+            Item(upcoming, sara, "Vill prata om en person i teamet", LeadershipItemKind.Diskussion, 4, "Tar det hellre med dig först.", priv: true));
+        await db.SaveChangesAsync();
+
+        db.LeadershipDecisions.AddRange(
+            new LeadershipDecision { GroupId = group.Id, MeetingId = last.Id, ItemId = jour.Id, CreatedByUserId = chef.Id,
+                Text = "Team 2 har jouren januari–februari och Team 1 i mars.", CreatedAt = last.EndedAt!.Value });
+        db.LeadershipActions.AddRange(
+            new LeadershipAction { GroupId = group.Id, MeetingId = last.Id, ItemId = jour.Id, AssigneeUserId = sara.Id, CreatedByUserId = chef.Id,
+                Title = "Skicka jourschemat till teamledarna", DueDate = next.AddDays(-3), DoneAt = DateTime.UtcNow.AddDays(-1) },
+            new LeadershipAction { GroupId = group.Id, MeetingId = last.Id, ItemId = logg.Id, AssigneeUserId = johan.Id, CreatedByUserId = chef.Id,
+                Title = "Boka genomgång av loggplattformen med driften", DueDate = next.AddDays(7) },
+            new LeadershipAction { GroupId = group.Id, MeetingId = last.Id, ItemId = logg.Id, AssigneeUserId = anna.Id, CreatedByUserId = chef.Id,
+                Title = "Ta reda på vad Team 1 loggar i dag", DueDate = next.AddDays(-1) });
+        await db.SaveChangesAsync();
     }
 
     /// <summary>
