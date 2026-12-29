@@ -78,7 +78,7 @@ const nav = computed(() =>
     // Kalendern (v1.43), för inloggade: annan ort, tjänsteresor och händelser för gruppen.
     absencesEnabled.value && { group: 'Planering', to: '/kalender', name: 'calendar', label: 'Kalender', icon: 'calendar' },
     // Ledningsgruppens veckomöte (v1.45): bara för medlemmarna, och för funktionschefen innan gruppen finns.
-    (store.leadership?.isMember || store.leadership?.canCreate) && {
+    (store.leadership?.isMember || store.leadership?.canCreate || store.leadership?.ownerName) && {
       group: 'Organisation',
       to: '/ledningsgrupp',
       name: 'leadership',

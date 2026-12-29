@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.45.2",
+    "date": "2026-12-29",
+    "title": "Lämna över ledningsgruppen till en annan funktionschef",
+    "items": [
+      { "type": "fix", "text": "En funktionschef kom inte åt ledningsgruppen om den hade skapats från ett annat konto. Nu ser funktionschefen vem som leder gruppen och kan be om att få den. Inget av innehållet syns förrän hen är med." },
+      { "type": "new", "text": "Under Inställningar kan chefen lämna över ledningsgruppen till en annan funktionschef. Allt i gruppen är kvar, den nya chefen ser också punkterna som bara är till chefen, och den förra chefen blir vanlig medlem." },
+      { "type": "fix", "text": "Medlemmarna i ledningsgruppen visar befattningen från personsidan, eller Teamledare och teamet. Teamledaren räknas nu på samma sätt som i Frånvaro, så även den som bara är angiven med namn på teamsidan syns som teamledare." }
+    ]
+  },
+  {
     "version": "1.45.1",
     "date": "2026-12-29",
     "title": "Nya punkter när som helst och realtid i ledningsgruppen",
