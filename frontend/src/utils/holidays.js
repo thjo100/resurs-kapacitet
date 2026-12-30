@@ -121,6 +121,26 @@ export function dayFactor(year, month) {
 }
 export const dayFactors = (year) => Array.from({ length: 12 }, (_, i) => dayFactor(year, i + 1))
 
+/** Mån–fre som inte är helgdag i månaden (month = 1–12), utan avvikande dagar. */
+export const plainWorkdaysInMonth = (year, month) => monthDays(year, month).filter(isPlainWorkday).length
+
+/**
+ * Arbetsdagar automatiskt (v1.47), som CapacityCalculator.WorkdayFactor: månadens arbetsdagar delat med årets snitt per
+ * månad (januari 2027 = 19 / 21,08 ≈ 0,90). Summan över året blir 12, så årets timmar ändras inte, bara fördelningen.
+ */
+export function workdayFactor(year, month) {
+  let total = 0
+  for (let m = 1; m <= 12; m++) total += plainWorkdaysInMonth(year, m)
+  return total === 0 ? 1 : (plainWorkdaysInMonth(year, month) * 12) / total
+}
+export const workdayFactors = (year) => Array.from({ length: 12 }, (_, i) => workdayFactor(year, i + 1))
+/** Årets arbetsdagar delat med 12, t.ex. 21,08 för 2027. */
+export function averageWorkdays(year) {
+  let total = 0
+  for (let m = 1; m <= 12; m++) total += plainWorkdaysInMonth(year, m)
+  return total / 12
+}
+
 /** Årets avvikande dagar som infaller på en arbetsdag, sorterade. */
 export const exceptionsInYear = (year) =>
   [...calendar.days.values()].filter((d) => d.date.startsWith(`${year}-`) && isPlainWorkday(d.date)).sort((a, b) => a.date.localeCompare(b.date))

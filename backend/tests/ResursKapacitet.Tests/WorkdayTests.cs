@@ -75,6 +75,39 @@ public class WorkCalendarTests
         Assert.Equal("Klämdag efter Kristi himmelsfärds dag", s.Single(d => d.Hours == 0).Name);
         Assert.Contains(s, d => d.Name == "Skärtorsdagen");
     }
+
+    [Fact]
+    public void Arbetsdagsfaktorn_foljer_arbetsdagarna_och_summerar_till_tolv()
+    {
+        // 2027: 253 arbetsdagar, januari 19 och april 22.
+        Assert.Equal(19 * 12.0 / 253, CapacityCalculator.WorkdayFactor(2027, 1), 6);
+        Assert.Equal(22 * 12.0 / 253, CapacityCalculator.WorkdayFactor(2027, 4), 6);
+        foreach (var y in new[] { 2026, 2027, 2028 })
+            Assert.Equal(12, Enumerable.Range(1, 12).Sum(m => CapacityCalculator.WorkdayFactor(y, m)), 6);
+    }
+
+    [Fact]
+    public void Arbetsdagar_automatiskt_raknar_in_roda_dagar_och_klamdagar_utan_att_dra_av_tva_ganger()
+    {
+        var r = new Resource { Id = 1, EmploymentPercent = 100 };
+        var days = May2027.DayFactors(2027);
+        var off = new AppSettings { StandardCapacity = 168, PlanningCeilingPercent = 90, MonthFactors = "1,1,1,1,1,1,1,1,1,1,1,1" };
+        var on = new AppSettings { StandardCapacity = 168, PlanningCeilingPercent = 90, MonthFactors = "0.95,1,1,1,1,1,0,1,1,1,1,1", AutoWorkdays = true };
+        // Av: samma timmar varje månad, som före v1.47.
+        Assert.Equal(151, CapacityCalculator.ForYear(r, off, 2027)[0]);
+        Assert.Equal(151, CapacityCalculator.ForYear(r, off, 2027)[3]);
+        var cap = CapacityCalculator.ForYear(r, on, 2027, [], [], null, days);
+        Assert.Equal(129, cap[0]); // 151,2 × 19/21,08 × 0,95
+        Assert.Equal(158, cap[3]); // 151,2 × 22/21,08
+        Assert.Equal(0, cap[6]);
+        // Maj: 20 arbetsdagar (0,949) × klämdag och förkortad dag (0,925), båda räknas.
+        Assert.Equal((int)Math.Round(151.2 * 20 * 12 / 253 * 0.925, MidpointRounding.AwayFromZero), cap[4]);
+        // Frånvaroraden använder också arbetsdagarna: halva januari ledig.
+        var half = new Dictionary<int, double> { [1] = 0.5 };
+        Assert.Equal(68, CapacityCalculator.AbsenceHours(r, on, 2027, [], half)[0]); // 151,2 × 0,901 × 0,5
+        Assert.Equal(76, CapacityCalculator.AbsenceHours(r, off, 2027, [], half)[0]);
+    }
+
 }
 
 public class WorkdayApiTests(ApiFactory factory) : PlanTestBase(factory), IClassFixture<ApiFactory>

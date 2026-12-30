@@ -53,6 +53,9 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
 - **Kapacitet** = 160 h × sysselsättningsgrad × månadsfaktor × planeringstak (90 %). En heltidsresurs har 144 h en vanlig
   månad och 36 h i juli. Frånvaro anges per månad, och sysselsättningsgraden kan variera i perioder (t.ex. 75 % under en
   föräldraledighet). Logiken finns i `Services/CapacityCalculator.cs` och `frontend/src/utils/calc.js`.
+- **Arbetsdagar automatiskt** (v1.47, slås på under Admin › Inställningar med *Visa förslag*): kapaciteten följer månadens
+  arbetsdagar jämfört med årets snitt, så att röda dagar räknas in varje år (januari 2027 har 19 arbetsdagar, april 22).
+  Månadsfaktorn betyder då bara semester och ledighet och gäller alla år. Se `docs/plan-arbetsdagar.md`.
 - **Planerad frånvaro** under *Frånvaro* i menyn, med vecko-, månads- och årsvy för dig, ditt team eller alla. Upp till 3
   arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
   också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*.

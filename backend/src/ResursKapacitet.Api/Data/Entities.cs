@@ -854,6 +854,11 @@ public class AppSettings
     public int AbsenceApprovalDays { get; set; } = 3;
     /// <summary>Avvikande arbetsdagar (v1.35): timmar en vanlig arbetsdag för heltid. En förkortad dag jämförs med den.</summary>
     public int NormalWorkdayHours { get; set; } = 8;
+    /// <summary>
+    /// Arbetsdagar automatiskt (v1.47): kapaciteten följer månadens arbetsdagar jämfört med årets snitt, så att röda
+    /// dagar räknas in varje år. Månadsfaktorerna betyder då bara semester och ledighet. Av = som före v1.47.
+    /// </summary>
+    public bool AutoWorkdays { get; set; }
 
     public double[] GetMonthFactors()
     {

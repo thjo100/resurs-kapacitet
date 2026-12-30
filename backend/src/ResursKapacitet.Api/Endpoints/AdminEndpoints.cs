@@ -29,7 +29,7 @@ public record CreatedAccountDto(int Id, int ResourceId, string DisplayName, stri
 public record SettingsRequest(
     string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors,
     int? ThresholdLow, int? ThresholdHigh, int? ThresholdCritical, bool? RequireLoginToView,
-    int? ChangeLogRetentionMonths);
+    int? ChangeLogRetentionMonths, bool? AutoWorkdays = null);
 
 public record ChangeDto(long Id, DateTime Timestamp, string User, string EntityType, int? EntityId, string Action,
     string Summary, int? ResourceId, int? AssignmentId);
@@ -347,6 +347,7 @@ public static class AdminEndpoints
             if (req.ThresholdHigh is { } th) s.ThresholdHigh = Math.Clamp(th, 0, 300);
             if (req.ThresholdCritical is { } tc) s.ThresholdCritical = Math.Clamp(tc, 0, 300);
             if (req.RequireLoginToView is { } rl) s.RequireLoginToView = rl;
+            if (req.AutoWorkdays is { } aw) s.AutoWorkdays = aw;
             if (req.ChangeLogRetentionMonths is { } cr) s.ChangeLogRetentionMonths = Math.Clamp(cr, 1, 120);
             if (!(s.ThresholdLow <= s.ThresholdHigh && s.ThresholdHigh <= s.ThresholdCritical))
                 return Results.Problem("Tröskelvärdena måste vara i stigande ordning.", statusCode: 400);
@@ -357,6 +358,7 @@ public static class AdminEndpoints
                 ("Standardkapacitet", before.StandardCapacity, after.StandardCapacity),
                 ("Planeringstak %", before.PlanningCeilingPercent, after.PlanningCeilingPercent),
                 ("Månadsfaktorer", string.Join(" ", before.MonthFactors), string.Join(" ", after.MonthFactors)),
+                ("Räkna arbetsdagarna automatiskt", before.AutoWorkdays, after.AutoWorkdays),
                 ("Trösklar", $"{before.ThresholdLow}/{before.ThresholdHigh}/{before.ThresholdCritical}",
                     $"{after.ThresholdLow}/{after.ThresholdHigh}/{after.ThresholdCritical}"),
                 ("Kräv inloggning för läsning", before.RequireLoginToView, after.RequireLoginToView));

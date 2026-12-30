@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.47.0",
+    "date": "2026-12-30",
+    "title": "Arbetsdagarna räknas automatiskt",
+    "items": [
+      { "type": "new", "text": "Appen kan räkna in röda dagar själv, år för år. Januari 2027 har 19 arbetsdagar och april 22, och kapaciteten följer nu det. Årets timmar blir desamma, de fördelas bara efter hur många arbetsdagar månaden har." },
+      { "type": "new", "text": "Slå på det under Admin › Inställningar med Visa förslag. Du ser timmarna före och efter för varje månad innan något sparas. Inget ändras förrän du själv slår på det." },
+      { "type": "improved", "text": "När det är på betyder månadsfaktorn bara semester och ledighet, och den gäller alla år. Du behöver inte fylla i något vid årsskiftet. Klämdagar, förkortade dagar och godkänd frånvaro räknas som förut, så inget dras av två gånger." },
+      { "type": "improved", "text": "Verktygstipset i kapacitetscellen på Planering visar månadens arbetsdagar och semesterfaktorn." }
+    ]
+  },
+  {
     "version": "1.46.0",
     "date": "2026-12-30",
     "title": "Frånvaron som egen rad på Planering",

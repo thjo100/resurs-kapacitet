@@ -19,6 +19,8 @@ import { monthEmploymentNote, monthPercents, periodText } from '../utils/employm
 import { move, caretAtStart, caretAtEnd, pasteTargets } from '../utils/gridNav.js'
 import { vDropTarget } from '../utils/dnd.js'
 import { absenceRow, absenceCellText, absenceDetails } from '../utils/absenceRow.js'
+import { averageWorkdays, plainWorkdaysInMonth, workdayFactor } from '../utils/holidays.js'
+import { factorText } from '../utils/monthFactors.js'
 import OccCell from './OccCell.vue'
 import Expander from './Expander.vue'
 import Icon from './Icon.vue'
@@ -122,6 +124,15 @@ function capTitle(m, c) {
   const a = absenceBy.value.get(m)
   if (a) parts.push(`${a.reason || 'Avvikande kapacitet'}: ${c} h`)
   if (empDiff(m)) parts.push(empNotes.value[m])
+  // Arbetsdagar automatiskt (v1.47): hur månadens arbetsdagar och semesterfaktorn påverkar.
+  const s = store.planning?.settings
+  if (s?.autoWorkdays && !a) {
+    const y = planYear.value
+    parts.push(
+      `${plainWorkdaysInMonth(y, m + 1)} arbetsdagar i ${MONTH_NAMES[m]} (snittet ${factorText(averageWorkdays(y))}): × ${factorText(workdayFactor(y, m + 1))}` +
+        `\nSemester och ledighet: × ${factorText(s.monthFactors?.[m] ?? 1)}`,
+    )
+  }
   // Avvikande arbetsdagar (v1.35): klämdagar och förkortade dagar, med signalen om månadsfaktorn också drar ner.
   const wd = wdBy.value.get(m)
   if (wd && !a) parts.push(wd.text)

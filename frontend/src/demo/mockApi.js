@@ -384,6 +384,7 @@ on('PUT', '/api/settings', (_, b) => {
   for (const k of ['thresholdLow', 'thresholdHigh', 'thresholdCritical']) if (b[k] != null) s[k] = clamp(b[k], 0, 300)
   if (b.requireLoginToView != null) s.requireLoginToView = !!b.requireLoginToView
   if (b.changeLogRetentionMonths != null) s.changeLogRetentionMonths = clamp(b.changeLogRetentionMonths, 1, 120)
+  if (b.autoWorkdays != null) s.autoWorkdays = !!b.autoWorkdays
   if (!(s.thresholdLow <= s.thresholdHigh && s.thresholdHigh <= s.thresholdCritical)) {
     Object.assign(s, before)
     fail('Tröskelvärdena måste vara i stigande ordning.')
@@ -392,6 +393,7 @@ on('PUT', '/api/settings', (_, b) => {
     ['Standardkapacitet', before.standardCapacity, s.standardCapacity],
     ['Planeringstak %', before.planningCeilingPercent, s.planningCeilingPercent],
     ['Månadsfaktorer', before.monthFactors.join(' '), s.monthFactors.join(' ')],
+    ['Räkna arbetsdagarna automatiskt', !!before.autoWorkdays, !!s.autoWorkdays],
     ['Trösklar', `${before.thresholdLow}/${before.thresholdHigh}/${before.thresholdCritical}`, `${s.thresholdLow}/${s.thresholdHigh}/${s.thresholdCritical}`],
   )))
   return settingsDto()
@@ -5239,6 +5241,7 @@ function seed(year) {
       thresholdCritical: 110,
       requireLoginToView: false,
       changeLogRetentionMonths: 24,
+      autoWorkdays: false,
     },
     teams: [],
     resources: [],
