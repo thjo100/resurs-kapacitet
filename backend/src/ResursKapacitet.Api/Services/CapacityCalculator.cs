@@ -58,6 +58,28 @@ public static class CapacityCalculator
         return result;
     }
 
+    /// <summary>
+    /// Frånvarons planeringsbara timmar per månad (v1.46), för frånvaroraden på Planering: andelen av månadens
+    /// arbetstid × (egen kapacitet ?? standard) × sysselsättning × planeringstak, utan månadsfaktorn. Det är hur mycket
+    /// tid personen är borta, inte hur mycket kapaciteten minskar (månadsfaktorn kan redan räkna med ledigheten).
+    /// </summary>
+    public static int[] AbsenceHours(Resource resource, AppSettings settings, int year, IEnumerable<EmploymentPeriod>? periods,
+        IReadOnlyDictionary<int, double>? share)
+    {
+        var result = new int[12];
+        if (share is null || share.Count == 0) return result;
+        var full = (double)(resource.CapacityPerMonth ?? settings.StandardCapacity);
+        var ceiling = settings.PlanningCeilingPercent / 100.0;
+        var own = periods is null ? resource.EmploymentPeriods : periods.Where(p => p.ResourceId == resource.Id).ToList();
+        foreach (var (m, s) in share)
+        {
+            if (m < 1 || m > 12 || s <= 0 || !Employment.IsEmployedInMonth(resource, year, m)) continue;
+            result[m - 1] = (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * Math.Min(1, s),
+                MidpointRounding.AwayFromZero);
+        }
+        return result;
+    }
+
     public static int UtilizationPercent(int allocated, int capacity) =>
         capacity <= 0 ? (allocated > 0 ? 999 : 0) : (int)Math.Round(allocated * 100.0 / capacity);
 }

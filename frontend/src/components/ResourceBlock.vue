@@ -1,6 +1,6 @@
 <script setup>
 // En resurs i planeringsgriden: beläggningsrad + (expanderat) uppdragsrader med redigerbara timceller.
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   store,
   index,
@@ -18,6 +18,7 @@ import { fmt } from '../utils/format.js'
 import { monthEmploymentNote, monthPercents, periodText } from '../utils/employment.js'
 import { move, caretAtStart, caretAtEnd, pasteTargets } from '../utils/gridNav.js'
 import { vDropTarget } from '../utils/dnd.js'
+import { absenceRow, absenceCellText, absenceDetails } from '../utils/absenceRow.js'
 import OccCell from './OccCell.vue'
 import Expander from './Expander.vue'
 import Icon from './Icon.vue'
@@ -50,6 +51,51 @@ const absenceBy = computed(() => new Map(props.resource.absences.map((a) => [a.m
 // Planerad frånvaro per månad (v1.32), bara för inloggade.
 const plannedBy = computed(() => new Map((props.resource.plannedAbsences ?? []).map((a) => [a.month - 1, a])))
 
+// Frånvaroraden (v1.46): godkänd frånvaro som en låst rad under uppdragen. Bara upplysning, kapaciteten är redan
+// nedräknad, så raden räknas inte in i beläggningen.
+const absRow = computed(() => absenceRow(props.resource.plannedAbsences))
+const absHours = (m) => (absenceBy.value.has(m) ? 0 : absRow.value.months[m]?.deducted ?? 0)
+const absPop = ref(null) // { m, left, top | bottom }
+const absInfo = computed(() =>
+  absPop.value
+    ? absenceDetails(absRow.value.months[absPop.value.m], capacity.value[absPop.value.m], allocated.value[absPop.value.m], absenceBy.value.has(absPop.value.m))
+    : null,
+)
+function absLabel(m) {
+  const p = absRow.value.months[m]
+  if (!p) return ''
+  const parts = [`${absRow.value.label} ${MONTH_NAMES[m]}`]
+  if (p.days) parts.push(`${p.hours ?? 0} timmar avräknade`)
+  if (p.pendingDays) parts.push(`${p.pendingHours ?? 0} timmar väntar på godkännande`)
+  return parts.join(', ')
+}
+function closeAbsPop() {
+  absPop.value = null
+  document.removeEventListener('pointerdown', onOutside, true)
+  document.removeEventListener('keydown', onEsc, true)
+  window.removeEventListener('scroll', closeAbsPop, true)
+}
+function onOutside(e) {
+  if (!e.target.closest?.('.abs-pop, .abs-cell')) closeAbsPop()
+}
+function onEsc(e) {
+  if (e.key === 'Escape') closeAbsPop()
+}
+function openAbsPop(m, e) {
+  if (absPop.value?.m === m) return closeAbsPop()
+  const r = e.currentTarget.getBoundingClientRect()
+  const width = 320
+  const left = Math.max(8, Math.min(window.innerWidth - width - 8, r.left + r.width / 2 - width / 2))
+  // Under cellen om det får plats, annars ovanför (t.ex. långt ner på en mobil).
+  const below = window.innerHeight - r.bottom > 360 || r.top < window.innerHeight - r.bottom
+  absPop.value = below ? { m, left, top: r.bottom + 6 } : { m, left, bottom: window.innerHeight - r.top + 6 }
+  document.addEventListener('pointerdown', onOutside, true)
+  document.addEventListener('keydown', onEsc, true)
+  window.addEventListener('scroll', closeAbsPop, true)
+}
+onBeforeUnmount(closeAbsPop)
+const monthTitle = (m) => MONTH_NAMES[m].charAt(0).toUpperCase() + MONTH_NAMES[m].slice(1)
+
 // Sysselsättning i perioder (v1.15): graden per månad det år som visas.
 const planYear = computed(() => store.planningYear ?? store.year)
 const periods = computed(() => props.resource.employmentPeriods ?? [])
@@ -79,6 +125,7 @@ function capTitle(m, c) {
   // Avvikande arbetsdagar (v1.35): klämdagar och förkortade dagar, med signalen om månadsfaktorn också drar ner.
   const wd = wdBy.value.get(m)
   if (wd && !a) parts.push(wd.text)
+  if (absHours(m)) parts.push(`Efter frånvaro: ${c + absHours(m)} − ${absHours(m)} = ${c} h`)
   if (!parts.length) return props.editable ? 'Klicka för att ange frånvaro/avvikande kapacitet' : ''
   return parts.join('\n')
 }
@@ -334,15 +381,40 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
         </div>
       </div>
 
+      <div v-if="absRow.show" class="g-row abs-row">
+        <div class="c-name">
+          <span class="indent" />
+          <span class="abs-name">
+            <strong><Icon name="lock" :size="12" /> {{ absRow.label }}</strong>
+            <span class="ellipsis" :title="absRow.sub">{{ absRow.sub }}</span>
+          </span>
+        </div>
+        <div v-for="m in 12" :key="m" class="c-cell" :class="{ current: m - 1 === currentMonth }">
+          <button
+            v-if="absRow.months[m - 1]"
+            type="button"
+            class="abs-cell num"
+            :class="{ on: absRow.months[m - 1].days > 0, wait: !absRow.months[m - 1].days, also: absRow.months[m - 1].days > 0 && absRow.months[m - 1].pendingDays > 0, sel: absPop?.m === m - 1 }"
+            :aria-label="absLabel(m - 1)"
+            aria-haspopup="dialog"
+            :aria-expanded="absPop?.m === m - 1"
+            @click="openAbsPop(m - 1, $event)"
+          >
+            {{ absenceCellText(absRow.months[m - 1]) }}
+          </button>
+        </div>
+        <div class="c-year num strong abs-year">{{ fmt(absRow.total) }}</div>
+      </div>
+
       <div class="g-row cap-row">
         <div class="c-name">
           <span class="indent" />
-          <span class="muted small">Kapacitet <span class="faint">(h)</span></span>
+          <span class="muted small">{{ absRow.show ? 'Kapacitet efter frånvaro' : 'Kapacitet' }} <span class="faint">(h)</span></span>
         </div>
         <div v-for="(c, m) in capacity" :key="m" class="c-cell">
           <button
             class="cap-cell num"
-            :class="{ abs: absenceBy.has(m), emp: empDiff(m) }"
+            :class="{ abs: absenceBy.has(m), emp: empDiff(m), absd: absHours(m) > 0 }"
             :disabled="!editable"
             :title="capTitle(m, c)"
             :aria-label="`Kapacitet ${MONTH_NAMES[m]}: ${c} timmar${absenceBy.get(m) ? `, ${absenceBy.get(m).reason || 'avvikelse'}` : ''}${empDiff(m) ? `, sysselsättning ${percents[m]} %` : ''}`"
@@ -360,6 +432,42 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
         </div>
       </div>
     </Expander>
+
+    <Teleport to="body">
+      <div
+        v-if="absPop && absInfo"
+        class="abs-pop"
+        role="dialog"
+        :aria-label="`${absRow.label} ${MONTH_NAMES[absPop.m]} ${planYear}, ${resource.name}`"
+        :style="{ left: absPop.left + 'px', ...(absPop.top != null ? { top: absPop.top + 'px' } : { bottom: absPop.bottom + 'px' }) }"
+      >
+        <h4>{{ monthTitle(absPop.m) }} {{ planYear }} · {{ resource.name }}</h4>
+        <ul class="abs-lines">
+          <li v-for="t in absInfo.lines" :key="t">{{ t }}</li>
+        </ul>
+        <div v-if="absInfo.days" class="ln muted"><span>{{ absInfo.days }} borta</span><span class="num">{{ fmt(absInfo.hours) }} h</span></div>
+        <hr />
+        <div class="ln"><span class="muted">Kapacitet utan frånvaro</span><span class="num">{{ fmt(absInfo.without) }} h</span></div>
+        <div class="ln"><span class="muted">Avdrag för frånvaro</span><span class="num abs-txt">− {{ fmt(absInfo.deducted) }} h</span></div>
+        <div class="ln"><strong>Kapacitet efter frånvaro</strong><strong class="num">{{ fmt(absInfo.capacity) }} h</strong></div>
+        <div class="ln">
+          <span class="muted">Planerat på uppdrag</span>
+          <span class="num" :class="{ over: absInfo.over }">{{ fmt(absInfo.allocated) }} h<template v-if="absInfo.over"> · {{ fmt(absInfo.over) }} h för mycket</template></span>
+        </div>
+        <p v-if="absInfo.note" class="pop-note">{{ absInfo.note }}</p>
+        <hr />
+        <div class="pop-actions">
+          <span class="faint small">Ändras i Frånvaro</span>
+          <RouterLink
+            class="btn sm"
+            :to="{ path: '/franvaro', query: { datum: `${planYear}-${String(absPop.m + 1).padStart(2, '0')}-01`, vy: 'month' } }"
+            @click="closeAbsPop"
+          >
+            Öppna i Frånvaro
+          </RouterLink>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -626,6 +734,129 @@ const cellLabel = (a, m) => `${props.resource.name}, ${asg(a)?.name ?? ''}, ${MO
 }
 .add-btn {
   color: var(--accent);
+}
+/* Frånvaroraden (v1.46): låst, lila, räknas inte in i beläggningen. */
+.abs-row {
+  min-height: 40px;
+  background: color-mix(in srgb, var(--abs-soft) 70%, var(--surface-2));
+}
+.abs-row .c-name {
+  background: color-mix(in srgb, var(--abs-soft) 70%, var(--surface-2));
+}
+.abs-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+  padding: 4px 0;
+}
+.abs-name strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-table);
+  font-weight: 600;
+  color: var(--abs);
+}
+.abs-name > span {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.abs-cell {
+  width: 100%;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--abs);
+  font: inherit;
+  font-size: var(--fs-table);
+  font-weight: 600;
+  padding: 0 8px;
+  text-align: right;
+  cursor: pointer;
+  transition: box-shadow var(--dur-1);
+}
+.abs-cell.on {
+  background: var(--abs-stripe);
+}
+.abs-cell.wait {
+  font-weight: 500;
+  border: 1px dashed var(--abs);
+  background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--abs-soft) 4px 8px);
+}
+.abs-cell.also {
+  border: 1px dashed var(--abs);
+}
+.abs-cell:hover,
+.abs-cell.sel {
+  box-shadow: 0 0 0 2px var(--abs);
+}
+.abs-cell:focus-visible {
+  outline: 2px solid var(--abs);
+  outline-offset: 1px;
+}
+.abs-year {
+  color: var(--abs);
+}
+.cap-cell.absd:not(.abs) {
+  color: var(--abs);
+  font-weight: 650;
+}
+.abs-pop {
+  position: fixed;
+  z-index: 60;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-3);
+  padding: 12px 14px;
+  font-size: var(--fs-sm);
+}
+.abs-pop h4 {
+  margin: 0 0 6px;
+  font-size: var(--fs-base);
+}
+.abs-lines {
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.abs-lines li {
+  margin: 2px 0;
+}
+.abs-pop .ln {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0;
+}
+.abs-pop hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
+}
+.abs-txt {
+  color: var(--abs);
+}
+.abs-pop .over {
+  color: var(--danger);
+  font-weight: 600;
+}
+.pop-note {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+}
+.pop-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .span-all {
   grid-column: 1 / -1;
