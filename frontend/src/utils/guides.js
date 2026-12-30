@@ -155,6 +155,10 @@ export const GUIDES = [
         text: 'Klicka på månadens kapacitet för en resurs för att sätta tillgänglig tid och orsak, till exempel Annat uppdrag. Där finns också Ändra sysselsättningsgrad…, till exempel 75 % under en period. Frånvaro som läggs in under Frånvaro dras av automatiskt.',
       },
       {
+        title: 'Frånvaron i planeringen',
+        text: 'Har en person godkänd frånvaro får hen en låst lila rad Frånvaro under sina uppdrag, med timmarna per månad. Den räknas inte in i beläggningen, eftersom kapaciteten redan är nedräknad (Kapacitet efter frånvaro). Klicka på en cell för att se uträkningen. Frånvaron ändras under Frånvaro.',
+      },
+      {
         title: 'Prioritera backloggen och tilldela',
         who: ['planerare'],
         text: 'I Backlogg drar du korten i prioritetsordning. Dra ett uppdrag till en resurs, eller välj Tilldela. Resurserna sorteras på Bäst matchning, med ledig tid och varför: kompetens, fokusområde och önskemål. Knapparna Inget fördelat, Delvis fördelat, Fördelat och Överfördelat filtrerar listorna.',
@@ -234,7 +238,7 @@ export const GUIDES = [
       title: 'Vem ser vad?',
       rows: [
         ['Personen, godkännarna, planerare och admin', 'Typen av frånvaro'],
-        ['Andra inloggade', 'Bara Ledig, och vem som är Borta i dag'],
+        ['Andra inloggade', 'Bara Ledig och godkänd frånvaro, och vem som är Borta i dag'],
         ['Inte inloggade', 'Varken frånvaro, Borta i dag eller kalendern'],
       ],
     },

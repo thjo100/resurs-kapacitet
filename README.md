@@ -57,7 +57,7 @@ containern stoppas. Det går också att köra helt utan server, se [Demoläge](#
   arbetsdagar godkänns direkt, längre frånvaro godkänns först av teamledaren och sedan av chefen under *Att hantera* på Översikt, där de
   också kan planera om uppdragen. Teamledarens konto hittas via namnet på teamet, eller väljs under *Redigera sidan*.
   Funktionschefen lägger in frånvaro åt sina medarbetare och väljer under *Mina godkännanderegler* per typ vad som kräver
-  chefens godkännande, i dagar eller timmar (v1.44). Teamledaren får alltid en notis och godkänner det som är längre än grundregeln. Godkänd frånvaro drar ner kapaciteten. Frånvaroperioder (t.ex. Julledigt) är flikar i rutan
+  chefens godkännande, i dagar eller timmar (v1.44). Teamledaren får alltid en notis och godkänner det som är längre än grundregeln. Godkänd frånvaro drar ner kapaciteten och syns på Planering som en låst rad *Frånvaro* under personens uppdrag (v1.46). Raden är upplysning och räknas inte in i beläggningen, och raden under heter *Kapacitet efter frånvaro*. Klick på en cell visar uträkningen. Väntande frånvaro och typen syns bara för personen, godkännarna, planerare och admin. Frånvaroperioder (t.ex. Julledigt) är flikar i rutan
   *Frånvaro* på Översikt (v1.42): en kommande period per vecka med hur många som har planerat och knappen *Påminn de som inte
   planerat*, en pågående dag för dag. Andra än personen, godkännarna, planerare och admin ser bara *Ledig*.
 - **Borta i dag** (v1.41): den som är borta samma dag anmäler det på Översikt eller i menyn under sitt namn, med del av
@@ -710,6 +710,7 @@ Containerfile                    Multi-stage build (Node → .NET SDK → ASP.NE
 | [docs/plan-franvaro-idag.md](docs/plan-franvaro-idag.md) | Borta i dag och rutan Frånvaro i dag på Översikt (v1.41) |
 | [docs/plan-kalender.md](docs/plan-kalender.md) | Gemensam kalender: annan ort, tjänsteresor och händelser (v1.43) |
 | [docs/plan-chefens-godkannanderegler.md](docs/plan-chefens-godkannanderegler.md) | Chefens godkännanden och godkännanderegler (v1.44) |
+| [docs/plan-franvarorad.md](docs/plan-franvarorad.md) | Frånvaroraden på Planering (v1.46) |
 | [docs/plan-klamdagar.md](docs/plan-klamdagar.md) | Avvikande arbetsdagar: klämdagar och förkortade arbetsdagar |
 | [docs/plan-kompetensbehov.md](docs/plan-kompetensbehov.md) | Kompetensbehov på uppdrag och matchning i Tilldela |
 | [docs/plan-info-fran-chefen.md](docs/plan-info-fran-chefen.md) | Info från funktionschefen överst på Översikt |
