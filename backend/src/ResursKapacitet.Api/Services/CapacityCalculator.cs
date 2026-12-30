@@ -15,6 +15,8 @@ public static class CapacityCalculator
     /// <param name="periods">Sysselsättningsperioder för flera resurser. Null = resursens egna (EmploymentPeriods).</param>
     /// <param name="absentShare">
     /// Planerad frånvaro (v1.32): andelen av månadens arbetsdagar som personen har godkänd frånvaro, per månad 1–12.
+    /// Med Arbetsdagar automatiskt (v1.47) multipliceras även arbetsdagsfaktorn (WorkdayFactor) in, och månadsfaktorn
+    /// betyder bara semester och ledighet.
     /// Månadsfaktorn är ett antagande om frånvaron (t.ex. 0,25 i juli). När personens egen frånvaro är känd används
     /// det lägsta av månadsfaktorn och andelen på plats, så att samma semester inte dras av två gånger.
     /// </param>
@@ -45,17 +47,31 @@ public static class CapacityCalculator
             }
 
             var factor = factors[m - 1];
+            var workdays = settings.AutoWorkdays ? WorkdayFactor(year, m) : 1.0;
             var known = dayFactors is { Count: 12 } ? dayFactors[m - 1] : 1.0;
             if (absentShare is not null && absentShare.TryGetValue(m, out var share) && share > 0)
                 known *= Math.Max(0, 1 - share);
             if (known < 1) factor = Math.Min(factor, Math.Max(0, known));
             result[m - 1] = ovr.TryGetValue(m, out var h)
                 ? h
-                : (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * factor,
+                : (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * workdays * factor,
                     MidpointRounding.AwayFromZero);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Arbetsdagar automatiskt (v1.47): månadens arbetsdagar (mån–fre utom helgdagar) delat med årets snitt per månad.
+    /// Januari 2027 = 19 / (253 / 12) ≈ 0,90. Årets summa blir alltid 12, så årets timmar ändras inte, bara fördelningen.
+    /// Klämdagar och förkortade dagar ingår inte här: de är dagfaktorn, som räknas mot samma arbetsdagar.
+    /// Samma i frontend/src/utils/holidays.js (workdayFactor).
+    /// </summary>
+    public static double WorkdayFactor(int year, int month)
+    {
+        var total = 0;
+        for (var m = 1; m <= 12; m++) total += Holidays.WorkdaysInMonth(year, m);
+        return total == 0 ? 1 : Holidays.WorkdaysInMonth(year, month) * 12.0 / total;
     }
 
     /// <summary>
@@ -74,7 +90,8 @@ public static class CapacityCalculator
         foreach (var (m, s) in share)
         {
             if (m < 1 || m > 12 || s <= 0 || !Employment.IsEmployedInMonth(resource, year, m)) continue;
-            result[m - 1] = (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * Math.Min(1, s),
+            var workdays = settings.AutoWorkdays ? WorkdayFactor(year, m) : 1.0;
+            result[m - 1] = (int)Math.Round(full * Employment.MonthFactor(resource, own, year, m) * ceiling * workdays * Math.Min(1, s),
                 MidpointRounding.AwayFromZero);
         }
         return result;

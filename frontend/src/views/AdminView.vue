@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { store, index, isAdmin, canEdit, loadPlanning, toast, toastError, assignmentAllocatedTotal, resourceAllocated, thresholds } from '../store.js'
-import { MONTHS, sum } from '../utils/calc.js'
+import { MONTHS, MONTH_NAMES, sum } from '../utils/calc.js'
 import { fmt, fmtDate, OBJECT_TYPES, RESOURCE_TYPES, STATUS, STATUS_ORDER } from '../utils/format.js'
 import { codeText } from '../utils/timecode.js'
 import { responsibleBody, responsibleKey, responsibleOf, responsibleOptions } from '../utils/responsible.js'
@@ -13,7 +13,9 @@ import TimeCode from '../components/TimeCode.vue'
 import UsersAdmin from '../components/UsersAdmin.vue'
 import SsoSettings from '../components/SsoSettings.vue'
 import WorkdaysSettings from '../components/WorkdaysSettings.vue'
-import { exceptionsInYear, normalHours } from '../utils/holidays.js'
+import { dayFactors, exceptionsInYear, normalHours, plainWorkdaysInMonth } from '../utils/holidays.js'
+import { monthHours } from '../utils/monthFactors.js'
+import AutoWorkdaysDialog from '../components/AutoWorkdaysDialog.vue'
 import { monthSummary } from '../utils/workdays.js'
 import ApplicationFieldsAdmin from '../components/ApplicationFieldsAdmin.vue'
 import FeedbackAdmin from '../components/FeedbackAdmin.vue'
@@ -226,6 +228,10 @@ async function saveSettings() {
 // Avvikande arbetsdagar (v1.35): året som visas i kortet, och hur mycket dagarna drar ner per månad bredvid
 // månadsfaktorerna. Gul när båda drar ner samma månad (appen räknar då bara med det lägsta).
 const wdYear = ref(store.year)
+watch(
+  () => store.year,
+  (y) => (wdYear.value = y),
+)
 const wdMonths = computed(() => {
   void store.workdaysVersion
   const list = monthSummary(exceptionsInYear(wdYear.value), wdYear.value, normalHours(), (settings.monthFactors ?? []).map(Number))
@@ -235,9 +241,41 @@ const wdHint = (m) => `−${String(Math.round((1 - m.factor) * 1000) / 10).repla
 const wdTitle = (m) =>
   `Avvikande arbetsdagar ${wdYear.value}: ${m.text} (${wdHint(m)}).` +
   (m.overlap ? ' Månadsfaktorn drar också ner. Appen räknar bara med det lägsta, så inget dras av två gånger.' : '')
-const exampleCapacity = computed(() =>
-  Math.round(((settings.standardCapacity ?? 160) * (settings.planningCeilingPercent ?? 90)) / 100),
+const exampleBase = computed(() => ((settings.standardCapacity ?? 160) * (settings.planningCeilingPercent ?? 90)) / 100)
+const exampleCapacity = computed(() => Math.round(exampleBase.value))
+// Arbetsdagar automatiskt (v1.47): arbetsdagarna och timmarna för en heltid det år som visas, med klämdagarna.
+const wdDayFactors = computed(() => {
+  void store.workdaysVersion
+  return dayFactors(wdYear.value)
+})
+const wdWorkdays = computed(() => Array.from({ length: 12 }, (_, i) => plainWorkdaysInMonth(wdYear.value, i + 1)))
+// Månaden med minst och mest arbetsdagar, för bannern.
+const wdSpread = computed(() => {
+  const name = (i) => MONTH_NAMES[i].charAt(0).toUpperCase() + MONTH_NAMES[i].slice(1)
+  const days = wdWorkdays.value
+  const few = days.indexOf(Math.min(...days))
+  const many = days.indexOf(Math.max(...days))
+  return { few: { name: name(few), days: days[few] }, many: { name: name(many).toLowerCase(), days: days[many] } }
+})
+const wdAverage = computed(() => wdWorkdays.value.reduce((a, b) => a + b, 0) / 12)
+const factorHours = computed(() =>
+  monthHours(exampleBase.value, settings.monthFactors ?? [], wdYear.value, !!settings.autoWorkdays, wdDayFactors.value),
 )
+const autoDialog = ref(false)
+const autoBusy = ref(false)
+async function applyAutoWorkdays(factors) {
+  autoBusy.value = true
+  try {
+    await api.put('/api/settings', { autoWorkdays: true, monthFactors: factors })
+    await refresh()
+    autoDialog.value = false
+    toast('Arbetsdagarna räknas nu automatiskt.', { type: 'success' })
+  } catch (e) {
+    toastError(e)
+  } finally {
+    autoBusy.value = false
+  }
+}
 
 // ---------- Import / export ----------
 const imp = reactive({ text: '', year: year.value, result: null, busy: false })
@@ -374,19 +412,48 @@ async function copyYear() {
           </div>
           <p class="muted small">Planerbar tid för en heltidsresurs: {{ settings.standardCapacity }} h × {{ settings.planningCeilingPercent }} % = <strong>{{ exampleCapacity }} h/mån</strong> (före månadsfaktor). Taket ger utrymme för möten, administration och kompetensutveckling.</p>
 
-          <h4 class="sub-h">Månadsfaktorer</h4>
-          <p class="muted small">Andel av normal kapacitet per månad, t.ex. 0,25 i juli för semester.</p>
+          <template v-if="settings.autoWorkdays">
+            <div class="row wrap">
+              <h4 class="sub-h">Arbetsdagar och semester</h4>
+              <div class="year-nav" role="group" aria-label="År">
+                <button type="button" class="btn icon sm" aria-label="Föregående år" @click="wdYear--"><Icon name="chevron-left" :size="14" /></button>
+                <strong class="num">{{ wdYear }}</strong>
+                <button type="button" class="btn icon sm" aria-label="Nästa år" @click="wdYear++"><Icon name="chevron-right" :size="14" /></button>
+              </div>
+            </div>
+            <p class="muted small">Arbetsdagarna räknas fram för varje år. Fyll i hur stor del av tiden som är kvar efter semester och ledighet, t.ex. 0,25 i juli. Det gäller alla år.</p>
+          </template>
+          <template v-else>
+            <h4 class="sub-h">Månadsfaktorer</h4>
+            <p class="muted small">Andel av normal kapacitet per månad, t.ex. 0,25 i juli för semester.</p>
+            <div class="auto-banner">
+              <div class="grow">
+                <strong>Låt appen räkna arbetsdagarna</strong>
+                <p class="muted small">
+                  {{ wdSpread.few.name }} {{ wdYear }} har {{ wdSpread.few.days }} arbetsdagar och {{ wdSpread.many.name }} {{ wdSpread.many.days }}, men i dag får de samma timmar. Appen kan räkna in
+                  röda dagar själv varje år. Då fyller du bara i semester och ledighet, och behöver inte göra om det vid årsskiftet.
+                </p>
+              </div>
+              <button type="button" class="btn primary" @click="autoDialog = true">Visa förslag</button>
+            </div>
+          </template>
           <div class="factors">
             <label v-for="(m, i) in MONTHS" :key="m" class="field">
               <span>{{ m }}</span>
-              <input v-model.number="settings.monthFactors[i]" class="input num" type="number" step="0.05" min="0" max="2" />
-              <small class="faint num">{{ Math.round(exampleCapacity * (settings.monthFactors[i] || 0)) }} h</small>
+              <small v-if="settings.autoWorkdays" class="wd-days num" :class="{ lo: wdWorkdays[i] < wdAverage - 0.5 }" :title="`${wdWorkdays[i]} arbetsdagar ${wdYear}`">{{ wdWorkdays[i] }} dagar</small>
+              <input v-model.number="settings.monthFactors[i]" class="input num" type="number" step="0.05" min="0" max="2" :aria-label="settings.autoWorkdays ? `Semester och ledighet ${m}` : `Månadsfaktor ${m}`" />
+              <small class="faint num">{{ factorHours[i] }} h</small>
               <small v-if="wdMonths.get(i)" class="wd-hint" :class="{ overlap: wdMonths.get(i).overlap }" :title="wdTitle(wdMonths.get(i))">
                 <Icon v-if="wdMonths.get(i).overlap" name="alert" :size="12" /> {{ wdHint(wdMonths.get(i)) }}
               </small>
             </label>
           </div>
-          <p class="muted small">Klämdagar och förkortade arbetsdagar läggs in under Avvikande arbetsdagar nedan. Appen räknar med det lägsta av månadsfaktorn och de kända dagarna, så samma ledighet dras inte av två gånger.</p>
+          <p v-if="settings.autoWorkdays" class="muted small">
+            Timmar för en heltid {{ wdYear }}: {{ settings.standardCapacity }} h × {{ settings.planningCeilingPercent }} % × arbetsdagar / {{ String(Math.round(wdAverage * 10) / 10).replace('.', ',') }} × semester.
+            Klämdagar och förkortade dagar läggs in under Avvikande arbetsdagar nedan. Appen räknar med det lägsta av semesterfaktorn och de kända dagarna, så samma ledighet dras inte av två gånger.
+          </p>
+          <p v-else class="muted small">Timmar för en heltid {{ wdYear }}. Klämdagar och förkortade arbetsdagar läggs in under Avvikande arbetsdagar nedan. Appen räknar med det lägsta av månadsfaktorn och de kända dagarna, så samma ledighet dras inte av två gånger.</p>
+          <label v-if="settings.autoWorkdays" class="checkbox"><input v-model="settings.autoWorkdays" type="checkbox" /> Räkna arbetsdagarna automatiskt</label>
 
           <h4 class="sub-h">Färgtrösklar för beläggning</h4>
           <div class="form-grid">
@@ -400,6 +467,16 @@ async function copyYear() {
         </form>
       </section>
       <WorkdaysSettings v-model:year="wdYear" :month-factors="(settings.monthFactors ?? []).map(Number)" @saved="refresh" />
+      <AutoWorkdaysDialog
+        v-if="autoDialog"
+        :factors="(settings.monthFactors ?? []).map(Number)"
+        :year="wdYear"
+        :base="exampleBase"
+        :days="wdDayFactors"
+        :busy="autoBusy"
+        @close="autoDialog = false"
+        @apply="applyAutoWorkdays"
+      />
       <SsoSettings />
       </div>
 
@@ -598,6 +675,36 @@ async function copyYear() {
   gap: 3px;
   font-size: var(--fs-xs);
   color: var(--text-muted);
+}
+.wd-days {
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.wd-days.lo {
+  color: var(--warning);
+}
+.auto-banner {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius, 8px);
+  padding: var(--sp-3) var(--sp-4);
+}
+.auto-banner .grow {
+  flex: 1;
+  min-width: 240px;
+}
+.auto-banner p {
+  margin: 2px 0 0;
+}
+.year-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
 }
 .wd-hint.overlap {
   color: var(--occ-near-fg);

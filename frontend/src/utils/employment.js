@@ -6,7 +6,7 @@
 // Datum är text, ÅÅÅÅ-MM-DD, och kan därför jämföras direkt. Rena funktioner – testas med vitest.
 
 import { todayIso } from './lifecycle.js'
-import { dayFactors } from './holidays.js'
+import { dayFactors, workdayFactor } from './holidays.js'
 
 export const NOTE_MAX = 100
 export const MAX_PERIODS = 20
@@ -73,7 +73,8 @@ export function monthPercents(ordinary, periods, year) {
  * en avvikelse ersätter det beräknade värdet en månad då resursen är anställd. planned = resursens planerade frånvaro
  * (v1.32, [{ month, share }]): det lägsta av månadsfaktorn och andelen på plats används, som på servern.
  * days = avvikande arbetsdagar per månad (v1.35, 12 faktorer). Kända dagar och frånvaro multipliceras, och det lägsta
- * av det och månadsfaktorn används, så att inget dras av två gånger.
+ * av det och månadsfaktorn används, så att inget dras av två gånger. Med settings.autoWorkdays (v1.47) multipliceras
+ * arbetsdagsfaktorn in, och månadsfaktorn betyder bara semester och ledighet.
  */
 export function capacityForYear(r, periods, settings, year, absences = [], planned = [], days = dayFactors(year)) {
   const full = r.capacityPerMonth ?? settings.standardCapacity
@@ -88,7 +89,8 @@ export function capacityForYear(r, periods, settings, year, absences = [], plann
     let known = days?.[i] ?? 1
     if (share > 0) known *= Math.max(0, 1 - share)
     if (known < 1) factor = Math.min(factor, Math.max(0, known))
-    return Math.round(full * monthFactor(r, periods, year, m) * ceiling * factor)
+    const workdays = settings.autoWorkdays ? workdayFactor(year, m) : 1
+    return Math.round(full * monthFactor(r, periods, year, m) * ceiling * workdays * factor)
   })
 }
 

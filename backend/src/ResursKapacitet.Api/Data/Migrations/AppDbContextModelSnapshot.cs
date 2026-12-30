@@ -371,6 +371,9 @@ namespace ResursKapacitet.Api.Data.Migrations
                     b.Property<int>("AbsenceApprovalDays")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AutoWorkdays")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ChangeLogRetentionMonths")
                         .HasColumnType("INTEGER");
 

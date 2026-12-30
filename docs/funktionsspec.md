@@ -29,7 +29,7 @@ Framtagen tillsammans med agenten *resursplanerare* (`.claude/agents/resursplane
 
 ## Beräkningar
 
-- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsfaktor(r, m) × månadsfaktor × planeringstak (90 %), avrundat till heltal.
+- **Kapacitet(r, m)** = (resursens kapacitet ?? standard 160 h) × sysselsättningsfaktor(r, m) × månadsfaktor × planeringstak (90 %), avrundat till heltal. Med Arbetsdagar automatiskt (v1.47) multipliceras även månadens arbetsdagar / årets snitt, och månadsfaktorn är bara semester och ledighet.
   Finns en avvikelse används den i stället, men bara en månad då personen är anställd någon vardag.
 - **Sysselsättningsfaktor(r, m)** (v1.15) = medelvärdet av graden över månadens vardagar (mån–fre). Graden en dag är
   perioden som täcker dagen, annars den ordinarie. Dagar utanför anställningen räknas som 0, så en anställning eller

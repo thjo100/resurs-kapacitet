@@ -6,7 +6,9 @@ using ResursKapacitet.Api.Data;
 
 namespace ResursKapacitet.Api.Services;
 
-public record DatasetSettings(string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors);
+/// <summary>AutoWorkdays (v1.47): månadsfaktorerna är då bara semester och ledighet. Null = lämna som det är.</summary>
+public record DatasetSettings(string? OrganizationName, int? StandardCapacity, int? PlanningCeilingPercent, double[]? MonthFactors,
+    bool? AutoWorkdays = null);
 public record DatasetLink(string Label, string Url);
 /// <summary>Teamsidan (v1.7). Valfri – saknas den lämnas sidan orörd.</summary>
 public record DatasetTeamPage(string? Slug, string? About, string? OrderInfo, List<DatasetLink>? Links, List<string>? HiddenSections,
@@ -144,6 +146,7 @@ public static class JsonImport
             if (st.PlanningCeilingPercent is { } pc) s.PlanningCeilingPercent = Math.Clamp(pc, 0, 200);
             if (st.MonthFactors is { Length: 12 } mf) s.SetMonthFactors(mf);
             else if (st.MonthFactors is not null) errors.Add("settings.monthFactors måste ha exakt 12 värden.");
+            if (st.AutoWorkdays is { } aw) s.AutoWorkdays = aw;
         }
 
         // ---- Kontaktpersoner (v1.14) ----
@@ -962,7 +965,7 @@ public static class JsonImport
 
         return new Dataset(
             year,
-            new DatasetSettings(st.OrganizationName, st.StandardCapacity, st.PlanningCeilingPercent, st.GetMonthFactors()),
+            new DatasetSettings(st.OrganizationName, st.StandardCapacity, st.PlanningCeilingPercent, st.GetMonthFactors(), st.AutoWorkdays),
             teams.Select(t => new DatasetTeam(t.Name, t.Lead, t.Description, t.Color, t.IsActive,
                 new DatasetTeamPage(t.Slug, t.About, t.OrderInfo,
                     t.Links.Count == 0 ? null : t.Links.OrderBy(l => l.SortOrder).Select(l => new DatasetLink(l.Label, l.Url)).ToList(),

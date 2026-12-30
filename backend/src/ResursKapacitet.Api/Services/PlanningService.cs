@@ -13,11 +13,12 @@ public record SettingsDto(
     int ThresholdHigh,
     int ThresholdCritical,
     bool RequireLoginToView,
-    int ChangeLogRetentionMonths)
+    int ChangeLogRetentionMonths,
+    bool AutoWorkdays = false)
 {
     public static SettingsDto From(AppSettings s) => new(s.OrganizationName, s.StandardCapacity,
         s.PlanningCeilingPercent, s.GetMonthFactors(), s.ThresholdLow, s.ThresholdHigh, s.ThresholdCritical,
-        s.RequireLoginToView, s.ChangeLogRetentionMonths);
+        s.RequireLoginToView, s.ChangeLogRetentionMonths, s.AutoWorkdays);
 }
 
 /// <summary>LeadUserId (v1.32): teamledarens konto, som godkänner frånvaro.</summary>
