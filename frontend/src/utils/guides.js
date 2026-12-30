@@ -473,7 +473,7 @@ export const GUIDES = [
       {
         title: 'Standardvärden och arbetsdagar',
         who: ['admin'],
-        text: 'Under Admin › Inställningar ändrar du planeringstaket, månadsfaktorerna och färgnivåerna. Med Visa förslag låter du appen räkna arbetsdagarna själv varje år, så att röda dagar räknas in och månadsfaktorn bara gäller semester och ledighet. Där lägger du också in årets klämdagar och förkortade arbetsdagar. Föreslå för året fyller i de vanliga.',
+        text: 'Under Admin › Inställningar ändrar du planeringstaket, månadsfaktorerna och färgnivåerna. Visa förslag låter appen räkna in röda dagar varje år, så att månadsfaktorn bara gäller semester. Där lägger du också in årets klämdagar och förkortade dagar.',
         link: { to: '/admin/installningar', label: 'Öppna Inställningar' },
       },
       {

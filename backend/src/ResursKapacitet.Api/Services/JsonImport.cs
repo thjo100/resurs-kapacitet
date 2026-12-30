@@ -145,8 +145,8 @@ public static class JsonImport
             if (st.StandardCapacity is { } sc) s.StandardCapacity = Math.Clamp(sc, 0, 400);
             if (st.PlanningCeilingPercent is { } pc) s.PlanningCeilingPercent = Math.Clamp(pc, 0, 200);
             if (st.MonthFactors is { Length: 12 } mf) s.SetMonthFactors(mf);
-            if (st.AutoWorkdays is { } aw) s.AutoWorkdays = aw;
             else if (st.MonthFactors is not null) errors.Add("settings.monthFactors måste ha exakt 12 värden.");
+            if (st.AutoWorkdays is { } aw) s.AutoWorkdays = aw;
         }
 
         // ---- Kontaktpersoner (v1.14) ----
