@@ -12,7 +12,8 @@ och dokument:
 
 Inloggade användare hittar **Kom igång** i menyn. Fliken *Börja här* har det varje ny användare behöver, och flikarna efter
 har korta guider för planering, frånvaro, kompetens, medarbetarsamtal, info från chefen, börjar och slutar, admin och roller.
-Nyheterna började om från noll i v1.44.1, så Kom igång är stället att lära sig appen.
+Nyheterna började om från noll i v1.47.1, så Kom igång är stället att lära sig appen. Äldre nyheter finns i git och
+under releaserna på GitHub.
 
 - **Backend:** .NET 10 (ASP.NET Core minimal API), EF Core och SQLite.
 - **Frontend:** Vue 3 och Vite, i JavaScript.
@@ -195,7 +196,7 @@ Ett konto kan också ha **tilläggsroller** ovanpå grundrollen:
 | Tilläggsroll | Kan |
 |---|---|
 | Utbildningssamordnare | ändra kompetensmatrisen och kurserna, skapa planperioder, se och stämma av allas kompetensplaner (inte Mina anteckningar). Admin har samma åtkomst. |
-| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, skriva info till dem överst på Översikt, och starta checklistan när någon av dem slutar |
+| Funktionschef | skapa samtalsperioder och hålla medarbetarsamtal med personerna där kontot är satt som chef, se *Mina medarbetare* och säkerhetslarm om dem, skriva info till dem överst på Översikt, lägga in frånvaro åt dem och välja under *Mina godkännanderegler* vad som kräver chefens godkännande, leda ledningsgruppen, och starta checklistan när någon av dem slutar |
 
 Roller ges under *Admin → Användare* och gäller från nästa anrop. Chef sätts på personsidan under *Fakta → Chef* (planerare
 och admin). Har två konton samma namn visar listan användarnamnet. Admin ser aldrig innehållet i ett medarbetarsamtal.

@@ -49,7 +49,7 @@ export const EXTRA_ROLE_GUIDE = [
   {
     key: 'Funktionschef',
     label: 'Funktionschef',
-    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal, skriver info till sina medarbetare överst på Översikt, startar checklistan när någon av dem slutar och ser säkerhetslarm om dem.',
+    text: 'Chef för personerna där kontot är satt som chef på personsidan. Skapar samtalsperioder, håller medarbetarsamtal, skriver info till sina medarbetare överst på Översikt, lägger in frånvaro åt dem och väljer vad som kräver chefens godkännande, leder ledningsgruppen, startar checklistan när någon av dem slutar och ser säkerhetslarm om dem.',
   },
 ]
 
@@ -137,7 +137,7 @@ export const GUIDES = [
       {
         title: 'Så räknas kapaciteten',
         who: ['alla'],
-        text: 'En heltidsresurs kan planeras 144 h en vanlig månad: 160 h gånger planeringstaket 90 %. Juli räknas som en fjärdedel, och juni, augusti och december lite lägre. Lägre sysselsättningsgrad, godkänd frånvaro, klämdagar och förkortade dagar drar av. Allt räknas i hela timmar.',
+        text: 'En heltidsresurs kan planeras 144 h en vanlig månad: 160 h gånger planeringstaket 90 %. Juli räknas som en fjärdedel, juni, augusti och december lite lägre. Med arbetsdagar påslaget följer timmarna månadens arbetsdagar. Frånvaro, klämdagar och lägre sysselsättning drar av. Allt räknas i hela timmar.',
       },
       {
         title: 'Fördela timmar som i Excel',
@@ -384,7 +384,7 @@ export const GUIDES = [
       {
         title: 'Skicka in en punkt',
         who: ['alla'],
-        text: 'Rutan Från ledningsgruppen på Översikt påminner dig. Lägg till punkt tar rubrik, om det behövs beslut, diskussion eller info, och tid. Ta upp i ledningsgruppen på uppdrag, team, personer och applikationer kopplar punkten. Välj Bara chefen för en punkt mellan dig och chefen.',
+        text: 'Skriv en rubrik under agendan och tryck Enter, när som helst. Fler val tar om det behövs beslut, diskussion eller info, och tid. Ta upp i ledningsgruppen på uppdrag, team, personer och applikationer kopplar punkten. Bara chefen gör punkten till en sak mellan dig och chefen.',
         link: { to: '/ledningsgrupp', label: 'Öppna Ledningsgrupp' },
       },
       {
