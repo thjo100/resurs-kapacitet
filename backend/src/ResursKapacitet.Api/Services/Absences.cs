@@ -27,8 +27,15 @@ public record PlannedAbsenceDto(
     bool CanEdit = false, string? CanApproveAs = null, bool CanReplan = false, string? ManagerReason = null,
     string? CreatedBy = null);
 
-/// <summary>Frånvaron i en månad på Planering: godkända och väntande arbetsdagar, andelen och texten för verktygstipset.</summary>
-public record PlannedMonthDto(int Month, double Days, double PendingDays, double Share, string? Text, double PendingShare = 0);
+/// <summary>
+/// Frånvaron i en månad på Planering: godkända och väntande arbetsdagar, andelen och texten för verktygstipset.
+/// Frånvaroraden (v1.46): Hours och PendingHours är frånvarons planeringsbara timmar (godkänd och väntande, se
+/// CapacityCalculator.AbsenceHours). Deducted är hur mycket den godkända frånvaron faktiskt drar ner kapaciteten, vilket
+/// kan vara mindre när månadsfaktorn redan räknar med ledighet eller en manuell kapacitet gäller. Kinds: frånvarotyperna,
+/// bara för dem som får se detaljerna.
+/// </summary>
+public record PlannedMonthDto(int Month, double Days, double PendingDays, double Share, string? Text, double PendingShare = 0,
+    int Hours = 0, int PendingHours = 0, int Deducted = 0, List<string>? Kinds = null);
 
 public static class Absences
 {
@@ -84,14 +91,17 @@ public static class Absences
     /// Andelen av månadens arbetsdagar med godkänd frånvaro, per resurs, år och månad. Används av
     /// CapacityCalculator.ForYear.
     /// </summary>
+    /// <param name="pending">Väntande frånvaro i stället för godkänd (v1.46), för att visa vad den skulle dra av.</param>
     public static async Task<Dictionary<(int ResourceId, int Year), Dictionary<int, double>>> SharesAsync(AppDbContext db,
-        IReadOnlyCollection<int> years, IReadOnlyCollection<int>? resourceIds = null, CancellationToken ct = default)
+        IReadOnlyCollection<int> years, IReadOnlyCollection<int>? resourceIds = null, CancellationToken ct = default,
+        bool pending = false)
     {
+        var status = pending ? AbsenceStatus.Vantar : AbsenceStatus.Godkand;
         var result = new Dictionary<(int, int), Dictionary<int, double>>();
         if (years.Count == 0) return result;
         var from = new DateOnly(years.Min(), 1, 1);
         var to = new DateOnly(years.Max(), 12, 31);
-        var q = db.Absences.AsNoTracking().Where(a => a.Status == AbsenceStatus.Godkand && a.StartDate <= to && a.EndDate >= from);
+        var q = db.Absences.AsNoTracking().Where(a => a.Status == status && a.StartDate <= to && a.EndDate >= from);
         if (resourceIds is not null) q = q.Where(a => resourceIds.Contains(a.ResourceId));
         var cal = await WorkCalendar.LoadAsync(db, ct);
         // Viktat efter timmar (v1.35): en förkortad dag väger mindre både i frånvaron och i månadens totala tid.
@@ -106,9 +116,13 @@ public static class Absences
         return result;
     }
 
-    /// <summary>Frånvaron per resurs och månad ett år, för Planering. Text bara när withText (planerare och admin).</summary>
+    /// <summary>
+    /// Frånvaron per resurs och månad ett år, för Planering. Typen och väntande frånvaro bara för dem som får se
+    /// detaljerna om personen (v1.46, <see cref="DetailResourceIdsAsync"/>, null = alla). Andra får bara godkänd
+    /// frånvaro, som Ledig.
+    /// </summary>
     public static async Task<Dictionary<int, List<PlannedMonthDto>>> PlannedForYearAsync(AppDbContext db, int year,
-        bool withText, CancellationToken ct = default)
+        HashSet<int>? detailsFor, CancellationToken ct = default)
     {
         var from = new DateOnly(year, 1, 1);
         var to = new DateOnly(year, 12, 31);
@@ -119,24 +133,30 @@ public static class Absences
         var result = new Dictionary<int, List<PlannedMonthDto>>();
         foreach (var group in list.GroupBy(a => a.ResourceId))
         {
-            var months = new SortedDictionary<int, (double Days, double Pending, List<string> Texts)>();
+            var details = SeesDetails(detailsFor, group.Key);
+            var months = new SortedDictionary<int, (double Days, double Pending, List<string> Texts, List<string> Kinds)>();
             foreach (var a in group)
-            foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd, cal))
             {
-                if (y != year) continue;
-                var cur = months.GetValueOrDefault(m, (0, 0, new List<string>()));
-                if (a.Status == AbsenceStatus.Godkand) cur.Days += days;
-                else cur.Pending += days;
-                var text = $"{(withText ? a.Kind : "Ledig")} {Period(a.StartDate, a.EndDate)} · {(a.Status == AbsenceStatus.Godkand ? "godkänd" : "väntar på godkännande")}";
-                if (!cur.Texts.Contains(text)) cur.Texts.Add(text);
-                months[m] = cur;
+                if (!details && a.Status != AbsenceStatus.Godkand) continue;
+                foreach (var ((y, m), days) in DaysByMonth(a.StartDate, a.EndDate, a.HalfDayStart, a.HalfDayEnd, cal))
+                {
+                    if (y != year) continue;
+                    var cur = months.GetValueOrDefault(m, (0, 0, new List<string>(), new List<string>()));
+                    if (a.Status == AbsenceStatus.Godkand) cur.Days += days;
+                    else cur.Pending += days;
+                    var text = $"{(details ? a.Kind : "Ledig")} {Period(a.StartDate, a.EndDate)} · {(a.Status == AbsenceStatus.Godkand ? "godkänd" : "väntar på godkännande")}";
+                    if (!cur.Texts.Contains(text)) cur.Texts.Add(text);
+                    if (details && !cur.Kinds.Contains(a.Kind)) cur.Kinds.Add(a.Kind);
+                    months[m] = cur;
+                }
             }
+            if (months.Count == 0) continue;
             result[group.Key] = months.Select(kv =>
             {
                 var total = cal.WorkdaysInMonth(year, kv.Key);
                 return new PlannedMonthDto(kv.Key, kv.Value.Days, kv.Value.Pending,
                     total == 0 ? 0 : Math.Min(1, kv.Value.Days / total), string.Join("\n", kv.Value.Texts),
-                    total == 0 ? 0 : Math.Min(1, kv.Value.Pending / total));
+                    total == 0 ? 0 : Math.Min(1, kv.Value.Pending / total), Kinds: details ? kv.Value.Kinds : null);
             }).ToList();
         }
         return result;

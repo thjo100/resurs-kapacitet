@@ -42,6 +42,17 @@ public class HolidayTests
     }
 
     [Fact]
+    public void Franvarotimmar_raknas_utan_manadsfaktorn()
+    {
+        var settings = new AppSettings { StandardCapacity = 160, PlanningCeilingPercent = 90, MonthFactors = "1,1,1,1,1,1,0.25,1,1,1,1,1" };
+        var r = new Resource { Id = 1, EmploymentPercent = 100 };
+        var hours = CapacityCalculator.AbsenceHours(r, settings, 2027, [], new Dictionary<int, double> { [7] = 20 / 22.0, [8] = 0.5 });
+        Assert.Equal(131, hours[6]); // juli: 144 × 20/22, fast månadsfaktorn redan räknar med ledighet
+        Assert.Equal(72, hours[7]);
+        Assert.Equal(0, hours[0]);
+    }
+
+    [Fact]
     public void Perioden_skrivs_pa_svenska()
     {
         Assert.Equal("5–30 juli 2027", Absences.Period(new DateOnly(2027, 7, 5), new DateOnly(2027, 7, 30)));
@@ -141,6 +152,54 @@ public class AbsenceTests(ApiFactory factory) : PlanTestBase(factory), IClassFix
         var after = Capacity(await Read(await kalle.GetAsync("/api/planning?year=2027")), "Kalle Anka");
         Assert.True(after[6] < before[6], $"{after[6]} < {before[6]}");
         Assert.Equal(before[5], after[5]);
+    }
+
+    [Fact]
+    public async Task Franvaroraden_far_timmar_och_bara_behoriga_ser_typen_och_vantande()
+    {
+        await Setup();
+        var kalle = await Kalle();
+        var a = await Create(kalle, "Semester", "2027-09-06", "2027-09-24");
+        Assert.Equal("Vantar", a.GetProperty("status").GetString());
+        var anna = await Anna();
+        var erik = await Erik();
+
+        // Väntande: teamledaren ser den och vad den skulle dra av, en kollega ser ingenting.
+        var forAnna = Planned(await Read(await anna.GetAsync("/api/planning?year=2027")), "Kalle Anka", 9);
+        Assert.Equal(15, forAnna!.Value.GetProperty("pendingDays").GetDouble());
+        Assert.True(forAnna.Value.GetProperty("pendingHours").GetInt32() > 0);
+        Assert.Null(Planned(await Read(await erik.GetAsync("/api/planning?year=2027")), "Kalle Anka", 9));
+
+        await Read(await anna.PostAsJsonAsync($"/api/absences/{Id(a)}/decision", new { approve = true }));
+        await Read(await (await Maria()).PostAsJsonAsync($"/api/absences/{Id(a)}/decision", new { approve = true }));
+
+        // Godkänd: timmarna går ihop med kapaciteten, och bara de som får se detaljerna ser typen.
+        var admin = await Read(await (await Admin()).GetAsync("/api/planning?year=2027"));
+        var month = Planned(admin, "Kalle Anka", 9)!.Value;
+        var hours = month.GetProperty("hours").GetInt32();
+        Assert.True(hours > 0);
+        // Avdraget är skillnaden mot kapaciteten utan frånvaron och aldrig mer än frånvarons timmar.
+        var deducted = month.GetProperty("deducted").GetInt32();
+        Assert.InRange(deducted, 1, hours);
+        Assert.Equal(0, month.GetProperty("pendingHours").GetInt32());
+        Assert.Contains("Semester", month.GetProperty("kinds").EnumerateArray().Select(k => k.GetString()));
+
+        var forErik = Planned(await Read(await erik.GetAsync("/api/planning?year=2027")), "Kalle Anka", 9)!.Value;
+        Assert.Equal(hours, forErik.GetProperty("hours").GetInt32());
+        Assert.StartsWith("Ledig 6–24 september 2027", forErik.GetProperty("text").GetString());
+        Assert.DoesNotContain("Semester", forErik.GetRawText());
+        Assert.True(!forErik.TryGetProperty("kinds", out var k) || k.ValueKind == JsonValueKind.Null);
+
+        var annaMonth = Planned(await Read(await anna.GetAsync("/api/planning?year=2027")), "Kalle Anka", 9)!.Value;
+        Assert.StartsWith("Semester 6–24 september 2027", annaMonth.GetProperty("text").GetString());
+    }
+
+    private static JsonElement? Planned(JsonElement planning, string name, int month)
+    {
+        var r = planning.GetProperty("resources").EnumerateArray().First(x => x.GetProperty("name").GetString() == name);
+        foreach (var p in r.GetProperty("plannedAbsences").EnumerateArray())
+            if (p.GetProperty("month").GetInt32() == month) return p;
+        return null;
     }
 
     [Fact]

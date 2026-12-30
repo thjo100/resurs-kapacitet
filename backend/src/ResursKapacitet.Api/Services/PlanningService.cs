@@ -109,7 +109,8 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
         var shares = await Absences.SharesAsync(db, [year], null, ct);
         var cal = await WorkCalendar.LoadAsync(db, ct);
         var dayFactors = cal.DayFactors(year);
-        var planned = includeAbsences ? await Absences.PlannedForYearAsync(db, year, includeNotes, ct) : [];
+        var planned = includeAbsences ? await Absences.PlannedForYearAsync(db, year, includeNotes ? null : detailsFor ?? [], ct) : [];
+        var pendingShares = includeAbsences ? await Absences.SharesAsync(db, [year], null, ct, pending: true) : [];
         var objects = await db.Objects.AsNoTracking().OrderBy(o => o.Name).ToListAsync(ct);
         var assignments = await db.Assignments.AsNoTracking().OrderBy(a => a.Priority).ThenBy(a => a.Name)
             .ToListAsync(ct);
@@ -165,14 +166,19 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             year,
             SettingsDto.From(settings),
             teams.Select(t => TeamDto.From(t) with { LeadUserId = leads.GetValueOrDefault(t.Id) }).ToList(),
-            resources.Select(r => ResourceDto.From(r,
-                CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id], shares.GetValueOrDefault((r.Id, year)),
-                    dayFactors),
+            resources.Select(r =>
+            {
+                var capacity = CapacityCalculator.ForYear(r, settings, year, overrides, periodsBy[r.Id],
+                    shares.GetValueOrDefault((r.Id, year)), dayFactors);
+                return ResourceDto.From(r, capacity,
                 overrides.Where(o => o.ResourceId == r.Id)
                     .OrderBy(o => o.Month)
                     .Select(o => new AbsenceDto(o.Month, o.Hours,
                         includeNotes || detailsFor?.Contains(r.Id) == true ? o.Reason : null)).ToList(),
-                periodsBy[r.Id], includeNotes, planned.GetValueOrDefault(r.Id))).ToList(),
+                periodsBy[r.Id], includeNotes,
+                WithHours(planned.GetValueOrDefault(r.Id), r, settings, year, overrides, periodsBy[r.Id], capacity,
+                    shares.GetValueOrDefault((r.Id, year)), pendingShares.GetValueOrDefault((r.Id, year)), dayFactors));
+            }).ToList(),
             objects.Select(ObjectDto.From).ToList(),
             assignments.Select(a => ToDto(a, totalByAssignment.GetValueOrDefault(a.Id),
                 yearByAssignment.GetValueOrDefault(a.Id), codes.GetValueOrDefault(a.Id) ?? [], appIds.GetValueOrDefault(a.Id) ?? [],
@@ -182,6 +188,27 @@ public class PlanningService(AppDbContext db, SettingsStore settingsStore)
             apps,
             await ContactEndpoints.ListAsync(db, ct),
             cal.Months(year, settings.GetMonthFactors()));
+    }
+
+    /// <summary>
+    /// Frånvaroraden på Planering (v1.46): frånvarons timmar per månad (godkänd och väntande) och hur mycket den godkända
+    /// faktiskt drar ner kapaciteten (skillnaden mellan kapaciteten utan och med frånvaron, samma beräkning som
+    /// kapaciteten). Väntande timmar räknas bara när de finns med i listan, alltså för dem som får se dem.
+    /// </summary>
+    private static List<PlannedMonthDto>? WithHours(List<PlannedMonthDto>? planned, Resource r, AppSettings settings, int year,
+        List<CapacityOverride> overrides, IEnumerable<EmploymentPeriod> periods, int[] capacity,
+        Dictionary<int, double>? approved, Dictionary<int, double>? pending, IReadOnlyList<double> dayFactors)
+    {
+        if (planned is null || planned.Count == 0) return planned;
+        var without = CapacityCalculator.ForYear(r, settings, year, overrides, periods, null, dayFactors);
+        var hours = CapacityCalculator.AbsenceHours(r, settings, year, periods, approved);
+        var pendingHours = CapacityCalculator.AbsenceHours(r, settings, year, periods, pending);
+        return planned.Select(p => p with
+        {
+            Hours = p.Days > 0 ? hours[p.Month - 1] : 0,
+            PendingHours = p.PendingDays > 0 ? pendingHours[p.Month - 1] : 0,
+            Deducted = p.Days > 0 ? Math.Max(0, without[p.Month - 1] - capacity[p.Month - 1]) : 0,
+        }).ToList();
     }
 
     /// <summary>En rad utan timmar visas för ett år om uppdraget är aktivt och dess period omfattar året.</summary>

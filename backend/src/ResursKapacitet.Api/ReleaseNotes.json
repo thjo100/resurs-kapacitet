@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.46.0",
+    "date": "2026-12-30",
+    "title": "Frånvaron som egen rad på Planering",
+    "items": [
+      { "type": "new", "text": "När en person har godkänd frånvaro under året får hen en låst lila rad Frånvaro under sina uppdrag på Planering, med timmarna per månad. Raden läggs in, ändras och försvinner av sig själv när frånvaron godkänns, ändras eller tas bort." },
+      { "type": "new", "text": "Klicka på en frånvarocell för att se perioden, hur många arbetsdagar personen är borta och hur kapaciteten räknas: kapacitet utan frånvaro, avdraget och kapacitet efter frånvaro jämfört med det som är planerat. Öppna i Frånvaro går till månaden där frånvaron ändras." },
+      { "type": "improved", "text": "Raden är bara upplysning och räknas inte in i beläggningen, eftersom kapaciteten redan är nedräknad. Därför heter raden under Kapacitet efter frånvaro, och de månader som frånvaron drar ner är lila. När månadsfaktorn redan räknar med ledighet, till exempel i juli, dras inget av två gånger." },
+      { "type": "improved", "text": "Personen, teamledaren, chefen, planerare och admin ser frånvarotypen och frånvaro som väntar på godkännande (randig, inom parentes). Andra inloggade ser bara Ledig och den godkända frånvaron. Utloggade ser ingen frånvaro." }
+    ]
+  },
+  {
     "version": "1.45.2",
     "date": "2026-12-29",
     "title": "Lämna över ledningsgruppen till en annan funktionschef",
